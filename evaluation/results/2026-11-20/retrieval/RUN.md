@@ -1,0 +1,83 @@
+# Retrieval and answer benchmark: run record (issue #33, Task 6)
+
+This is the record of the measured runs of the protocol in [`evaluation/retrieval/README.md`](../../../retrieval/README.md). It holds the environment, every command with its UTC times and exit status, and every deviation and failed run. It records **runs**, not interpretations: the ratings (Task 7) and the summary (Task 8) come later.
+
+## Frozen protocol
+
+- **Frozen protocol merged at:** `e99f23c` (PR 36, "Retrieval benchmark, PR 1"). The questions, split, floor grid, metrics, decision rules and rating guide in that commit were not changed. Calibration chose the floor from the calibration split only.
+- **Run from:** branch `feature/retrieval-benchmark-results`, cut from `e99f23c`. The files of PR 1 are unchanged except for the deviations below, which are committed on this branch (the results commit says which commits).
+
+## Environment
+
+| Item | Value |
+| --- | --- |
+| Hardware | Intel i7-14700HX, 32 GB RAM, NVIDIA GeForce RTX 5060 Laptop GPU (8151 MiB, driver 621.24), one machine |
+| Host | Windows 11 (10.0.26300), Docker 29.9.3, Compose project `dvbench` |
+| Stack | `docker compose -p dvbench -f docker-compose.yml -f docker-compose.gpu.yml -f evaluation/retrieval/compose.bench.yml up -d --build db redis ollama api`. Published ports: 5440 (db), 8140 (api), 11440 (ollama), all on 127.0.0.1. `/health/ready` reported `embeddings:ollama` |
+| API image | built from `backend/Dockerfile` at `e99f23c`: Python 3.12.16, Pillow 13.0.0, NumPy 2.5.4, google-genai 1.14.0 |
+| Ollama | 0.34.0 (`ollama/ollama:latest`) |
+| OCR | Tesseract, with the product's `image_processing.preprocess_image` |
+| Embedding model | `nomic-embed-text:latest`, digest `0a109f422b47e3a30ba2b10eca18548e944e8a23073ee3f3e947efcf3c45e59f` (137M, F16), `EMBEDDING_PROVIDER=ollama` pinned. No chunk has a zero or null vector (94 clean, 93 poor) |
+| Local writer | `qwen3:8b`, digest `500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41` (8.2B, Q4_K_M, family qwen3), set with `ANSWER_MODEL=qwen3:8b` for the `answers` command only |
+| Hosted writer | Gemini through the owner's free-tier key (see Deviations). Model `gemini-3.5-flash-lite`; the API returned `model_version` `gemini-3.5-flash-lite` in the test call. The key was entered at a hidden prompt, held only in that terminal's process environment, and appears in no file |
+| Ollama processor split | `/api/ps` after retrieval: `nomic-embed-text` size 323150151, size_vram 323150151 (100% GPU). After the local answers: `qwen3:8b` size 6186378198, size_vram 6186378198 (100% GPU) |
+| Hosted keys in the stack | `GROQ_API_KEY`, `GEMINI_API_KEY` and `MISTRAL_API_KEY` empty in the container; Gemini's key was passed by `-e` to the one command only |
+| Ollama volume | `issue5chat_ollama_data` (`BENCH_OLLAMA_VOLUME`). Option (c) of the README, chosen by the owner. Before the run it held `qwen3:8b`, `llama3.1:8b` and `qwen3.5:4b` but no embedding model. I copied `nomic-embed-text` from `docvault_ollama_data` into it with a throwaway Alpine container: the manifest (`library/nomic-embed-text/latest`) and its four blobs (31df23ea…, 970aa74c…, c71d239d…, ce4a164f…, about 262 MB), each blob's SHA-256 checked against its file name after the copy. A local copy, no download. `issue5chat`'s own Ollama container was stopped and its Ollama was not touched otherwise |
+
+Nothing was run against `dvdemo` (3100), `dvfriday` (3700) or the owner's account. The benchmark users `retrieval-eval-clean@example.invalid` and `retrieval-eval-poor@example.invalid` exist only in `dvbench`'s database.
+
+## Commands and results
+
+`$out` is `/evaluation/results/2026-11-20/retrieval`. All commands ran inside the `api` container (`docker compose -p dvbench exec -T api …`) unless stated.
+
+| Step | Command | Start (UTC) | End (UTC) | Exit |
+| --- | --- | --- | --- | --- |
+| Migrate | `alembic upgrade head` | 2026-11-20 about 21:00 | | 0 |
+| Checksums | `python scripts/build_retrieval_corpus.py --out /evaluation/retrieval/build --check` | 2026-11-20T21:04:25Z | 21:04:28Z | 0 (all 40 files match the manifest) |
+| Ingest, clean | `python scripts/eval_retrieval.py ingest --profile clean --output $out` | 21:04:28Z | 21:06:01Z | 0 (30 documents, 94 chunks) |
+| Ingest, poor | `… ingest --profile poor --output $out` | 21:06:01Z | 21:06:29Z | 0 (30 documents, 93 chunks) |
+| Retrieve, clean | `… retrieve --profile clean --output $out` | 21:06:30Z | 21:06:34Z | 0 (1812 rows; the second pass matched the first) |
+| Retrieve, poor | `… retrieve --profile poor --output $out` | 21:06:35Z | 21:06:38Z | 0 (1812 rows; the second pass matched the first) |
+| Calibrate | `… calibrate --output $out` | 21:06:38Z | 21:06:39Z | 0 |
+| Answers, local | `docker compose -p dvbench exec -T -e ANSWER_MODEL=qwen3:8b api python scripts/eval_retrieval.py answers --writer ollama --floor 0.68 --output $out` | 2026-11-20T21:07:15Z | 21:08:46Z | 0 (40 rows, 0 invalid) |
+| Test call, hosted | the one-question call in the Deviations section, `gemini-3.5-flash-lite` | 2026-11-21T13:57:15Z | 13:57:17Z | 0 |
+| Answers, hosted | `docker compose -p dvbench exec -T -e GEMINI_API_KEY -e GEMINI_MODEL=gemini-3.5-flash-lite api python scripts/eval_retrieval.py answers --writer gemini --floor 0.68 --pace-seconds 5 --output $out` | 2026-11-21T13:57:17Z | 13:59:13Z | 0 (40 rows, 21 writer calls, 0 invalid, no 429) |
+
+Word error rate against the source text (`ingest.csv`): clean pages median 0.0%, maximum 8.1%; the poor profile (20 clean and 10 poor-scan pages) median 2.4%, maximum 46.2%.
+
+**Calibration** (`calibration.json`): mode `hybrid`, chosen floor **0.68**, `A = 9`, `U = 0` (calibration split, clean profile, rule B3). No floor was needed from `hybrid_strict`, so there was no D8 stop. For reference only (not used to choose anything): at 0.54 and below all 10 unanswerable calibration questions were answered, at 0.56 nine, at 0.66 one, and from 0.68 none. The full sweep is in `calibration.csv`.
+
+**Local answers:** 21 of the 40 held-out questions reached the writer at floor 0.68, and 19 were declined at the floor with Ask's "couldn't find" reply. Median writer latency 959 ms, maximum 56562 ms (the first call, which loaded the model); maximum prompt 647 tokens, far below the 8192 truncation threshold.
+
+**Hosted answers:** the same 21 questions reached the writer and the same 19 were declined at the floor. Median writer latency 588 ms, maximum 1242 ms.
+
+**Rating files** (`rating_sheet.csv`, `rating_key.csv`, `second_rater_sample.csv`): 80 items (R001 to R080), writers hidden, 24 items in the second-rater sample stratified by category (exact 5, paraphrase 5, confuser 4, cross_document 4, unanswerable 6). They were regenerated three times by `answers`: after the local run (40 items), after the first hosted attempt (80 items) and after the final hosted run (80 items). **Every regeneration happened before any rating existed** (`ratings_rater1.csv` and `ratings_rater2.csv` do not exist yet), and with the same seed, 20261120. The sheet is final only now.
+
+## Deviations and failed runs
+
+None of these changes the questions, the split, the floor grid, the floor rule, the metrics or the rating rules.
+
+### 1. First attempt, wrong paths (failed run, 2026-11-20T21:03:00Z)
+I ran the steps from a Git Bash script, and Git Bash rewrote the container paths I passed (`/evaluation/...` became `C:/Program Files/Git/evaluation/...`). The checksum step wrote its images into a stray `backend/C:/…` directory, and `ingest --profile clean` then failed with `FileNotFoundError` after 2 seconds (exit 1). No data reached the database. I deleted the stray directory (40 generated images, gitignored), set `MSYS_NO_PATHCONV=1` and ran everything again from the checksum step. All rows above come from the second run. Not a defect in the scripts.
+
+### 2. Hosted writer: rate limits on `gemini-2.5-flash`, then a switch to `gemini-3.5-flash-lite`
+- **Attempt 1, `gemini-2.5-flash`, 2026-11-20T21:40:59Z to 21:42:00Z.** A one-question test call passed (finish reason STOP, no thinking tokens). The 40-question run exited 0 but 12 of its 21 writer calls failed with HTTP 429 `RESOURCE_EXHAUSTED` ("Generate content requests per minute limit exceeded on Free Tier", limit 5 per minute). They were recorded as invalid rows (`error: ClientError`), 9 were valid. The file is kept as `failed-runs/gemini-attempt1-rate-limited-answers.jsonl`. It is not scored and its 9 valid rows are not reused.
+- **Pacing, a code change.** `answers --pace-seconds N` waits N seconds between writer calls, outside the timed section, so recorded latency is unchanged. It defaults to 0.
+- **Attempt 2, `gemini-2.5-flash`, started 2026-11-21T03:16:09Z.** With `--pace-seconds 15` it hit the **daily** limit (`GenerateRequestsPerDayPerProjectPerModel-FreeTier`, limit 20 per day per project and model). Seventeen retries failed and the owner stopped it with Ctrl+C. The runner kept going after each failed call (a forced writer records an invalid row and moves on) and wrote its results only at the end, so attempt 2 left no rows. I cannot tell how many of its calls succeeded.
+- **Further code changes, committed with the results:**
+  - **Incremental saving:** each row is saved as soon as it is done.
+  - **Daily-limit abort:** a failed forced call whose error mentions `PerDay` stops the run at once with the finished rows kept.
+  - **`--resume`:** keeps valid and declined rows from an earlier run and asks again only the missing and invalid ones. It was **not used** for the final run.
+  - **`AnswerResult.error_detail`:** an optional field holding the error message of a failed forced writer. It is never written to the results.
+- **The switch.** Gemini 2.5 Flash is deprecated and its free tier (20 requests a day) cannot cover 21 calls plus a test call. The owner's project has 15 requests a minute and 500 a day on `gemini-3.5-flash-lite`, so the owner chose to run all calls fresh on that model in one pass instead of combining two days of `gemini-2.5-flash`. This makes the hosted writer a **smaller (Lite) model** than the plan assumed, which affects what the local-versus-hosted comparison means; the write-up must say so.
+- **A parameter that the new model rejects.** The first sanity call on `gemini-3.5-flash-lite` failed with `400 INVALID_ARGUMENT`. A three-variant check on one synthetic question (run 2026-11-21 between 13:50Z and 13:57Z) showed the model accepts `temperature=0.0` and a 500-token output cap, accepts no `thinking_config`, and **rejects `thinking_config: {"thinking_budget": 0}`**. The model returned no thinking tokens without it. Fix: `thinking_config` is sent only to `gemini-2.5*` models (`rag_service.gemini_thinking_config`, used by the answer writer and by categorisation). Temperature stays 0 for every writer.
+- **Final run:** one fresh pass on `gemini-3.5-flash-lite` as in the table above (test call, then 21 writer calls 5 seconds apart, `--floor 0.68`), 0 invalid, no 429.
+
+### 3. Product default not changed
+The product's `GEMINI_MODEL` default is still `gemini-2.5-flash`, which is deprecated. The benchmark used `gemini-3.5-flash-lite` through the `GEMINI_MODEL` environment variable for the one command. Moving the product default is a separate change.
+
+## Not done in this run
+
+- No ratings exist yet; both rating files are filled in Task 7.
+- The summary (`summarise`), the floor in the product, the README and the current-state record are Task 8, which starts only when both rating files exist.
+- Groq was not run.
