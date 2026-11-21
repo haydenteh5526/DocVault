@@ -540,7 +540,18 @@ async def test_commands_round_trip_through_the_database(monkeypatch, tmp_path):
         (tmp_path / "calibration.json").write_text(json.dumps({"mode": "hybrid", "chosen_floor": 0.5}), encoding="utf-8")
         with pytest.raises(RuntimeError, match="not the calibrated floor"):
             await ev.run_answers("ollama", 0.6, questions, tmp_path, email_for)
+        sleeps = []
+
+        async def record_sleep(seconds):
+            sleeps.append(seconds)
+
+        monkeypatch.setattr(ev.asyncio, "sleep", record_sleep)
         records = await ev.run_answers("ollama", 0.5, questions, tmp_path, email_for)
+        assert sleeps == []  # the default does not pace
+        paced = await ev.run_answers("ollama", 0.5, questions, tmp_path, email_for, pace_seconds=15)
+        called = [r for r in paced if r["answered"]]
+        assert sleeps == [15] * (len(called) - 1)  # between writer calls only, never before the first
+        assert all(r["latency_ms"] < 5000 for r in called)  # the wait is outside the timed section
         assert len(records) == 40 and {r["question_id"] for r in records} == {q["id"] for q in questions if q["split"] == "test"}
         answered = [r for r in records if r["answered"]]
         assert answered and all(r["answer"] == "Stub answer" and r["sources"] for r in answered)
@@ -579,3 +590,131 @@ def test_the_bench_stack_publishes_only_its_three_ports():
         assert re.search(rf"^  {service}:\n(?:    .*\n)*?    ports: !override", compose, flags=re.MULTILINE), service
     assert re.findall(r'"127\.0\.0\.1:(\d+):\d+"', compose) == ["8140", "5440", "11440"]
     assert re.search(r"^  web:\n    ports: !override \[\]", compose, flags=re.MULTILINE)
+
+
+@pytest.fixture
+async def library(monkeypatch, tmp_path):
+    """A clean benchmark library in the test database, with stubbed OCR and embeddings, and floor 0.0 so every question is answered."""
+    import hashlib
+
+    from sqlalchemy import delete
+
+    from app.dependencies import async_session
+    from app.models.base import User
+    from app.services import embedding_service, rag_service
+
+    def embed(text):
+        vector = [0.0] * 1536
+        for word in text.lower().split():
+            vector[int(hashlib.md5(word.encode()).hexdigest(), 16) % 1536] += 1.0
+        norm = sum(v * v for v in vector) ** 0.5 or 1.0
+        return [v / norm for v in vector]
+
+    token = uuid.uuid4().hex[:8]
+
+    def email_for(profile):
+        return f"retrieval-eval-{profile}-{token}@example.invalid"
+
+    monkeypatch.setenv("ALLOW_EVAL_SEED", "true")
+    monkeypatch.setattr(embedding_service, "get_embeddings", lambda texts: [embed(t) for t in texts])
+    monkeypatch.setattr(embedding_service, "get_embedding", embed)
+    corpus = ev.RETRIEVAL_DIR / "corpus"
+    texts = {path.name.split("-", 1)[0]: path.read_text(encoding="utf-8") for path in corpus.glob("D*.txt")}
+    await ev.ingest("clean", corpus, ev.RETRIEVAL_DIR / "build", ev.RETRIEVAL_DIR / "manifest.json", tmp_path,
+                    lambda path: texts[path.stem], email_for)
+    (tmp_path / "calibration.json").write_text(json.dumps({"mode": "hybrid", "chosen_floor": 0.0}), encoding="utf-8")
+    sleeps = []
+
+    async def record_sleep(seconds):
+        sleeps.append(seconds)
+
+    monkeypatch.setattr(ev.asyncio, "sleep", record_sleep)
+
+    class Library:
+        pass
+
+    lib = Library()
+    lib.questions, lib.output, lib.email_for, lib.sleeps, lib.rag_service = ev.load_questions(), tmp_path, email_for, sleeps, rag_service
+    try:
+        yield lib
+    finally:
+        async with async_session() as db:
+            await db.execute(delete(User).where(User.email == email_for("clean")))
+            await db.commit()
+
+
+def _gemini_stub(monkeypatch, rag_service, fail_for=(), per_day_at=None):
+    """Replace the Gemini writer. Calls are numbered from 1; `fail_for` lists calls that hit a per-minute 429."""
+    calls = []
+
+    def stub(question, context, history=None):
+        calls.append(question)
+        number = len(calls)
+        if number == per_day_at:
+            raise Exception("429 RESOURCE_EXHAUSTED quotaId 'GenerateRequestsPerDayPerProjectPerModel-FreeTier'")
+        if number in fail_for:
+            raise Exception("429 RESOURCE_EXHAUSTED quotaId 'GenerateRequestsPerMinutePerProjectPerModel-FreeTier'")
+        return f"Answer {number}"
+
+    monkeypatch.setattr(rag_service, "_generate_answer_gemini", stub)
+    return calls
+
+
+def _saved_rows(output):
+    return [json.loads(line) for line in (output / "answers_gemini.jsonl").read_text(encoding="utf-8").splitlines()]
+
+
+async def test_resume_asks_only_the_failed_rows(library, monkeypatch):
+    calls = _gemini_stub(monkeypatch, library.rag_service, fail_for={2, 5, 9})
+    first = await ev.run_answers("gemini", 0.0, library.questions, library.output, library.email_for)
+    invalid = {r["question_id"] for r in first if r["invalid_reason"]}
+    assert len(invalid) == 3 and len(first) == 40
+    kept = {r["question_id"]: r for r in first if r["question_id"] not in invalid}
+
+    calls = _gemini_stub(monkeypatch, library.rag_service)  # the rate limit has passed
+    library.sleeps.clear()
+    resumed = await ev.run_answers("gemini", 0.0, library.questions, library.output, library.email_for,
+                                   pace_seconds=15, resume=True)
+
+    assert len(calls) == 3 and len(resumed) == 40
+    assert library.sleeps == [15, 15]  # between the three re-asked calls only
+    assert not any(r["invalid_reason"] for r in resumed)
+    assert [r["question_id"] for r in resumed] == [q["id"] for q in library.questions if q["split"] == "test"]
+    for row in resumed:
+        if row["question_id"] in kept:
+            assert row == kept[row["question_id"]]  # the kept rows come back unchanged
+    assert _saved_rows(library.output) == resumed
+
+
+async def test_resume_needs_an_earlier_run(library, monkeypatch):
+    _gemini_stub(monkeypatch, library.rag_service)
+
+    with pytest.raises(RuntimeError, match="nothing to resume"):
+        await ev.run_answers("gemini", 0.0, library.questions, library.output, library.email_for, resume=True)
+
+
+async def test_a_daily_quota_error_stops_the_run_and_keeps_the_completed_rows(library, monkeypatch):
+    calls = _gemini_stub(monkeypatch, library.rag_service, per_day_at=4)
+
+    with pytest.raises(RuntimeError, match="Daily quota"):
+        await ev.run_answers("gemini", 0.0, library.questions, library.output, library.email_for)
+
+    assert len(calls) == 4  # it stopped at the fourth call, not after the remaining questions
+    saved = _saved_rows(library.output)
+    assert len(saved) == 3 and not any(r["invalid_reason"] for r in saved)
+
+    calls.clear()
+    monkeypatch.setattr(library.rag_service, "_generate_answer_gemini", lambda *args: "Later answer")
+    resumed = await ev.run_answers("gemini", 0.0, library.questions, library.output, library.email_for, resume=True)
+    assert len(resumed) == 40 and not any(r["invalid_reason"] for r in resumed)
+    assert [r["answer"] for r in resumed[:3]] == [r["answer"] for r in saved]  # the saved rows were kept
+
+
+async def test_a_per_minute_error_does_not_stop_the_run(library, monkeypatch):
+    calls = _gemini_stub(monkeypatch, library.rag_service, fail_for={1, 2})
+
+    records = await ev.run_answers("gemini", 0.0, library.questions, library.output, library.email_for)
+
+    assert len(records) == 40 and len(calls) >= 3
+    assert sum(1 for r in records if r["invalid_reason"]) == 2
+    assert len(_saved_rows(library.output)) == 40

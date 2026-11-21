@@ -331,3 +331,34 @@ def test_empty_gemini_reply_is_a_writer_failure(monkeypatch, reply):
     result = rag_service.generate_answer("Q", "Context", writer="gemini")
     assert result.text == "" and result.invalid_reason == "error: Gemini returned no text"
     assert isinstance(result.text, str)
+
+
+def test_thinking_is_only_turned_off_for_gemini_25_models(monkeypatch):
+    # gemini-3.x models reject thinking_budget (400 INVALID_ARGUMENT), and gemini-3.5-flash-lite does not think by default.
+    from app.services import categorisation_service
+
+    answer_calls, categorise_calls = [], []
+    client = SimpleNamespace(models=SimpleNamespace(generate_content=lambda **kw: (
+        answer_calls.append(kw) or SimpleNamespace(text="m")
+    )))
+    monkeypatch.setattr(retry, "with_retry", lambda fn, **kwargs: fn())
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "key")
+
+    class Models:
+        def generate_content(self, **kwargs):
+            categorise_calls.append(kwargs)
+            return SimpleNamespace(text='{"brand":"Sony","model":"A1","document_type":"Guide","suggested_title":"Sony A1"}')
+
+    for model, expected in [("gemini-2.5-flash", True), ("gemini-2.5-flash-lite", True), ("gemini-3.5-flash-lite", False)]:
+        answer_calls.clear()
+        categorise_calls.clear()
+        monkeypatch.setattr(settings, "GEMINI_MODEL", model)
+        monkeypatch.setattr(genai, "Client", lambda **kwargs: client)
+        rag_service._generate_answer_gemini("Q", "Context")
+        monkeypatch.setattr(genai, "Client", lambda **kwargs: SimpleNamespace(models=Models()))
+        categorisation_service._categorise_gemini("setup")
+
+        assert ("thinking_config" in answer_calls[0]["config"]) is expected, model
+        assert ("thinking_config" in categorise_calls[0]["config"]) is expected, model
+        assert answer_calls[0]["config"]["temperature"] == 0.0  # temperature 0 stays for every model
+        assert answer_calls[0]["config"]["max_output_tokens"] == rag_service.ANSWER_MAX_TOKENS

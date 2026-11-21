@@ -683,24 +683,56 @@ def _sha1(text: str) -> str:
     return hashlib.sha1(text.encode("utf-8")).hexdigest()  # noqa: S324 - an identifier, not security
 
 
-async def run_answers(writer: str, floor: float, questions: list[dict], output: Path, email_for=_email) -> list[dict]:
-    """Ask's own path for every held-out question on the clean profile, with the chosen writer."""
+def _write_answer_rows(output: Path, writer: str, rows: list[dict]) -> None:
+    output.mkdir(parents=True, exist_ok=True)
+    with (output / f"answers_{writer}.jsonl").open("w", encoding="utf-8", newline="\n") as handle:
+        for row in rows:
+            handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+
+async def run_answers(
+    writer: str, floor: float, questions: list[dict], output: Path, email_for=_email, pace_seconds: float = 0.0,
+    resume: bool = False,
+) -> list[dict]:
+    """Ask's own path for every held-out question on the clean profile, with the chosen writer.
+
+    `pace_seconds` waits between writer calls, outside the timed section, for a hosted writer's rate limit.
+    Each row is saved as soon as it is done. A daily-quota error stops the run at once with the finished rows
+    kept. With `resume`, rows that are valid, or were declined at the floor, are kept as they are and only the
+    missing and invalid ones are asked again.
+    """
     require_seed_flag()
     check_floor(output, floor)
     if (output / "ratings_rater1.csv").exists():
         raise RuntimeError("Rating has started; answers are frozen. See RUN.md for a deviation.")
+    held_out = [q for q in questions if q["split"] == "test"]
+    existing: dict[str, dict] = {}
+    if resume:
+        path = output / f"answers_{writer}.jsonl"
+        if not path.exists():
+            raise RuntimeError(f"{path} does not exist; there is nothing to resume")
+        existing = {row["question_id"]: row for row in (json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x.strip())}
     from app.dependencies import async_session
     from app.services import rag_service
     from app.services.retrieval import retrieve
 
-    records = []
+    done: dict[str, dict] = dict(existing)  # question id -> row; rows still to be redone stay until replaced
+
+    def save() -> None:
+        _write_answer_rows(output, writer, [done[q["id"]] for q in held_out if q["id"] in done])
+
+    calls = 0
     async with async_session() as db:
         user_id = await _user_id(db, "clean", create=False, email_for=email_for)
         codes = await _document_codes(db, user_id)
-        for q in (q for q in questions if q["split"] == "test"):
+        for q in held_out:
+            kept = existing.get(q["id"])
+            if kept is not None and not (kept["answered"] and kept["invalid_reason"]):
+                continue
             result = await retrieve(db, user_id, q["question"], mode="hybrid", floor=floor)
             record = {"question_id": q["id"], "writer": writer, "answered": False, "sources": [],
                       "latency_ms": 0, "prompt_tokens": None, "invalid_reason": None, "model": None}
+            quota_error = None
             if result.outcome == "no_documents":
                 record["answer"] = "I don't have any documents to answer from."
             elif result.outcome == "not_found":
@@ -708,6 +740,9 @@ async def run_answers(writer: str, floor: float, questions: list[dict], output: 
             else:
                 top = [rag_service._passage_dict(p) for p in result.passages]
                 context = await rag_service.build_context(db, top)
+                if pace_seconds and calls:
+                    await asyncio.sleep(pace_seconds)
+                calls += 1
                 answer = await asyncio.to_thread(rag_service.generate_answer, q["question"], context, None, top, writer)
                 record.update(
                     answer=answer.text, answered=True, latency_ms=answer.latency_ms, prompt_tokens=answer.prompt_tokens,
@@ -718,11 +753,18 @@ async def run_answers(writer: str, floor: float, questions: list[dict], output: 
                         for p in result.passages
                     ],
                 )
-            records.append(record)
-    output.mkdir(parents=True, exist_ok=True)
-    with (output / f"answers_{writer}.jsonl").open("w", encoding="utf-8", newline="\n") as handle:
-        for record in records:
-            handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+                if "PerDay" in (answer.error_detail or ""):
+                    quota_error = answer.error_detail
+            if quota_error:
+                save()
+                finished = sum(1 for qid, row in done.items() if not (row["answered"] and row["invalid_reason"]))
+                raise RuntimeError(
+                    f"Daily quota exhausted at {q['id']} after {finished} finished rows (the failed row was not kept). "
+                    "The finished rows are saved; run again with --resume after the quota resets."
+                )
+            done[q["id"]] = record
+            save()
+    records = [done[q["id"]] for q in held_out]
     write_rating_files(output, questions)
     return records
 
@@ -851,6 +893,14 @@ def main(argv: list[str] | None = None) -> int:
         if name == "answers":
             command.add_argument("--writer", choices=("ollama", "groq", "gemini"), required=True)
             command.add_argument("--floor", type=float, required=True)
+            command.add_argument(
+                "--resume", action="store_true",
+                help="keep valid and declined rows from an earlier run and ask only the missing and invalid ones",
+            )
+            command.add_argument(
+                "--pace-seconds", type=float, default=0.0,
+                help="wait this long between writer calls (a hosted writer's rate limit); default 0",
+            )
     args = parser.parse_args(argv)
     questions = load_questions(args.questions)
 
@@ -864,7 +914,7 @@ def main(argv: list[str] | None = None) -> int:
     elif args.command == "calibrate":
         return calibrate(load_rows(args.output / "retrieval_rows.csv"), questions, args.output)
     elif args.command == "answers":
-        records = asyncio.run(run_answers(args.writer, args.floor, questions, args.output))
+        records = asyncio.run(run_answers(args.writer, args.floor, questions, args.output, pace_seconds=args.pace_seconds, resume=args.resume))
         invalid = sum(1 for r in records if r["invalid_reason"])
         print(f"Wrote {len(records)} answers from {args.writer} ({invalid} invalid).")
     else:

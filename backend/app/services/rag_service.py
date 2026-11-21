@@ -200,6 +200,8 @@ class AnswerResult:
     latency_ms: int
     prompt_tokens: int | None
     invalid_reason: str | None
+    # The error's own message for a failed forced writer (never written to the benchmark results).
+    error_detail: str | None = None
 
 
 def _default_writer() -> Literal["ollama", "groq", "gemini"] | None:
@@ -267,7 +269,7 @@ def generate_answer(
         latency_ms = round((time.perf_counter() - started) * 1000)
         if forced:
             reason = str(error) if isinstance(error, RuntimeError) else type(error).__name__
-            return AnswerResult("", chosen, model, latency_ms, None, f"error: {reason}")
+            return AnswerResult("", chosen, model, latency_ms, None, f"error: {reason}", str(error)[:500])
         logger.warning("answer_writer_failed writer=ollama error=%s", type(error).__name__)
         return AnswerResult(
             _no_key_answer(context, passages, LOCAL_MODEL_FAILED_HEADER), None, None, latency_ms, None, None
@@ -356,6 +358,15 @@ def _generate_answer_groq(question: str, context: str, history: list[ChatTurn] |
     return response.choices[0].message.content
 
 
+def gemini_thinking_config(model: str) -> dict:
+    """Config that turns thinking off, for the models that allow a thinking budget.
+
+    gemini-2.5 models think by default, and thinking tokens count against the output cap. gemini-3.x models
+    reject `thinking_budget` (400 INVALID_ARGUMENT) and gemini-3.5-flash-lite does not think by default, so they get none.
+    """
+    return {"thinking_config": {"thinking_budget": 0}} if model.startswith("gemini-2.5") else {}
+
+
 def _generate_answer_gemini(question: str, context: str, history: list[ChatTurn] | None = None) -> str:
     from google import genai
 
@@ -384,8 +395,7 @@ def _generate_answer_gemini(question: str, context: str, history: list[ChatTurn]
             "system_instruction": ANSWER_SYSTEM_PROMPT,
             "temperature": ANSWER_TEMPERATURE,
             "max_output_tokens": ANSWER_MAX_TOKENS,
-            # gemini-2.5 models think by default, and thinking tokens count against the output cap.
-            "thinking_config": {"thinking_budget": 0},
+            **gemini_thinking_config(settings.GEMINI_MODEL),
         },
     ), label="gemini.chat")
 
