@@ -68,6 +68,7 @@ describe('UploadPage', () => {
 
     await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ['documents'] }))
     expect(queryClient.getQueryState(['documents'])?.isInvalidated).toBe(true)
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['overview'] })
   })
 })
 

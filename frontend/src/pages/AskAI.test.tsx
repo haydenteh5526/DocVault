@@ -118,7 +118,7 @@ describe('a reminder proposal made on Ask (L-1)', () => {
     )
     await user.type(await screen.findByPlaceholderText('Message DocBot'), 'Remind me before the bill is due{Enter}')
     await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ['document', 'doc-1'] }))
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['document-list-status'] })
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['overview'] })
   })
 })
 

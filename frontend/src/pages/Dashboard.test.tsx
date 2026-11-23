@@ -269,7 +269,7 @@ describe("DocBot's check", () => {
     expect((await screen.findAllByText(message)).length).toBeGreaterThan(0)
     expect(live()).toHaveTextContent(message)
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['documents'] })
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['document-list-status'] })
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['overview'] })
     // A bill page opened earlier is cached for 30 s and would still say "No reminder yet".
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['document'] })
   })

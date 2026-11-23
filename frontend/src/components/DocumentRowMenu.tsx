@@ -34,7 +34,7 @@ export function DocumentRowMenu({ doc, onPreview, onRename, onToggleFavourite, o
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['documents'] }),
         queryClient.invalidateQueries({ queryKey: ['document', doc.id] }),
-        queryClient.invalidateQueries({ queryKey: ['document-list-status'] }),
+        queryClient.invalidateQueries({ queryKey: ['overview'] }),
         queryClient.invalidateQueries({ queryKey: ['warranties'] }),
       ])
       toast('Details updated.')

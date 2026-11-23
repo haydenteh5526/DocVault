@@ -124,6 +124,8 @@ export default function Dashboard() {
   const warranties = useQuery({ queryKey: ['warranties'], queryFn: getWarranties })
   // A warranty row shows its document's title and links to it, so a delete or rename must refresh it.
   const refreshWarranties = () => queryClient.invalidateQueries({ queryKey: ['warranties'] })
+  // DocBot, Documents and the bell read the overview, so every write that changes it refreshes it.
+  const refreshOverview = () => queryClient.invalidateQueries({ queryKey: ['overview'] })
   const warrantyRows = useMemo(() => warrantiesEndingSoon(warranties.data ?? [], new Date()), [warranties.data])
   const [checking, setChecking] = useState(false)
   async function checkNow() {
@@ -147,7 +149,7 @@ export default function Dashboard() {
     // The check may have proposed a reminder, so the lists, the statuses and any bill page already opened are read again.
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ['documents'] }),
-      queryClient.invalidateQueries({ queryKey: ['document-list-status'] }),
+      queryClient.invalidateQueries({ queryKey: ['overview'] }),
       queryClient.invalidateQueries({ queryKey: ['document'] }),
     ])
     setChecking(false)
@@ -190,11 +192,12 @@ export default function Dashboard() {
       if (!cancelled) {
         await deleteDocument(id)
         void refreshWarranties()
+        void refreshOverview()
       }
     }, 5000)
     toast(`"${doc?.title || 'Document'}" deleted`, 'info', {
       label: 'Undo',
-      onClick: () => { cancelled = true; clearTimeout(timer); if (doc) setDocs(docs => [...docs, doc]) },
+      onClick: () => { cancelled = true; clearTimeout(timer); if (doc) setDocs(docs => [...docs, doc]); void refreshOverview() },
     })
   }
 
@@ -211,6 +214,7 @@ export default function Dashboard() {
     const ids = [...selected]
     await bulkDeleteDocuments(ids)
     void refreshWarranties()
+    void refreshOverview()
     setDocs(docs => docs.filter(d => !selected.has(d.id)))
     setSelected(new Set())
     toast(`${ids.length} document${ids.length > 1 ? 's' : ''} deleted`)
@@ -268,6 +272,7 @@ export default function Dashboard() {
     try {
       await renameDocument(docId, name)
       void refreshWarranties()
+      void refreshOverview()
       setDocs(docs => docs.map(d => d.id === docId ? { ...d, title: name } : d))
       setRenamingDoc(null)
       toast('Document renamed')
@@ -280,6 +285,7 @@ export default function Dashboard() {
   async function handleToggleFavourite(docId: string) {
     const result = await toggleFavourite(docId)
     setDocs(docs => docs.map(d => d.id === docId ? { ...d, is_favourite: result.is_favourite } : d))
+    void refreshOverview()
   }
 
   function handleDragOverFolder(e: React.DragEvent, folderId: string) {
@@ -292,6 +298,7 @@ export default function Dashboard() {
       const categoryId = folderId === '__root__' ? null : folderId
       await moveToCategory(dragDocId, categoryId)
       setDocs(docs => docs.map(d => d.id === dragDocId ? { ...d, category_id: categoryId } : d))
+      void refreshOverview()
       const folderName = folderId === '__root__' ? 'All Documents' : categories.find(c => c.id === folderId)?.name || 'folder'
       toast(`Moved to ${folderName}`)
     }
@@ -368,6 +375,7 @@ export default function Dashboard() {
   async function retryProcessing(id: string) {
     try {
       await retryDocumentProcessing(id)
+      void refreshOverview()
       await docsQuery.refetch()
     } catch {toast('Could not retry processing. Try again.', 'error')}
   }

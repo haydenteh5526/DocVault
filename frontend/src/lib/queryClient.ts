@@ -17,6 +17,6 @@ export const queryClient = new QueryClient({
   },
 })
 
-// The Documents list keeps each document's status; refresh it when a document's own page changes it.
+// Every surface reads the overview; refresh it when a document's own page changes what it shows.
 const stopStatusSync = syncDocumentStatus(queryClient)
 if (import.meta.hot) import.meta.hot.dispose(stopStatusSync)
