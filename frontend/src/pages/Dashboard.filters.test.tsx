@@ -5,7 +5,8 @@ import { render, screen, cleanup, within, waitFor } from '@testing-library/react
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { getDocuments, getDocument, deleteDocument, toggleFavourite, type Document } from '@/lib/api'
+import { getDocuments, getOverview, deleteDocument, toggleFavourite, type Document, type DocumentStatusInfo } from '@/lib/api'
+import { attentionFixture, overviewFixture, statusFixture } from '@/lib/overviewFixture'
 import { ToastProvider } from '@/components/Toast'
 import { DocumentStatus, statusLabel } from '@/components/DocumentStatus'
 import Dashboard from './Dashboard'
@@ -15,7 +16,7 @@ vi.mock('@/lib/api', async importOriginal => {
   return {
     ...actual,
     getDocuments: vi.fn(),
-    getDocument: vi.fn(),
+    getOverview: vi.fn(),
     getWarranties: vi.fn(async () => []),
     searchDocuments: vi.fn(async () => ({ results: [] })),
     getCategories: vi.fn(async () => []),
@@ -23,6 +24,7 @@ vi.mock('@/lib/api', async importOriginal => {
     toggleFavourite: vi.fn(async () => ({ is_favourite: true })),
   }
 })
+vi.mock('@/lib/auth', () => ({ useAuth: () => ({ accountId: 'a1' }) }))
 
 const review = {
   amount_due: { value: '123.47', sources: [] },
@@ -55,6 +57,16 @@ const records = {
   r2: doc('r2', 'Groceries receipt', 'receipt'),
 }
 const eight = Object.values(records)
+// What the server says about the same eight documents.
+const overview = overviewFixture({
+  attention: [
+    attentionFixture('reminder_pending', 'b2', 'November gas bill'),
+    attentionFixture('bill_unconfirmed', 'b1', 'October electricity bill'),
+  ],
+  statuses: Object.fromEntries(eight.map(d => [d.id, statusFixture('Ready')])),
+})
+overview.statuses.b1 = statusFixture('Needs confirming', 'attention')
+overview.statuses.b2 = statusFixture('Reminder awaiting approval', 'attention')
 
 function mediaAt(width: number) {
   window.matchMedia = vi.fn((query: string) => {
@@ -93,7 +105,7 @@ async function choose(user: ReturnType<typeof userEvent.setup>, facet: string, o
 beforeEach(() => {
   mediaAt(1024)
   vi.mocked(getDocuments).mockResolvedValue({ documents: eight, total: 8 })
-  vi.mocked(getDocument).mockImplementation(async id => records[id as keyof typeof records])
+  vi.mocked(getOverview).mockResolvedValue(overview)
   Element.prototype.scrollIntoView = vi.fn()
 })
 
@@ -125,7 +137,7 @@ describe('the Documents worklist', () => {
     const user = userEvent.setup()
     renderDashboard()
     await screen.findByRole('link', { name: 'Kettle receipt' })
-    await waitFor(() => expect(getDocument).toHaveBeenCalledTimes(8))
+    await screen.findByText('Reminder awaiting approval', { selector: 'td *' })
     expect(rows()).toHaveLength(8)
     await choose(user, 'status', /Needs confirming/)
     expect(rows()).toHaveLength(1)
@@ -145,7 +157,7 @@ describe('the Documents worklist', () => {
     const user = userEvent.setup()
     renderDashboard()
     await screen.findByRole('link', { name: 'Kettle receipt' })
-    await waitFor(() => expect(getDocument).toHaveBeenCalledTimes(8))
+    await screen.findByText('Reminder awaiting approval', { selector: 'td *' })
     await choose(user, 'type', /^Bill/)
     await choose(user, 'status', /Reminder awaiting approval/)
     expect(rows()).toHaveLength(1)
@@ -269,26 +281,28 @@ describe('the row menu', () => {
 })
 
 describe('statusLabel', () => {
-  const states: [string, Document, Document | undefined][] = [
+  const states: [string, Document, DocumentStatusInfo | undefined][] = [
     ['failed', doc('x', 'x', 'bill', { processing_status: 'failed' }), undefined],
     ['reading', doc('x', 'x', 'bill', { processing_status: 'processing' }), undefined],
     ['checking', doc('x', 'x', 'bill'), undefined],
-    ['reminder', doc('x', 'x', 'bill'), records.b2],
-    ['split out of date', doc('x', 'x', 'bill'), doc('x', 'x', 'bill', { bill_split: { stale: true } })],
-    ['needs confirming', doc('x', 'x', 'bill'), records.b1],
-    ['confirmed', doc('x', 'x', 'bill'), doc('x', 'x', 'bill', { confirmed_bill: { ...confirmed, revision_number: 3 } })],
-    ['ready', doc('x', 'x', 'lease'), records.l1],
+    ['reminder', doc('x', 'x', 'bill'), statusFixture('Reminder awaiting approval', 'attention')],
+    ['split out of date', doc('x', 'x', 'bill'), statusFixture('Split out of date', 'attention')],
+    ['needs confirming', doc('x', 'x', 'bill'), statusFixture('Needs confirming', 'attention')],
+    ['confirmed', doc('x', 'x', 'bill'), statusFixture('Confirmed · revision 3')],
+    ['ready', doc('x', 'x', 'lease'), statusFixture('Ready')],
   ]
 
-  it.each(states)('matches what DocumentStatus shows: %s', (_name, document, detail) => {
-    const { container } = render(<DocumentStatus doc={document} detail={detail} />)
-    expect(container.textContent).toBe(statusLabel(document, detail))
+  it.each(states)('matches what DocumentStatus shows: %s', (_name, document, status) => {
+    const { container } = render(<DocumentStatus doc={document} status={status} />)
+    expect(container.textContent).toBe(statusLabel(document, status))
     cleanup()
   })
 
-  it('names the states', () => {
+  it('prints the label the server gives, and the list state while a file is being read', () => {
     expect(statusLabel(states[3][1], states[3][2])).toBe('Reminder awaiting approval')
     expect(statusLabel(states[6][1], states[6][2])).toBe('Confirmed · revision 3')
     expect(statusLabel(states[2][1], states[2][2])).toBe('Checking status')
+    expect(statusLabel(states[1][1], statusFixture('Ready'))).toBe('Reading the text')
+    expect(statusLabel(states[0][1], statusFixture('Ready'))).toBe('Could not read this file')
   })
 })

@@ -1,19 +1,19 @@
-import { useBillRecords } from '@/lib/useBillRecords'
+import { useOverview } from '@/lib/useOverview'
+import { attentionReasonText, attentionTarget } from '@/lib/attention'
 import { useTransitionNavigate } from '@/lib/useTransitionNavigate'
 import { lazy, Suspense, useEffect, useState, useMemo, useRef } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Trash2, FolderOpen, FolderPlus, Upload, Pencil, Star, Search } from 'lucide-react'
-import { attentionReason, DocumentStatus, statusLabel } from '@/components/DocumentStatus'
+import { DocumentStatus, statusLabel } from '@/components/DocumentStatus'
 import { DocumentRowMenu } from '@/components/DocumentRowMenu'
 import { FacetFilter } from '@/components/FacetFilter'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { ApiError, checkBillsNow, getWarranties, retryDocumentProcessing, getDocuments, searchDocuments, deleteDocument, bulkDeleteDocuments, getCategories, createCategory, renameCategory, deleteCategory, moveToCategory, toggleFavourite, renameDocument, type Document, type Warranty } from '@/lib/api'
+import { ApiError, checkBillsNow, retryDocumentProcessing, getDocuments, searchDocuments, deleteDocument, bulkDeleteDocuments, getCategories, createCategory, renameCategory, deleteCategory, moveToCategory, toggleFavourite, renameDocument, type AttentionItem, type Document } from '@/lib/api'
 import { useToast } from '@/components/Toast'
-import { formatBillDate } from '@/components/BillReview'
 import { ASSISTANT_NAME } from '@/lib/assistant'
 const AnalyticsWidgets = lazy(() => import('@/components/AnalyticsWidgets').then(({ AnalyticsWidgets }) => ({ default: AnalyticsWidgets })))
 import { DocumentPreviewModal } from '@/components/DocumentPreviewModal'
@@ -23,20 +23,13 @@ type SortDir = 'asc' | 'desc'
 type ViewMode = 'grid' | 'list'
 type FileFilter = 'all' | 'pdf' | 'image'
 
-const WARRANTY_WINDOW_DAYS = 30
-const MAX_WARRANTY_ROWS = 2
+const MAX_ATTENTION_ROWS = 3
 
-/** Warranties ending today or within 30 days, soonest first, at most two. Dates are whole days, so no clock-time or zone maths. */
-function warrantiesEndingSoon(warranties: Warranty[], now: Date) {
-  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())
-  return warranties
-    .filter((w): w is Warranty & { expiry_date: string } => !!w.expiry_date)
-    .filter(w => {
-      const days = (Date.parse(w.expiry_date.slice(0, 10)) - today) / 86_400_000
-      return days >= 0 && days <= WARRANTY_WINDOW_DAYS
-    })
-    .sort((a, b) => a.expiry_date.localeCompare(b.expiry_date))
-    .slice(0, MAX_WARRANTY_ROWS)
+/** The panel's action for an attention item (kept copy: docbot.spec.ts clicks "Open bill"). */
+function attentionAction(item: AttentionItem) {
+  if (item.kind === 'bill_unconfirmed') return 'Review and confirm'
+  if (item.kind === 'reminder_pending' || item.kind === 'split_stale') return 'Open bill'
+  return 'Open'
 }
 
 function checkMessage(proposed: number) {
@@ -117,16 +110,14 @@ export default function Dashboard() {
 
   const search = useQuery({queryKey:['document-search', query], queryFn:() => searchDocuments(query), enabled:!!query})
   const excerpts = useMemo(() => new Map((search.data?.results ?? []).filter(r => r.similarity === 1 || r.chunk_text.toLocaleLowerCase().includes(query.toLocaleLowerCase())).map(r => [r.document_id, r.chunk_text.replace(/<\/?b>/gi,'')])), [search.data,query])
-  // Every complete document is checked: the type the categoriser gives does not say whether a bill review exists. The result is kept for 30 s and refreshed when a document's own page changes it (lib/documentStatusSync).
-  const details = useBillRecords(allDocs)
-  const stateOf = (doc: Document) => details.data?.[doc.id] ?? (doc.bill_review !== undefined ? doc : undefined)
-  const attention = allDocs.map(doc => ({doc,reason:attentionReason(stateOf(doc))})).filter(row => row.reason).slice(0,3)
-  const warranties = useQuery({ queryKey: ['warranties'], queryFn: getWarranties })
-  // A warranty row shows its document's title and links to it, so a delete or rename must refresh it.
+  // Every status and every attention row come from the owner's overview, the same answer DocBot and the bell read.
+  const overview = useOverview()
+  const statusOf = (doc: Document) => overview.data?.statuses[doc.id]
+  const attention = (overview.data?.attention ?? []).slice(0, MAX_ATTENTION_ROWS)
+  // The Warranties page shows each document's title, so a delete or rename must refresh it.
   const refreshWarranties = () => queryClient.invalidateQueries({ queryKey: ['warranties'] })
   // DocBot, Documents and the bell read the overview, so every write that changes it refreshes it.
   const refreshOverview = () => queryClient.invalidateQueries({ queryKey: ['overview'] })
-  const warrantyRows = useMemo(() => warrantiesEndingSoon(warranties.data ?? [], new Date()), [warranties.data])
   const [checking, setChecking] = useState(false)
   async function checkNow() {
     if (checking) return
@@ -169,6 +160,10 @@ export default function Dashboard() {
   useEffect(() => {
     const docs = docsQuery.data
     if (!docs) return
+    // A document finished reading: its status and any attention it raises are in the overview now.
+    if (docs.some(d => { const prev = prevStatusRef.current[d.id]; return prev && prev !== d.processing_status && (d.processing_status === 'complete' || d.processing_status === 'failed') })) {
+      void queryClient.invalidateQueries({ queryKey: ['overview'] })
+    }
     docs.forEach(d => {
       const prev = prevStatusRef.current[d.id]
       if (prev && prev !== 'complete' && d.processing_status === 'complete') {
@@ -179,7 +174,7 @@ export default function Dashboard() {
       }
     })
     prevStatusRef.current = Object.fromEntries(docs.map(d => [d.id, d.processing_status || '']))
-  }, [docsQuery.data, toast])
+  }, [docsQuery.data, toast, queryClient])
 
   async function handleDelete(id: string) {
     const doc = allDocs.find(d => d.id === id)
@@ -326,7 +321,7 @@ export default function Dashboard() {
 
   // The text of a document's status, as a filter value: "Confirmed · revision 2" counts as "Confirmed", and a document still being checked has none.
   const statusFacetOf = (doc: Document): string | null => {
-    const label = statusLabel(doc, stateOf(doc))
+    const label = statusLabel(doc, statusOf(doc))
     return label === 'Checking status' ? null : label.startsWith('Confirmed') ? 'Confirmed' : label
   }
   const statusCounts = new Map<string, number>()
@@ -361,7 +356,7 @@ export default function Dashboard() {
 
     return docs
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [baseDocs, statusFacet, typeFacet, sortKey, sortDir, details.data])
+  }, [baseDocs, statusFacet, typeFacet, sortKey, sortDir, overview.data])
   const totalDocs = allDocs.length
 
   // Distinct document types present in the collection, capitalised as the old select did, in alphabetical order.
@@ -422,13 +417,10 @@ export default function Dashboard() {
         <h2 id="attention-title" className="font-semibold">Needs attention</h2>
         <Button variant="ghost" size="sm" onClick={() => void checkNow()} disabled={checking}>Check now</Button>
       </div>
-      {attention.length || warrantyRows.length ? <ul className="mt-2 divide-y">{attention.map(({doc,reason}) => <li key={doc.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
-        <span><strong className="block font-medium">{doc.title}</strong><span className="text-attention">{reason}</span></span>
-        <Link className="underline underline-offset-4" to={'/app/documents/' + doc.id}>{reason === 'Needs confirming' ? 'Review and confirm' : 'Open bill'}</Link>
-      </li>)}{warrantyRows.map(w => <li key={'warranty-' + w.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
-        <span><strong className="block font-medium">{w.document_title}</strong><span className="text-attention">Warranty ends {formatBillDate(w.expiry_date.slice(0, 10))}</span></span>
-        <Link className="underline underline-offset-4" to={'/app/documents/' + w.document_id}>Open</Link>
-      </li>)}</ul> : <p className="mt-1 text-sm text-muted-foreground">{details.isError ? 'Could not check document status.' : details.isFetching ? 'Checking documents…' : 'Nothing needs your attention.'}</p>}
+      {attention.length ? <ul className="mt-2 divide-y">{attention.map(item => <li key={item.kind + '-' + item.document_id + '-' + (item.proposal_id ?? '')} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
+        <span><strong className="block font-medium">{item.title}</strong><span className="text-attention">{attentionReasonText(item)}</span></span>
+        <Link className="underline underline-offset-4" to={attentionTarget(item)}>{attentionAction(item)}</Link>
+      </li>)}</ul> : <p className="mt-1 text-sm text-muted-foreground">{overview.data ? 'Nothing needs your attention.' : overview.isError ? 'Could not check document status.' : 'Checking documents…'}</p>}
     </section>}
     <div className="mb-4 flex flex-wrap items-center gap-2">
       <div className="relative min-w-[min(100%,16rem)] flex-1"><Search className="absolute top-3 left-3 text-muted-foreground" size={18}/>
@@ -481,7 +473,7 @@ export default function Dashboard() {
         </div></TableCell>
         <TableCell className="whitespace-nowrap text-muted-foreground">{doc.document_type}</TableCell>
         <TableCell className="whitespace-nowrap text-muted-foreground"><time dateTime={doc.created_at}>{dateOf(doc)}</time></TableCell>
-        <TableCell><div className="flex flex-wrap items-center gap-2"><DocumentStatus doc={doc} detail={stateOf(doc)}/>{retryButton(doc)}</div></TableCell>
+        <TableCell><div className="flex flex-wrap items-center gap-2"><DocumentStatus doc={doc} status={statusOf(doc)}/>{retryButton(doc)}</div></TableCell>
         <TableCell className="text-right">{rowMenu(doc)}</TableCell>
       </TableRow>)}</TableBody>
     </Table>) : <ul className={viewMode === 'grid' ? 'grid gap-3 sm:grid-cols-2 xl:grid-cols-3' : 'divide-y border-y'}>
@@ -494,7 +486,7 @@ export default function Dashboard() {
             {titleBlock(doc, true)}
           </div>
           <p className="text-[13px] text-muted-foreground">{doc.document_type && <><span>{doc.document_type}</span> · </>}<time dateTime={doc.created_at}>{dateOf(doc)}</time></p>
-          <div className="mb-1 mt-1 flex flex-wrap items-center gap-2"><DocumentStatus doc={doc} detail={stateOf(doc)}/>{retryButton(doc)}</div>
+          <div className="mb-1 mt-1 flex flex-wrap items-center gap-2"><DocumentStatus doc={doc} status={statusOf(doc)}/>{retryButton(doc)}</div>
         </div>
         {rowMenu(doc)}
       </li>)}

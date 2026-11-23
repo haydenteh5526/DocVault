@@ -1,29 +1,23 @@
-import type { Document } from '@/lib/api'
+import type { Document, DocumentStatusInfo, StatusTone } from '@/lib/api'
 import { StatusTag } from './StatusTag'
-export function attentionReason(detail?: Document): string | null {
-  if (detail?.reminder_proposals?.some(p => p.status === 'pending' && !p.inputs_changed)) return 'Reminder awaiting approval'
-  if (detail?.bill_split?.stale) return 'Split out of date'
-  if (detail?.bill_review && !detail.confirmed_bill) return 'Needs confirming'
-  return null
-}
 
-type Tone = 'neutral' | 'attention' | 'danger'
-
-function statusOf(doc: Document, detail?: Document): { label: string; tone: Tone } {
+/**
+ * A document's status as the overview gives it. Reading and failed come from the list itself,
+ * so a new upload shows "Reading the text" before the overview refreshes.
+ */
+function statusOf(doc: Document, status?: DocumentStatusInfo): { label: string; tone: StatusTone } {
   if (doc.processing_status === 'failed') return { label: 'Could not read this file', tone: 'danger' }
   if (doc.processing_status && doc.processing_status !== 'complete') return { label: 'Reading the text', tone: 'neutral' }
-  if (!detail) return { label: 'Checking status', tone: 'neutral' }
-  const reason = attentionReason(detail)
-  if (reason) return { label: reason, tone: 'attention' }
-  return { label: detail.confirmed_bill ? 'Confirmed · revision ' + detail.confirmed_bill.revision_number : 'Ready', tone: 'neutral' }
+  if (!status) return { label: 'Checking status', tone: 'neutral' }
+  return { label: status.label, tone: status.tone }
 }
 
 /** The text DocumentStatus shows, so the list and its filters cannot drift apart. */
-export function statusLabel(doc: Document, detail?: Document): string {
-  return statusOf(doc, detail).label
+export function statusLabel(doc: Document, status?: DocumentStatusInfo): string {
+  return statusOf(doc, status).label
 }
 
-export function DocumentStatus({ doc, detail }: {doc: Document; detail?: Document}) {
-  const { label, tone } = statusOf(doc, detail)
+export function DocumentStatus({ doc, status }: {doc: Document; status?: DocumentStatusInfo}) {
+  const { label, tone } = statusOf(doc, status)
   return <StatusTag tone={tone}>{label}</StatusTag>
 }
