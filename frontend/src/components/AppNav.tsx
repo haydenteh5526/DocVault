@@ -9,7 +9,7 @@ import { ASSISTANT_NAME } from '@/lib/assistant'
 import { useDocBotActivity } from '@/lib/useDocBotActivity'
 import { DocBotMark } from './DocBotMark'
 import { Wordmark } from './Wordmark'
-import { NotificationCenter, useNotifications } from './NotificationCenter'
+import { NotificationCenter } from './NotificationCenter'
 
 const primary = [
   { label: 'Ask', path: '/app', icon: MessageSquare },
@@ -30,7 +30,6 @@ export function AppNav({ openSettings, openSearch }: {openSettings: () => void; 
   const profile = useQuery({queryKey:['profile'], queryFn: getProfile})
   // The same overview Documents and the bell read, so the three cannot disagree.
   const activity = useDocBotActivity()
-  const notifs = useNotifications()
   const [desktop, setDesktop] = useState(() => matchMedia('(min-width: 1024px)').matches)
   // The account menu belongs to the page it was opened on, so any change of page closes it.
   const [openFor, setOpenFor] = useState<string | null>(null)
@@ -80,7 +79,7 @@ export function AppNav({ openSettings, openSearch }: {openSettings: () => void; 
     ? pathname === '/app' || pathname === '/app/ask' || pathname.startsWith('/app/ask/')
     : pathname === path || pathname.startsWith(path + '/')
   const brand = <button aria-label="DocVault" onClick={() => go('/app')}><Wordmark /></button>
-  const bell = <NotificationCenter notifications={notifs.notifications} unreadCount={notifs.unreadCount} onMarkAllRead={notifs.markAllRead} onMarkRead={notifs.markRead} onRemove={notifs.remove}/>
+  const bell = <NotificationCenter/>
   if (!desktop) return <>
     <header className="flex h-14 shrink-0 items-center justify-between border-b bg-background px-4">{brand}
       <div className="flex items-center gap-1"><button aria-label="Search commands" className="p-2" onClick={openSearch}><Search size={18}/></button>{bell}{account}</div>
