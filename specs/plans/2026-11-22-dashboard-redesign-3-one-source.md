@@ -1,6 +1,6 @@
 # Dashboard Redesign, PR 3 of 6: DocBot, Documents and the Bell Read One Answer
 
-**Status:** approved by the owner on 22 November 2026. Nothing in it is implemented. Shared diagnosis, decisions D1–D7 and global constraints: see `2026-11-22-dashboard-redesign-1-extraction.md`, section "Programme".
+**Status:** approved by the owner on 22 November 2026. Built on branch `feature/dashboard-redesign-3-one-source` (23 November 2026), under review; see `specs/Repo_Current_State.md`. Shared diagnosis, decisions D1–D7 and global constraints: see `2026-11-22-dashboard-redesign-1-extraction.md`, section "Programme".
 
 **Issue:** `Part of #48`.
 
