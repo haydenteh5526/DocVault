@@ -66,14 +66,27 @@ it('shows the overview facts and both links while the bill loads, then the full 
   expectFallback()
   expect(getDocument).toHaveBeenCalledWith('october')
   finish({ id: 'october', title: 'October electricity bill', reminder_proposals: [
-    { id: 'old', details: { bill_revision: 1, amount_due: '99.00', due_date: '2026-11-20', remind_on: '2026-11-18', split: null } },
-    { id: 'p1', details: { bill_revision: 2, amount_due: '123.47', due_date: '2026-11-23', remind_on: '2026-11-21',
+    { id: 'old', status: 'pending', inputs_changed: null, details: { bill_revision: 1, amount_due: '99.00', due_date: '2026-11-20', remind_on: '2026-11-18', split: null } },
+    { id: 'p1', status: 'pending', inputs_changed: null, details: { bill_revision: 2, amount_due: '123.47', due_date: '2026-11-23', remind_on: '2026-11-21',
       split: { split_number: 3, total: '123.47', shares: [{ housemate_id: 'a', label: 'Aoife', amount: '30.87' }] } } },
   ] } as unknown as Document)
   expect(await screen.findByText(/Revision 2/)).toHaveTextContent('Split 3')
   const card = within(screen.getByRole('article'))
   expect(card.getByText(/€123.47/)).toHaveTextContent('23 November 2026')
   expect(card.getByText(/Aoife/)).toHaveTextContent('€30.87')
+})
+
+it.each([
+  ['saved', { status: 'saved', inputs_changed: null }],
+  ['changed since it was proposed', { status: 'pending', inputs_changed: 'revision_changed' }],
+])('keeps the overview facts when the cached proposal is %s, never showing it as awaiting approval', async (_name, state) => {
+  vi.mocked(getDocument).mockResolvedValue({ id: 'october', title: 'October electricity bill', reminder_proposals: [
+    { id: 'p1', ...state, details: { bill_revision: 2, amount_due: '123.47', due_date: '2026-11-23', remind_on: '2026-11-21', split: null } },
+  ] } as unknown as Document)
+  renderFromOverview()
+  await vi.waitFor(() => expect(getDocument).toHaveBeenCalled())
+  await new Promise(resolve => setTimeout(resolve, 20))
+  expectFallback()
 })
 
 it('keeps the overview facts and both links when the bill cannot be loaded', async () => {

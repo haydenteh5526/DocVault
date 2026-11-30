@@ -53,7 +53,8 @@ function OverviewReminder({ item }: { item: AttentionItem }) {
     queryKey: ['document', item.document_id],
     queryFn: () => getDocument(item.document_id),
   })
-  const proposal = bill.data?.reminder_proposals?.find(p => p.id === item.proposal_id)
+  // Only a proposal still awaiting approval gets the full card; a saved, cancelled or changed one falls back.
+  const proposal = bill.data?.reminder_proposals?.find(p => p.id === item.proposal_id && p.status === 'pending' && !p.inputs_changed)
   if (bill.data && proposal) return <ProposalCard doc={bill.data} proposal={proposal} />
   return (
     <article>
