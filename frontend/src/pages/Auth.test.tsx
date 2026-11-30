@@ -524,7 +524,8 @@ describe('recovery and verification from the sign-in page', () => {
     await act(async () => { await new Promise(r => setTimeout(r, 600)) })
     await user.click(screen.getByRole('button', { name: 'Resend email' }))
     expect(resendVerification).toHaveBeenCalledWith('someone@example.com')
-    expect(screen.getByRole('button', { name: /Resend email in [0-9]+s/ })).toBeDisabled()
+    // The countdown restarts once the server has answered, so wait for it rather than racing the request.
+    expect(await screen.findByRole('button', { name: /Resend email in [0-9]+s/ })).toBeDisabled()
   })
 })
 

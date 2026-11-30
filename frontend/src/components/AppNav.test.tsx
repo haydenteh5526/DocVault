@@ -5,7 +5,8 @@ import { render, screen, cleanup, within, act } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import App from '../App'
-import { getDocument, getDocuments, listConversations, type Conversation, type Document } from '../lib/api'
+import { getDocument, getDocuments, getOverview, listConversations, type Conversation, type Document } from '../lib/api'
+import { attentionFixture, overviewFixture } from '../lib/overviewFixture'
 
 vi.mock('../lib/api', async importOriginal => {
   const actual = await importOriginal<typeof import('../lib/api')>()
@@ -16,6 +17,8 @@ vi.mock('../lib/api', async importOriginal => {
     getProfile: vi.fn(async () => ({ display_name: 'Test', email: 'test@example.com' })),
     getDocuments: vi.fn(async () => ({ documents: [], total: 0 })),
     getExpiringWarranties: vi.fn(async () => []),
+    getHousemates: vi.fn(async () => []),
+    getOverview: vi.fn(async () => overviewFixture()),
   }
 })
 
@@ -105,7 +108,7 @@ describe('AppShell navigation', () => {
     await screen.findByText('Ask page')
     await user.tab()
     expect(screen.getByRole('link', {name: 'Skip to content'})).toHaveFocus()
-    expect(screen.getByRole('button', {name: 'DocBot, Ready'})).toHaveAttribute('aria-current','page')
+    expect(screen.getByRole('button', {name: /^DocBot, /})).toHaveAttribute('aria-current','page')
   })
 
   it('puts the three labelled destinations in the phone tab bar', async () => {
@@ -143,12 +146,13 @@ describe('AppShell navigation', () => {
       renderShell('/app/documents')
       await screen.findByText('Documents page')
       const nav = screen.getByRole('navigation', { name: 'Main navigation' })
-      expect(within(nav).getAllByRole('button').map(b => b.getAttribute('aria-label'))).toEqual(['DocBot, Ready', 'Documents', 'Upload'])
-      await user.click(within(nav).getByRole('button', { name: 'DocBot, Ready' }))
+      await within(nav).findByRole('button', { name: 'DocBot, All caught up' })
+      expect(within(nav).getAllByRole('button').map(b => b.getAttribute('aria-label'))).toEqual(['DocBot, All caught up', 'Documents', 'Upload'])
+      await user.click(within(nav).getByRole('button', { name: /^DocBot, / }))
       expect(await screen.findByText('Ask page')).toBeVisible()
       expect(start).toHaveBeenCalled()
       expect(window.location.pathname).toBe('/app')
-      const presence = within(nav).getByRole('button', { name: 'DocBot, Ready' })
+      const presence = within(nav).getByRole('button', { name: /^DocBot, / })
       expect(presence).toBeVisible()
       expect(presence).not.toHaveAccessibleDescription(/\S/)
     } finally {
@@ -218,7 +222,7 @@ describe('the phone account menu (L5, M2)', () => {
     renderShell('/app/documents')
     await screen.findByText('Documents page')
     const nav = screen.getByRole('navigation', { name: 'Main navigation' })
-    await user.click(within(nav).getByRole('button', { name: 'DocBot, Ready' }))
+    await user.click(within(nav).getByRole('button', { name: /^DocBot, / }))
     await screen.findByText('Ask page')
     expect(screen.getByRole('navigation', { name: 'Main navigation' })).toBe(nav)
   })
@@ -243,7 +247,7 @@ describe('a rail without chats (plan 0R-4, R13)', () => {
     expect(container.querySelector('aside details')).toBeNull()
     for (const name of ['Search', 'Warranties']) expect(screen.getByRole('button', { name })).toBeVisible()
     expect(screen.queryByRole('button', { name: 'Settings' })).not.toBeInTheDocument()
-    expect(await screen.findByText('Ready')).toBeVisible()
+    expect(await screen.findByText('All caught up')).toBeVisible()
   })
 
   it('offers Search and Warranties, but not Search chats, from the phone account menu', async () => {
@@ -263,4 +267,18 @@ it('does not open every completed bill when visiting Profile', async () => {
   renderShell('/app/profile')
   await screen.findByText('Profile page')
   expect(getDocument).not.toHaveBeenCalled()
+})
+
+describe("DocBot's status in the nav (the 21 November live run)", () => {
+  it('says one item needs you for one unconfirmed bill and no proposals, never "All caught up"', async () => {
+    vi.mocked(getOverview).mockResolvedValue(overviewFixture({
+      attention: [attentionFixture('bill_unconfirmed', 'bill', 'October broadband bill', { amount_due: '45.00' })],
+      statuses: {},
+    }))
+    renderShell('/app/documents')
+    const nav = screen.getByRole('navigation', { name: 'Main navigation' })
+    expect(await within(nav).findByRole('button', { name: 'DocBot, 1 item needs you' })).toBeVisible()
+    expect(within(nav).getByText('1 item needs you')).toBeVisible()
+    expect(screen.queryByText('All caught up')).not.toBeInTheDocument()
+  })
 })

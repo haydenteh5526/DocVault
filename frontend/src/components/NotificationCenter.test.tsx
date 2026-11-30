@@ -1,0 +1,162 @@
+// @vitest-environment jsdom
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
+import '@testing-library/jest-dom/vitest'
+import { act, render, screen, cleanup, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { getDocuments, getOverview, type Overview } from '@/lib/api'
+import { attentionFixture, overviewFixture, statusFixture } from '@/lib/overviewFixture'
+import { ToastProvider } from './Toast'
+import { AppNav } from './AppNav'
+import { NotificationCenter } from './NotificationCenter'
+import Dashboard from '@/pages/Dashboard'
+
+vi.mock('@/lib/api', async importOriginal => {
+  const actual = await importOriginal<typeof import('@/lib/api')>()
+  return {
+    ...actual,
+    getOverview: vi.fn(),
+    getDocuments: vi.fn(async () => ({ documents: [], total: 0 })),
+    getExpiringWarranties: vi.fn(async () => []),
+    getCategories: vi.fn(async () => []),
+    getProfile: vi.fn(async () => ({ display_name: 'Test', email: 'test@example.com' })),
+    getHousemates: vi.fn(async () => []),
+    searchDocuments: vi.fn(async () => ({ results: [] })),
+  }
+})
+vi.mock('@/lib/auth', () => ({ useAuth: () => ({ accountId: 'a1', logout: vi.fn() }) }))
+
+const broadband = attentionFixture('bill_unconfirmed', 'bb', 'October broadband bill', { amount_due: '45.00' })
+const gas = attentionFixture('reminder_pending', 'gas', 'November gas bill', { proposal_id: 'p1', date: '2026-11-28' })
+const recent: Overview['recent'] = [
+  { id: 'bb', title: 'October broadband bill', kind: 'Bill', processing_status: 'complete', created_at: new Date(Date.now() - 5 * 60_000).toISOString(), outcome: 'due_date_flagged', outcome_label: 'Due date flagged' },
+  { id: 'scan', title: 'Blurry scan', kind: null, processing_status: 'processing', created_at: new Date(Date.now() - 60 * 60_000).toISOString(), outcome: 'processing', outcome_label: 'Reading' },
+  { id: 'bad', title: 'Broken file', kind: 'Other', processing_status: 'failed', created_at: new Date(Date.now() - 2 * 60 * 60_000).toISOString(), outcome: 'failed', outcome_label: 'Could not read' },
+]
+
+function mediaAt(width: number) {
+  window.matchMedia = vi.fn((query: string) => {
+    const min = /min-width:\s*(\d+)px/.exec(query)
+    return {
+      matches: min ? width >= Number(min[1]) : false, media: query,
+      addEventListener: vi.fn(), removeEventListener: vi.fn(), addListener: vi.fn(), removeListener: vi.fn(),
+      onchange: null, dispatchEvent: vi.fn(),
+    }
+  }) as unknown as typeof window.matchMedia
+}
+
+function Where() {
+  const { pathname, hash } = useLocation()
+  return <p data-testid="where">{pathname + hash}</p>
+}
+
+function renderBell() {
+  return render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={['/app/documents']}>
+        <NotificationCenter />
+        <Where />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+
+beforeEach(() => mediaAt(1366))
+
+afterEach(() => {
+  cleanup()
+  localStorage.clear()
+  sessionStorage.clear()
+  vi.restoreAllMocks()
+  vi.clearAllMocks()
+})
+
+describe('one count everywhere (acceptance check 1)', () => {
+  it('shows the same count in the nav status, the Documents panel and the bell badge', async () => {
+    localStorage.setItem('docvault-analytics', 'hidden')
+    vi.mocked(getDocuments).mockResolvedValue({ documents: [], total: 0 })
+    vi.mocked(getOverview).mockResolvedValue(overviewFixture({
+      attention: [gas, broadband],
+      statuses: { bb: statusFixture('Needs confirming', 'attention'), gas: statusFixture('Reminder awaiting approval', 'attention') },
+    }))
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <ToastProvider>
+          <MemoryRouter initialEntries={['/app/documents']}>
+            <AppNav openSettings={() => {}} openSearch={() => {}} />
+            <Routes><Route path="/app/documents" element={<Dashboard />} /></Routes>
+          </MemoryRouter>
+        </ToastProvider>
+      </QueryClientProvider>,
+    )
+    const nav = screen.getByRole('navigation', { name: 'Main navigation' })
+    expect(await within(nav).findByRole('button', { name: 'DocBot, 2 items need you' })).toBeVisible()
+    const panel = (await screen.findByRole('heading', { name: 'Needs attention' })).closest('section')!
+    expect(await within(panel).findByText('October broadband bill')).toBeVisible()
+    expect(within(panel).getAllByRole('listitem')).toHaveLength(2)
+    const bell = screen.getByRole('button', { name: 'Notifications, 2 need you' })
+    expect(bell).toHaveTextContent('2')
+  })
+})
+
+describe('the bell', () => {
+  it('hides the badge with nothing to do, and says so when opened', async () => {
+    vi.mocked(getOverview).mockResolvedValue(overviewFixture())
+    renderBell()
+    const bell = await screen.findByRole('button', { name: 'Notifications' })
+    expect(bell).toHaveTextContent('')
+    await userEvent.click(bell)
+    expect(screen.getByText('All caught up')).toBeVisible()
+    expect(screen.getByText('DocBot tells you here when a bill, renewal or warranty needs you.')).toBeVisible()
+    expect(screen.queryByText('Mark all read')).not.toBeInTheDocument()
+  })
+
+  it('caps the badge at 9+', async () => {
+    vi.mocked(getOverview).mockResolvedValue(overviewFixture({
+      attention: Array.from({ length: 12 }, (_, i) => attentionFixture('bill_unconfirmed', 'd' + i, 'Bill ' + i)),
+    }))
+    renderBell()
+    expect(await screen.findByRole('button', { name: 'Notifications, 12 need you' })).toHaveTextContent('9+')
+  })
+
+  it('lists what needs you and recent documents, and opens the exact place on a click', async () => {
+    vi.mocked(getOverview).mockResolvedValue(overviewFixture({ attention: [gas, broadband], recent }))
+    renderBell()
+    await userEvent.click(await screen.findByRole('button', { name: 'Notifications, 2 need you' }))
+
+    const needs = screen.getByRole('region', { name: 'Needs you' })
+    const items = within(needs).getAllByRole('button')
+    expect(items.map(item => item.textContent)).toEqual([
+      'November gas billReminder awaiting approval',
+      'October broadband billNeeds confirming',
+    ])
+    expect(within(needs).queryByRole('button', { name: /Dismiss/ })).not.toBeInTheDocument()
+
+    const latest = within(screen.getByRole('region', { name: 'Recent' })).getAllByRole('listitem').map(item => item.textContent)
+    expect(latest).toEqual([
+      'October broadband billBill · 5m agoReady',
+      'Blurry scan1h agoReading the text',
+      'Broken fileOther · 2h agoCould not read this file',
+    ])
+
+    await userEvent.click(items[1])
+    expect(screen.getByTestId('where')).toHaveTextContent('/app/documents/bb#bill-review-heading')
+    expect(screen.queryByRole('region', { name: 'Needs you' })).not.toBeInTheDocument()
+  })
+
+  it('clears the old local feed and does not poll (acceptance check 4)', async () => {
+    localStorage.setItem('docvault-notifications', JSON.stringify([{ id: 'x', title: 'Document ready' }]))
+    sessionStorage.setItem('docvault-warranty-checked', '1')
+    const interval = vi.spyOn(window, 'setInterval')
+    vi.mocked(getOverview).mockResolvedValue(overviewFixture())
+    renderBell()
+    // A plain wait, not findBy: testing-library's own polling would register an interval.
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+    expect(screen.getByRole('button', { name: 'Notifications' })).toBeInTheDocument()
+    expect(localStorage.getItem('docvault-notifications')).toBeNull()
+    expect(sessionStorage.getItem('docvault-warranty-checked')).toBeNull()
+    expect(interval).not.toHaveBeenCalled()
+    expect(getDocuments).not.toHaveBeenCalled()
+  })
+})

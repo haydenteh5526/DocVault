@@ -5,14 +5,19 @@ import { render, screen, cleanup, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { ApiError, bulkDeleteDocuments, checkBillsNow, deleteDocument, getDocuments, getDocument, getWarranties, searchDocuments, renameDocument, type Document, type Warranty } from '@/lib/api'
+import { ApiError, bulkDeleteDocuments, checkBillsNow, deleteDocument, getDocuments, getDocument, getOverview, getWarranties, searchDocuments, renameDocument, type Document, type Overview } from '@/lib/api'
+import { attentionFixture, overviewFixture, statusFixture } from '@/lib/overviewFixture'
 import { ToastProvider } from '@/components/Toast'
 import Dashboard from './Dashboard'
 
 vi.mock('@/lib/api', async importOriginal => {
   const actual = await importOriginal<typeof import('@/lib/api')>()
-  return { ...actual, getDocuments: vi.fn(), getDocument: vi.fn(async () => doc()), searchDocuments: vi.fn(async () => ({results:[]})), getCategories: vi.fn(async () => []), renameDocument: vi.fn(), deleteDocument: vi.fn(async () => undefined), bulkDeleteDocuments: vi.fn(async () => undefined), getWarranties: vi.fn(async () => []), checkBillsNow: vi.fn() }
+  return { ...actual, getDocuments: vi.fn(), getDocument: vi.fn(async () => doc()), searchDocuments: vi.fn(async () => ({results:[]})), getCategories: vi.fn(async () => []), renameDocument: vi.fn(), deleteDocument: vi.fn(async () => undefined), bulkDeleteDocuments: vi.fn(async () => undefined), getWarranties: vi.fn(async () => []), checkBillsNow: vi.fn(), getOverview: vi.fn() }
 })
+vi.mock('@/lib/auth', () => ({ useAuth: () => ({ accountId: 'a1' }) }))
+
+const ready = (extra: Partial<Overview> = {}) => overviewFixture({ statuses: { d1: statusFixture('Ready') }, counts: { total: 1 }, ...extra })
+const unconfirmed = attentionFixture('bill_unconfirmed', 'd1', 'October electricity bill', { amount_due: '123.47' })
 
 const fallbackSummary = JSON.stringify({
   overview: 'EXAMPLE ENERGY electricity bill for October 2026',
@@ -56,6 +61,7 @@ function renderDashboard() {
 
 beforeEach(() => {
   vi.mocked(getDocuments).mockResolvedValue({ documents: [doc()], total: 1 })
+  vi.mocked(getOverview).mockResolvedValue(ready())
 })
 
 afterEach(() => {
@@ -128,11 +134,11 @@ describe('finding and reviewing household documents', () => {
     expect(input).toHaveValue('')
   })
 
-  it('identifies a bill to confirm using the detail record', async () => {
-    vi.mocked(getDocument).mockResolvedValue(doc({bill_review:{amount_due:{value:'123.47',sources:[]},due_date:{value:null,sources:[]},billing_period:{value:null,sources:[]}}}))
+  it('identifies a bill to confirm from the overview', async () => {
+    vi.mocked(getOverview).mockResolvedValue(ready({ attention: [unconfirmed], statuses: { d1: statusFixture('Needs confirming', 'attention') } }))
     renderDashboard()
     expect(await screen.findByRole('heading',{name:'Needs attention'})).toBeVisible()
-    expect(await screen.findByRole('link',{name:'Review and confirm'})).toHaveAttribute('href','/app/documents/d1')
+    expect(await screen.findByRole('link',{name:'Review and confirm'})).toHaveAttribute('href','/app/documents/d1#bill-review-heading')
   })
   it('offers an upload in an empty collection', async () => {
     vi.mocked(getDocuments).mockResolvedValue({documents:[],total:0})
@@ -169,31 +175,61 @@ function clientRender(client: QueryClient) {
   )
 }
 
-describe('the status check on each visit (L2)', () => {
-  it('does not fetch again when the page is opened again within a few seconds', async () => {
+describe('statuses and attention come from the overview (acceptance check 3)', () => {
+  it('shows a bill needing confirmation in the panel and its row, with no per-document request', async () => {
+    localStorage.setItem('docvault-view', 'list')
+    const fetches = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('no network in tests'))
+    vi.mocked(getOverview).mockResolvedValue(ready({ attention: [unconfirmed], statuses: { d1: statusFixture('Needs confirming', 'attention') } }))
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const first = clientRender(client)
-    await screen.findAllByText('October electricity bill')
-    await waitFor(() => expect(getDocument).toHaveBeenCalledTimes(1))
+    const section = (await screen.findByRole('heading', { name: 'Needs attention' })).closest('section')!
+    expect(await within(section).findByText('Needs confirming')).toBeVisible()
+    expect(within(section).getByText('October electricity bill')).toBeVisible()
+    const row = screen.getAllByRole('listitem').find(item => !section.contains(item) && item.textContent?.includes('October electricity bill'))!
+    expect(within(row).getByText('Needs confirming')).toBeVisible()
     first.unmount()
     clientRender(client)
     await screen.findAllByText('October electricity bill')
     await new Promise(resolve => setTimeout(resolve, 50))
-    expect(getDocument).toHaveBeenCalledTimes(1)
+    expect(getDocument).not.toHaveBeenCalled()
+    expect(fetches.mock.calls.map(call => String(call[0])).filter(url => /\/documents\/[^/?]+$/.test(url))).toEqual([])
+    fetches.mockRestore()
+  })
+
+  it('lists at most three items, each with its action', async () => {
+    vi.mocked(getOverview).mockResolvedValue(ready({ attention: [
+      attentionFixture('reminder_pending', 'b2', 'November gas bill'),
+      unconfirmed,
+      attentionFixture('split_stale', 'b3', 'Water bill'),
+      attentionFixture('processing_failed', 'x1', 'Blurry scan'),
+    ] }))
+    renderDashboard()
+    const section = (await screen.findByRole('heading', { name: 'Needs attention' })).closest('section')!
+    await within(section).findByText('November gas bill')
+    expect(within(section).getAllByRole('listitem')).toHaveLength(3)
+    expect(within(section).getByText('Reminder awaiting approval')).toBeVisible()
+    expect(within(section).getByText('Split out of date')).toBeVisible()
+    expect(within(section).queryByText('Blurry scan')).not.toBeInTheDocument()
+    expect(within(section).getAllByRole('link').map(link => [link.textContent, link.getAttribute('href')])).toEqual([
+      ['Open bill', '/app/documents/b2#bill-reminder-heading'],
+      ['Review and confirm', '/app/documents/d1#bill-review-heading'],
+      ['Open bill', '/app/documents/b3#bill-split-heading'],
+    ])
+  })
+
+  it('says it could not check when the overview fails', async () => {
+    vi.mocked(getOverview).mockRejectedValue(new Error('network'))
+    renderDashboard()
+    expect(await screen.findByText('Could not check document status.')).toBeVisible()
   })
 })
 
 describe('an upload turning into a document in the list (R7)', () => {
-  const review = {
-    amount_due: { value: '123.47', sources: [] },
-    due_date: { value: '2026-11-23', sources: [] },
-    billing_period: { value: '2026-10-01/2026-10-31', sources: [] },
-  }
-
   it('goes from "Reading the text" to "Needs confirming" and announces it, with no animation class', async () => {
     localStorage.setItem('docvault-view', 'list')
     vi.mocked(getDocuments).mockResolvedValueOnce({ documents: [doc({ processing_status: 'processing' })], total: 1 })
-    vi.mocked(getDocument).mockResolvedValue(doc({ bill_review: review, confirmed_bill: null } as Partial<Document>))
+    vi.mocked(getOverview).mockResolvedValueOnce(ready({ statuses: { d1: statusFixture('Reading the text') }, processing: 1 }))
+    vi.mocked(getOverview).mockResolvedValue(ready({ attention: [unconfirmed], statuses: { d1: statusFixture('Needs confirming', 'attention') } }))
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const { container } = clientRender(client)
     expect(await screen.findByText('Reading the text')).toBeInTheDocument()
@@ -212,20 +248,6 @@ describe('an upload turning into a document in the list (R7)', () => {
     vi.mocked(getDocuments).mockResolvedValue({ documents: [doc({ processing_status: 'failed' })], total: 1 })
     renderDashboard()
     expect((await screen.findAllByText('Could not read this file')).length).toBeGreaterThan(0)
-  })
-})
-
-describe('every complete document is checked (L-A)', () => {
-  it('checks a bill the categoriser typed as a manual', async () => {
-    vi.mocked(getDocuments).mockResolvedValue({ documents: [
-      doc({ id: 'typed-1', title: 'Misfiled bill', document_type: 'User Manual' }),
-      doc({ id: 'plain-1', title: 'Lease', document_type: null }),
-    ], total: 2 })
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    clientRender(client)
-    await screen.findByText('Misfiled bill')
-    await waitFor(() => expect(getDocument).toHaveBeenCalledTimes(2))
-    expect(vi.mocked(getDocument).mock.calls.map(call => call[0]).sort()).toEqual(['plain-1', 'typed-1'])
   })
 })
 
@@ -269,7 +291,7 @@ describe("DocBot's check", () => {
     expect((await screen.findAllByText(message)).length).toBeGreaterThan(0)
     expect(live()).toHaveTextContent(message)
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['documents'] })
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['document-list-status'] })
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['overview'] })
     // A bill page opened earlier is cached for 30 s and would still say "No reminder yet".
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['document'] })
   })
@@ -410,29 +432,10 @@ describe('a warranty row follows its document', () => {
 })
 
 describe('warranties in Needs attention', () => {
-  function warranty(id: string, title: string, expiry: string | null): Warranty {
-    return { id: 'w-' + id, document_id: 'wd-' + id, document_title: title, purchase_date: null, expiry_date: expiry, notes: null }
-  }
+  const ending = (id: string, title: string, date: string) => attentionFixture('warranty_ending', 'wd-' + id, title, { date })
 
-  beforeEach(() => {
-    // Earlier tests leave their own implementations behind; start from a plain document and no warranties.
-    vi.mocked(getDocument).mockResolvedValue(doc())
-    vi.mocked(getWarranties).mockResolvedValue([])
-    vi.useFakeTimers({ toFake: ['Date'] })
-    vi.setSystemTime(new Date('2026-11-10T12:00:00'))
-  })
-  afterEach(() => vi.useRealTimers())
-
-  it('lists the two warranties ending soonest within 30 days, after the bill rows, and leaves the rest out', async () => {
-    vi.mocked(getDocument).mockResolvedValue(doc({ bill_review: { amount_due: { value: '123.47', sources: [] }, due_date: { value: null, sources: [] }, billing_period: { value: null, sources: [] } } }))
-    vi.mocked(getWarranties).mockResolvedValue([
-      warranty('kettle', 'Kettle', '2026-12-01'),
-      warranty('fridge', 'Fridge', '2026-11-12'),
-      warranty('washer', 'Washing machine', '2026-11-25'),
-      warranty('toaster', 'Old toaster', '2026-11-09'),
-      warranty('sofa', 'New sofa', '2026-12-11'),
-      warranty('none', 'No date', null),
-    ])
+  it('lists the warranty rows the overview gives, after the bill rows, each opening its document', async () => {
+    vi.mocked(getOverview).mockResolvedValue(ready({ attention: [unconfirmed, ending('fridge', 'Fridge', '2026-11-12'), ending('washer', 'Washing machine', '2026-11-25')] }))
     renderDashboard()
 
     const section = (await screen.findByRole('heading', { name: 'Needs attention' })).closest('section')!
@@ -440,30 +443,17 @@ describe('warranties in Needs attention', () => {
     expect(within(section).getByText('Warranty ends 12 November 2026')).toBeVisible()
     expect(within(section).getByText('Washing machine')).toBeVisible()
     expect(within(section).getByText('Warranty ends 25 November 2026')).toBeVisible()
-    for (const left of ['Kettle', 'Old toaster', 'New sofa', 'No date']) {
-      expect(within(section).queryByText(left)).not.toBeInTheDocument()
-    }
     const rows = within(section).getAllByRole('listitem').map(row => row.textContent ?? '')
     expect(rows[0]).toContain('October electricity bill')
     expect(rows.slice(1).map(row => row.slice(0, 5))).toEqual(['Fridg', 'Washi'])
     expect(within(section).getAllByRole('link', { name: 'Open' }).map(link => link.getAttribute('href'))).toEqual([
       '/app/documents/wd-fridge', '/app/documents/wd-washer',
     ])
-  })
-
-  it('counts a warranty that ends today and one that ends in 30 days', async () => {
-    vi.mocked(getWarranties).mockResolvedValue([
-      warranty('later', 'Fridge', '2026-12-10'),
-      warranty('today', 'Kettle', '2026-11-10'),
-    ])
-    renderDashboard()
-
-    expect(await screen.findByText('Warranty ends 10 November 2026')).toBeVisible()
-    expect(screen.getByText('Warranty ends 10 December 2026')).toBeVisible()
+    expect(getWarranties).not.toHaveBeenCalled()
   })
 
   it('does not say nothing needs attention when only a warranty does', async () => {
-    vi.mocked(getWarranties).mockResolvedValue([warranty('kettle', 'Kettle', '2026-11-20')])
+    vi.mocked(getOverview).mockResolvedValue(ready({ attention: [ending('kettle', 'Kettle', '2026-11-20')] }))
     renderDashboard()
 
     expect(await screen.findByText('Kettle')).toBeVisible()
@@ -471,7 +461,7 @@ describe('warranties in Needs attention', () => {
   })
 
   it('does not offer warranty rows as Status filter options', async () => {
-    vi.mocked(getWarranties).mockResolvedValue([warranty('kettle', 'Kettle', '2026-11-20')])
+    vi.mocked(getOverview).mockResolvedValue(ready({ attention: [ending('kettle', 'Kettle', '2026-11-20')] }))
     renderDashboard()
     await screen.findByText('Warranty ends 20 November 2026')
 
@@ -482,8 +472,7 @@ describe('warranties in Needs attention', () => {
     expect(options.some(option => /warrant/i.test(option))).toBe(false)
   })
 
-  it('leaves the bill rows alone when the warranties cannot be loaded', async () => {
-    vi.mocked(getWarranties).mockRejectedValue(new Error('network'))
+  it('says nothing needs attention when the overview has nothing', async () => {
     renderDashboard()
 
     expect(await screen.findByRole('heading', { name: 'Needs attention' })).toBeVisible()

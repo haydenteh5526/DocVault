@@ -9,7 +9,7 @@ import { ASSISTANT_NAME } from '@/lib/assistant'
 import { useDocBotActivity } from '@/lib/useDocBotActivity'
 import { DocBotMark } from './DocBotMark'
 import { Wordmark } from './Wordmark'
-import { NotificationCenter, useNotifications } from './NotificationCenter'
+import { NotificationCenter } from './NotificationCenter'
 
 const primary = [
   { label: 'Ask', path: '/app', icon: MessageSquare },
@@ -28,9 +28,8 @@ export function AppNav({ openSettings, openSearch }: {openSettings: () => void; 
   const { pathname } = useLocation()
   const { logout } = useAuth()
   const profile = useQuery({queryKey:['profile'], queryFn: getProfile})
-  // Observe cached activity here. Only the thread or Documents should request bill details.
-  const activity = useDocBotActivity(false)
-  const notifs = useNotifications()
+  // The same overview Documents and the bell read, so the three cannot disagree.
+  const activity = useDocBotActivity()
   const [desktop, setDesktop] = useState(() => matchMedia('(min-width: 1024px)').matches)
   // The account menu belongs to the page it was opened on, so any change of page closes it.
   const [openFor, setOpenFor] = useState<string | null>(null)
@@ -72,7 +71,7 @@ export function AppNav({ openSettings, openSearch }: {openSettings: () => void; 
     const current = isCurrent(label, path)
     return <button key={path} aria-label={label === 'Ask' ? `${ASSISTANT_NAME}, ${activity.status}` : label} aria-current={current ? 'page' : undefined} onClick={() => go(path)}
       className={(phone ? 'flex flex-1 flex-col items-center justify-center gap-0.5 text-[13px]' : 'flex min-h-9 w-full items-center gap-3 rounded-md px-3 text-sm') + (current ? ' bg-accent font-semibold text-foreground' : ' text-muted-foreground hover:bg-accent hover:text-foreground')}>
-      {label === 'Ask' ? <DocBotMark size={phone ? 20 : 22} state={activity.pending.length ? 'needs-approval' : 'idle'}/> : <Icon size={18} strokeWidth={1.75}/>}
+      {label === 'Ask' ? <DocBotMark size={phone ? 20 : 22} state={activity.needsApproval ? 'needs-approval' : 'idle'}/> : <Icon size={18} strokeWidth={1.75}/>}
       {label === 'Ask' ? <span className="text-left">{ASSISTANT_NAME}{!phone && <small className="block font-normal text-muted-foreground">{activity.status}</small>}</span> : label}
     </button>
   })
@@ -80,7 +79,7 @@ export function AppNav({ openSettings, openSearch }: {openSettings: () => void; 
     ? pathname === '/app' || pathname === '/app/ask' || pathname.startsWith('/app/ask/')
     : pathname === path || pathname.startsWith(path + '/')
   const brand = <button aria-label="DocVault" onClick={() => go('/app')}><Wordmark /></button>
-  const bell = <NotificationCenter notifications={notifs.notifications} unreadCount={notifs.unreadCount} onMarkAllRead={notifs.markAllRead} onMarkRead={notifs.markRead} onRemove={notifs.remove}/>
+  const bell = <NotificationCenter/>
   if (!desktop) return <>
     <header className="flex h-14 shrink-0 items-center justify-between border-b bg-background px-4">{brand}
       <div className="flex items-center gap-1"><button aria-label="Search commands" className="p-2" onClick={openSearch}><Search size={18}/></button>{bell}{account}</div>

@@ -5,13 +5,14 @@ import { render, screen, cleanup, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Routes, Route, Link } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { createConversation, getConversation, getDocuments, getExpiringWarranties, getHousemates, sendMessage, type ConversationDetail } from '@/lib/api'
+import { createConversation, getConversation, getHousemates, getOverview, sendMessage, type ConversationDetail } from '@/lib/api'
+import { overviewFixture } from '@/lib/overviewFixture'
 import { AuthProvider } from '@/lib/auth'
 import AskAI from './AskAI'
 
 vi.mock('@/lib/api', async importOriginal => {
   const actual = await importOriginal<typeof import('@/lib/api')>()
-  return { ...actual, getConversation: vi.fn(), createConversation: vi.fn(), sendMessage: vi.fn(), getDocuments: vi.fn(), getExpiringWarranties: vi.fn(), getHousemates: vi.fn() }
+  return { ...actual, getConversation: vi.fn(), createConversation: vi.fn(), sendMessage: vi.fn(), getHousemates: vi.fn(), getOverview: vi.fn(async () => overviewFixture()) }
 })
 
 // jsdom has no scrollIntoView, which the chat calls after every message.
@@ -118,7 +119,7 @@ describe('a reminder proposal made on Ask (L-1)', () => {
     )
     await user.type(await screen.findByPlaceholderText('Message DocBot'), 'Remind me before the bill is due{Enter}')
     await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ['document', 'doc-1'] }))
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['document-list-status'] })
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['overview'] })
   })
 })
 
@@ -180,8 +181,7 @@ describe('DocBot home', () => {
       addEventListener: vi.fn(),
       removeEventListener: vi.fn(),
     })) as unknown as typeof window.matchMedia
-    vi.mocked(getDocuments).mockResolvedValue({ documents: [] } as unknown as Awaited<ReturnType<typeof getDocuments>>)
-    vi.mocked(getExpiringWarranties).mockResolvedValue([])
+    vi.mocked(getOverview).mockResolvedValue(overviewFixture())
     vi.mocked(getHousemates).mockResolvedValue([{ id: 'h1', label: 'Dara' }] as unknown as Awaited<ReturnType<typeof getHousemates>>)
     localStorage.setItem('token', 'h.' + btoa(JSON.stringify({ sub: 'owner-a' })) + '.s')
     return render(

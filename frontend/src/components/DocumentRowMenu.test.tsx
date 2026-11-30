@@ -75,7 +75,7 @@ describe('DocumentRowMenu', () => {
     expect(keys).toEqual(expect.arrayContaining([
       JSON.stringify(['documents']),
       JSON.stringify(['document', 'd1']),
-      JSON.stringify(['document-list-status']),
+      JSON.stringify(['overview']),
       JSON.stringify(['warranties']),
     ]))
   })
