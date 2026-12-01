@@ -124,3 +124,49 @@
 .ios .ios-avatar { display: flex; width: 28px; height: 28px; align-items: center; justify-content: center; border-radius: 9999px; background: var(--ios-cell-pressed); color: var(--ios-label); }
 .ios:has(.ios-plain) { background: var(--ios-bg); }
 .ios:has(.ios-plain) .ios-navbar[data-collapsed="false"] { background: var(--ios-bg); }
+
+/* Sheets. */
+.ios .ios-sheet-root { position: fixed; inset: 0; z-index: 100; }
+.ios .ios-sheet-dim { position: absolute; inset: 0; background: rgba(0, 0, 0, .4); animation: ios-fade-in 350ms cubic-bezier(.32, .72, 0, 1); }
+.ios .ios-sheet {
+  position: absolute; inset-inline: 0; bottom: 0; display: flex; flex-direction: column;
+  background: var(--ios-cell); color: var(--ios-label); border-radius: 12px 12px 0 0;
+  padding-bottom: env(safe-area-inset-bottom); overflow: hidden;
+  transition: transform 350ms cubic-bezier(.32, .72, 0, 1);
+}
+.ios .ios-sheet-medium { height: 50dvh; min-height: min(420px, calc(100dvh - env(safe-area-inset-top) - 10px)); }
+.ios .ios-sheet-large { height: calc(100dvh - env(safe-area-inset-top) - 10px); }
+.ios .ios-sheet[data-motion="slide"] { animation: ios-sheet-in 350ms cubic-bezier(.32, .72, 0, 1); }
+.ios .ios-sheet[data-motion="slide"][data-leaving] { animation: ios-sheet-out 350ms cubic-bezier(.32, .72, 0, 1) forwards; }
+.ios .ios-sheet-dim[data-leaving] { animation: ios-fade-out 350ms cubic-bezier(.32, .72, 0, 1) forwards; }
+.ios .ios-sheet[data-motion="none"], .ios .ios-sheet-root:has([data-motion="none"]) .ios-sheet-dim { animation: none; transition: none; }
+.ios .ios-grabber-zone { display: flex; flex-shrink: 0; justify-content: center; padding: 5px 0 10px; touch-action: none; cursor: grab; }
+.ios .ios-grabber { width: 36px; height: 5px; border-radius: 3px; background: var(--ios-separator); }
+.ios .ios-sheet-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 16px; }
+.ios .ios-sheet:has(.ios-section) { background: var(--ios-grouped-bg); }
+.dark .ios .ios-sheet:has(.ios-section) { background: #1C1C1E; }
+.dark .ios .ios-sheet .ios-section-cells { background: #2C2C2E; }
+@keyframes ios-sheet-in { from { transform: translateY(100%); } }
+@keyframes ios-sheet-out { to { transform: translateY(100%); } }
+@keyframes ios-fade-in { from { opacity: 0; } }
+@keyframes ios-fade-out { to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .ios .ios-sheet, .ios .ios-sheet-dim { animation: none !important; transition: none !important; } }
+
+/* Inset grouped lists. */
+.ios .ios-section { margin: 0 16px 35px; }
+.ios .ios-section-header { margin: 0 16px 7px; font-size: .8125rem; line-height: 1.125rem; font-weight: 400; text-transform: uppercase; color: var(--ios-secondary); }
+.ios .ios-section-cells { overflow: hidden; border-radius: 10px; background: var(--ios-cell); }
+.ios .ios-section-footer { margin: 7px 16px 0; font-size: .8125rem; line-height: 1.125rem; color: var(--ios-secondary); }
+.ios .ios-cell { position: relative; }
+.ios .ios-cell + .ios-cell::before { content: ''; position: absolute; top: 0; right: 0; left: var(--ios-inset, 16px); height: var(--ios-hairline); background: var(--ios-separator); }
+.ios .ios-cell:has(.ios-row-icon) { --ios-inset: 54px; }
+.ios .ios-row { display: flex; width: 100%; min-height: 44px; align-items: center; gap: 12px; padding: 11px 16px; text-align: left; color: var(--ios-label); }
+.ios .ios-row-icon { flex-shrink: 0; width: 26px; color: var(--ios-tint); }
+.ios .ios-row-text { display: flex; flex: 1; min-width: 0; flex-direction: column; }
+.ios .ios-row-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ios .ios-row-detail { font-size: .9375rem; line-height: 1.25rem; color: var(--ios-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ios .ios-row-chevron { flex-shrink: 0; color: var(--ios-secondary); }
+.ios .ios-row-destructive, .ios .ios-row-destructive .ios-row-icon { color: var(--ios-destructive); }
+.ios .ios-account-head { display: flex; align-items: center; gap: 12px; margin: 0 16px 20px; padding: 12px 16px; border-radius: 10px; background: var(--ios-cell); }
+.dark .ios .ios-account-head { background: #2C2C2E; }
+.ios .ios-avatar-large { width: 52px; height: 52px; flex-shrink: 0; }

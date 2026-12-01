@@ -2,9 +2,11 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { TabBar } from './ios/TabBar'
 import { NavBar } from './ios/NavBar'
+import { Sheet } from './ios/Sheet'
+import { Row, Section } from './ios/GroupedList'
 import { useLargeTitle } from '@/lib/useLargeTitle'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { ChevronsUpDown, FileSearch, FileText, Search, ShieldCheck, Upload, UserRound } from 'lucide-react'
+import { ChevronsUpDown, FileSearch, FileText, LogOut, Search, Settings, ShieldCheck, SunMoon, Upload, UserRound } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { useTransitionNavigate } from '@/lib/useTransitionNavigate'
 import { getProfile } from '@/lib/api'
@@ -55,26 +57,29 @@ export function AppNav({ openSettings, openSearch }: {openSettings: () => void; 
   const setOpen = (value: boolean) => setOpenFor(value ? pathname : null)
   const accountRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (!open) return
+    // On a phone the menu is a sheet, which closes itself.
+    if (!open || !desktop) return
     const closeOutside = (e: MouseEvent) => { if (!accountRef.current?.contains(e.target as Node)) setOpenFor(null) }
     const escape = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpenFor(null); accountRef.current?.querySelector('button')?.focus() } }
     document.addEventListener('click',closeOutside)
     document.addEventListener('keydown',escape)
     return () => {document.removeEventListener('click',closeOutside); document.removeEventListener('keydown',escape)}
-  }, [open])
+  }, [open, desktop])
   const go = (path: string) => { setOpen(false); goTo(path) }
   const settings = () => {setOpen(false); openSettings()}
+  // From the sheet, the new page replaces the sheet's history entry, so back returns to the page beneath it.
+  const sheetGo = (path: string) => { navigate(path, { replace: true }); setOpen(false) }
+  const logOut = (replace = false) => { logout(); setOpen(false); navigate('/', { replace }) }
   const accountName = profile.data?.display_name || 'Account'
   const account = <div ref={accountRef} className={desktop ? 'relative min-w-0 flex-1' : 'relative'}>
     <button className={desktop ? 'flex w-full items-center gap-2 rounded-md p-2 text-sm hover:bg-accent' : 'ios-icon-button'} aria-label={['Account', accountName, profile.data?.email].filter(Boolean).join(' · ')} aria-expanded={open} onClick={() => setOpen(!open)}>
       {desktop ? <UserRound size={18}/> : <span className="ios-avatar"><UserRound size={18} aria-hidden/></span>}{desktop && <><span className="flex-1 truncate text-left">{accountName}</span><ChevronsUpDown size={14}/></>}
     </button>
-    {open && <div className={'absolute z-50 min-w-48 rounded-lg border bg-popover p-1 shadow-lg ' + (desktop ? 'bottom-full left-0 mb-2' : 'right-0 top-full mt-2')}>
+    {open && desktop && <div className="absolute bottom-full left-0 z-50 mb-2 min-w-48 rounded-lg border bg-popover p-1 shadow-lg">
       <button className={menuButton} onClick={() => go('/app/profile')}>Profile</button>
-      {!desktop && more.map(item => <button key={item.path} className={menuButton} onClick={() => go(item.path)}>{item.label}</button>)}
       <button className={menuButton} onClick={settings}>Settings</button>
       <button className={menuButton} onClick={settings}>Theme</button>
-      <button className={menuButton} onClick={() => { logout(); setOpen(false); navigate('/') }}>Log out</button>
+      <button className={menuButton} onClick={() => logOut()}>Log out</button>
     </div>}
   </div>
   const navItems = (items: typeof primary) => items.map(({label, path, icon: Icon}) => {
@@ -99,6 +104,20 @@ export function AppNav({ openSettings, openSearch }: {openSettings: () => void; 
       <button aria-label="Search commands" className="ios-icon-button" onClick={openSearch}><Search size={22}/></button>{bell}{account}
     </PhoneNavBar>
     <TabBar items={primary} isCurrent={isCurrent} go={go} activity={activity}/>
+    <Sheet open={open} onClose={() => setOpen(false)} label="Account">
+      <div className="ios-account-head"><span className="ios-avatar ios-avatar-large"><UserRound size={28} aria-hidden/></span>
+        <span className="min-w-0"><span className="ios-title3 block truncate">{accountName}</span>{profile.data?.email && <span className="ios-subheadline block truncate text-muted-foreground">{profile.data.email}</span>}</span>
+      </div>
+      <Section>
+        <Row icon={UserRound} title="Profile" accessory="chevron" onSelect={() => sheetGo('/app/profile')}/>
+        {more.map(item => <Row key={item.path} icon={item.icon} title={item.label} accessory="chevron" onSelect={() => sheetGo(item.path)}/>)}
+      </Section>
+      <Section>
+        <Row icon={Settings} title="Settings" onSelect={settings}/>
+        <Row icon={SunMoon} title="Theme" onSelect={settings}/>
+      </Section>
+      <Section><Row icon={LogOut} title="Log out" destructive onSelect={() => logOut(true)}/></Section>
+    </Sheet>
   </>
   return <aside className="flex w-60 shrink-0 flex-col border-r bg-sidebar">
     <div className="px-5 py-6">{brand}</div>

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import '@testing-library/jest-dom/vitest'
-import { render, screen, cleanup, within, act } from '@testing-library/react'
+import { render, screen, cleanup, within, act, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import App from '../App'
@@ -190,7 +190,7 @@ describe('AppShell navigation', () => {
     expect(screen.getByRole('button',{name:'Warranties'})).toBeVisible()
     await user.click(screen.getByRole('button',{name:'Search'}))
     expect(await screen.findByText('Search page')).toBeVisible()
-    expect(screen.queryByRole('button',{name:'Warranties'})).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('button',{name:'Warranties'})).not.toBeInTheDocument())
   })
 
   it('moves between pages with a view transition', async () => {
@@ -232,7 +232,7 @@ describe('the phone account menu (L5, M2)', () => {
       window.dispatchEvent(new PopStateEvent('popstate'))
     })
     await screen.findByText('Documents page')
-    expect(screen.queryByRole('button', { name: 'Warranties' })).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Warranties' })).not.toBeInTheDocument())
   })
 
   it('stays closed when history returns to the page it was opened on (L-B)', async () => {
@@ -250,7 +250,7 @@ describe('the phone account menu (L5, M2)', () => {
     await screen.findByText('Ask page')
     goTo('/app/documents')
     await screen.findByText('Documents page')
-    expect(screen.queryByRole('button', { name: 'Warranties' })).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Warranties' })).not.toBeInTheDocument())
   })
 
   it('shows no wordmark on a phone, where the navigation bar carries the title instead', async () => {
@@ -272,15 +272,15 @@ describe('the phone account menu (L5, M2)', () => {
     expect(within(document.querySelector('header.ios-navbar') as HTMLElement).queryByRole('button', { name: 'Documents' })).toBeNull()
   })
 
-  it('closes when you click outside it', async () => {
+  it('closes when you tap the dim behind the sheet', async () => {
     mediaAt(390)
     const user = userEvent.setup()
     renderShell()
     await screen.findByText('Documents page')
     await user.click(await screen.findByRole('button', { name: /Account/ }))
     expect(screen.getByRole('button', { name: 'Warranties' })).toBeVisible()
-    await user.click(screen.getByText('Documents page'))
-    expect(screen.queryByRole('button', { name: 'Warranties' })).not.toBeInTheDocument()
+    await user.click(document.querySelector('.ios-sheet-dim')!)
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Warranties' })).not.toBeInTheDocument())
   })
 
   it('does not remount the navigation when moving between sections', async () => {
@@ -291,6 +291,44 @@ describe('the phone account menu (L5, M2)', () => {
     await user.click(within(nav).getByRole('button', { name: /^DocBot, / }))
     await screen.findByText('Ask page')
     expect(screen.getByRole('navigation', { name: 'Main navigation' })).toBe(nav)
+  })
+})
+
+describe('the phone account sheet (plan PR 7, Task 3)', () => {
+  it('opens as a sheet labelled Account with the name, email and grouped rows', async () => {
+    mediaAt(390)
+    const user = userEvent.setup()
+    renderShell()
+    await screen.findByText('Documents page')
+    await user.click(await screen.findByRole('button', { name: /Account/ }))
+    const sheet = screen.getByRole('dialog', { name: 'Account' })
+    expect(within(sheet).getByText('Test')).toBeVisible()
+    expect(within(sheet).getByText('test@example.com')).toBeVisible()
+    const sections = sheet.querySelectorAll('section')
+    expect([...sections].map(section => within(section as HTMLElement).getAllByRole('button').map(b => b.textContent))).toEqual([
+      ['Profile', 'Search', 'Warranties'], ['Settings', 'Theme'], ['Log out'],
+    ])
+    expect(within(sheet).getByRole('button', { name: 'Log out' })).toHaveClass('ios-row-destructive')
+  })
+
+  it('logs out from the sheet', async () => {
+    mediaAt(390)
+    const user = userEvent.setup()
+    renderShell()
+    await screen.findByText('Documents page')
+    await user.click(await screen.findByRole('button', { name: /Account/ }))
+    await user.click(within(screen.getByRole('dialog', { name: 'Account' })).getByRole('button', { name: 'Log out' }))
+    await waitFor(() => expect(localStorage.getItem('token')).toBeNull())
+    await waitFor(() => expect(window.location.pathname).not.toMatch(/^\/app/))
+  })
+
+  it('keeps the pop-over menu on desktop', async () => {
+    const user = userEvent.setup()
+    renderShell()
+    await screen.findByText('Documents page')
+    await user.click(screen.getByRole('button', { name: /Account/ }))
+    expect(screen.queryByRole('dialog', { name: 'Account' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Log out' })).toBeVisible()
   })
 })
 
