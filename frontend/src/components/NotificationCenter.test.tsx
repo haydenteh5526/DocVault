@@ -91,11 +91,11 @@ describe('one count everywhere (acceptance check 1)', () => {
       </QueryClientProvider>,
     )
     const nav = screen.getByRole('navigation', { name: 'Main navigation' })
-    expect(await within(nav).findByRole('button', { name: 'DocBot, 2 items need you' })).toBeVisible()
+    expect(await within(nav).findByRole('button', { name: 'DocBot, 2 need your yes' })).toBeVisible()
     const panel = (await screen.findByRole('heading', { name: 'Needs attention' })).closest('section')!
     expect(await within(panel).findByText('October broadband bill')).toBeVisible()
     expect(within(panel).getAllByRole('listitem')).toHaveLength(2)
-    const bell = screen.getByRole('button', { name: 'Notifications, 2 need you' })
+    const bell = screen.getByRole('button', { name: 'Notifications, 2 need your yes' })
     expect(bell).toHaveTextContent('2')
   })
 })
@@ -117,13 +117,13 @@ describe('the bell', () => {
       attention: Array.from({ length: 12 }, (_, i) => attentionFixture('bill_unconfirmed', 'd' + i, 'Bill ' + i)),
     }))
     renderBell()
-    expect(await screen.findByRole('button', { name: 'Notifications, 12 need you' })).toHaveTextContent('9+')
+    expect(await screen.findByRole('button', { name: 'Notifications, 12 need your yes' })).toHaveTextContent('9+')
   })
 
   it('lists what needs you and recent documents, and opens the exact place on a click', async () => {
     vi.mocked(getOverview).mockResolvedValue(overviewFixture({ attention: [gas, broadband], recent }))
     renderBell()
-    await userEvent.click(await screen.findByRole('button', { name: 'Notifications, 2 need you' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Notifications, 2 need your yes' }))
 
     const needs = screen.getByRole('region', { name: 'Needs you' })
     const items = within(needs).getAllByRole('button')

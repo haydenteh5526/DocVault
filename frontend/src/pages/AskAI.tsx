@@ -1,13 +1,15 @@
 import { useTransitionNavigate } from '@/lib/useTransitionNavigate'
 import { useState, useRef, useEffect } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { Send, Plus, History, FileText, MoreVertical, Pin, Pencil, Trash2 } from 'lucide-react'
 import { useAuth } from '@/lib/auth'
 import { DocBotMark } from '@/components/DocBotMark'
+import { StatusLed } from '@/components/vault/StatusLed'
 import { DocBotActivity } from '@/components/DocBotActivity'
 import { ASSISTANT_NAME } from '@/lib/assistant'
 import { useDocBotActivity } from '@/lib/useDocBotActivity'
+import { markState } from '@/lib/attention'
 import { Dialog, DialogContent, DialogTitle, DialogClose, DialogPortal, DialogOverlay } from '@/components/ui/dialog'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import Markdown from 'react-markdown'
@@ -22,10 +24,20 @@ interface Message {
   action?: AssistantAction | null
 }
 
-export default function AskAI({home = false}: {home?: boolean}) {
+export default function AskAI() {
   const {accountId} = useAuth()
-  const homeKey = home && accountId ? 'docbot-thread:'+accountId : null
+  // /app/ask restores this session's last thread; /app/ask/:id opens that one.
+  const homeKey = accountId ? 'docbot-thread:'+accountId : null
   const { conversationId } = useParams<{ conversationId?: string }>()
+  const location = useLocation()
+  // A question handed over from the Overview: read once, sent as a new conversation, never put in the URL.
+  const [handedQuestion] = useState(() => {
+    const question = (location.state as { question?: unknown } | null)?.question
+    return typeof question === 'string' && question.trim() ? question : null
+  })
+  const handedOff = useRef(false)
+  // Until the handed question has its own conversation, the stored thread is not restored over it.
+  const skipRestore = useRef(Boolean(handedQuestion))
   const activity = useDocBotActivity()
   const wide = useMediaQuery('(min-width: 1280px)')
   const [activityOpen, setActivityOpen] = useState(false)
@@ -33,7 +45,7 @@ export default function AskAI({home = false}: {home?: boolean}) {
   const hasActivity = Boolean(activity.attention.length || activity.upcoming.length || activity.people.length)
   const [restoreAttempt, setRestoreAttempt] = useState(0)
   const [historyStatus, setHistoryStatus] = useState<'ready' | 'loading' | 'failed'>(() =>
-    conversationId || (homeKey && sessionStorage.getItem(homeKey)) ? 'loading' : 'ready')
+    conversationId || (homeKey && !skipRestore.current && sessionStorage.getItem(homeKey)) ? 'loading' : 'ready')
   const [input, setInput] = useState('')
   const [messages, setMessages] = useState<Message[]>([])
   const [loading, setLoading] = useState(false)
@@ -51,7 +63,7 @@ export default function AskAI({home = false}: {home?: boolean}) {
   // Load conversation messages when conversationId changes
   useEffect(() => {
     let current = true
-    const id = conversationId ?? (homeKey ? sessionStorage.getItem(homeKey) : null)
+    const id = conversationId ?? (homeKey && !skipRestore.current ? sessionStorage.getItem(homeKey) : null)
     if (id) {
       setActiveConversationId(id)
       // Skip reload if we just created this conversation locally
@@ -64,6 +76,8 @@ export default function AskAI({home = false}: {home?: boolean}) {
       getConversation(id)
         .then(data => {
           if (!current) return
+          // The thread on screen is the one the DocBot menu reopens (review L5).
+          if (homeKey) sessionStorage.setItem(homeKey, id)
           setHistoryStatus('ready')
           setIsPinned(data.is_pinned)
           setConversationTitle(data.title || '')
@@ -113,19 +127,25 @@ export default function AskAI({home = false}: {home?: boolean}) {
     if (!input.trim() || loading || historyStatus !== 'ready') return
     const question = input
     setInput('')
+    await send(question)
+  }
+
+  async function send(question: string, fresh = false) {
     setMessages(prev => [...prev, { role: 'user', content: question }])
     setLoading(true)
 
     try {
-      let convId = activeConversationId
+      let convId = fresh ? null : activeConversationId
 
       // If no active conversation, create one first
       if (!convId) {
         const conv = await createConversation()
         convId = conv.id
         setActiveConversationId(convId)
-        if (homeKey) sessionStorage.setItem(homeKey, convId)
-        else {
+        if (homeKey) {
+          sessionStorage.setItem(homeKey, convId)
+          skipRestore.current = false
+        } else {
           skipReloadRef.current = true
           navigate(`/app/ask/${convId}`, { replace: true })
         }
@@ -163,6 +183,15 @@ export default function AskAI({home = false}: {home?: boolean}) {
     }
   }
 
+  useEffect(() => {
+    if (!handedQuestion || handedOff.current) return
+    handedOff.current = true
+    // Cleared from history first, so a reload does not send it again.
+    navigate(location.pathname, { replace: true, state: null })
+    void send(handedQuestion, true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [handedQuestion])
+
   function handleKeyDown(e: React.KeyboardEvent) {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault()
@@ -174,8 +203,8 @@ export default function AskAI({home = false}: {home?: boolean}) {
     <div className="flex h-full min-w-0">
     <div className="flex min-w-0 flex-1 flex-col h-full overflow-hidden relative">
       <div className="flex shrink-0 flex-wrap items-center gap-x-3 border-b px-4 py-2 pr-12 sm:px-8 sm:pr-14">
-        <DocBotMark size={28} state={loading ? 'working' : activity.needsApproval ? 'needs-approval' : 'idle'}/>
-        <div className="mr-auto"><h1 className="font-semibold">{ASSISTANT_NAME}</h1><small className="text-muted-foreground">{loading ? 'Working' : activity.status}</small></div>
+        <DocBotMark size={28} state={loading ? 'working' : markState(activity.led)}/>
+        <div className="mr-auto"><h1 className="font-semibold">{ASSISTANT_NAME}</h1><small className="flex items-center gap-1.5 text-muted-foreground"><StatusLed state={loading ? 'processing' : activity.led}/>{loading ? 'Working' : activity.status}</small></div>
         <button className="min-h-11 rounded-full border px-3 text-sm" aria-expanded={wide && hasActivity ? !hideRail : activityOpen} onClick={() => wide && hasActivity ? setHideRail(!hideRail) : setActivityOpen(true)}>Activity</button>
         <Link to="/app/chats" className="inline-flex min-h-11 items-center text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground"><History size={18} aria-hidden className="sm:hidden"/><span className="max-sm:sr-only">Recent chats</span></Link>
       </div>
@@ -226,7 +255,12 @@ export default function AskAI({home = false}: {home?: boolean}) {
                     if (!activeConversationId) return
                     await deleteConversation(activeConversationId)
                     if (homeKey) sessionStorage.removeItem(homeKey)
-                    navigate('/app/ask')
+                    // /app and /app/ask keep their URL, so reset the page here rather than relying on a navigation (review M1).
+                    setActiveConversationId(null)
+                    setMessages([])
+                    setConversationTitle('')
+                    setIsPinned(false)
+                    if (conversationId) navigate('/app/ask', { replace: true })
                     setChatMenuOpen(false)
                   }}
                   className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-destructive hover:bg-destructive/10 transition-colors"
@@ -249,9 +283,8 @@ export default function AskAI({home = false}: {home?: boolean}) {
         {/* Empty state */}
         {messages.length === 0 && historyStatus === 'ready' && (
           <div className="flex flex-col items-center justify-center h-full text-center">
-            <div className="mb-5 grid size-12 place-items-center rounded-lg border bg-card text-muted-foreground">
-              <DocBotMark variant="full" size={72}/>
-            </div>
+            <DocBotMark variant="full" size={72} state={markState(activity.led)}/>
+            <p className="mb-4 mt-2 flex items-center gap-1.5 text-xs text-muted-foreground"><StatusLed state={activity.led}/>{activity.status}</p>
 
             <h2 className="font-semibold text-xl tracking-tight text-foreground">Ask anything about your documents</h2>
             <p className="text-sm text-muted-foreground mt-2 max-w-sm leading-relaxed">

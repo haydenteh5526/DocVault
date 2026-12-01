@@ -57,9 +57,11 @@ export default function DocumentDetail() {
     },
   })
   const doc = docQuery.data ?? null
-  const { hash } = useLocation()
+  const { hash, state } = useLocation()
+  // Opened from the Overview: the breadcrumb and back button lead back there.
+  const fromOverview = (state as { from?: unknown } | null)?.from === 'overview'
   useEffect(() => {
-    if (docQuery.data?.id && ['#bill-reminder-heading', '#bill-split-heading'].includes(hash)) {
+    if (docQuery.data?.id && ['#bill-review-heading', '#bill-reminder-heading', '#bill-split-heading'].includes(hash)) {
       const heading = document.getElementById(hash.slice(1))
       heading?.scrollIntoView({ block: 'start' })
       heading?.focus({ preventScroll: true })
@@ -169,14 +171,16 @@ export default function DocumentDetail() {
       <div className="relative border-b border-border/40 bg-background  overflow-hidden shrink-0 z-10">
                 <div className="relative px-4 sm:px-8 pt-6 pb-4">
           <div className="flex items-start gap-5">
-            <Button variant="ghost" size="icon" onClick={() => navigate(-1)} className="shrink-0 rounded-full hover:bg-accent" aria-label="Go back">
+            <Button variant="ghost" size="icon" onClick={() => fromOverview ? navigate('/app') : navigate(-1)} className="shrink-0 rounded-full hover:bg-accent" aria-label={fromOverview ? 'Back to Overview' : 'Go back'}>
               <ArrowLeft size={18} className="text-muted-foreground" />
             </Button>
             
             <div className="flex-1 min-w-0 pt-0.5">
               {/* Breadcrumbs */}
               <div className="flex items-center gap-1.5 text-xs text-muted-foreground mb-1">
-                <button onClick={() => navigate('/app/documents')} className="hover:text-foreground transition-colors">All Documents</button>
+                {fromOverview
+                  ? <button onClick={() => navigate('/app')} className="hover:text-foreground transition-colors">Overview</button>
+                  : <button onClick={() => navigate('/app/documents')} className="hover:text-foreground transition-colors">All Documents</button>}
                 <span>/</span>
                 {doc.document_type && <><button onClick={() => navigate(`/app/documents?type=${encodeURIComponent(doc.document_type!)}`)} className="hover:text-foreground transition-colors">{doc.document_type}</button><span>/</span></>}
                 <span className="text-foreground/70 truncate">{doc.title}</span>

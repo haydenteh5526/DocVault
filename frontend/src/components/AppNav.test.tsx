@@ -18,7 +18,7 @@ vi.mock('../lib/api', async importOriginal => {
     getDocuments: vi.fn(async () => ({ documents: [], total: 0 })),
     getExpiringWarranties: vi.fn(async () => []),
     getHousemates: vi.fn(async () => []),
-    getOverview: vi.fn(async () => overviewFixture()),
+    getOverview: vi.fn(async () => overviewFixture({ counts: { total: 1 } })),
   }
 })
 
@@ -62,7 +62,10 @@ function renderShell(path = '/app/documents') {
   )
 }
 
-beforeEach(() => mediaAt(1366))
+beforeEach(() => {
+  mediaAt(1366)
+  vi.mocked(getOverview).mockResolvedValue(overviewFixture({ counts: { total: 1 } }))
+})
 
 afterEach(() => {
   cleanup()
@@ -109,6 +112,45 @@ describe('AppShell navigation', () => {
     await user.tab()
     expect(screen.getByRole('link', {name: 'Skip to content'})).toHaveFocus()
     expect(screen.getByRole('button', {name: /^DocBot, /})).toHaveAttribute('aria-current','page')
+    expect(document.getElementById('content')).toHaveClass('vault-room')
+  })
+
+  it('marks DocBot as current on /app/ask and inside a conversation', async () => {
+    renderShell('/app/ask/123')
+    await screen.findByText('Ask page')
+    const nav = screen.getByRole('navigation', { name: 'Main navigation' })
+    expect(within(nav).getByRole('button', {name: /^DocBot, /})).toHaveAttribute('aria-current','page')
+    expect(within(nav).getByRole('button', {name: 'Documents'})).not.toHaveAttribute('aria-current')
+  })
+
+  it('shows the mascot with an idle face, the status light and its label when all is clear', async () => {
+    renderShell('/app/documents')
+    const nav = screen.getByRole('navigation', { name: 'Main navigation' })
+    const docBot = await within(nav).findByRole('button', { name: 'DocBot, All caught up' })
+    const mark = docBot.querySelector('svg[data-variant="head"]')
+    expect(mark).toHaveAttribute('data-state', 'idle')
+    expect(mark).toHaveAttribute('width', '22')
+    expect(docBot.querySelector('[data-part="led-tick"]')).toBeInTheDocument()
+    expect(within(docBot).getByText('All caught up')).toBeVisible()
+  })
+
+  it('gives the mascot the needs-approval face and the amber bar when something needs a yes (Revision 3)', async () => {
+    vi.mocked(getOverview).mockResolvedValue(overviewFixture({ attention: [attentionFixture('bill_unconfirmed', 'bill', 'October broadband bill')] }))
+    renderShell('/app/documents')
+    const nav = screen.getByRole('navigation', { name: 'Main navigation' })
+    const docBot = await within(nav).findByRole('button', { name: 'DocBot, 1 needs your yes' })
+    expect(docBot.querySelector('svg[data-variant="head"]')).toHaveAttribute('data-state', 'needs-approval')
+    // Beside the status text, not on the mascot, whose own badge it would double (review L2).
+    expect(within(docBot).getByText('1 needs your yes').querySelector('[data-part="led-bar"]')).toBeInTheDocument()
+  })
+
+  it("keeps the light at the mascot's corner in the phone tab bar, where there is no status text", async () => {
+    mediaAt(390)
+    renderShell('/app/documents')
+    const nav = screen.getByRole('navigation', { name: 'Main navigation' })
+    const docBot = await within(nav).findByRole('button', { name: 'DocBot, All caught up' })
+    expect(docBot.querySelector('svg[data-variant="head"]')).toHaveAttribute('width', '20')
+    expect(docBot.querySelector('svg.absolute [data-part="led-tick"]')).toBeInTheDocument()
   })
 
   it('puts the three labelled destinations in the phone tab bar', async () => {
@@ -270,15 +312,17 @@ it('does not open every completed bill when visiting Profile', async () => {
 })
 
 describe("DocBot's status in the nav (the 21 November live run)", () => {
-  it('says one item needs you for one unconfirmed bill and no proposals, never "All caught up"', async () => {
+  it('says one needs your yes for one unconfirmed bill and no proposals, never "All caught up"', async () => {
     vi.mocked(getOverview).mockResolvedValue(overviewFixture({
       attention: [attentionFixture('bill_unconfirmed', 'bill', 'October broadband bill', { amount_due: '45.00' })],
+      counts: { total: 1 },
       statuses: {},
     }))
     renderShell('/app/documents')
     const nav = screen.getByRole('navigation', { name: 'Main navigation' })
-    expect(await within(nav).findByRole('button', { name: 'DocBot, 1 item needs you' })).toBeVisible()
-    expect(within(nav).getByText('1 item needs you')).toBeVisible()
+    expect(await within(nav).findByRole('button', { name: 'DocBot, 1 needs your yes' })).toBeVisible()
+    expect(within(nav).getByText('1 needs your yes')).toBeVisible()
     expect(screen.queryByText('All caught up')).not.toBeInTheDocument()
   })
 })
+

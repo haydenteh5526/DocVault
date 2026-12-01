@@ -137,3 +137,25 @@ describe('queue dedupe', () => {
     expect(uploadDocument).toHaveBeenCalledTimes(4)
   })
 })
+
+describe('files handed over from the Overview', () => {
+  it('queues each handed file once and clears the hand-off', async () => {
+    const files = [new File(['a'], 'bill.pdf', { type: 'application/pdf' }), new File(['b'], 'receipt.png', { type: 'image/png' })]
+    function State() { return <p data-testid="handed">{useLocation().state === null ? 'cleared' : 'held'}</p> }
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ToastProvider>
+          <MemoryRouter initialEntries={[{ pathname: '/app/upload', state: { files } }]}>
+            <State />
+            <Routes><Route path="/app/upload" element={<UploadPage />} /></Routes>
+          </MemoryRouter>
+        </ToastProvider>
+      </QueryClientProvider>,
+    )
+    const queue = await screen.findByRole('region', { name: 'Upload queue' })
+    expect(queue).toHaveTextContent('Files (2)')
+    expect(screen.getAllByText('bill.pdf')).toHaveLength(1)
+    expect(screen.getAllByText('receipt.png')).toHaveLength(1)
+    await waitFor(() => expect(screen.getByTestId('handed')).toHaveTextContent('cleared'))
+  })
+})

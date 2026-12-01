@@ -96,14 +96,14 @@ function AppShell() {
     <div className={`flex h-dvh min-w-0 flex-col bg-background lg:flex-row ${entrance}`}>
       <a className="skip-link" href="#content">Skip to content</a>
       <AppNav openSettings={() => setSettingsOpen(true)} openSearch={() => setPaletteOpen(true)} />
-      <main id="content" tabIndex={-1} className="flex min-h-0 min-w-0 flex-1 flex-col pb-14 lg:pb-0">
+      <main id="content" tabIndex={-1} className="vault-room flex min-h-0 min-w-0 flex-1 flex-col pb-14 lg:pb-0">
         <div className="hidden h-14 shrink-0 items-center justify-end border-b px-8 lg:flex">
           <button className="flex items-center gap-2 rounded-md border border-input px-3 py-1.5 text-sm text-muted-foreground hover:bg-accent" aria-label="Open command palette" onClick={() => setPaletteOpen(true)}><Search size={16}/>Find a page or document <kbd>Ctrl K</kbd></button>
         </div>
         <div className="min-h-0 flex-1 overflow-hidden">
           <Suspense fallback={<PageLoader />}>
             <Routes>
-              <Route index element={<AskAI key="home" home />} />
+              <Route index element={<AskAI />} />
               <Route path="documents" element={<Dashboard />} />
               <Route path="upload" element={<UploadPage />} />
               <Route path="documents/:id" element={<DocumentDetail />} />

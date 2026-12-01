@@ -1,18 +1,21 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { ChevronsUpDown, FileSearch, FileText, MessageSquare, Search, ShieldCheck, Upload, UserRound } from 'lucide-react'
+import { ChevronsUpDown, FileSearch, FileText, Search, ShieldCheck, Upload, UserRound } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { useTransitionNavigate } from '@/lib/useTransitionNavigate'
 import { getProfile } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
 import { ASSISTANT_NAME } from '@/lib/assistant'
 import { useDocBotActivity } from '@/lib/useDocBotActivity'
+import { markState } from '@/lib/attention'
 import { DocBotMark } from './DocBotMark'
+import { StatusLed } from './vault/StatusLed'
+import './vault/vault.css'
 import { Wordmark } from './Wordmark'
 import { NotificationCenter } from './NotificationCenter'
 
 const primary = [
-  { label: 'Ask', path: '/app', icon: MessageSquare },
+  { label: ASSISTANT_NAME, path: '/app', icon: null },
   { label: 'Documents', path: '/app/documents', icon: FileText },
   { label: 'Upload', path: '/app/upload', icon: Upload },
 ]
@@ -68,15 +71,19 @@ export function AppNav({ openSettings, openSearch }: {openSettings: () => void; 
     </div>}
   </div>
   const navItems = (items: typeof primary, phone = false) => items.map(({label, path, icon: Icon}) => {
-    const current = isCurrent(label, path)
-    return <button key={path} aria-label={label === 'Ask' ? `${ASSISTANT_NAME}, ${activity.status}` : label} aria-current={current ? 'page' : undefined} onClick={() => go(path)}
+    const current = isCurrent(path)
+    const docBot = path === '/app'
+    return <button key={path} aria-label={docBot ? `${ASSISTANT_NAME}, ${activity.status}` : label} aria-current={current ? 'page' : undefined} onClick={() => go(path)}
       className={(phone ? 'flex flex-1 flex-col items-center justify-center gap-0.5 text-[13px]' : 'flex min-h-9 w-full items-center gap-3 rounded-md px-3 text-sm') + (current ? ' bg-accent font-semibold text-foreground' : ' text-muted-foreground hover:bg-accent hover:text-foreground')}>
-      {label === 'Ask' ? <DocBotMark size={phone ? 20 : 22} state={activity.needsApproval ? 'needs-approval' : 'idle'}/> : <Icon size={18} strokeWidth={1.75}/>}
-      {label === 'Ask' ? <span className="text-left">{ASSISTANT_NAME}{!phone && <small className="block font-normal text-muted-foreground">{activity.status}</small>}</span> : label}
+      {docBot
+        ? <span className="relative"><DocBotMark size={phone ? 20 : 22} state={markState(activity.led)}/>{phone && <StatusLed state={activity.led} className="absolute -right-1 -top-1"/>}</span>
+        : Icon && <Icon size={18} strokeWidth={1.75}/>}
+      {docBot ? <span className="text-left">{ASSISTANT_NAME}{!phone && <small className="flex items-center gap-1.5 font-normal text-muted-foreground"><StatusLed state={activity.led}/>{activity.status}</small>}</span> : label}
     </button>
   })
-  const isCurrent = (label: string, path: string) => label === 'Ask'
-    ? pathname === '/app' || pathname === '/app/ask' || pathname.startsWith('/app/ask/')
+  // DocBot's page is /app until the Overview takes it (PR 4b), and /app/ask is the same chat.
+  const isCurrent = (path: string) => path === '/app'
+    ? pathname === '/app' || pathname === '/app/' || pathname === '/app/ask' || pathname.startsWith('/app/ask/')
     : pathname === path || pathname.startsWith(path + '/')
   const brand = <button aria-label="DocVault" onClick={() => go('/app')}><Wordmark /></button>
   const bell = <NotificationCenter/>

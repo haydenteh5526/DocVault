@@ -1,6 +1,6 @@
 # Dashboard Redesign, PR 4 of 6: The Overview Becomes `/app`, DocBot Moves to `/app/ask`
 
-**Status:** approved by the owner on 22 November 2026, including adjustment 4 (action targets, the return path and the calm state). **Revision 1 (22 November):** the "Inside the Vault" visual direction, the agent header with a vault brief, the command bar at the top, "Needs your yes" approval strips, the weekly ledger, the right rail and the revised calm and empty states. Nothing in it is implemented. Shared diagnosis, decisions D1–D7 and global constraints: see `2026-11-22-dashboard-redesign-1-extraction.md`, section "Programme".
+**Status:** approved by the owner on 22 November 2026, including adjustment 4 (action targets, the return path and the calm state). **Revision 1 (22 November):** the "Inside the Vault" visual direction, the agent header with a vault brief, the command bar at the top, "Needs your yes" approval strips, the weekly ledger, the right rail and the revised calm and empty states. **Revision 2 (1 December):** split into 4a and 4b, and `/app` stays the DocBot page until 4b. **Revision 3 (1 December):** DocBot's mascot comes back inside `/app`, replacing D8. Being built on `feature/dashboard-redesign-4-overview-home`. Shared diagnosis, decisions D1–D7 and global constraints: see `2026-11-22-dashboard-redesign-1-extraction.md`, section "Programme".
 
 **Issue:** `Part of #48`.
 
@@ -10,7 +10,36 @@
 
 Frontend only. **Size seam:** if the build passes about 300 lines of application code, split at Task 2/Task 3 into PR 4a (routes, menu, hand-off, detail return path, copy) and PR 4b (the vault materials and the Overview page), each with this plan's tests for its tasks. No other split.
 
-## Decision D8 (Revision 1): no mascot inside `/app`
+**Revision 2 (1 December): what `/app` shows between 4a and 4b.** The owner chose the split. While only 4a is merged:
+
+- `/app` keeps showing the DocBot page as it does today, using the same component as `/app/ask`. `/app/ask` itself ships in 4a.
+- The menu stays at three items (DocBot, Documents, Upload), with `DocBotGlyph` and the status LED on DocBot.
+- The "Overview" menu item, its command-palette entry and the Overview route move to 4b. 4b switches `/app` to the Overview in the same PR that lands the Overview page.
+- The "Back to Overview" breadcrumb shows only on documents opened from the Overview, so it cannot appear in 4a and needs no change.
+- "Check now" stays on Documents until 4b.
+- The vault materials already built (`vault.css`, `StatusLed`, `DocBotGlyph`) stay in 4a, because the menu uses them. 4b holds the rest of Task 3, plus Tasks 4 and 5.
+
+## Decision D8, revised (Revision 3, 1 December): DocBot's mascot inside `/app`
+
+The owner overturned D8 after seeing the 4a screenshots: the icon inside `/app` should match the landing page's mascot. This section replaces D8 below. Wherever this plan (including Revision 2) names `DocBotGlyph`, read `DocBotMark`.
+
+- **Where:** `DocBotMark` at the sizes `main` uses today.
+
+  | Place | Mark | PR |
+  | --- | --- | --- |
+  | Menu item, desktop and phone | head, 22 px / 20 px | 4a |
+  | DocBot page header | head, 28 px | 4a |
+  | Empty thread | full figure, 72 px | 4a |
+  | Reply avatar | head, 20 px | 4a |
+  | Overview header, row 1 | head, 28 px | 4b |
+  | Command bar | head, 16 px | 4b |
+
+  The bell keeps its bell icon. The landing page is unchanged.
+- **State:** the mark's face and the `StatusLed` both carry the state, from the same source. `ledState` attention gives `needs-approval`, processing gives `working`, clear and empty give `idle`. While DocBot is replying on its page, the face is `working`. `done` stays landing-only. The mark stays decorative (`aria-hidden`); the LED and its text label stay beside it, so neither colour nor the face is the only cue.
+- **The glyph:** `DocBotGlyph` and its test are deleted.
+- **Test:** the Task 1 grep test is replaced by one that checks the menu, the DocBot header and the empty thread render `DocBotMark` with the face matching `ledState`, with `StatusLed` and its label beside it.
+
+## Decision D8 (Revision 1, superseded by Revision 3): no mascot inside `/app`
 
 Inside `/app` (menu, Overview, bell, DocBot page header and empty thread), the folder mascot `DocBotMark` is replaced by a minimal geometric mark, `DocBotGlyph`, always paired with a status LED. The landing page keeps `DocBotMark` unchanged (decision 2 of the DocBot redesign plan still holds there). `ASSISTANT_NAME` stays "DocBot".
 
@@ -31,7 +60,7 @@ New `frontend/src/components/vault/vault.css`, imported by `Overview.tsx` and `A
 | `--vault-led-amber` `#FFC23D`, `--vault-led-emerald` `#7EEDB0`, `--vault-led-blue` `#7DB8FF`, `--vault-led-idle` `#8C8C93` | The LED colours, the same as SafeDoor's verifying, unlocked, sent and locked lights. |
 | `.vault-ledger` | `font-mono tabular-nums` (`ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`), 13 px, `#D4D4DA`. Used for dates, euro amounts, warranty ends and verbatim source lines. |
 
-**Guardrails:** no cartoon or mascot avatars, no rivets, screws, hinges or padlocks, no metallic gradient on any container, no glow behind text. AA contrast for every text colour on `--vault-canvas` and `.vault-well`; record the ratios in the PR.
+**Guardrails:** no cartoon or mascot avatars other than `DocBotMark` at the places listed in Revision 3, no rivets, screws, hinges or padlocks, no metallic gradient on any container, no glow behind text. AA contrast for every text colour on `--vault-canvas` and `.vault-well`; record the ratios in the PR.
 
 ### The status LED (`components/vault/StatusLed.tsx`)
 
@@ -52,7 +81,7 @@ New `frontend/src/components/vault/vault.css`, imported by `Overview.tsx` and `A
 
 **One source of words:** PR 4 changes `attentionStatusText()` (PR 3) to return `ledLabel()`'s sentence-case text, so the menu's DocBot status line, the bell's `aria-label` ("Notifications, 2 need your yes") and the Overview pill say the same thing. Update the PR 3 tests that pinned "1 item needs you" (allowed edit).
 
-### `DocBotGlyph` (`components/vault/DocBotGlyph.tsx`)
+### `DocBotGlyph` (`components/vault/DocBotGlyph.tsx`) (removed by Revision 3)
 
 A 20 px (menu, bell) or 28 px (Overview header) SVG built from a rounded square outline (1.5 px stroke `#D4D4DA`, radius 6) with a single short horizontal slot two-thirds down, like a document slot in a vault door. No face, no limbs. `aria-hidden`; its label comes from the adjacent text.
 
@@ -71,7 +100,7 @@ A 20 px (menu, bell) or 28 px (Overview header) SVG built from a rounded square 
   - `/app/ask` restores the stored thread id
   - `ledState` and `ledLabel` for every state, including the precedence attention > processing > clear
   - `StatusLed` renders a tick for `clear` and no animation under reduced motion
-  - no `DocBotMark` renders inside `/app` (grep in a test over `src/pages` and `src/components/AppNav.tsx`)
+  - (Revision 3) the menu, the DocBot header and the empty thread render `DocBotMark` with the face matching `ledState`, with `StatusLed` and its label beside it
 - [ ] Commit: `Make the Overview the home and give DocBot its own page`
 
 ## Task 2: The Ask hand-off, Documents, the kind filter link and the return path
@@ -211,7 +240,7 @@ A 20 px (menu, bell) or 28 px (Overview header) SVG built from a rounded square 
   - `redesign-screens.spec.ts:123` shoots `home` on `/app` with the Overview heading, and adds `docbot` on `/app/ask` with `heading 'DocBot'`.
   - `docbot.spec.ts:157,182` press "Check now" on the Overview (`/app`) instead of Documents; the bill-row assertions after it are unchanged.
   - Any step that clicked the old "Ask" item opens "DocBot" instead.
-  - Any step that located the DocBot mascot inside `/app` locates the glyph or the status text instead.
+  - Steps that locate the DocBot mascot inside `/app` keep locating it, or the status text (Revision 3).
 - New `e2e/overview.spec.ts` (second account; synthetic documents drawn as in `fixtures/redesign/documents.ts`):
   - after the October bill is read, the Overview shows the amber pill and a "Confirm bill" strip with its source line
   - clicking the strip lands on Bill review with focus on its heading, and the "Overview" breadcrumb returns to `/app`
@@ -230,7 +259,7 @@ A 20 px (menu, bell) or 28 px (Overview header) SVG built from a rounded square 
 - [ ] **Owner look before the PR opens:** show the owner the screenshots next to `/login` and the live page in the Browser pane. Apply only the changes the owner asks for.
 - [ ] Gates: frontend `npx tsc -b`, `npm run lint`, `npm test`, `npm run build`, and the full Playwright suite on a disposable stack; backend tests as a regression check.
 - [ ] Reviewer: `reviewer`.
-- [ ] PR `feature/dashboard-redesign-4-overview-home`, `Part of #48`. Record in `Repo_Current_State.md` that decision 5 of the DocBot redesign plan is superseded by D1, and that D8 removes the mascot inside `/app`.
+- [ ] PR `feature/dashboard-redesign-4-overview-home`, `Part of #48`. Record in `Repo_Current_State.md` that decision 5 of the DocBot redesign plan is superseded by D1, and that D8, as revised by Revision 3, keeps the mascot inside `/app`, paired with the status LED.
 
 ## Acceptance checks
 
@@ -241,7 +270,7 @@ A 20 px (menu, bell) or 28 px (Overview header) SVG built from a rounded square 
 | 3 | The LED and pill follow attention > processing > clear > empty, and the menu, bell and pill use the same words | Task 1 tests |
 | 4 | From a bill opened on the Overview, the owner returns with the "Overview" breadcrumb and the resolved strip is gone | `overview.spec.ts` |
 | 5 | Empty, calm, processing, loading and error states render as specified | `Overview.test.tsx`; screenshots |
-| 6 | The brushed-platinum key appears once per screen; no mascot, rivets, padlocks or container gradients inside `/app` | Reviewer; screenshots; Task 1 test |
+| 6 | The brushed-platinum key appears once per screen; inside `/app`, DocBot's mascot appears only at the places listed in Revision 3, each with the status LED; no rivets, padlocks or container gradients | Reviewer; screenshots; Task 1 test |
 | 7 | DocBot is one chat at `/app/ask`; a question or chip from the Overview arrives there without entering the URL; Documents has no "Ask" button | Task 2 tests |
 | 8 | Four primary menu items on desktop and phone; axe clean; no sideways scroll at 390 and 320 px | `AppNav.test.tsx`; `overview.spec.ts` |
 | 9 | Kept copy, `SafeDoor` tests and every reminder test unchanged | Reviewer; gates |

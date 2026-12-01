@@ -19,7 +19,7 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 const empty: ReturnType<typeof useDocBotActivity> = {
-  status: 'All caught up', attention: [], pending: [], needsYou: [], needsApproval: false, upcoming: [], people: [], householdBill: undefined,
+  status: 'All caught up', led: 'clear', attention: [], pending: [], needsYou: [], needsApproval: false, upcoming: [], people: [], householdBill: undefined,
 }
 it('omits groups without records', () => {
   render(<MemoryRouter><DocBotActivity activity={empty}/></MemoryRouter>)

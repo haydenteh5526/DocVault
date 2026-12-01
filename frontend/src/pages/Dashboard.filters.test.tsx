@@ -129,8 +129,7 @@ describe('the Documents worklist', () => {
     const uploads = within(screen.getByRole('main')).getAllByRole('button', { name: 'Upload' })
     expect(uploads).toHaveLength(1)
     expect(uploads[0]).toHaveClass('bg-primary')
-    const ask = within(screen.getByRole('main')).getByRole('button', { name: 'Ask' })
-    expect(ask).not.toHaveClass('bg-primary')
+    expect(within(screen.getByRole('main')).queryByRole('button', { name: 'Ask' })).not.toBeInTheDocument()
   })
 
   it('narrows to the documents with one status and reports how many are selected', async () => {

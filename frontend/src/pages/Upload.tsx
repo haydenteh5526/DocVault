@@ -1,5 +1,6 @@
 import { useTransitionNavigate } from '@/lib/useTransitionNavigate'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { ArrowRight, Camera, CheckCircle, FileText, Upload as UploadIcon, X } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
@@ -25,11 +26,24 @@ export default function UploadPage() {
   const goTo = useTransitionNavigate()
   const client = useQueryClient()
   const { toast } = useToast()
+  const location = useLocation()
+  const navigate = useNavigate()
+  const handedOff = useRef(false)
   const pending = queue.filter(item => item.status === 'pending')
   const completed = queue.filter(item => item.status === 'done')
   const finished = completed.length > 0 && completed.length === queue.length
 
-  function choose(files: FileList | null) {
+  // Files handed over from the Overview's drop zone: queued once through choose(), then cleared from history.
+  useEffect(() => {
+    const files = (location.state as { files?: unknown } | null)?.files
+    if (handedOff.current || !Array.isArray(files)) return
+    handedOff.current = true
+    navigate(location.pathname, { replace: true, state: null })
+    choose(files.filter((file): file is File => file instanceof File))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  function choose(files: FileList | File[] | null) {
     const supported = Array.from(files ?? []).filter(f => f.type.startsWith('image/') || f.type === 'application/pdf' || /\.pdf$/i.test(f.name))
     if (!supported.length) { toast('Only images and PDFs are supported', 'error'); return }
     const seen = new Set(queue.map(item => fileKey(item.file)))

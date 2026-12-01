@@ -174,7 +174,7 @@ export function BillReviewPanel({ review, confirmed, processing = false, onViewO
   return (
     <section aria-labelledby="bill-review-heading" className="min-w-0 rounded-lg border bg-card p-4 sm:p-5 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 id="bill-review-heading" className="text-xl font-semibold tracking-tight">Bill review</h3>
+        <h3 id="bill-review-heading" tabIndex={-1} className="text-xl font-semibold tracking-tight">Bill review</h3>
         <Button variant="outline" size="sm" onClick={onViewOriginal}>View original bill</Button>
       </div>
       {conflict && (
