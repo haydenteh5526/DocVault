@@ -202,7 +202,7 @@ describe('DocBot at /app/ask', () => {
   it('pairs the mascot with the status light in the header and the empty thread, its face following the state (Revision 3)', async () => {
     const { container } = home(true, overviewFixture({ counts: { total: 2 }, processing: 1 }))
     await screen.findByText('Ask anything about your documents')
-    await screen.findByText('Reading 1 document')
+    expect(await screen.findAllByText('Reading 1 document')).toHaveLength(2)
     const head = container.querySelector('svg[data-variant="head"]')
     const full = container.querySelector('svg[data-variant="full"]')
     expect(head).toHaveAttribute('width', '28')

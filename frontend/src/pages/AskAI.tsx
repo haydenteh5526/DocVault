@@ -272,10 +272,8 @@ export default function AskAI() {
         {/* Empty state */}
         {messages.length === 0 && historyStatus === 'ready' && (
           <div className="flex flex-col items-center justify-center h-full text-center">
-            <div className="relative mb-5 grid size-12 place-items-center rounded-lg border bg-card text-muted-foreground">
-              <DocBotMark variant="full" size={72} state={markState(activity.led)}/>
-              <StatusLed state={activity.led} className="absolute -right-1 -top-1"/>
-            </div>
+            <DocBotMark variant="full" size={72} state={markState(activity.led)}/>
+            <p className="mb-4 mt-2 flex items-center gap-1.5 text-xs text-muted-foreground"><StatusLed state={activity.led}/>{activity.status}</p>
 
             <h2 className="font-semibold text-xl tracking-tight text-foreground">Ask anything about your documents</h2>
             <p className="text-sm text-muted-foreground mt-2 max-w-sm leading-relaxed">
