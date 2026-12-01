@@ -1,6 +1,6 @@
-# Dashboard Redesign, PR 7: An iOS-Style Phone Layout for `/app`
+# Dashboard Redesign, PR 7: A Phone Layout That Keeps the Desktop Design
 
-**Status:** approved by the owner on 1 December 2026, with decisions M1–M6 as recommended. **Revision 1 (1 December):** light-mode tint, destructive and secondary colours that pass 4.5:1, and the tint on plain buttons only. Nothing in it is implemented. Shared diagnosis, decisions D1–D7 and global constraints: see `2026-11-22-dashboard-redesign-1-extraction.md`, section "Programme".
+**Status:** approved by the owner on 1 December 2026, with decisions M1–M6 as recommended. **Revision 1 (1 December):** light-mode tint, destructive and secondary colours that pass 4.5:1, and the tint on plain buttons only. **Revision 2 (1 December, owner-approved):** the phone keeps the desktop design and only its layout adapts, to a premium look, feel and motion standard. It replaces M3–M5, Revision 1 and every iOS-specific look in this plan; see "Revision 2" below, which governs where it and the original text differ. Split into PR 7a (Tasks 1–3) and PR 7b (Tasks 4–5) on 1 December. PR 7a is being built on `feature/dashboard-redesign-7a-phone-layout`. Shared diagnosis, decisions D1–D7 and global constraints: see `2026-11-22-dashboard-redesign-1-extraction.md`, section "Programme".
 
 **Issue:** `Part of #48`.
 
@@ -10,11 +10,80 @@
 
 **Start condition:** PR 4a has merged (DocBot's menu item with `DocBotMark` and `StatusLed`, `vault.css`, `/app/ask`).
 
-**Goal:** below 1024 px (the width where `AppNav` already switches to its phone layout), every `/app` screen uses iOS structures: a translucent tab bar, large titles that collapse into the navigation bar as you scroll, back buttons on pushed screens, inset grouped lists, bottom sheets and action sheets instead of pop-over menus and centred dialogs, 44 pt touch targets, the system font, iOS colours in light and dark, and respect for the notch and home indicator. The same iOS design shows on every phone, iPhone or Android, with no platform detection: layout follows the screen width only, and it fits every width from 320 px to 430 px. The desktop layout (1024 px and wider) does not change.
+**Goal (original; Revision 2 replaces the look):** below 1024 px (the width where `AppNav` already switches to its phone layout), every `/app` screen uses iOS structures: a translucent tab bar, large titles that collapse into the navigation bar as you scroll, back buttons on pushed screens, inset grouped lists, bottom sheets and action sheets instead of pop-over menus and centred dialogs, 44 pt touch targets, the system font, iOS colours in light and dark, and respect for the notch and home indicator. The same iOS design shows on every phone, iPhone or Android, with no platform detection: layout follows the screen width only, and it fits every width from 320 px to 430 px. The desktop layout (1024 px and wider) does not change.
 
 Frontend only.
 
 **Size seam:** if the build passes about 300 lines of application code, split at Task 3/Task 4 into PR 7a (tokens, tab bar, navigation bar, account sheet) and PR 7b (sheets and action sheets on the existing menus and dialogs, and large titles on the remaining pages). No other split.
+
+## Revision 2 (1 December): the desktop design, adjusted for phones, to a premium standard
+
+**Why:** the owner clarified that "look and feel like an iOS app" meant the components should fit every phone, not that DocVault should copy Apple's design. The phone view keeps the desktop design and only its layout adapts. They then set the bar: the app should look, feel and animate premium, in the way Meta's Muse, Grok and T3 Code do. This plan takes qualities from those products only: no names, logos, branding or copied layouts.
+
+**What the phone looks like:** exactly the desktop.
+- The Geist font, the app's own colour tokens in light and dark (with their existing contrast), `vault.css` (the LEDs, the platinum key once per screen, `.vault-well`) and `DocBotMark` with `StatusLed`.
+- The desktop's buttons, borders, surfaces, popover and card styles.
+- **Removed:** the `--ios-*` colour tokens, the system font stack, iOS blue, translucent blurred bars, collapsing large titles, iOS inset grouped list styling and iOS action-sheet styling. `ios.css` is deleted. M3, M4, M5 and Revision 1 no longer apply; M1, M2 and M6 stand.
+
+**What adapts for phones (below 1024 px):**
+
+| Part | On phones |
+| --- | --- |
+| Bottom menu (`TabBar`) | The phone's existing bottom menu, styled like the desktop menu (selected item in `--foreground`, others `--muted-foreground`), each item at least 44 px with the bottom safe area below. A selected marker slides between items. |
+| Top bar (`NavBar`) | Compact, on `bg-background` with a bottom border: the page title, a back button on pushed screens (document detail; the account sheet's pages), and search, bell and account. No large title and no collapse: `useLargeTitle` is deleted, and each page keeps its own `<h1>`, sized for phones (`text-2xl`). |
+| Menus and dialogs | Open as bottom sheets (`Sheet`) styled with the desktop's popover and card tokens: the account menu (7a), and the row "…" menu, notifications, command palette, Settings and quick preview (7b). The row menu's sheet lists the same actions as rows in the desktop menu style, with Delete in the app's destructive colour and a Cancel row. |
+| Lists inside sheets | `GroupedList` keeps its structure (sections, 44 px rows, chevrons for navigation) with the desktop look: rows separated by `--border` hairlines on the card surface, section labels in `--muted-foreground`. |
+| Fit | No sideways scroll from 320 to 430 px; every target at least 44 px; safe areas, `dvh`, the keyboard (`interactive-widget`), Android's back closing a sheet first, and the `index.html` meta, all as already planned. The `theme-color` values follow the app's own background tokens. |
+
+**Premium feel (all `/app` screens on phones):**
+- **Chat first:** on DocBot's page, the composer is pinned above the bottom menu, rounded, with suggestion chips above it when the thread is empty. The thread runs edge to edge under a minimal header.
+- **Restraint:** dark, mostly monochrome surfaces, hairlines rather than boxes, one platinum key per screen, and colour only in the status lights and destructive actions.
+- **Approvals in plain sight:** anything that needs the owner's yes is a clear card with its buttons on it, never only inside a menu.
+- **Type and spacing:** Geist with tighter heading tracking; `tabular-nums` for amounts and dates; 16 px screen edges; 24 px between sections.
+- **Polish:** no layout shift while loading, skeletons rather than spinners, nothing under a notch, home bar or keyboard.
+
+**Motion standard (CSS only, no new dependency):**
+
+Motion tokens go in `index.css`:
+- `--ease-out-soft: cubic-bezier(.2,0,0,1)`
+- `--ease-spring`: a CSS `linear()` spring with a slight settle, falling back to `cubic-bezier(.32,.72,0,1)` where `linear()` is unsupported
+- `--dur-fast: 120ms`, `--dur-base: 200ms`, `--dur-slow: 340ms`
+
+| Where | Motion | PR |
+| --- | --- | --- |
+| Page changes | The existing 180 ms view-transition cross-fade with an 8 px rise; phone tab switches use the same | already in place |
+| Sheets | Rise on `--ease-spring` over `--dur-slow`, dim fades over `--dur-base`. Dragging follows the finger 1:1 and resists past the top. A downward flick faster than 0.5 px/ms, or a drag past 25%, dismisses. | 7a |
+| Bottom menu | The selected marker slides to the tapped item on `--ease-spring` | 7a |
+| Press | Buttons, rows and tabs scale to 0.98 over `--dur-fast` and spring back | 7a |
+| First load of lists and sections | Items fade up 12 px, 30 ms apart, at most 8, once per visit, never on a background refetch | 7b |
+| Loading | Content-shaped skeletons with a soft opacity pulse, no spinners | 7b |
+| DocBot | New messages slide and fade in; a three-dot indicator while it writes; the status light fades between colours; the mascot's blink and bob stay | 7b |
+| Bell and toasts | The badge pops (scale 0.6 to 1 on `--ease-spring`) when the count rises; toasts spring up from the bottom | 7b |
+| Focus | Focus outlines fade in over `--dur-fast` | 7b |
+
+Motion rules:
+- Animate only `transform` and `opacity`, never size or layout.
+- `will-change` only while an animation runs.
+- Everything stops under `prefers-reduced-motion`; the existing global rule in `index.css` stays the safety net.
+- The 7b motion applies on desktop too: desktop's layout and look do not change, only its motion.
+
+**How this maps onto the tasks:**
+- `components/ios/` becomes `components/phone/`. `ios.css` is deleted. Phone-only rules that remain (safe areas, 44 px targets, sheet positioning) go in `components/phone/phone.css`, using the app's tokens.
+- **Task 1:** the tab bar as above.
+- **Task 2:** the compact top bar with the back button. No large titles.
+- **Task 3:** `Sheet` and `GroupedList` restyled, plus the account sheet, plus the 7a motion.
+- **Task 4:** the sheets as above, with the desktop menu look.
+- **Task 5:** becomes "Phone headings and the shared motion": each remaining screen keeps one `<h1>` sized for phones and gets the back button where it is a pushed screen, plus the 7b motion.
+- **Tests:** tests that pinned iOS colours, the system font, large titles or `useLargeTitle` are replaced by tests of the desktop tokens on phones, the back button and the motion rules:
+  - the press class is present
+  - reduced motion removes the transitions
+  - list entrances run once and not on refetch
+- **Visual proof:** as planned, plus short screen recordings (headless Playwright `recordVideo`, 390×844) of the sheet open, drag and flick dismiss, a tab switch, and (7b) a list's first load and the bell badge pop. The Reviewer checks motion against the table above from them. Any jump, stutter, layout animation or motion under reduced motion counts as a finding.
+- **Acceptance checks:**
+  - Check 1 reads "a bottom menu, a compact top bar and back buttons on pushed screens, in the desktop design".
+  - Check 4 reads "the desktop colour tokens on phones in light and dark; reduced motion, reduced transparency and more contrast honoured".
+  - Check 6 reads "desktop layout and look unchanged; desktop gains only the 7b motion".
+  - New check 8: "motion follows the Revision 2 table, animates only transform and opacity, and stops under reduced motion (tests; recordings; Reviewer)".
 
 ## Scope
 
@@ -160,7 +229,7 @@ The dark values are unchanged and all pass. **Filled buttons** keep the app's cu
 
   Show the screenshots and the proof table to the owner before pushing.
 - [ ] Reviewer: `reviewer`.
-- [ ] PR `feature/dashboard-redesign-7-ios-phone` (or `-7a-` / `-7b-` if split), `Part of #48`. Record the phone layout in `Repo_Current_State.md`.
+- [ ] PR `feature/dashboard-redesign-7a-phone-layout` and `feature/dashboard-redesign-7b-phone-layout`, `Part of #48`. Record the phone layout in `Repo_Current_State.md`.
 
 ## What changes for 4b and 5 (revisions written after PR 7 merges)
 
