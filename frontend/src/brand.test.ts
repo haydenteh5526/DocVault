@@ -46,8 +46,11 @@ describe('the tab icon is the Vault-Page Monogram', () => {
 })
 
 describe('the theme colour is white (R-D, R-E)', () => {
-  it('is #FFFFFF in index.html', () => {
-    expect(readFileSync('index.html', 'utf8')).toMatch(/<meta name="theme-color" content="#FFFFFF"\s*\/?>/)
+  it('is #FFFFFF in index.html for light, and #000000 for dark so Android matches the iOS layout (PR 7)', () => {
+    const html = readFileSync('index.html', 'utf8')
+    expect(html).toMatch(/<meta name="theme-color" media="\(prefers-color-scheme: light\)" content="#FFFFFF"\s*\/?>/)
+    expect(html).toMatch(/<meta name="theme-color" media="\(prefers-color-scheme: dark\)" content="#000000"\s*\/?>/)
+    expect(html).toContain('viewport-fit=cover, interactive-widget=resizes-content')
   })
 
   it('is #FFFFFF in the manifest, which still points at /favicon.svg', () => {

@@ -1,0 +1,94 @@
+/*
+ * The phone layout (below 1024 px, plan PR 7): iOS structures for every phone, chosen by width only.
+ * AppShell sets .ios on its root; nothing here applies on desktop.
+ */
+.ios {
+  --ios-bg: #FFFFFF;
+  --ios-grouped-bg: #F2F2F7;
+  --ios-cell: #FFFFFF;
+  --ios-cell-pressed: #D1D1D6;
+  --ios-label: #000000;
+  --ios-secondary: rgba(60, 60, 67, .76);
+  --ios-separator: rgba(60, 60, 67, .29);
+  --ios-tint: #0066CC;
+  --ios-destructive: #D70015;
+  --ios-bar: rgba(249, 249, 249, .94);
+  --ios-hairline: 1px;
+  --ios-tabbar-height: calc(49px + env(safe-area-inset-bottom));
+  --ios-navbar-height: calc(44px + env(safe-area-inset-top));
+
+  /* The app's own tokens follow the iOS ones, so existing pages pick them up. Filled buttons keep --primary. */
+  --background: var(--ios-grouped-bg);
+  --foreground: var(--ios-label);
+  --card: var(--ios-cell);
+  --card-foreground: var(--ios-label);
+  --popover: var(--ios-cell);
+  --popover-foreground: var(--ios-label);
+  --muted-foreground: var(--ios-secondary);
+  --accent: var(--ios-cell-pressed);
+  --border: var(--ios-separator);
+  --vault-canvas: var(--ios-grouped-bg);
+
+  font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', system-ui, sans-serif;
+  font-size: 1.0625rem;
+  line-height: 1.375rem;
+  -webkit-tap-highlight-color: transparent;
+  background: var(--ios-grouped-bg);
+  color: var(--ios-label);
+}
+.dark .ios {
+  --ios-bg: #000000;
+  --ios-grouped-bg: #000000;
+  --ios-cell: #1C1C1E;
+  --ios-cell-pressed: #3A3A3C;
+  --ios-label: #FFFFFF;
+  --ios-secondary: rgba(235, 235, 245, .6);
+  --ios-separator: rgba(84, 84, 88, .65);
+  --ios-tint: #0A84FF;
+  --ios-destructive: #FF453A;
+  --ios-bar: rgba(22, 22, 24, .94);
+}
+@media (min-resolution: 2dppx) { .ios { --ios-hairline: .5px; } }
+@media (prefers-contrast: more) {
+  .ios { --ios-separator: rgb(60, 60, 67); }
+  .dark .ios { --ios-separator: rgb(84, 84, 88); }
+}
+
+/* Plain screens (DocBot's thread) sit on --ios-bg; the rest are grouped. */
+.ios .ios-plain { background: var(--ios-bg); }
+
+/* Type scale, in rem so the browser's text size scales it. */
+.ios [data-large-title] { font-size: 2.125rem; line-height: 2.5625rem; font-weight: 700; letter-spacing: .01em; }
+.ios .ios-title3 { font-size: 1.25rem; line-height: 1.5625rem; font-weight: 600; }
+.ios .ios-headline { font-size: 1.0625rem; line-height: 1.375rem; font-weight: 600; }
+.ios .ios-subheadline { font-size: .9375rem; line-height: 1.25rem; }
+.ios .ios-footnote { font-size: .8125rem; line-height: 1.125rem; }
+
+/* Every control a finger can reach is at least 44 px; pressed feedback replaces hover. */
+.ios button, .ios a, .ios [role="button"], .ios select, .ios input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]) { min-height: 44px; }
+.ios button:not(.ios-tab), .ios a[href], .ios [role="button"] { min-width: 44px; }
+.ios :is(button, a[href], [role="button"]):not([class*="bg-primary"]):active { background-color: var(--ios-cell-pressed); }
+
+/* Translucent bars. */
+.ios .ios-bar {
+  background: var(--ios-bar);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .ios .ios-bar { background: var(--ios-cell); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+
+/* The tab bar. */
+.ios .ios-tabbar {
+  position: fixed; inset-inline: 0; bottom: 0; z-index: 30;
+  display: flex; height: var(--ios-tabbar-height); padding-bottom: env(safe-area-inset-bottom);
+  box-shadow: inset 0 var(--ios-hairline) 0 var(--ios-separator);
+}
+.ios .ios-tab {
+  display: flex; flex: 1; min-height: 49px; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  font-size: .625rem; line-height: .75rem; font-weight: 500; color: var(--ios-secondary);
+}
+.ios .ios-tab:active { background-color: transparent; opacity: .6; }
+.ios .ios-tab-selected { color: var(--ios-tint); }
+.ios .ios-main { padding-bottom: var(--ios-tabbar-height); }

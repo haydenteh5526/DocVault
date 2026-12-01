@@ -38,8 +38,9 @@ const token = `h.${btoa(JSON.stringify({ sub: 'a1' }))}.s`
 function mediaAt(width: number) {
   window.matchMedia = vi.fn((query: string) => {
     const min = /min-width:\s*(\d+)px/.exec(query)
+    const max = /max-width:\s*([\d.]+)px/.exec(query)
     return {
-      matches: min ? width >= Number(min[1]) : false,
+      matches: min ? width >= Number(min[1]) : max ? width <= Number(max[1]) : false,
       media: query,
       addEventListener: vi.fn(),
       removeEventListener: vi.fn(),
@@ -149,8 +150,23 @@ describe('AppShell navigation', () => {
     renderShell('/app/documents')
     const nav = screen.getByRole('navigation', { name: 'Main navigation' })
     const docBot = await within(nav).findByRole('button', { name: 'DocBot, All caught up' })
-    expect(docBot.querySelector('svg[data-variant="head"]')).toHaveAttribute('width', '20')
+    expect(docBot.querySelector('svg[data-variant="head"]')).toHaveAttribute('width', '24')
     expect(docBot.querySelector('svg.absolute [data-part="led-tick"]')).toBeInTheDocument()
+  })
+
+  it('uses the iOS tab bar and layout below 1024 px only (plan PR 7)', async () => {
+    mediaAt(390)
+    const { container, unmount } = renderShell('/app/documents')
+    await screen.findByText('Documents page')
+    expect(container.querySelector('.ios')).toBeInTheDocument()
+    expect(screen.getByRole('navigation', { name: 'Main navigation' })).toHaveClass('ios-tabbar')
+    expect(document.getElementById('content')).toHaveClass('ios-main')
+    unmount()
+    mediaAt(1024)
+    const desktop = renderShell('/app/documents')
+    await screen.findByText('Documents page')
+    expect(desktop.container.querySelector('.ios')).toBeNull()
+    expect(desktop.container.querySelector('.ios-tabbar')).toBeNull()
   })
 
   it('puts the three labelled destinations in the phone tab bar', async () => {

@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { useMediaQuery } from '@/lib/useMediaQuery'
+import { TabBar } from './ios/TabBar'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { ChevronsUpDown, FileSearch, FileText, Search, ShieldCheck, Upload, UserRound } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
@@ -14,7 +16,7 @@ import './vault/vault.css'
 import { Wordmark } from './Wordmark'
 import { NotificationCenter } from './NotificationCenter'
 
-const primary = [
+export const primary = [
   { label: ASSISTANT_NAME, path: '/app', icon: null },
   { label: 'Documents', path: '/app/documents', icon: FileText },
   { label: 'Upload', path: '/app/upload', icon: Upload },
@@ -33,7 +35,7 @@ export function AppNav({ openSettings, openSearch }: {openSettings: () => void; 
   const profile = useQuery({queryKey:['profile'], queryFn: getProfile})
   // The same overview Documents and the bell read, so the three cannot disagree.
   const activity = useDocBotActivity()
-  const [desktop, setDesktop] = useState(() => matchMedia('(min-width: 1024px)').matches)
+  const desktop = useMediaQuery('(min-width: 1024px)')
   // The account menu belongs to the page it was opened on, so any change of page closes it.
   const [openFor, setOpenFor] = useState<string | null>(null)
   // A change of page closes the menu for good, so history returning to this page does not bring it back.
@@ -41,12 +43,6 @@ export function AppNav({ openSettings, openSearch }: {openSettings: () => void; 
   const open = openFor === pathname
   const setOpen = (value: boolean) => setOpenFor(value ? pathname : null)
   const accountRef = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const media = matchMedia('(min-width: 1024px)')
-    const update = () => setDesktop(media.matches)
-    media.addEventListener('change', update)
-    return () => media.removeEventListener('change', update)
-  }, [])
   useEffect(() => {
     if (!open) return
     const closeOutside = (e: MouseEvent) => { if (!accountRef.current?.contains(e.target as Node)) setOpenFor(null) }
@@ -70,15 +66,15 @@ export function AppNav({ openSettings, openSearch }: {openSettings: () => void; 
       <button className={menuButton} onClick={() => { logout(); setOpen(false); navigate('/') }}>Log out</button>
     </div>}
   </div>
-  const navItems = (items: typeof primary, phone = false) => items.map(({label, path, icon: Icon}) => {
+  const navItems = (items: typeof primary) => items.map(({label, path, icon: Icon}) => {
     const current = isCurrent(path)
     const docBot = path === '/app'
     return <button key={path} aria-label={docBot ? `${ASSISTANT_NAME}, ${activity.status}` : label} aria-current={current ? 'page' : undefined} onClick={() => go(path)}
-      className={(phone ? 'flex flex-1 flex-col items-center justify-center gap-0.5 text-[13px]' : 'flex min-h-9 w-full items-center gap-3 rounded-md px-3 text-sm') + (current ? ' bg-accent font-semibold text-foreground' : ' text-muted-foreground hover:bg-accent hover:text-foreground')}>
+      className={'flex min-h-9 w-full items-center gap-3 rounded-md px-3 text-sm' + (current ? ' bg-accent font-semibold text-foreground' : ' text-muted-foreground hover:bg-accent hover:text-foreground')}>
       {docBot
-        ? <span className="relative"><DocBotMark size={phone ? 20 : 22} state={markState(activity.led)}/>{phone && <StatusLed state={activity.led} className="absolute -right-1 -top-1"/>}</span>
+        ? <DocBotMark size={22} state={markState(activity.led)}/>
         : Icon && <Icon size={18} strokeWidth={1.75}/>}
-      {docBot ? <span className="text-left">{ASSISTANT_NAME}{!phone && <small className="flex items-center gap-1.5 font-normal text-muted-foreground"><StatusLed state={activity.led}/>{activity.status}</small>}</span> : label}
+      {docBot ? <span className="text-left">{ASSISTANT_NAME}<small className="flex items-center gap-1.5 font-normal text-muted-foreground"><StatusLed state={activity.led}/>{activity.status}</small></span> : label}
     </button>
   })
   // DocBot's page is /app until the Overview takes it (PR 4b), and /app/ask is the same chat.
@@ -91,7 +87,7 @@ export function AppNav({ openSettings, openSearch }: {openSettings: () => void; 
     <header className="flex h-14 shrink-0 items-center justify-between border-b bg-background px-4">{brand}
       <div className="flex items-center gap-1"><button aria-label="Search commands" className="p-2" onClick={openSearch}><Search size={18}/></button>{bell}{account}</div>
     </header>
-    <nav aria-label="Main navigation" className="fixed inset-x-0 bottom-0 z-30 flex h-14 border-t bg-background">{navItems(primary,true)}</nav>
+    <TabBar items={primary} isCurrent={isCurrent} go={go} activity={activity}/>
   </>
   return <aside className="flex w-60 shrink-0 flex-col border-r bg-sidebar">
     <div className="px-5 py-6">{brand}</div>
