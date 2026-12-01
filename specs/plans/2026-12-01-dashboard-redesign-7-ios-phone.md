@@ -1,6 +1,6 @@
 # Dashboard Redesign, PR 7: An iOS-Style Phone Layout for `/app`
 
-**Status:** approved by the owner on 1 December 2026, with decisions M1–M6 as recommended. Nothing in it is implemented. Shared diagnosis, decisions D1–D7 and global constraints: see `2026-11-22-dashboard-redesign-1-extraction.md`, section "Programme".
+**Status:** approved by the owner on 1 December 2026, with decisions M1–M6 as recommended. **Revision 1 (1 December):** light-mode tint, destructive and secondary colours that pass 4.5:1, and the tint on plain buttons only. Nothing in it is implemented. Shared diagnosis, decisions D1–D7 and global constraints: see `2026-11-22-dashboard-redesign-1-extraction.md`, section "Programme".
 
 **Issue:** `Part of #48`.
 
@@ -43,11 +43,19 @@ New `frontend/src/components/ios/ios.css`, imported by `App.tsx`. It applies und
 | `--ios-cell` | `#FFFFFF` | `#1C1C1E` | Grouped cells, sheets |
 | `--ios-cell-pressed` | `#D1D1D6` | `#3A3A3C` | Cell and button pressed state (`:active`) |
 | `--ios-label` | `#000000` | `#FFFFFF` | Primary text |
-| `--ios-secondary` | `rgba(60,60,67,.6)` | `rgba(235,235,245,.6)` | Secondary text, unselected tab |
+| `--ios-secondary` | `rgba(60,60,67,.76)` (Revision 1) | `rgba(235,235,245,.6)` | Secondary text, unselected tab |
 | `--ios-separator` | `rgba(60,60,67,.29)` | `rgba(84,84,88,.65)` | Hairlines (0.5 px on 2× and 3× screens, 1 px otherwise) |
-| `--ios-tint` | `#007AFF` | `#0A84FF` | M4 |
-| `--ios-destructive` | `#FF3B30` | `#FF453A` | Delete, Log out |
+| `--ios-tint` | `#0066CC` (Revision 1) | `#0A84FF` | M4 |
+| `--ios-destructive` | `#D70015` (Revision 1) | `#FF453A` | Delete, Log out |
 | `--ios-bar` | `rgba(249,249,249,.94)` | `rgba(22,22,24,.94)` | Tab bar and collapsed navigation bar, with `backdrop-filter: saturate(180%) blur(20px)` |
+
+**Revision 1 (1 December): colours that pass contrast.** The builder found that the first light-mode values failed this plan's 4.5:1 rule: `#007AFF` measured 4.0 on white and 3.6 on `#F2F2F7`, `#FF3B30` 3.6 on white, and `rgba(60,60,67,.6)` 3.4 on white. White text on a filled blue button measured 3.65 on `#0A84FF` and 4.0 on `#007AFF`. The table above now holds the owner-approved light values:
+
+- tint `#0066CC` (Apple's web link blue): 5.6 on white, 5.0 on `#F2F2F7`
+- destructive `#D70015` (Apple's increased-contrast red): 5.4 on white
+- secondary `rgba(60,60,67,.76)`: 5.3 on white, 5.0 on `#F2F2F7`
+
+The dark values are unchanged and all pass. **Filled buttons** keep the app's current `--primary` (near-black or near-white). `--ios-tint` colours only text buttons, links, the back button and the selected tab, which is iOS's plain-button style. M4 otherwise stands.
 
 **Type scale** (rem, so the browser's text-size setting scales it): Large Title 34/41 bold; Title 3 20/25 semibold; Headline 17/22 semibold; Body 17/22; Subheadline 15/20; Footnote 13/18; Tab label 10/12 medium. Body text inside `.ios` is 17 px.
 
