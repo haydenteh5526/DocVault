@@ -7,7 +7,8 @@ import { getProfile } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
 import { ASSISTANT_NAME } from '@/lib/assistant'
 import { useDocBotActivity } from '@/lib/useDocBotActivity'
-import { DocBotGlyph } from './vault/DocBotGlyph'
+import { markState } from '@/lib/attention'
+import { DocBotMark } from './DocBotMark'
 import { StatusLed } from './vault/StatusLed'
 import './vault/vault.css'
 import { Wordmark } from './Wordmark'
@@ -75,7 +76,7 @@ export function AppNav({ openSettings, openSearch }: {openSettings: () => void; 
     return <button key={path} aria-label={docBot ? `${ASSISTANT_NAME}, ${activity.status}` : label} aria-current={current ? 'page' : undefined} onClick={() => go(path)}
       className={(phone ? 'flex flex-1 flex-col items-center justify-center gap-0.5 text-[13px]' : 'flex min-h-9 w-full items-center gap-3 rounded-md px-3 text-sm') + (current ? ' bg-accent font-semibold text-foreground' : ' text-muted-foreground hover:bg-accent hover:text-foreground')}>
       {docBot
-        ? <span className="relative"><DocBotGlyph size={20}/><StatusLed state={activity.led} className="absolute -right-1 -top-1"/></span>
+        ? <span className="relative"><DocBotMark size={phone ? 20 : 22} state={markState(activity.led)}/><StatusLed state={activity.led} className="absolute -right-1 -top-1"/></span>
         : Icon && <Icon size={18} strokeWidth={1.75}/>}
       {docBot ? <span className="text-left">{ASSISTANT_NAME}{!phone && <small className="block font-normal text-muted-foreground">{activity.status}</small>}</span> : label}
     </button>

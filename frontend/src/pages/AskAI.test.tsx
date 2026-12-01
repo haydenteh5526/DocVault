@@ -175,14 +175,14 @@ it('/app/ask restores the stored thread, keeps it after a temporary failure, and
 })
 
 describe('DocBot at /app/ask', () => {
-  function home(wide: boolean) {
+  function home(wide: boolean, data = overviewFixture()) {
     window.matchMedia = vi.fn((query: string) => ({
       matches: query.includes('1280') ? wide : false,
       media: query,
       addEventListener: vi.fn(),
       removeEventListener: vi.fn(),
     })) as unknown as typeof window.matchMedia
-    vi.mocked(getOverview).mockResolvedValue(overviewFixture())
+    vi.mocked(getOverview).mockResolvedValue(data)
     vi.mocked(getHousemates).mockResolvedValue([{ id: 'h1', label: 'Dara' }] as unknown as Awaited<ReturnType<typeof getHousemates>>)
     localStorage.setItem('token', 'h.' + btoa(JSON.stringify({ sub: 'owner-a' })) + '.s')
     return render(
@@ -199,11 +199,16 @@ describe('DocBot at /app/ask', () => {
     expect(screen.getByPlaceholderText('Message DocBot')).toBeInTheDocument()
   })
 
-  it('pairs the glyph with a status light in the header and the empty thread (D8)', async () => {
-    const { container } = home(true)
+  it('pairs the mascot with the status light in the header and the empty thread, its face following the state (Revision 3)', async () => {
+    const { container } = home(true, overviewFixture({ counts: { total: 2 }, processing: 1 }))
     await screen.findByText('Ask anything about your documents')
-    expect(container.querySelectorAll('[data-docbot-glyph]')).toHaveLength(2)
-    await waitFor(() => expect(container.querySelectorAll('svg circle')).toHaveLength(2))
+    await screen.findByText('Reading 1 document')
+    const head = container.querySelector('svg[data-variant="head"]')
+    const full = container.querySelector('svg[data-variant="full"]')
+    expect(head).toHaveAttribute('width', '28')
+    expect(full).toHaveAttribute('width', '72')
+    for (const mark of [head, full]) expect(mark).toHaveAttribute('data-state', 'working')
+    expect(container.querySelectorAll('svg circle[fill="var(--vault-led-blue)"]')).toHaveLength(2)
   })
 
   it('shows the keeping-track panel from 1280 px with only the groups that have data', async () => {

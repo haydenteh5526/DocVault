@@ -20,6 +20,13 @@ export function ledState(overview: Overview): LedState {
   return 'clear'
 }
 
+/** The mascot's face for each LED state (Revision 3). "done" stays on the landing page. */
+export function markState(state: LedState): 'needs-approval' | 'working' | 'idle' {
+  if (state === 'attention') return 'needs-approval'
+  if (state === 'processing') return 'working'
+  return 'idle'
+}
+
 /** "1 needs your yes" / "{n} need your yes": the pill, the menu and the bell share it. */
 export function needYourYes(n: number): string {
   return n === 1 ? '1 needs your yes' : `${n} need your yes`

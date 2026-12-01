@@ -62,7 +62,10 @@ function renderShell(path = '/app/documents') {
   )
 }
 
-beforeEach(() => mediaAt(1366))
+beforeEach(() => {
+  mediaAt(1366)
+  vi.mocked(getOverview).mockResolvedValue(overviewFixture({ counts: { total: 1 } }))
+})
 
 afterEach(() => {
   cleanup()
@@ -120,12 +123,24 @@ describe('AppShell navigation', () => {
     expect(within(nav).getByRole('button', {name: 'Documents'})).not.toHaveAttribute('aria-current')
   })
 
-  it('shows DocBot with the glyph and status light, never the mascot', async () => {
+  it('shows the mascot with an idle face, the status light and its label when all is clear', async () => {
     renderShell('/app/documents')
     const nav = screen.getByRole('navigation', { name: 'Main navigation' })
     const docBot = await within(nav).findByRole('button', { name: 'DocBot, All caught up' })
-    expect(docBot.querySelector('[data-docbot-glyph]')).toBeInTheDocument()
+    const mark = docBot.querySelector('svg[data-variant="head"]')
+    expect(mark).toHaveAttribute('data-state', 'idle')
+    expect(mark).toHaveAttribute('width', '22')
     expect(docBot.querySelector('[data-part="led-tick"]')).toBeInTheDocument()
+    expect(within(docBot).getByText('All caught up')).toBeVisible()
+  })
+
+  it('gives the mascot the needs-approval face and the amber bar when something needs a yes (Revision 3)', async () => {
+    vi.mocked(getOverview).mockResolvedValue(overviewFixture({ attention: [attentionFixture('bill_unconfirmed', 'bill', 'October broadband bill')] }))
+    renderShell('/app/documents')
+    const nav = screen.getByRole('navigation', { name: 'Main navigation' })
+    const docBot = await within(nav).findByRole('button', { name: 'DocBot, 1 needs your yes' })
+    expect(docBot.querySelector('svg[data-variant="head"]')).toHaveAttribute('data-state', 'needs-approval')
+    expect(docBot.querySelector('[data-part="led-bar"]')).toBeInTheDocument()
   })
 
   it('puts the three labelled destinations in the phone tab bar', async () => {
@@ -301,12 +316,3 @@ describe("DocBot's status in the nav (the 21 November live run)", () => {
   })
 })
 
-it('renders no DocBot mascot anywhere inside /app (D8)', async () => {
-  const { readdirSync, readFileSync } = await import('node:fs')
-  const { resolve } = await import('node:path')
-  const pages = resolve('src/pages')
-  const files = readdirSync(pages).filter(name => /\.tsx$/.test(name) && !name.includes('.test.') && name !== 'Landing.tsx').map(name => resolve(pages, name))
-  for (const file of [...files, resolve('src/components/AppNav.tsx'), resolve('src/components/NotificationCenter.tsx')]) {
-    expect(readFileSync(file, 'utf8'), file).not.toMatch(/DocBotMark/)
-  }
-})
