@@ -722,6 +722,88 @@ export async function getExpiringWarranties(days = 30): Promise<{ warranty_id: s
   return res.json()
 }
 
+// === Overview (mirrors backend/app/schemas/overview.py) ===
+export type AttentionKind = 'reminder_pending' | 'bill_unconfirmed' | 'split_stale' | 'processing_failed' | 'warranty_ending'
+export type UpcomingKind = 'bill_due' | 'renewal' | 'contract_end' | 'warranty_end'
+export type StatusTone = 'neutral' | 'attention' | 'danger'
+export type RecentOutcome =
+  | 'processing' | 'failed' | 'due_date_flagged' | 'bill_confirmed'
+  | 'warranty_added' | 'renewal_found' | 'term_end_found' | 'ready'
+
+export interface SourceLine {
+  line: number
+  text: string
+}
+
+export interface AttentionItem {
+  kind: AttentionKind
+  document_id: string
+  title: string
+  /** Due date, remind-on date or warranty end (YYYY-MM-DD). */
+  date: string | null
+  /** "45.00" */
+  amount_due: string | null
+  proposal_id: string | null
+  source: SourceLine | null
+}
+
+export interface UpcomingItem {
+  kind: UpcomingKind
+  document_id: string
+  title: string
+  date: string
+  amount_due: string | null
+  /** True for confirmed bills and saved warranties. */
+  confirmed: boolean
+  source: SourceLine | null
+}
+
+export interface BillFacts {
+  amount_due: string | null
+  due_date: string | null
+  confirmed: boolean
+}
+
+export interface DocumentStatusInfo {
+  label: string
+  tone: StatusTone
+  bill: BillFacts | null
+}
+
+export interface RecentDocument {
+  id: string
+  title: string
+  /** Null for a document with no kind yet. */
+  kind: string | null
+  processing_status: string
+  created_at: string
+  outcome: RecentOutcome
+  outcome_label: string
+}
+
+export interface Overview {
+  attention: AttentionItem[]
+  attention_count: number
+  /** Today to today + 60, soonest first. */
+  upcoming: UpcomingItem[]
+  next_after_window: UpcomingItem | null
+  /** Newest five. */
+  recent: RecentDocument[]
+  /** {"total": n, "Bill": n, ...}: kinds with n > 0. */
+  counts: Record<string, number>
+  /** Every document of the owner, by id. */
+  statuses: Record<string, DocumentStatusInfo>
+  /** Documents pending or processing. */
+  processing: number
+}
+
+/** The owner's overview: the one answer every surface that shows attention reads. */
+export async function getOverview(): Promise<Overview> {
+  const res = await authorizedFetch(`${BASE}/overview`)
+  if (!res.ok) throw await apiErrorFrom(res, 'Could not load the overview')
+  return res.json()
+}
+
 // === Account ===
 export async function deleteAccount(): Promise<void> {
   await authorizedFetch(`${BASE}/auth/account`, { method: 'DELETE' })

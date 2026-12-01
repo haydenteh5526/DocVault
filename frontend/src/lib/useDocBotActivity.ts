@@ -1,50 +1,39 @@
-import { useQuery } from '@tanstack/react-query'
-import { getDocuments, getExpiringWarranties } from './api'
+import type { AttentionItem, Document, ReminderProposal } from './api'
 import { useAuth } from './auth'
-import { useBillRecords } from './useBillRecords'
 import { useHousemates } from './housemates'
 import { daysUntil } from './format'
+import { useOverview } from './useOverview'
+import { attentionStatusText } from './attention'
 
-export function useDocBotActivity(fetchActivity = true) {
+const COMING_UP_DAYS = 30
+
+/** A reminder awaiting approval: from the overview, or with its bill and proposal already in hand. */
+export type PendingReminder = { item: AttentionItem } | { doc: Pick<Document, 'id' | 'title'>; proposal: ReminderProposal }
+
+/** What DocBot reports, from the same overview Documents and the bell read. */
+export function useDocBotActivity() {
   const { accountId } = useAuth()
-  const enabled = Boolean(accountId) && fetchActivity
-  const documents = useQuery({
-    queryKey: ['documents'],
-    queryFn: async () => (await getDocuments()).documents,
-    enabled,
+  const overview = useOverview()
+  const people = useHousemates(Boolean(accountId))
+  const data = overview.data
+  const attention = data?.attention ?? []
+  const pending: PendingReminder[] = attention.filter(item => item.kind === 'reminder_pending').map(item => ({ item }))
+  const upcoming = (data?.upcoming ?? []).filter(item => {
+    const days = daysUntil(item.date)
+    return days !== null && days <= COMING_UP_DAYS
   })
-  const details = useBillRecords(documents.data ?? [], enabled)
-  const warranties = useQuery({
-    queryKey: ['docbot-warranties', accountId],
-    queryFn: () => getExpiringWarranties(30),
-    enabled,
-  })
-  const people = useHousemates(enabled)
-  const bills = Object.values(details.data ?? {}).filter((d) => d.confirmed_bill)
-  const pending = bills.flatMap((doc) =>
-    (doc.reminder_proposals ?? [])
-      .filter((p) => p.status === 'pending' && !p.inputs_changed)
-      .map((proposal) => ({ doc, proposal })),
-  )
-  const upcoming = bills.filter((doc) => {
-    const days = daysUntil(doc.confirmed_bill!.due_date)
-    return days !== null && days >= 0 && days <= 30
-  })
-  const status = pending.length
-    ? pending.length + (pending.length === 1 ? ' needs approval' : ' need approval')
-    : documents.isError || details.isError
-      ? 'Bill status unavailable'
-      : !fetchActivity && (!documents.data || (documents.data.some(d => d.processing_status === 'complete') && !details.data))
-        ? 'Ready'
-      : documents.isPending || details.isFetching
-        ? 'Checking bills'
-        : 'All caught up'
+  // Housemates are managed in a bill's split panel, so the Household group links to a confirmed bill.
+  const householdBill = Object.entries(data?.statuses ?? {}).find(([, status]) => status.bill?.confirmed)?.[0]
   return {
+    status: attentionStatusText(data, { isPending: overview.isPending, isError: overview.isError }),
+    attention,
     pending,
+    needsYou: attention.filter(item => item.kind !== 'reminder_pending'),
+    needsApproval: pending.length > 0,
     upcoming,
-    warranties: (warranties.data ?? []).filter((w) => w.days_remaining >= 0 && w.days_remaining <= 30),
     people: people.data ?? [],
-    householdBill: bills.length ? bills[0] : undefined,
-    status,
+    householdBill,
   }
 }
+
+export type DocBotActivityData = ReturnType<typeof useDocBotActivity>

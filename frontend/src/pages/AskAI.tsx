@@ -30,7 +30,7 @@ export default function AskAI({home = false}: {home?: boolean}) {
   const wide = useMediaQuery('(min-width: 1280px)')
   const [activityOpen, setActivityOpen] = useState(false)
   const [hideRail, setHideRail] = useState(false)
-  const hasActivity = Boolean(activity.pending.length || activity.upcoming.length || activity.warranties.length || activity.people.length)
+  const hasActivity = Boolean(activity.attention.length || activity.upcoming.length || activity.people.length)
   const [restoreAttempt, setRestoreAttempt] = useState(0)
   const [historyStatus, setHistoryStatus] = useState<'ready' | 'loading' | 'failed'>(() =>
     conversationId || (homeKey && sessionStorage.getItem(homeKey)) ? 'loading' : 'ready')
@@ -137,8 +137,8 @@ export default function AskAI({home = false}: {home?: boolean}) {
       const made = data.assistant_message.action
       if (made?.kind === 'reminder_proposal' && made.document_id) {
         void queryClient.invalidateQueries({ queryKey: ['document', made.document_id] })
-        // Documents shows "Reminder awaiting approval" from the same record, and keeps it for 30 s otherwise.
-        void queryClient.invalidateQueries({ queryKey: ['document-list-status'] })
+        // DocBot, Documents and the bell show "Reminder awaiting approval" from the overview.
+        void queryClient.invalidateQueries({ queryKey: ['overview'] })
       }
       setMessages(prev => [
         ...prev,
@@ -174,7 +174,7 @@ export default function AskAI({home = false}: {home?: boolean}) {
     <div className="flex h-full min-w-0">
     <div className="flex min-w-0 flex-1 flex-col h-full overflow-hidden relative">
       <div className="flex shrink-0 flex-wrap items-center gap-x-3 border-b px-4 py-2 pr-12 sm:px-8 sm:pr-14">
-        <DocBotMark size={28} state={loading ? 'working' : activity.pending.length ? 'needs-approval' : 'idle'}/>
+        <DocBotMark size={28} state={loading ? 'working' : activity.needsApproval ? 'needs-approval' : 'idle'}/>
         <div className="mr-auto"><h1 className="font-semibold">{ASSISTANT_NAME}</h1><small className="text-muted-foreground">{loading ? 'Working' : activity.status}</small></div>
         <button className="min-h-11 rounded-full border px-3 text-sm" aria-expanded={wide && hasActivity ? !hideRail : activityOpen} onClick={() => wide && hasActivity ? setHideRail(!hideRail) : setActivityOpen(true)}>Activity</button>
         <Link to="/app/chats" className="inline-flex min-h-11 items-center text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground"><History size={18} aria-hidden className="sm:hidden"/><span className="max-sm:sr-only">Recent chats</span></Link>

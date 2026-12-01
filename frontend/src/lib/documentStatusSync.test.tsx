@@ -1,18 +1,7 @@
-// @vitest-environment jsdom
-import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
-import '@testing-library/jest-dom/vitest'
-import { render, screen, cleanup, waitFor } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { getDocuments, getDocument, type Document } from '@/lib/api'
-import { ToastProvider } from '@/components/Toast'
-import Dashboard from '@/pages/Dashboard'
+import { describe, it, expect, vi } from 'vitest'
+import { QueryClient } from '@tanstack/react-query'
+import type { Document } from '@/lib/api'
 import { statusFingerprint, syncDocumentStatus } from './documentStatusSync'
-
-vi.mock('@/lib/api', async importOriginal => {
-  const actual = await importOriginal<typeof import('@/lib/api')>()
-  return { ...actual, getDocuments: vi.fn(), getDocument: vi.fn(), searchDocuments: vi.fn(async () => ({ results: [] })), getCategories: vi.fn(async () => []) }
-})
 
 const evidence = {
   amount_due: { value: '123.47', sources: [] },
@@ -29,27 +18,6 @@ function bill(confirmed: boolean): Document {
   } as unknown as Document
 }
 
-function visit(client: QueryClient) {
-  localStorage.setItem('docvault-analytics', 'hidden')
-  return render(
-    <QueryClientProvider client={client}>
-      <ToastProvider>
-        <MemoryRouter initialEntries={['/app/documents']}><Dashboard /></MemoryRouter>
-      </ToastProvider>
-    </QueryClientProvider>,
-  )
-}
-
-beforeEach(() => {
-  vi.mocked(getDocuments).mockResolvedValue({ documents: [{ ...bill(false), bill_review: undefined, confirmed_bill: undefined } as unknown as Document], total: 1 })
-})
-
-afterEach(() => {
-  cleanup()
-  localStorage.clear()
-  vi.clearAllMocks()
-})
-
 describe('statusFingerprint', () => {
   it('changes when a bill is confirmed and not otherwise', () => {
     expect(statusFingerprint(bill(false))).not.toBe(statusFingerprint(bill(true)))
@@ -57,30 +25,22 @@ describe('statusFingerprint', () => {
   })
 })
 
-describe('confirming a bill and going back to Documents (M-A)', () => {
-  it('shows the new state at once, without waiting out the 30 s cache', async () => {
+describe('a bill page changing what the overview shows', () => {
+  it('marks the overview stale when a bill is confirmed in the document cache', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const stop = syncDocumentStatus(client)
     try {
-      vi.mocked(getDocument).mockResolvedValue(bill(false))
-      const first = visit(client)
-      await waitFor(() => expect(screen.getAllByText('Needs confirming').length).toBeGreaterThan(0))
-      first.unmount()
-
-      // The bill's page loads it, then the owner confirms it there.
+      client.setQueryData(['overview', 'a1'], { attention_count: 1 })
       client.setQueryData(['document', 'd1'], bill(false))
+      expect(client.getQueryState(['overview', 'a1'])?.isInvalidated).toBe(false)
       client.setQueryData(['document', 'd1'], bill(true))
-      vi.mocked(getDocument).mockResolvedValue(bill(true))
-
-      visit(client)
-      await waitFor(() => expect(screen.getAllByText('Confirmed · revision 1').length).toBeGreaterThan(0))
-      expect(screen.queryByText('Needs confirming')).not.toBeInTheDocument()
+      expect(client.getQueryState(['overview', 'a1'])?.isInvalidated).toBe(true)
     } finally {
       stop()
     }
   })
 
-  it('does not refetch every document just because one was opened', async () => {
+  it('leaves the overview alone for a rename', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const stop = syncDocumentStatus(client)
     const invalidate = vi.spyOn(client, 'invalidateQueries')
@@ -88,36 +48,6 @@ describe('confirming a bill and going back to Documents (M-A)', () => {
       client.setQueryData(['document', 'd1'], bill(false))
       client.setQueryData(['document', 'd1'], { ...bill(false), title: 'Renamed' })
       expect(invalidate).not.toHaveBeenCalled()
-    } finally {
-      stop()
-    }
-  })
-})
-
-describe('the first paint after a confirm (L-2)', () => {
-  it('writes the new record into the list status at once, before any reload resolves', () => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    const stop = syncDocumentStatus(client)
-    try {
-      client.setQueryData(['document', 'd1'], bill(false))
-      client.setQueryData(['document-list-status', ['d1']], { d1: bill(false) })
-      client.setQueryData(['document', 'd1'], bill(true))
-      const listed = client.getQueryData<Record<string, Document>>(['document-list-status', ['d1']])
-      expect(listed?.d1.confirmed_bill?.revision_number).toBe(1)
-      expect(getDocument).not.toHaveBeenCalled()
-    } finally {
-      stop()
-    }
-  })
-
-  it('leaves list entries that do not hold that document alone', () => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    const stop = syncDocumentStatus(client)
-    try {
-      client.setQueryData(['document', 'd1'], bill(false))
-      client.setQueryData(['document-list-status', ['d2']], { d2: { ...bill(false), id: 'd2' } })
-      client.setQueryData(['document', 'd1'], bill(true))
-      expect(client.getQueryData<Record<string, Document>>(['document-list-status', ['d2']])).toEqual({ d2: { ...bill(false), id: 'd2' } })
     } finally {
       stop()
     }
