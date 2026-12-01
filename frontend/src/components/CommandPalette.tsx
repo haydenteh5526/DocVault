@@ -14,10 +14,11 @@ interface Props {
 }
 
 const NAV_ITEMS = [
-  { label: 'Documents', icon: <Home size={15} />, to: '/app' },
+  { label: 'Overview', icon: <Home size={15} />, to: '/app' },
+  { label: 'Documents', icon: <FileText size={15} />, to: '/app/documents' },
   { label: 'Upload a document', icon: <Upload size={15} />, to: '/app/upload' },
   { label: 'Search documents', icon: <Search size={15} />, to: '/app/search' },
-  { label: 'Ask AI', icon: <MessageSquare size={15} />, to: '/app/ask' },
+  { label: 'DocBot', icon: <MessageSquare size={15} />, to: '/app/ask' },
   { label: 'Warranties', icon: <ShieldCheck size={15} />, to: '/app/warranties' },
   { label: 'Settings', icon: <Settings size={15} />, to: '/app/settings' },
 ]

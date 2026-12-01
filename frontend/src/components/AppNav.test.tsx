@@ -18,12 +18,13 @@ vi.mock('../lib/api', async importOriginal => {
     getDocuments: vi.fn(async () => ({ documents: [], total: 0 })),
     getExpiringWarranties: vi.fn(async () => []),
     getHousemates: vi.fn(async () => []),
-    getOverview: vi.fn(async () => overviewFixture()),
+    getOverview: vi.fn(async () => overviewFixture({ counts: { total: 1 } })),
   }
 })
 
 // The pages are not under test; each one just names itself.
 vi.mock('../pages/AskAI', () => ({ default: () => <p>Ask page</p> }))
+vi.mock('../pages/Overview', () => ({ default: () => <p>Overview page</p> }))
 vi.mock('../pages/Dashboard', () => ({ default: () => <p>Documents page</p> }))
 vi.mock('../pages/Upload', () => ({ default: () => <p>Upload page</p> }))
 vi.mock('../pages/Search', () => ({ default: () => <p>Search page</p> }))
@@ -102,22 +103,42 @@ describe('AppShell navigation', () => {
     expect(await screen.findByRole('dialog', { name: 'Settings' })).toBeInTheDocument()
   })
 
-  it('opens DocBot at the home route and exposes the skip link first', async () => {
+  it('opens the Overview at the home route and exposes the skip link first', async () => {
     const user = userEvent.setup()
     renderShell('/app')
-    await screen.findByText('Ask page')
+    await screen.findByText('Overview page')
     await user.tab()
     expect(screen.getByRole('link', {name: 'Skip to content'})).toHaveFocus()
-    expect(screen.getByRole('button', {name: /^DocBot, /})).toHaveAttribute('aria-current','page')
+    const nav = screen.getByRole('navigation', { name: 'Main navigation' })
+    expect(within(nav).getByRole('button', {name: 'Overview'})).toHaveAttribute('aria-current','page')
+    expect(within(nav).getByRole('button', {name: /^DocBot, /})).not.toHaveAttribute('aria-current')
+    expect(document.getElementById('content')).toHaveClass('vault-room')
   })
 
-  it('puts the three labelled destinations in the phone tab bar', async () => {
+  it('marks DocBot, not the Overview, as current inside a conversation', async () => {
+    renderShell('/app/ask/123')
+    await screen.findByText('Ask page')
+    const nav = screen.getByRole('navigation', { name: 'Main navigation' })
+    expect(within(nav).getByRole('button', {name: /^DocBot, /})).toHaveAttribute('aria-current','page')
+    expect(within(nav).getByRole('button', {name: 'Overview'})).not.toHaveAttribute('aria-current')
+  })
+
+  it('lists the four primary destinations in order on the desktop rail', async () => {
+    renderShell('/app/documents')
+    const nav = screen.getByRole('navigation', { name: 'Main navigation' })
+    await within(nav).findByRole('button', { name: 'DocBot, All caught up' })
+    expect(within(nav).getAllByRole('button').map(b => b.getAttribute('aria-label')))
+      .toEqual(['Overview', 'Documents', 'Upload', 'DocBot, All caught up'])
+    expect(nav.querySelector('[data-docbot-glyph]')).toBeInTheDocument()
+  })
+
+  it('puts the four labelled destinations in the phone tab bar', async () => {
     mediaAt(390)
     const user = userEvent.setup()
     renderShell('/app/ask')
     await screen.findByText('Ask page')
     const nav = screen.getByRole('navigation', {name:'Main navigation'})
-    expect(within(nav).getAllByRole('button').map(b => b.textContent)).toEqual(['DocBot','Documents','Upload'])
+    expect(within(nav).getAllByRole('button').map(b => b.textContent)).toEqual(['Overview','Documents','Upload','DocBot'])
     await user.click(within(nav).getByRole('button', {name:'Upload'}))
     expect(await screen.findByText('Upload page')).toBeVisible()
     expect(screen.queryByRole('button', {name:'Open menu'})).not.toBeInTheDocument()
@@ -147,11 +168,10 @@ describe('AppShell navigation', () => {
       await screen.findByText('Documents page')
       const nav = screen.getByRole('navigation', { name: 'Main navigation' })
       await within(nav).findByRole('button', { name: 'DocBot, All caught up' })
-      expect(within(nav).getAllByRole('button').map(b => b.getAttribute('aria-label'))).toEqual(['DocBot, All caught up', 'Documents', 'Upload'])
       await user.click(within(nav).getByRole('button', { name: /^DocBot, / }))
       expect(await screen.findByText('Ask page')).toBeVisible()
       expect(start).toHaveBeenCalled()
-      expect(window.location.pathname).toBe('/app')
+      expect(window.location.pathname).toBe('/app/ask')
       const presence = within(nav).getByRole('button', { name: /^DocBot, / })
       expect(presence).toBeVisible()
       expect(presence).not.toHaveAccessibleDescription(/\S/)
@@ -270,15 +290,26 @@ it('does not open every completed bill when visiting Profile', async () => {
 })
 
 describe("DocBot's status in the nav (the 21 November live run)", () => {
-  it('says one item needs you for one unconfirmed bill and no proposals, never "All caught up"', async () => {
+  it('says one needs your yes for one unconfirmed bill and no proposals, never "All caught up"', async () => {
     vi.mocked(getOverview).mockResolvedValue(overviewFixture({
       attention: [attentionFixture('bill_unconfirmed', 'bill', 'October broadband bill', { amount_due: '45.00' })],
+      counts: { total: 1 },
       statuses: {},
     }))
     renderShell('/app/documents')
     const nav = screen.getByRole('navigation', { name: 'Main navigation' })
-    expect(await within(nav).findByRole('button', { name: 'DocBot, 1 item needs you' })).toBeVisible()
-    expect(within(nav).getByText('1 item needs you')).toBeVisible()
+    expect(await within(nav).findByRole('button', { name: 'DocBot, 1 needs your yes' })).toBeVisible()
+    expect(within(nav).getByText('1 needs your yes')).toBeVisible()
     expect(screen.queryByText('All caught up')).not.toBeInTheDocument()
   })
+})
+
+it('renders no DocBot mascot anywhere inside /app (D8)', async () => {
+  const { readdirSync, readFileSync } = await import('node:fs')
+  const { resolve } = await import('node:path')
+  const pages = resolve('src/pages')
+  const files = readdirSync(pages).filter(name => /\.tsx$/.test(name) && !name.includes('.test.') && name !== 'Landing.tsx').map(name => resolve(pages, name))
+  for (const file of [...files, resolve('src/components/AppNav.tsx'), resolve('src/components/NotificationCenter.tsx')]) {
+    expect(readFileSync(file, 'utf8'), file).not.toMatch(/DocBotMark/)
+  }
 })

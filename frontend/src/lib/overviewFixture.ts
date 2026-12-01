@@ -9,7 +9,8 @@ export function overviewFixture(overrides: Partial<Overview> = {}): Overview {
     upcoming: [],
     next_after_window: null,
     recent: [],
-    counts: { total: 0 },
+    // A document per attention item at least, as the server guarantees.
+    counts: { total: attention.length },
     statuses: {},
     processing: 0,
     ...overrides,

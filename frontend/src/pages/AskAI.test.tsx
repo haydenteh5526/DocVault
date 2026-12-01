@@ -145,7 +145,7 @@ describe('the Ask composer focus border', () => {
   })
 })
 
-it('keeps the home thread after a temporary failure and waits for history before sending', async () => {
+it('/app/ask restores the stored thread, keeps it after a temporary failure, and waits for history before sending', async () => {
   const user = userEvent.setup()
   const token = 'h.' + btoa(JSON.stringify({sub:'owner-a'})) + '.s'
   localStorage.setItem('token',token)
@@ -156,9 +156,10 @@ it('keeps the home thread after a temporary failure and waits for history before
     .mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
   try {
     render(<QueryClientProvider client={new QueryClient({defaultOptions:{queries:{retry:false}}})}>
-      <AuthProvider><MemoryRouter initialEntries={['/app']}><AskAI home/></MemoryRouter></AuthProvider>
+      <AuthProvider><MemoryRouter initialEntries={['/app/ask']}><AskAI/></MemoryRouter></AuthProvider>
     </QueryClientProvider>)
     await screen.findByRole('alert')
+    expect(getConversation).toHaveBeenCalledWith('saved-thread')
     expect(sessionStorage.getItem('docbot-thread:owner-a')).toBe('saved-thread')
     expect(screen.getByPlaceholderText('Message DocBot')).toBeDisabled()
     await user.click(screen.getByRole('button',{name:'Try again'}))
@@ -173,7 +174,7 @@ it('keeps the home thread after a temporary failure and waits for history before
   }
 })
 
-describe('DocBot home', () => {
+describe('DocBot at /app/ask', () => {
   function home(wide: boolean) {
     window.matchMedia = vi.fn((query: string) => ({
       matches: query.includes('1280') ? wide : false,
@@ -186,7 +187,7 @@ describe('DocBot home', () => {
     localStorage.setItem('token', 'h.' + btoa(JSON.stringify({ sub: 'owner-a' })) + '.s')
     return render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <AuthProvider><MemoryRouter initialEntries={['/app']}><AskAI home /></MemoryRouter></AuthProvider>
+        <AuthProvider><MemoryRouter initialEntries={['/app/ask']}><AskAI /></MemoryRouter></AuthProvider>
       </QueryClientProvider>,
     )
   }
