@@ -44,6 +44,10 @@
 .phone .phone-tab-marker > span { width: 56px; height: 100%; border-radius: 9999px; background: var(--accent); }
 .phone .phone-tab-marker[data-motion="none"] { transition: none; }
 .phone .phone-main { padding-bottom: var(--phone-tabbar-height); }
+/* The menu sits out of the page cross-fade, so its live marker slides instead of ghosting. */
+.phone .phone-tabbar { view-transition-name: phone-tabbar; }
+::view-transition-old(phone-tabbar) { display: none; }
+::view-transition-new(phone-tabbar) { animation: none; }
 
 /* Sheets: rise on the spring, the dim fades, the exit eases out. */
 .phone .phone-sheet-root { position: fixed; inset: 0; z-index: 100; }

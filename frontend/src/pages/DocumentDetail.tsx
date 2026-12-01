@@ -170,12 +170,13 @@ export default function DocumentDetail() {
       {/* Hero Section */}
       <div className="relative border-b border-border/40 bg-background  overflow-hidden shrink-0 z-10">
                 <div className="relative px-4 sm:px-8 pt-6 pb-4">
-          <div className="flex items-start gap-5">
+          {/* On a phone the title takes the full width and the actions wrap below it. */}
+          <div className="flex items-start gap-5 max-lg:flex-wrap max-lg:gap-y-3">
             <Button variant="ghost" size="icon" onClick={() => fromOverview ? navigate('/app') : navigate(-1)} className="shrink-0 rounded-full hover:bg-accent max-lg:hidden" aria-label={fromOverview ? 'Back to Overview' : 'Go back'}>
               <ArrowLeft size={18} className="text-muted-foreground" />
             </Button>
             
-            <div className="flex-1 min-w-0 pt-0.5">
+            <div className="flex-1 min-w-0 pt-0.5 max-lg:basis-full">
               {/* Breadcrumbs */}
               <div className="flex items-center gap-1.5 text-xs text-muted-foreground mb-1 max-lg:hidden">
                 {fromOverview
