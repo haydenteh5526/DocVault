@@ -506,8 +506,13 @@ test.describe('Bill review and split', () => {
 
       await goInApp(page, '/app/ask');
       await say(`How much is ${title} and when is it due?`);
-      await page.waitForURL(/\/app\/ask\/[0-9a-f-]{36}$/);
-      conversationId = page.url().split('/').pop();
+      // /app/ask keeps this session's thread in sessionStorage instead of moving to /app/ask/{id}.
+      await expect.poll(() => page.evaluate(() => Object.keys(sessionStorage).find(key => key.startsWith('docbot-thread:')) ?? null)).not.toBeNull();
+      conversationId = await page.evaluate(() => {
+        const key = Object.keys(sessionStorage).find(name => name.startsWith('docbot-thread:'))!;
+        return sessionStorage.getItem(key)!;
+      });
+      expect(conversationId).toMatch(/^[0-9a-f-]{36}$/);
       const facts = page.getByRole('region', { name: 'Bill facts' });
       await expect(facts).toContainText('Confirmed · revision 1', { timeout: 30_000 });
       await expect(facts).toContainText('€123.47');

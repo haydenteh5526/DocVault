@@ -3,16 +3,16 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { render, screen, cleanup, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Routes, Route, Link } from 'react-router-dom'
+import { MemoryRouter, Routes, Route, Link, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { createConversation, getConversation, getHousemates, getOverview, sendMessage, type ConversationDetail } from '@/lib/api'
+import { createConversation, deleteConversation, getConversation, getHousemates, getOverview, sendMessage, type ConversationDetail } from '@/lib/api'
 import { overviewFixture } from '@/lib/overviewFixture'
 import { AuthProvider } from '@/lib/auth'
 import AskAI from './AskAI'
 
 vi.mock('@/lib/api', async importOriginal => {
   const actual = await importOriginal<typeof import('@/lib/api')>()
-  return { ...actual, getConversation: vi.fn(), createConversation: vi.fn(), sendMessage: vi.fn(), getHousemates: vi.fn(), getOverview: vi.fn(async () => overviewFixture()) }
+  return { ...actual, getConversation: vi.fn(), createConversation: vi.fn(), sendMessage: vi.fn(), getHousemates: vi.fn(), deleteConversation: vi.fn(async () => undefined), getOverview: vi.fn(async () => overviewFixture()) }
 })
 
 // jsdom has no scrollIntoView, which the chat calls after every message.
@@ -145,7 +145,7 @@ describe('the Ask composer focus border', () => {
   })
 })
 
-it('keeps the home thread after a temporary failure and waits for history before sending', async () => {
+it('/app/ask restores the stored thread, keeps it after a temporary failure, and waits for history before sending', async () => {
   const user = userEvent.setup()
   const token = 'h.' + btoa(JSON.stringify({sub:'owner-a'})) + '.s'
   localStorage.setItem('token',token)
@@ -156,9 +156,10 @@ it('keeps the home thread after a temporary failure and waits for history before
     .mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
   try {
     render(<QueryClientProvider client={new QueryClient({defaultOptions:{queries:{retry:false}}})}>
-      <AuthProvider><MemoryRouter initialEntries={['/app']}><AskAI home/></MemoryRouter></AuthProvider>
+      <AuthProvider><MemoryRouter initialEntries={['/app/ask']}><AskAI/></MemoryRouter></AuthProvider>
     </QueryClientProvider>)
     await screen.findByRole('alert')
+    expect(getConversation).toHaveBeenCalledWith('saved-thread')
     expect(sessionStorage.getItem('docbot-thread:owner-a')).toBe('saved-thread')
     expect(screen.getByPlaceholderText('Message DocBot')).toBeDisabled()
     await user.click(screen.getByRole('button',{name:'Try again'}))
@@ -173,20 +174,20 @@ it('keeps the home thread after a temporary failure and waits for history before
   }
 })
 
-describe('DocBot home', () => {
-  function home(wide: boolean) {
+describe('DocBot at /app/ask', () => {
+  function home(wide: boolean, data = overviewFixture()) {
     window.matchMedia = vi.fn((query: string) => ({
       matches: query.includes('1280') ? wide : false,
       media: query,
       addEventListener: vi.fn(),
       removeEventListener: vi.fn(),
     })) as unknown as typeof window.matchMedia
-    vi.mocked(getOverview).mockResolvedValue(overviewFixture())
+    vi.mocked(getOverview).mockResolvedValue(data)
     vi.mocked(getHousemates).mockResolvedValue([{ id: 'h1', label: 'Dara' }] as unknown as Awaited<ReturnType<typeof getHousemates>>)
     localStorage.setItem('token', 'h.' + btoa(JSON.stringify({ sub: 'owner-a' })) + '.s')
     return render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <AuthProvider><MemoryRouter initialEntries={['/app']}><AskAI home /></MemoryRouter></AuthProvider>
+        <AuthProvider><MemoryRouter initialEntries={['/app/ask']}><AskAI /></MemoryRouter></AuthProvider>
       </QueryClientProvider>,
     )
   }
@@ -196,6 +197,18 @@ describe('DocBot home', () => {
     home(true)
     expect(await screen.findByRole('heading', { level: 1, name: 'DocBot' })).toBeInTheDocument()
     expect(screen.getByPlaceholderText('Message DocBot')).toBeInTheDocument()
+  })
+
+  it('pairs the mascot with the status light in the header and the empty thread, its face following the state (Revision 3)', async () => {
+    const { container } = home(true, overviewFixture({ counts: { total: 2 }, processing: 1 }))
+    await screen.findByText('Ask anything about your documents')
+    expect(await screen.findAllByText('Reading 1 document')).toHaveLength(2)
+    const head = container.querySelector('svg[data-variant="head"]')
+    const full = container.querySelector('svg[data-variant="full"]')
+    expect(head).toHaveAttribute('width', '28')
+    expect(full).toHaveAttribute('width', '72')
+    for (const mark of [head, full]) expect(mark).toHaveAttribute('data-state', 'working')
+    expect(container.querySelectorAll('svg circle[fill="var(--vault-led-blue)"]')).toHaveLength(2)
   })
 
   it('shows the keeping-track panel from 1280 px with only the groups that have data', async () => {
@@ -225,5 +238,96 @@ describe('DocBot home', () => {
     await user.click(screen.getByRole('button', { name: 'Activity' }))
     const dialog = await screen.findByRole('dialog', { name: 'Activity' })
     expect(await within(dialog).findByRole('heading', { name: 'Household' })).toBeInTheDocument()
+  })
+})
+
+describe('a question handed over from the Overview', () => {
+  it('arrives as the first message of a new conversation, never enters the URL, and is not resent on reload', async () => {
+    const token = 'h.' + btoa(JSON.stringify({ sub: 'owner-a' })) + '.s'
+    localStorage.setItem('token', token)
+    sessionStorage.setItem('docbot-thread:owner-a', 'older-thread')
+    const seen: { search: string; state: unknown }[] = []
+    function Probe() {
+      const location = useLocation()
+      seen.push({ search: location.search, state: location.state })
+      return null
+    }
+    vi.mocked(createConversation).mockResolvedValue({ id: 'c-new', title: '', is_pinned: false, created_at: '2026-11-20T10:00:00', updated_at: '2026-11-20T10:00:00' })
+    vi.mocked(sendMessage).mockResolvedValue({
+      user_message: {},
+      assistant_message: { id: 'm2', conversation_id: 'c-new', role: 'assistant', content: 'Your next bill is due on 20 November.', sources: null, action: null, created_at: '2026-11-20T10:00:01' },
+    } as never)
+    try {
+      render(
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <AuthProvider><MemoryRouter initialEntries={[{ pathname: '/app/ask', state: { question: 'When is my next bill due?' } }]}>
+            <Probe />
+            <Routes><Route path="/app/ask" element={<AskAI />} /></Routes>
+          </MemoryRouter></AuthProvider>
+        </QueryClientProvider>,
+      )
+      expect(await screen.findByText('Your next bill is due on 20 November.')).toBeInTheDocument()
+      expect(screen.getByText('When is my next bill due?')).toBeInTheDocument()
+      expect(createConversation).toHaveBeenCalledTimes(1)
+      expect(sendMessage).toHaveBeenCalledTimes(1)
+      expect(sendMessage).toHaveBeenCalledWith('c-new', 'When is my next bill due?')
+      expect(getConversation).not.toHaveBeenCalledWith('older-thread')
+      expect(seen.every(entry => !entry.search.includes('bill'))).toBe(true)
+      // The hand-off is cleared from history, so a reload of this entry has nothing to resend.
+      expect(seen[seen.length - 1]?.state).toBeNull()
+      expect(sessionStorage.getItem('docbot-thread:owner-a')).toBe('c-new')
+    } finally {
+      localStorage.removeItem('token')
+      sessionStorage.removeItem('docbot-thread:owner-a')
+    }
+  })
+})
+
+describe("the session's thread at /app/ask (review M1, L5)", () => {
+  const token = 'h.' + btoa(JSON.stringify({ sub: 'owner-a' })) + '.s'
+  function at(path: string) {
+    localStorage.setItem('token', token)
+    return render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <AuthProvider><MemoryRouter initialEntries={[path]}>
+          <Routes>
+            <Route path="/app/ask" element={<AskAI />} />
+            <Route path="/app/ask/:conversationId" element={<AskAI />} />
+          </Routes>
+        </MemoryRouter></AuthProvider>
+      </QueryClientProvider>,
+    )
+  }
+  afterEach(() => { localStorage.removeItem('token'); sessionStorage.removeItem('docbot-thread:owner-a') })
+
+  it('deleting the restored thread empties the page, and the next question starts a new conversation', async () => {
+    const user = userEvent.setup()
+    sessionStorage.setItem('docbot-thread:owner-a', 'saved-thread')
+    vi.mocked(getConversation).mockImplementation(async id => conversation(id))
+    vi.mocked(createConversation).mockResolvedValue({ id: 'c-fresh', title: '', is_pinned: false, created_at: '2026-12-01T10:00:00', updated_at: '2026-12-01T10:00:00' })
+    vi.mocked(sendMessage).mockResolvedValue({
+      user_message: {},
+      assistant_message: { id: 'm9', conversation_id: 'c-fresh', role: 'assistant', content: 'A fresh answer.', sources: null, action: null, created_at: '2026-12-01T10:00:01' },
+    } as never)
+    at('/app/ask')
+    await screen.findByLabelText('Draft to edit')
+    await user.click(screen.getByRole('button', { name: 'Conversation options' }))
+    await user.click(screen.getByRole('button', { name: 'Delete' }))
+    expect(deleteConversation).toHaveBeenCalledWith('saved-thread')
+    expect(await screen.findByText('Ask anything about your documents')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Draft to edit')).not.toBeInTheDocument()
+    expect(sessionStorage.getItem('docbot-thread:owner-a')).toBeNull()
+    await user.type(screen.getByPlaceholderText('Message DocBot'), 'Start again{Enter}')
+    expect(await screen.findByText('A fresh answer.')).toBeInTheDocument()
+    expect(createConversation).toHaveBeenCalledTimes(1)
+    expect(sendMessage).toHaveBeenCalledWith('c-fresh', 'Start again')
+  })
+
+  it('a thread opened at /app/ask/{id} becomes the one the DocBot menu reopens', async () => {
+    sessionStorage.setItem('docbot-thread:owner-a', 'older-thread')
+    vi.mocked(getConversation).mockImplementation(async id => conversation(id))
+    at('/app/ask/b')
+    await screen.findByLabelText('Draft to edit')
+    expect(sessionStorage.getItem('docbot-thread:owner-a')).toBe('b')
   })
 })

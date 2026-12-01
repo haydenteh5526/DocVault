@@ -3,7 +3,7 @@ import { useAuth } from './auth'
 import { useHousemates } from './housemates'
 import { daysUntil } from './format'
 import { useOverview } from './useOverview'
-import { attentionStatusText } from './attention'
+import { attentionStatusText, ledState, type LedState } from './attention'
 
 const COMING_UP_DAYS = 30
 
@@ -26,6 +26,8 @@ export function useDocBotActivity() {
   const householdBill = Object.entries(data?.statuses ?? {}).find(([, status]) => status.bill?.confirmed)?.[0]
   return {
     status: attentionStatusText(data, { isPending: overview.isPending, isError: overview.isError }),
+    /** Idle while loading or unavailable, so the LED never claims a state it does not know. */
+    led: (data ? ledState(data) : 'empty') as LedState,
     attention,
     pending,
     needsYou: attention.filter(item => item.kind !== 'reminder_pending'),

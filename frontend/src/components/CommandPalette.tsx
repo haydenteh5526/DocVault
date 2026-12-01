@@ -14,10 +14,10 @@ interface Props {
 }
 
 const NAV_ITEMS = [
-  { label: 'Documents', icon: <Home size={15} />, to: '/app' },
+  { label: 'Documents', icon: <Home size={15} />, to: '/app/documents' },
   { label: 'Upload a document', icon: <Upload size={15} />, to: '/app/upload' },
   { label: 'Search documents', icon: <Search size={15} />, to: '/app/search' },
-  { label: 'Ask AI', icon: <MessageSquare size={15} />, to: '/app/ask' },
+  { label: 'DocBot', icon: <MessageSquare size={15} />, to: '/app/ask' },
   { label: 'Warranties', icon: <ShieldCheck size={15} />, to: '/app/warranties' },
   { label: 'Settings', icon: <Settings size={15} />, to: '/app/settings' },
 ]
@@ -64,12 +64,13 @@ export function CommandPalette({ open, onClose }: Props) {
           shouldFilter={false}
         >
           {/* Input */}
-          <div className="flex items-center gap-3 px-4 py-3.5 border-b border-border/40">
+          <div className="flex items-center gap-3 px-4 py-3.5 border-b border-border/40 focus-within:border-b-muted-foreground">
             <Search size={16} className="text-muted-foreground shrink-0" />
             <Command.Input
               value={query}
               onValueChange={setQuery}
               placeholder="Search documents or type a command…"
+              data-focus-ring="container"
               className="flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
               autoFocus
             />

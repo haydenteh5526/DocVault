@@ -343,3 +343,41 @@ describe('DocumentDetail page head', () => {
     expect(await screen.findByRole('button', { name: 'Delete document' })).toBeInTheDocument()
   })
 })
+
+describe('the return path to the Overview', () => {
+  function openFrom(state: unknown, hash = '#bill-review-heading') {
+    Element.prototype.scrollIntoView = vi.fn()
+    localStorage.setItem('token', token)
+    vi.mocked(getDocument).mockResolvedValue(bill('x', '45.00'))
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <AuthProvider>
+          <MemoryRouter initialEntries={[{ pathname: '/app/documents/x', search: '?tab=info', hash, state }]}>
+            <Routes>
+              <Route path="/app/documents/:id" element={<DocumentDetail />} />
+              <Route path="/app" element={<p>Overview home</p>} />
+            </Routes>
+          </MemoryRouter>
+        </AuthProvider>
+      </QueryClientProvider>,
+    )
+  }
+
+  it('focuses Bill review and offers an Overview breadcrumb that goes back to /app', async () => {
+    const user = userEvent.setup()
+    openFrom({ from: 'overview' })
+    const heading = await screen.findByRole('heading', { name: 'Bill review' })
+    await waitFor(() => expect(heading).toHaveFocus())
+    expect(screen.getByRole('button', { name: 'Back to Overview' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'All Documents' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Overview' }))
+    expect(await screen.findByText('Overview home')).toBeInTheDocument()
+  })
+
+  it('keeps All Documents and Go back when opened from anywhere else', async () => {
+    openFrom(null, '')
+    await screen.findByRole('heading', { name: 'Bill review' })
+    expect(screen.getByRole('button', { name: 'All Documents' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Go back' })).toBeInTheDocument()
+  })
+})

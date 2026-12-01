@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { Bell } from 'lucide-react'
 import type { RecentDocument } from '@/lib/api'
 import { useOverview } from '@/lib/useOverview'
-import { attentionReasonText, attentionTarget } from '@/lib/attention'
+import { attentionReasonText, attentionTarget, needYourYes } from '@/lib/attention'
 import { relativeTime } from '@/lib/format'
 
 /** The keys the old browser-only feed used. The bell now reads the server, so they are cleared once. */
@@ -55,7 +55,7 @@ export function NotificationCenter() {
       <button
         onClick={() => setOpen(o => !o)}
         className="relative p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
-        aria-label={count > 0 ? `Notifications, ${count} need you` : 'Notifications'}
+        aria-label={count > 0 ? `Notifications, ${needYourYes(count)}` : 'Notifications'}
         aria-expanded={open}
       >
         <Bell size={18} />
