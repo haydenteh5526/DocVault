@@ -3,7 +3,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { render, screen, cleanup, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Routes, Route, Link } from 'react-router-dom'
+import { MemoryRouter, Routes, Route, Link, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createConversation, getConversation, getHousemates, getOverview, sendMessage, type ConversationDetail } from '@/lib/api'
 import { overviewFixture } from '@/lib/overviewFixture'
@@ -226,5 +226,47 @@ describe('DocBot at /app/ask', () => {
     await user.click(screen.getByRole('button', { name: 'Activity' }))
     const dialog = await screen.findByRole('dialog', { name: 'Activity' })
     expect(await within(dialog).findByRole('heading', { name: 'Household' })).toBeInTheDocument()
+  })
+})
+
+describe('a question handed over from the Overview', () => {
+  it('arrives as the first message of a new conversation, never enters the URL, and is not resent on reload', async () => {
+    const token = 'h.' + btoa(JSON.stringify({ sub: 'owner-a' })) + '.s'
+    localStorage.setItem('token', token)
+    sessionStorage.setItem('docbot-thread:owner-a', 'older-thread')
+    const seen: { search: string; state: unknown }[] = []
+    function Probe() {
+      const location = useLocation()
+      seen.push({ search: location.search, state: location.state })
+      return null
+    }
+    vi.mocked(createConversation).mockResolvedValue({ id: 'c-new', title: '', is_pinned: false, created_at: '2026-11-20T10:00:00', updated_at: '2026-11-20T10:00:00' })
+    vi.mocked(sendMessage).mockResolvedValue({
+      user_message: {},
+      assistant_message: { id: 'm2', conversation_id: 'c-new', role: 'assistant', content: 'Your next bill is due on 20 November.', sources: null, action: null, created_at: '2026-11-20T10:00:01' },
+    } as never)
+    try {
+      render(
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <AuthProvider><MemoryRouter initialEntries={[{ pathname: '/app/ask', state: { question: 'When is my next bill due?' } }]}>
+            <Probe />
+            <Routes><Route path="/app/ask" element={<AskAI />} /></Routes>
+          </MemoryRouter></AuthProvider>
+        </QueryClientProvider>,
+      )
+      expect(await screen.findByText('Your next bill is due on 20 November.')).toBeInTheDocument()
+      expect(screen.getByText('When is my next bill due?')).toBeInTheDocument()
+      expect(createConversation).toHaveBeenCalledTimes(1)
+      expect(sendMessage).toHaveBeenCalledTimes(1)
+      expect(sendMessage).toHaveBeenCalledWith('c-new', 'When is my next bill due?')
+      expect(getConversation).not.toHaveBeenCalledWith('older-thread')
+      expect(seen.every(entry => !entry.search.includes('bill'))).toBe(true)
+      // The hand-off is cleared from history, so a reload of this entry has nothing to resend.
+      expect(seen[seen.length - 1]?.state).toBeNull()
+      expect(sessionStorage.getItem('docbot-thread:owner-a')).toBe('c-new')
+    } finally {
+      localStorage.removeItem('token')
+      sessionStorage.removeItem('docbot-thread:owner-a')
+    }
   })
 })

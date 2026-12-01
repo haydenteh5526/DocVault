@@ -12,7 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { ApiError, checkBillsNow, retryDocumentProcessing, getDocuments, searchDocuments, deleteDocument, bulkDeleteDocuments, getCategories, createCategory, renameCategory, deleteCategory, moveToCategory, toggleFavourite, renameDocument, type AttentionItem, type Document } from '@/lib/api'
+import { ApiError, checkBillsNow, retryDocumentProcessing, getDocuments, searchDocuments, deleteDocument, bulkDeleteDocuments, getCategories, createCategory, renameCategory, deleteCategory, moveToCategory, toggleFavourite, renameDocument, KINDS, type AttentionItem, type Document } from '@/lib/api'
 import { useToast } from '@/components/Toast'
 import { ASSISTANT_NAME } from '@/lib/assistant'
 const AnalyticsWidgets = lazy(() => import('@/components/AnalyticsWidgets').then(({ AnalyticsWidgets }) => ({ default: AnalyticsWidgets })))
@@ -52,11 +52,15 @@ export default function Dashboard() {
   const [viewMode, setViewMode] = useState<ViewMode>(() => (localStorage.getItem('docvault-view') as ViewMode) || 'list')
   const [fileFilter, setFileFilter] = useState<FileFilter>('all')
   const [statusFacet, setStatusFacet] = useState<Set<string>>(new Set())
-  const [typeFacet, setTypeFacet] = useState<Set<string>>(new Set())
+  const [searchParams, setSearchParams] = useSearchParams()
+  // The Vault index links to ?type={Kind}; only the seven kinds are honoured.
+  const [typeFacet, setTypeFacet] = useState<Set<string>>(() => {
+    const kind = searchParams.get('type')
+    return new Set(kind && KINDS.includes(kind) ? [kind] : [])
+  })
   const wide = useMediaQuery('(min-width: 768px)')
   const [previewDoc, setPreviewDoc] = useState<Document | null>(null)
   const [showAnalytics, setShowAnalytics] = useState(() => localStorage.getItem('docvault-analytics') === 'shown')
-  const [searchParams, setSearchParams] = useSearchParams()
   const currentFolder = searchParams.get('folder')
   const navigate = useNavigate()
   const goTo = useTransitionNavigate()
@@ -407,7 +411,6 @@ export default function Dashboard() {
         <p className="mt-1 text-sm text-muted-foreground">{totalDocs} {totalDocs === 1 ? 'document' : 'documents'} · {categories.length} {categories.length === 1 ? 'folder' : 'folders'}</p>
       </div>
       <div className="flex items-center gap-2">
-        <Button variant="outline" onClick={() => navigate('/app/ask')}>Ask</Button>
         <Button onClick={() => navigate('/app/upload')}><Upload size={16}/> Upload</Button>
       </div>
     </header>

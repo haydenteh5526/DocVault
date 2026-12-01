@@ -46,12 +46,12 @@ function doc(overrides: Partial<Document> = {}): Document {
   } as Document
 }
 
-function renderDashboard() {
+function renderDashboard(at = '/app/documents') {
   localStorage.setItem('docvault-analytics', 'hidden')
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <ToastProvider>
-        <MemoryRouter initialEntries={['/app/documents']}>
+        <MemoryRouter initialEntries={[at]}>
           <Dashboard />
         </MemoryRouter>
       </ToastProvider>
@@ -252,13 +252,13 @@ describe('an upload turning into a document in the list (R7)', () => {
 })
 
 describe('the page head (plan 0R-4, R13)', () => {
-  it('has the title and counts on the left and Ask and Upload on the right', async () => {
+  it('has the title and counts on the left and Upload alone on the right (Ask moved to the menu)', async () => {
     renderDashboard()
     const heading = await screen.findByRole('heading', { level: 1, name: 'Documents' })
     expect(await screen.findByText('1 document · 0 folders')).toBeVisible()
     const head = heading.closest('header')!
     const buttons = Array.from(head.querySelectorAll('button')).map(button => button.textContent?.trim())
-    expect(buttons).toEqual(['Ask', 'Upload'])
+    expect(buttons).toEqual(['Upload'])
   })
 
   it('has no select for the document type any more', async () => {
@@ -477,5 +477,28 @@ describe('warranties in Needs attention', () => {
 
     expect(await screen.findByRole('heading', { name: 'Needs attention' })).toBeVisible()
     expect(await screen.findByText('Nothing needs your attention.')).toBeVisible()
+  })
+})
+
+describe('Documents after the Overview became home', () => {
+  it('has no Ask button and keeps Upload', async () => {
+    renderDashboard()
+    await screen.findByText('October electricity bill')
+    expect(screen.queryByRole('button', { name: 'Ask' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Upload' })).toBeInTheDocument()
+  })
+
+  it('opens /app/documents?type=Bill with the Bill type selected, from the Vault index', async () => {
+    vi.mocked(getDocuments).mockResolvedValue({ documents: [doc({ id: 'b', title: 'Linkline bill', document_type: 'Bill' }), doc({ id: 'r', title: 'Kettle receipt', document_type: 'Receipt' })], total: 2 })
+    renderDashboard('/app/documents?type=Bill')
+    expect(await screen.findByText('Linkline bill')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Filter by type, 1 selected' })).toBeInTheDocument()
+    expect(screen.queryByText('Kettle receipt')).not.toBeInTheDocument()
+  })
+
+  it('ignores a type that is not one of the seven kinds', async () => {
+    renderDashboard('/app/documents?type=Nonsense')
+    await screen.findByText('October electricity bill')
+    expect(screen.getByRole('button', { name: 'Filter by type' })).toBeInTheDocument()
   })
 })

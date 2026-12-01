@@ -723,6 +723,8 @@ export async function getExpiringWarranties(days = 30): Promise<{ warranty_id: s
 }
 
 // === Overview (mirrors backend/app/schemas/overview.py) ===
+/** The seven fixed kinds (backend KINDS), in the Vault index's order. */
+export const KINDS: readonly string[] = ['Bill', 'Insurance', 'Warranty', 'Receipt', 'Contract', 'Manual', 'Other']
 export type AttentionKind = 'reminder_pending' | 'bill_unconfirmed' | 'split_stale' | 'processing_failed' | 'warranty_ending'
 export type UpcomingKind = 'bill_due' | 'renewal' | 'contract_end' | 'warranty_end'
 export type StatusTone = 'neutral' | 'attention' | 'danger'

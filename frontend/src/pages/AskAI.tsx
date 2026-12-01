@@ -1,6 +1,6 @@
 import { useTransitionNavigate } from '@/lib/useTransitionNavigate'
 import { useState, useRef, useEffect } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { Send, Plus, History, FileText, MoreVertical, Pin, Pencil, Trash2 } from 'lucide-react'
 import { useAuth } from '@/lib/auth'
@@ -28,6 +28,13 @@ export default function AskAI() {
   // /app/ask restores this session's last thread; /app/ask/:id opens that one.
   const homeKey = accountId ? 'docbot-thread:'+accountId : null
   const { conversationId } = useParams<{ conversationId?: string }>()
+  const location = useLocation()
+  // A question handed over from the Overview: read once, sent as a new conversation, never put in the URL.
+  const [handedQuestion] = useState(() => {
+    const question = (location.state as { question?: unknown } | null)?.question
+    return typeof question === 'string' && question.trim() ? question : null
+  })
+  const handedOff = useRef(false)
   const activity = useDocBotActivity()
   const wide = useMediaQuery('(min-width: 1280px)')
   const [activityOpen, setActivityOpen] = useState(false)
@@ -35,7 +42,7 @@ export default function AskAI() {
   const hasActivity = Boolean(activity.attention.length || activity.upcoming.length || activity.people.length)
   const [restoreAttempt, setRestoreAttempt] = useState(0)
   const [historyStatus, setHistoryStatus] = useState<'ready' | 'loading' | 'failed'>(() =>
-    conversationId || (homeKey && sessionStorage.getItem(homeKey)) ? 'loading' : 'ready')
+    conversationId || (homeKey && !handedQuestion && sessionStorage.getItem(homeKey)) ? 'loading' : 'ready')
   const [input, setInput] = useState('')
   const [messages, setMessages] = useState<Message[]>([])
   const [loading, setLoading] = useState(false)
@@ -53,7 +60,7 @@ export default function AskAI() {
   // Load conversation messages when conversationId changes
   useEffect(() => {
     let current = true
-    const id = conversationId ?? (homeKey ? sessionStorage.getItem(homeKey) : null)
+    const id = conversationId ?? (homeKey && !handedQuestion ? sessionStorage.getItem(homeKey) : null)
     if (id) {
       setActiveConversationId(id)
       // Skip reload if we just created this conversation locally
@@ -95,7 +102,7 @@ export default function AskAI() {
       setMessages([])
     }
     return () => { current = false }
-  }, [conversationId, homeKey, navigate, restoreAttempt])
+  }, [conversationId, homeKey, handedQuestion, navigate, restoreAttempt])
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
@@ -115,11 +122,15 @@ export default function AskAI() {
     if (!input.trim() || loading || historyStatus !== 'ready') return
     const question = input
     setInput('')
+    await send(question)
+  }
+
+  async function send(question: string, fresh = false) {
     setMessages(prev => [...prev, { role: 'user', content: question }])
     setLoading(true)
 
     try {
-      let convId = activeConversationId
+      let convId = fresh ? null : activeConversationId
 
       // If no active conversation, create one first
       if (!convId) {
@@ -164,6 +175,15 @@ export default function AskAI() {
       setLoading(false)
     }
   }
+
+  useEffect(() => {
+    if (!handedQuestion || handedOff.current) return
+    handedOff.current = true
+    // Cleared from history first, so a reload does not send it again.
+    navigate(location.pathname, { replace: true, state: null })
+    void send(handedQuestion, true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [handedQuestion])
 
   function handleKeyDown(e: React.KeyboardEvent) {
     if (e.key === 'Enter' && !e.shiftKey) {
