@@ -6,6 +6,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { uploadDocument } from '@/lib/api'
 import { useToast } from '@/components/Toast'
+import { useMediaQuery } from '@/lib/useMediaQuery'
 
 interface UploadItem {
   id: string
@@ -17,6 +18,8 @@ interface UploadItem {
 const fileKey = (f: File) => f.name + '|' + f.size + '|' + f.lastModified
 
 export default function UploadPage() {
+  // Phones read the shorter large title (plan PR 7); the desktop copy is kept.
+  const phone = useMediaQuery('(max-width: 1023.98px)')
   const [dragging, setDragging] = useState(false)
   const [queue, setQueue] = useState<UploadItem[]>([])
   const [busy, setBusy] = useState(false)
@@ -79,8 +82,8 @@ export default function UploadPage() {
     } finally { uploading.current = false; setBusy(false) }
   }
 
-  return <div className="mx-auto h-full max-w-3xl overflow-y-auto px-4 py-6 sm:px-8 sm:py-9">
-    <h1 className="text-3xl font-semibold tracking-tight">Upload Documents</h1>
+  return <div className="mx-auto h-full max-w-3xl overflow-y-auto px-4 pt-1 pb-6 sm:px-8 sm:pb-9 lg:pt-9">
+    <h1 data-large-title className="text-3xl font-semibold tracking-tight">{phone ? 'Upload' : 'Upload Documents'}</h1>
     <p className="mt-2 text-sm text-muted-foreground">Drag multiple files or choose from your device</p>
     {!finished && <section className={'mt-6 rounded-lg border-2 border-dashed px-4 py-10 text-center ' + (dragging ? 'border-primary bg-muted' : 'border-input')}
       onDragOver={e => {e.preventDefault();setDragging(true)}} onDragLeave={() => setDragging(false)}

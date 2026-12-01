@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { TabBar } from './ios/TabBar'
+import { NavBar } from './ios/NavBar'
+import { useLargeTitle } from '@/lib/useLargeTitle'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { ChevronsUpDown, FileSearch, FileText, Search, ShieldCheck, Upload, UserRound } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
@@ -25,6 +27,15 @@ const more = [
   { label: 'Search', path: '/app/search', icon: FileSearch },
   { label: 'Warranties', path: '/app/warranties', icon: ShieldCheck },
 ]
+/** Pushed screens on a phone, with the parent the bar's back button returns to. */
+function backFor(pathname: string) {
+  if (/^\/app\/documents\/[^/]+/.test(pathname)) return { label: 'Documents', parent: '/app/documents' }
+  return undefined
+}
+function PhoneNavBar({ pathname, children }: { pathname: string; children: ReactNode }) {
+  const { title, collapsed } = useLargeTitle(pathname)
+  return <NavBar title={title} collapsed={collapsed} back={backFor(pathname)}>{children}</NavBar>
+}
 const menuButton = 'block w-full px-3 py-2 text-left text-sm rounded-md hover:bg-accent'
 
 export function AppNav({ openSettings, openSearch }: {openSettings: () => void; openSearch: () => void}) {
@@ -54,9 +65,9 @@ export function AppNav({ openSettings, openSearch }: {openSettings: () => void; 
   const go = (path: string) => { setOpen(false); goTo(path) }
   const settings = () => {setOpen(false); openSettings()}
   const accountName = profile.data?.display_name || 'Account'
-  const account = <div ref={accountRef} className="relative min-w-0 flex-1">
-    <button className="flex w-full items-center gap-2 rounded-md p-2 text-sm hover:bg-accent" aria-label={['Account', accountName, profile.data?.email].filter(Boolean).join(' · ')} aria-expanded={open} onClick={() => setOpen(!open)}>
-      <UserRound size={18}/>{desktop && <><span className="flex-1 truncate text-left">{accountName}</span><ChevronsUpDown size={14}/></>}
+  const account = <div ref={accountRef} className={desktop ? 'relative min-w-0 flex-1' : 'relative'}>
+    <button className={desktop ? 'flex w-full items-center gap-2 rounded-md p-2 text-sm hover:bg-accent' : 'ios-icon-button'} aria-label={['Account', accountName, profile.data?.email].filter(Boolean).join(' · ')} aria-expanded={open} onClick={() => setOpen(!open)}>
+      {desktop ? <UserRound size={18}/> : <span className="ios-avatar"><UserRound size={18} aria-hidden/></span>}{desktop && <><span className="flex-1 truncate text-left">{accountName}</span><ChevronsUpDown size={14}/></>}
     </button>
     {open && <div className={'absolute z-50 min-w-48 rounded-lg border bg-popover p-1 shadow-lg ' + (desktop ? 'bottom-full left-0 mb-2' : 'right-0 top-full mt-2')}>
       <button className={menuButton} onClick={() => go('/app/profile')}>Profile</button>
@@ -84,9 +95,9 @@ export function AppNav({ openSettings, openSearch }: {openSettings: () => void; 
   const brand = <button aria-label="DocVault" onClick={() => go('/app')}><Wordmark /></button>
   const bell = <NotificationCenter/>
   if (!desktop) return <>
-    <header className="flex h-14 shrink-0 items-center justify-between border-b bg-background px-4">{brand}
-      <div className="flex items-center gap-1"><button aria-label="Search commands" className="p-2" onClick={openSearch}><Search size={18}/></button>{bell}{account}</div>
-    </header>
+    <PhoneNavBar pathname={pathname}>
+      <button aria-label="Search commands" className="ios-icon-button" onClick={openSearch}><Search size={22}/></button>{bell}{account}
+    </PhoneNavBar>
     <TabBar items={primary} isCurrent={isCurrent} go={go} activity={activity}/>
   </>
   return <aside className="flex w-60 shrink-0 flex-col border-r bg-sidebar">

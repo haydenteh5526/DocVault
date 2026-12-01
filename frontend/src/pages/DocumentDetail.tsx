@@ -171,13 +171,13 @@ export default function DocumentDetail() {
       <div className="relative border-b border-border/40 bg-background  overflow-hidden shrink-0 z-10">
                 <div className="relative px-4 sm:px-8 pt-6 pb-4">
           <div className="flex items-start gap-5">
-            <Button variant="ghost" size="icon" onClick={() => fromOverview ? navigate('/app') : navigate(-1)} className="shrink-0 rounded-full hover:bg-accent" aria-label={fromOverview ? 'Back to Overview' : 'Go back'}>
+            <Button variant="ghost" size="icon" onClick={() => fromOverview ? navigate('/app') : navigate(-1)} className="shrink-0 rounded-full hover:bg-accent max-lg:hidden" aria-label={fromOverview ? 'Back to Overview' : 'Go back'}>
               <ArrowLeft size={18} className="text-muted-foreground" />
             </Button>
             
             <div className="flex-1 min-w-0 pt-0.5">
               {/* Breadcrumbs */}
-              <div className="flex items-center gap-1.5 text-xs text-muted-foreground mb-1">
+              <div className="flex items-center gap-1.5 text-xs text-muted-foreground mb-1 max-lg:hidden">
                 {fromOverview
                   ? <button onClick={() => navigate('/app')} className="hover:text-foreground transition-colors">Overview</button>
                   : <button onClick={() => navigate('/app/documents')} className="hover:text-foreground transition-colors">All Documents</button>}
@@ -186,7 +186,7 @@ export default function DocumentDetail() {
                 <span className="text-foreground/70 truncate">{doc.title}</span>
               </div>
               <div className="flex items-center gap-3">
-                <h2 className="text-2xl font-semibold tracking-tight truncate text-foreground/90">{doc.title}</h2>
+                <h2 data-nav-title className="text-2xl font-semibold tracking-tight truncate text-foreground/90 max-lg:sr-only">{doc.title}</h2>
                 {doc.is_favourite && <Star className="h-5 w-5 text-amber-500 fill-amber-500 shrink-0" />}
               </div>
               

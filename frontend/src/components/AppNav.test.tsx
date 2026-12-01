@@ -253,15 +253,23 @@ describe('the phone account menu (L5, M2)', () => {
     expect(screen.queryByRole('button', { name: 'Warranties' })).not.toBeInTheDocument()
   })
 
-  it('closes when the logo opens a page', async () => {
+  it('shows no wordmark on a phone, where the navigation bar carries the title instead', async () => {
     mediaAt(390)
-    const user = userEvent.setup()
     renderShell()
     await screen.findByText('Documents page')
-    await user.click(await screen.findByRole('button', { name: /Account/ }))
-    expect(screen.getByRole('button', { name: 'Warranties' })).toBeVisible()
-    await user.click(screen.getByRole('button', { name: 'DocVault' }))
-    expect(screen.queryByRole('button', { name: 'Warranties' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'DocVault' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Search commands' }).closest('header')).toHaveClass('ios-navbar')
+  })
+
+  it('gives a document a back button to Documents on a phone', async () => {
+    mediaAt(390)
+    const user = userEvent.setup()
+    renderShell('/app/documents/d1')
+    await screen.findByText('Document page')
+    const bar = document.querySelector('header.ios-navbar') as HTMLElement
+    await user.click(within(bar).getByRole('button', { name: 'Documents' }))
+    expect(await screen.findByText('Documents page')).toBeVisible()
+    expect(within(document.querySelector('header.ios-navbar') as HTMLElement).queryByRole('button', { name: 'Documents' })).toBeNull()
   })
 
   it('closes when you click outside it', async () => {

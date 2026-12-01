@@ -159,3 +159,23 @@ describe('files handed over from the Overview', () => {
     await waitFor(() => expect(screen.getByTestId('handed')).toHaveTextContent('cleared'))
   })
 })
+
+describe('the phone large title (plan PR 7)', () => {
+  afterEach(() => { delete (window as { matchMedia?: unknown }).matchMedia })
+  const media = (phone: boolean) => {
+    window.matchMedia = vi.fn((query: string) => ({ matches: query.includes('max-width') ? phone : false, media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as unknown as typeof window.matchMedia
+  }
+
+  it('reads "Upload" on a phone, as its one large title', () => {
+    media(true)
+    renderUpload()
+    expect(document.querySelectorAll('h1')).toHaveLength(1)
+    expect(screen.getByRole('heading', { level: 1, name: 'Upload' })).toHaveAttribute('data-large-title')
+  })
+
+  it('keeps "Upload Documents" on desktop', () => {
+    media(false)
+    renderUpload()
+    expect(screen.getByRole('heading', { level: 1, name: 'Upload Documents' })).toBeInTheDocument()
+  })
+})

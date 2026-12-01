@@ -196,6 +196,9 @@ describe('DocBot at /app/ask', () => {
   it("is DocBot's thread, headed DocBot", async () => {
     home(true)
     expect(await screen.findByRole('heading', { level: 1, name: 'DocBot' })).toBeInTheDocument()
+    // One h1, the phone navigation bar's large title (plan PR 7).
+    expect(document.querySelectorAll('h1')).toHaveLength(1)
+    expect(document.querySelector('h1')).toHaveAttribute('data-large-title')
     expect(screen.getByPlaceholderText('Message DocBot')).toBeInTheDocument()
   })
 

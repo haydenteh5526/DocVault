@@ -405,9 +405,9 @@ export default function Dashboard() {
 
   const filtered = query !== '' || statusFacet.size > 0 || typeFacet.size > 0 || fileFilter !== 'all'
 
-  return <div className="mx-auto h-full max-w-6xl overflow-y-auto px-4 py-6 sm:px-8 sm:py-9">
+  return <div className="mx-auto h-full max-w-6xl overflow-y-auto px-4 pt-1 pb-6 sm:px-8 sm:pb-9 lg:pt-9">
     <header className="mb-6 flex flex-wrap items-end justify-between gap-3">
-      <div><h1 className="text-3xl font-semibold tracking-tight">{currentCategoryName || 'Documents'}</h1>
+      <div><h1 data-large-title className="text-3xl font-semibold tracking-tight">{currentCategoryName || 'Documents'}</h1>
         <p className="mt-1 text-sm text-muted-foreground">{totalDocs} {totalDocs === 1 ? 'document' : 'documents'} · {categories.length} {categories.length === 1 ? 'folder' : 'folders'}</p>
       </div>
       <div className="flex items-center gap-2">

@@ -86,6 +86,13 @@ describe('Dashboard rows', () => {
     await screen.findByText('October electricity bill')
     expect(screen.getAllByText('bill')).toHaveLength(1)
   })
+
+  it('has one h1, the large title the phone navigation bar collapses (plan PR 7)', async () => {
+    renderDashboard()
+    await screen.findByText('October electricity bill')
+    expect(document.querySelectorAll('h1')).toHaveLength(1)
+    expect(screen.getByRole('heading', { level: 1, name: 'Documents' })).toHaveAttribute('data-large-title')
+  })
 })
 
 describe('renaming a document', () => {
