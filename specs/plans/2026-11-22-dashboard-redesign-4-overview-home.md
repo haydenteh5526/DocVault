@@ -1,6 +1,6 @@
 # Dashboard Redesign, PR 4 of 6: The Overview Becomes `/app`, DocBot Moves to `/app/ask`
 
-**Status:** approved by the owner on 22 November 2026, including adjustment 4 (action targets, the return path and the calm state). **Revision 1 (22 November):** the "Inside the Vault" visual direction, the agent header with a vault brief, the command bar at the top, "Needs your yes" approval strips, the weekly ledger, the right rail and the revised calm and empty states. Nothing in it is implemented. Shared diagnosis, decisions D1–D7 and global constraints: see `2026-11-22-dashboard-redesign-1-extraction.md`, section "Programme".
+**Status:** approved by the owner on 22 November 2026, including adjustment 4 (action targets, the return path and the calm state). **Revision 1 (22 November):** the "Inside the Vault" visual direction, the agent header with a vault brief, the command bar at the top, "Needs your yes" approval strips, the weekly ledger, the right rail and the revised calm and empty states. **Revision 2 (1 December):** split into 4a and 4b, and `/app` stays the DocBot page until 4b. Being built on `feature/dashboard-redesign-4-overview-home`. Shared diagnosis, decisions D1–D7 and global constraints: see `2026-11-22-dashboard-redesign-1-extraction.md`, section "Programme".
 
 **Issue:** `Part of #48`.
 
@@ -9,6 +9,15 @@
 **Goal:** `/app` is an actionable Overview that feels like stepping through `/login`'s SafeDoor into a quiet private vault room. It shows what needs the owner's yes, what is coming up in 60 days, what DocBot just did and what is in the vault. DocBot is one chat surface at `/app/ask`, reached from the menu or from the Overview's command bar. The Documents "Ask" button goes. Desktop 1366×768 and mobile 390×844 are both deliberate layouts.
 
 Frontend only. **Size seam:** if the build passes about 300 lines of application code, split at Task 2/Task 3 into PR 4a (routes, menu, hand-off, detail return path, copy) and PR 4b (the vault materials and the Overview page), each with this plan's tests for its tasks. No other split.
+
+**Revision 2 (1 December): what `/app` shows between 4a and 4b.** The owner chose the split. While only 4a is merged:
+
+- `/app` keeps showing the DocBot page as it does today, using the same component as `/app/ask`. `/app/ask` itself ships in 4a.
+- The menu stays at three items (DocBot, Documents, Upload), with `DocBotGlyph` and the status LED on DocBot.
+- The "Overview" menu item, its command-palette entry and the Overview route move to 4b. 4b switches `/app` to the Overview in the same PR that lands the Overview page.
+- The "Back to Overview" breadcrumb shows only on documents opened from the Overview, so it cannot appear in 4a and needs no change.
+- "Check now" stays on Documents until 4b.
+- The vault materials already built (`vault.css`, `StatusLed`, `DocBotGlyph`) stay in 4a, because the menu uses them. 4b holds the rest of Task 3, plus Tasks 4 and 5.
 
 ## Decision D8 (Revision 1): no mascot inside `/app`
 
