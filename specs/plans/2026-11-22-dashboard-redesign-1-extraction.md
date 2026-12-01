@@ -41,7 +41,7 @@ These amend the tasks below. Where they conflict, this section wins.
 
 **Issue:** #48, "Redesign /app as an Overview dashboard and fix document extraction". Every PR in this series says `Part of #48`; only PR 6 or the last to merge may say `Closes #48` if every acceptance check of the series holds.
 
-**Sequence:** PR 1 (this file) → PR 2 (`-2-attention-api`) → PR 3 (`-3-one-source`) → PR 4a (`-4-overview-home`) → PR 7 (`2026-12-01-dashboard-redesign-7-ios-phone.md`, added 1 December) → PR 4b → PR 5 (`-5-documents-density`). PR 6 (`-6-upload-dedupe`) is independent and may be built at any time.
+**Sequence:** PR 1 (this file) → PR 2 (`-2-attention-api`) → PR 3 (`-3-one-source`) → PR 4a (`-4-overview-home`) → PR 7 (`2026-12-01-dashboard-redesign-7-phone-layout.md`, added 1 December) → PR 4b → PR 5 (`-5-documents-density`). PR 6 (`-6-upload-dedupe`) is independent and may be built at any time.
 
 **Goal:** an uploaded bill, receipt, policy or warranty gets a clean title, one of seven fixed kinds, a 1–2 sentence summary on a Gemini-only setup, and a warranty record when the text states one. An existing document can be read again without losing anything the owner set.
 
