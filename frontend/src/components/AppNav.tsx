@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { ChevronsUpDown, FileSearch, FileText, House, Search, ShieldCheck, Upload, UserRound } from 'lucide-react'
+import { ChevronsUpDown, FileSearch, FileText, Search, ShieldCheck, Upload, UserRound } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { useTransitionNavigate } from '@/lib/useTransitionNavigate'
 import { getProfile } from '@/lib/api'
@@ -14,10 +14,9 @@ import { Wordmark } from './Wordmark'
 import { NotificationCenter } from './NotificationCenter'
 
 const primary = [
-  { label: 'Overview', path: '/app', icon: House },
+  { label: ASSISTANT_NAME, path: '/app', icon: null },
   { label: 'Documents', path: '/app/documents', icon: FileText },
   { label: 'Upload', path: '/app/upload', icon: Upload },
-  { label: ASSISTANT_NAME, path: '/app/ask', icon: null },
 ]
 const more = [
   { label: 'Search', path: '/app/search', icon: FileSearch },
@@ -72,7 +71,7 @@ export function AppNav({ openSettings, openSearch }: {openSettings: () => void; 
   </div>
   const navItems = (items: typeof primary, phone = false) => items.map(({label, path, icon: Icon}) => {
     const current = isCurrent(path)
-    const docBot = path === '/app/ask'
+    const docBot = path === '/app'
     return <button key={path} aria-label={docBot ? `${ASSISTANT_NAME}, ${activity.status}` : label} aria-current={current ? 'page' : undefined} onClick={() => go(path)}
       className={(phone ? 'flex flex-1 flex-col items-center justify-center gap-0.5 text-[13px]' : 'flex min-h-9 w-full items-center gap-3 rounded-md px-3 text-sm') + (current ? ' bg-accent font-semibold text-foreground' : ' text-muted-foreground hover:bg-accent hover:text-foreground')}>
       {docBot
@@ -81,8 +80,9 @@ export function AppNav({ openSettings, openSearch }: {openSettings: () => void; 
       {docBot ? <span className="text-left">{ASSISTANT_NAME}{!phone && <small className="block font-normal text-muted-foreground">{activity.status}</small>}</span> : label}
     </button>
   })
+  // DocBot's page is /app until the Overview takes it (PR 4b), and /app/ask is the same chat.
   const isCurrent = (path: string) => path === '/app'
-    ? pathname === '/app' || pathname === '/app/'
+    ? pathname === '/app' || pathname === '/app/' || pathname === '/app/ask' || pathname.startsWith('/app/ask/')
     : pathname === path || pathname.startsWith(path + '/')
   const brand = <button aria-label="DocVault" onClick={() => go('/app')}><Wordmark /></button>
   const bell = <NotificationCenter/>

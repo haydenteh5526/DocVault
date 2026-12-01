@@ -14,8 +14,7 @@ interface Props {
 }
 
 const NAV_ITEMS = [
-  { label: 'Overview', icon: <Home size={15} />, to: '/app' },
-  { label: 'Documents', icon: <FileText size={15} />, to: '/app/documents' },
+  { label: 'Documents', icon: <Home size={15} />, to: '/app/documents' },
   { label: 'Upload a document', icon: <Upload size={15} />, to: '/app/upload' },
   { label: 'Search documents', icon: <Search size={15} />, to: '/app/search' },
   { label: 'DocBot', icon: <MessageSquare size={15} />, to: '/app/ask' },

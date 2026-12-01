@@ -20,7 +20,6 @@ const UploadPage = lazy(() => import('./pages/Upload'))
 const SearchPage = lazy(() => import('./pages/Search'))
 const SearchChats = lazy(() => import('./pages/SearchChats'))
 const AskAI = lazy(() => import('./pages/AskAI'))
-const Overview = lazy(() => import('./pages/Overview'))
 const DocumentDetail = lazy(() => import('./pages/DocumentDetail'))
 const Warranties = lazy(() => import('./pages/Warranties'))
 const Settings = lazy(() => import('./pages/Settings'))
@@ -104,7 +103,7 @@ function AppShell() {
         <div className="min-h-0 flex-1 overflow-hidden">
           <Suspense fallback={<PageLoader />}>
             <Routes>
-              <Route index element={<Overview />} />
+              <Route index element={<AskAI />} />
               <Route path="documents" element={<Dashboard />} />
               <Route path="upload" element={<UploadPage />} />
               <Route path="documents/:id" element={<DocumentDetail />} />

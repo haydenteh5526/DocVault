@@ -24,7 +24,6 @@ vi.mock('../lib/api', async importOriginal => {
 
 // The pages are not under test; each one just names itself.
 vi.mock('../pages/AskAI', () => ({ default: () => <p>Ask page</p> }))
-vi.mock('../pages/Overview', () => ({ default: () => <p>Overview page</p> }))
 vi.mock('../pages/Dashboard', () => ({ default: () => <p>Documents page</p> }))
 vi.mock('../pages/Upload', () => ({ default: () => <p>Upload page</p> }))
 vi.mock('../pages/Search', () => ({ default: () => <p>Search page</p> }))
@@ -103,42 +102,39 @@ describe('AppShell navigation', () => {
     expect(await screen.findByRole('dialog', { name: 'Settings' })).toBeInTheDocument()
   })
 
-  it('opens the Overview at the home route and exposes the skip link first', async () => {
+  it('opens DocBot at the home route and exposes the skip link first', async () => {
     const user = userEvent.setup()
     renderShell('/app')
-    await screen.findByText('Overview page')
+    await screen.findByText('Ask page')
     await user.tab()
     expect(screen.getByRole('link', {name: 'Skip to content'})).toHaveFocus()
-    const nav = screen.getByRole('navigation', { name: 'Main navigation' })
-    expect(within(nav).getByRole('button', {name: 'Overview'})).toHaveAttribute('aria-current','page')
-    expect(within(nav).getByRole('button', {name: /^DocBot, /})).not.toHaveAttribute('aria-current')
+    expect(screen.getByRole('button', {name: /^DocBot, /})).toHaveAttribute('aria-current','page')
     expect(document.getElementById('content')).toHaveClass('vault-room')
   })
 
-  it('marks DocBot, not the Overview, as current inside a conversation', async () => {
+  it('marks DocBot as current on /app/ask and inside a conversation', async () => {
     renderShell('/app/ask/123')
     await screen.findByText('Ask page')
     const nav = screen.getByRole('navigation', { name: 'Main navigation' })
     expect(within(nav).getByRole('button', {name: /^DocBot, /})).toHaveAttribute('aria-current','page')
-    expect(within(nav).getByRole('button', {name: 'Overview'})).not.toHaveAttribute('aria-current')
+    expect(within(nav).getByRole('button', {name: 'Documents'})).not.toHaveAttribute('aria-current')
   })
 
-  it('lists the four primary destinations in order on the desktop rail', async () => {
+  it('shows DocBot with the glyph and status light, never the mascot', async () => {
     renderShell('/app/documents')
     const nav = screen.getByRole('navigation', { name: 'Main navigation' })
-    await within(nav).findByRole('button', { name: 'DocBot, All caught up' })
-    expect(within(nav).getAllByRole('button').map(b => b.getAttribute('aria-label')))
-      .toEqual(['Overview', 'Documents', 'Upload', 'DocBot, All caught up'])
-    expect(nav.querySelector('[data-docbot-glyph]')).toBeInTheDocument()
+    const docBot = await within(nav).findByRole('button', { name: 'DocBot, All caught up' })
+    expect(docBot.querySelector('[data-docbot-glyph]')).toBeInTheDocument()
+    expect(docBot.querySelector('[data-part="led-tick"]')).toBeInTheDocument()
   })
 
-  it('puts the four labelled destinations in the phone tab bar', async () => {
+  it('puts the three labelled destinations in the phone tab bar', async () => {
     mediaAt(390)
     const user = userEvent.setup()
     renderShell('/app/ask')
     await screen.findByText('Ask page')
     const nav = screen.getByRole('navigation', {name:'Main navigation'})
-    expect(within(nav).getAllByRole('button').map(b => b.textContent)).toEqual(['Overview','Documents','Upload','DocBot'])
+    expect(within(nav).getAllByRole('button').map(b => b.textContent)).toEqual(['DocBot','Documents','Upload'])
     await user.click(within(nav).getByRole('button', {name:'Upload'}))
     expect(await screen.findByText('Upload page')).toBeVisible()
     expect(screen.queryByRole('button', {name:'Open menu'})).not.toBeInTheDocument()
@@ -168,10 +164,11 @@ describe('AppShell navigation', () => {
       await screen.findByText('Documents page')
       const nav = screen.getByRole('navigation', { name: 'Main navigation' })
       await within(nav).findByRole('button', { name: 'DocBot, All caught up' })
+      expect(within(nav).getAllByRole('button').map(b => b.getAttribute('aria-label'))).toEqual(['DocBot, All caught up', 'Documents', 'Upload'])
       await user.click(within(nav).getByRole('button', { name: /^DocBot, / }))
       expect(await screen.findByText('Ask page')).toBeVisible()
       expect(start).toHaveBeenCalled()
-      expect(window.location.pathname).toBe('/app/ask')
+      expect(window.location.pathname).toBe('/app')
       const presence = within(nav).getByRole('button', { name: /^DocBot, / })
       expect(presence).toBeVisible()
       expect(presence).not.toHaveAccessibleDescription(/\S/)
