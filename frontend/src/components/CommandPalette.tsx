@@ -70,6 +70,7 @@ export function CommandPalette({ open, onClose }: Props) {
               value={query}
               onValueChange={setQuery}
               placeholder="Search documents or type a command…"
+              data-focus-ring="container"
               className="flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
               autoFocus
             />
