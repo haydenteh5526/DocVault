@@ -199,6 +199,13 @@ describe('DocBot at /app/ask', () => {
     expect(screen.getByPlaceholderText('Message DocBot')).toBeInTheDocument()
   })
 
+  it('pairs the glyph with a status light in the header and the empty thread (D8)', async () => {
+    const { container } = home(true)
+    await screen.findByText('Ask anything about your documents')
+    expect(container.querySelectorAll('[data-docbot-glyph]')).toHaveLength(2)
+    await waitFor(() => expect(container.querySelectorAll('svg circle')).toHaveLength(2))
+  })
+
   it('shows the keeping-track panel from 1280 px with only the groups that have data', async () => {
     home(true)
     const panel = await screen.findByRole('complementary', { name: 'Activity' })
