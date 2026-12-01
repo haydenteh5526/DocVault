@@ -64,7 +64,7 @@ export function CommandPalette({ open, onClose }: Props) {
           shouldFilter={false}
         >
           {/* Input */}
-          <div className="flex items-center gap-3 px-4 py-3.5 border-b border-border/40">
+          <div className="flex items-center gap-3 px-4 py-3.5 border-b border-border/40 focus-within:border-b-muted-foreground">
             <Search size={16} className="text-muted-foreground shrink-0" />
             <Command.Input
               value={query}

@@ -140,7 +140,17 @@ describe('AppShell navigation', () => {
     const nav = screen.getByRole('navigation', { name: 'Main navigation' })
     const docBot = await within(nav).findByRole('button', { name: 'DocBot, 1 needs your yes' })
     expect(docBot.querySelector('svg[data-variant="head"]')).toHaveAttribute('data-state', 'needs-approval')
-    expect(docBot.querySelector('[data-part="led-bar"]')).toBeInTheDocument()
+    // Beside the status text, not on the mascot, whose own badge it would double (review L2).
+    expect(within(docBot).getByText('1 needs your yes').querySelector('[data-part="led-bar"]')).toBeInTheDocument()
+  })
+
+  it("keeps the light at the mascot's corner in the phone tab bar, where there is no status text", async () => {
+    mediaAt(390)
+    renderShell('/app/documents')
+    const nav = screen.getByRole('navigation', { name: 'Main navigation' })
+    const docBot = await within(nav).findByRole('button', { name: 'DocBot, All caught up' })
+    expect(docBot.querySelector('svg[data-variant="head"]')).toHaveAttribute('width', '20')
+    expect(docBot.querySelector('svg.absolute [data-part="led-tick"]')).toBeInTheDocument()
   })
 
   it('puts the three labelled destinations in the phone tab bar', async () => {

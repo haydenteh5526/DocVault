@@ -17,5 +17,7 @@ it('draws no outline round the search field: its row is the focus cue, as in the
   const field = screen.getByPlaceholderText('Search documents or type a command…')
   expect(field).toHaveFocus()
   expect(field).toHaveAttribute('data-focus-ring', 'container')
+  // The row brightens its rule while the field has focus (review L1).
+  expect(field.parentElement).toHaveClass('focus-within:border-b-muted-foreground')
   expect(screen.getByText('DocBot')).toBeInTheDocument()
 })

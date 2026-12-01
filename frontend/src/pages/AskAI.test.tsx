@@ -5,14 +5,14 @@ import { render, screen, cleanup, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Routes, Route, Link, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { createConversation, getConversation, getHousemates, getOverview, sendMessage, type ConversationDetail } from '@/lib/api'
+import { createConversation, deleteConversation, getConversation, getHousemates, getOverview, sendMessage, type ConversationDetail } from '@/lib/api'
 import { overviewFixture } from '@/lib/overviewFixture'
 import { AuthProvider } from '@/lib/auth'
 import AskAI from './AskAI'
 
 vi.mock('@/lib/api', async importOriginal => {
   const actual = await importOriginal<typeof import('@/lib/api')>()
-  return { ...actual, getConversation: vi.fn(), createConversation: vi.fn(), sendMessage: vi.fn(), getHousemates: vi.fn(), getOverview: vi.fn(async () => overviewFixture()) }
+  return { ...actual, getConversation: vi.fn(), createConversation: vi.fn(), sendMessage: vi.fn(), getHousemates: vi.fn(), deleteConversation: vi.fn(async () => undefined), getOverview: vi.fn(async () => overviewFixture()) }
 })
 
 // jsdom has no scrollIntoView, which the chat calls after every message.
@@ -280,5 +280,54 @@ describe('a question handed over from the Overview', () => {
       localStorage.removeItem('token')
       sessionStorage.removeItem('docbot-thread:owner-a')
     }
+  })
+})
+
+describe("the session's thread at /app/ask (review M1, L5)", () => {
+  const token = 'h.' + btoa(JSON.stringify({ sub: 'owner-a' })) + '.s'
+  function at(path: string) {
+    localStorage.setItem('token', token)
+    return render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <AuthProvider><MemoryRouter initialEntries={[path]}>
+          <Routes>
+            <Route path="/app/ask" element={<AskAI />} />
+            <Route path="/app/ask/:conversationId" element={<AskAI />} />
+          </Routes>
+        </MemoryRouter></AuthProvider>
+      </QueryClientProvider>,
+    )
+  }
+  afterEach(() => { localStorage.removeItem('token'); sessionStorage.removeItem('docbot-thread:owner-a') })
+
+  it('deleting the restored thread empties the page, and the next question starts a new conversation', async () => {
+    const user = userEvent.setup()
+    sessionStorage.setItem('docbot-thread:owner-a', 'saved-thread')
+    vi.mocked(getConversation).mockImplementation(async id => conversation(id))
+    vi.mocked(createConversation).mockResolvedValue({ id: 'c-fresh', title: '', is_pinned: false, created_at: '2026-12-01T10:00:00', updated_at: '2026-12-01T10:00:00' })
+    vi.mocked(sendMessage).mockResolvedValue({
+      user_message: {},
+      assistant_message: { id: 'm9', conversation_id: 'c-fresh', role: 'assistant', content: 'A fresh answer.', sources: null, action: null, created_at: '2026-12-01T10:00:01' },
+    } as never)
+    at('/app/ask')
+    await screen.findByLabelText('Draft to edit')
+    await user.click(screen.getByRole('button', { name: 'Conversation options' }))
+    await user.click(screen.getByRole('button', { name: 'Delete' }))
+    expect(deleteConversation).toHaveBeenCalledWith('saved-thread')
+    expect(await screen.findByText('Ask anything about your documents')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Draft to edit')).not.toBeInTheDocument()
+    expect(sessionStorage.getItem('docbot-thread:owner-a')).toBeNull()
+    await user.type(screen.getByPlaceholderText('Message DocBot'), 'Start again{Enter}')
+    expect(await screen.findByText('A fresh answer.')).toBeInTheDocument()
+    expect(createConversation).toHaveBeenCalledTimes(1)
+    expect(sendMessage).toHaveBeenCalledWith('c-fresh', 'Start again')
+  })
+
+  it('a thread opened at /app/ask/{id} becomes the one the DocBot menu reopens', async () => {
+    sessionStorage.setItem('docbot-thread:owner-a', 'older-thread')
+    vi.mocked(getConversation).mockImplementation(async id => conversation(id))
+    at('/app/ask/b')
+    await screen.findByLabelText('Draft to edit')
+    expect(sessionStorage.getItem('docbot-thread:owner-a')).toBe('b')
   })
 })

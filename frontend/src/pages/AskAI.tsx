@@ -36,6 +36,8 @@ export default function AskAI() {
     return typeof question === 'string' && question.trim() ? question : null
   })
   const handedOff = useRef(false)
+  // Until the handed question has its own conversation, the stored thread is not restored over it.
+  const skipRestore = useRef(Boolean(handedQuestion))
   const activity = useDocBotActivity()
   const wide = useMediaQuery('(min-width: 1280px)')
   const [activityOpen, setActivityOpen] = useState(false)
@@ -43,7 +45,7 @@ export default function AskAI() {
   const hasActivity = Boolean(activity.attention.length || activity.upcoming.length || activity.people.length)
   const [restoreAttempt, setRestoreAttempt] = useState(0)
   const [historyStatus, setHistoryStatus] = useState<'ready' | 'loading' | 'failed'>(() =>
-    conversationId || (homeKey && !handedQuestion && sessionStorage.getItem(homeKey)) ? 'loading' : 'ready')
+    conversationId || (homeKey && !skipRestore.current && sessionStorage.getItem(homeKey)) ? 'loading' : 'ready')
   const [input, setInput] = useState('')
   const [messages, setMessages] = useState<Message[]>([])
   const [loading, setLoading] = useState(false)
@@ -61,7 +63,7 @@ export default function AskAI() {
   // Load conversation messages when conversationId changes
   useEffect(() => {
     let current = true
-    const id = conversationId ?? (homeKey && !handedQuestion ? sessionStorage.getItem(homeKey) : null)
+    const id = conversationId ?? (homeKey && !skipRestore.current ? sessionStorage.getItem(homeKey) : null)
     if (id) {
       setActiveConversationId(id)
       // Skip reload if we just created this conversation locally
@@ -74,6 +76,8 @@ export default function AskAI() {
       getConversation(id)
         .then(data => {
           if (!current) return
+          // The thread on screen is the one the DocBot menu reopens (review L5).
+          if (homeKey) sessionStorage.setItem(homeKey, id)
           setHistoryStatus('ready')
           setIsPinned(data.is_pinned)
           setConversationTitle(data.title || '')
@@ -103,7 +107,7 @@ export default function AskAI() {
       setMessages([])
     }
     return () => { current = false }
-  }, [conversationId, homeKey, handedQuestion, navigate, restoreAttempt])
+  }, [conversationId, homeKey, navigate, restoreAttempt])
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
@@ -138,8 +142,10 @@ export default function AskAI() {
         const conv = await createConversation()
         convId = conv.id
         setActiveConversationId(convId)
-        if (homeKey) sessionStorage.setItem(homeKey, convId)
-        else {
+        if (homeKey) {
+          sessionStorage.setItem(homeKey, convId)
+          skipRestore.current = false
+        } else {
           skipReloadRef.current = true
           navigate(`/app/ask/${convId}`, { replace: true })
         }
@@ -249,7 +255,12 @@ export default function AskAI() {
                     if (!activeConversationId) return
                     await deleteConversation(activeConversationId)
                     if (homeKey) sessionStorage.removeItem(homeKey)
-                    navigate('/app/ask')
+                    // /app and /app/ask keep their URL, so reset the page here rather than relying on a navigation (review M1).
+                    setActiveConversationId(null)
+                    setMessages([])
+                    setConversationTitle('')
+                    setIsPinned(false)
+                    if (conversationId) navigate('/app/ask', { replace: true })
                     setChatMenuOpen(false)
                   }}
                   className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-destructive hover:bg-destructive/10 transition-colors"
