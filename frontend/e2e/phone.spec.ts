@@ -1,6 +1,6 @@
 import { test, expect, devices, type Page, type APIRequestContext } from '@playwright/test';
 
-// The iOS-style phone layout (plan PR 7): one design for every phone, chosen by width only.
+// The phone layout (plan PR 7, Revision 2): the desktop design fitted to every phone, chosen by width only.
 // Runs at 390×844 and again as Playwright's Pixel 7 (Android user agent, 412×915).
 // Needs a disposable stack and a verified synthetic account (E2E_EMAIL, E2E_PASSWORD).
 
@@ -20,7 +20,7 @@ async function signInOnce(request: APIRequestContext) {
   token = (await response.json()).access_token;
 }
 
-/** Enough documents for the Documents list to scroll, so its large title can collapse. */
+/** Enough documents for the Documents list to have rows to open. */
 async function ensureDocuments(request: APIRequestContext, count = 10) {
   const headers = { Authorization: `Bearer ${token}` };
   const listed = await (await request.get('/api/v1/documents?limit=50', { headers })).json();
@@ -66,12 +66,12 @@ for (const phone of phones) {
 
     test('every control in the bars and the account sheet is at least 44×44 px', async ({ page }) => {
       await open(page, '/app/documents');
-      await expect(page.locator('h1[data-large-title]')).toHaveText('Documents');
+      await expect(page.getByRole('heading', { level: 1, name: 'Documents' })).toBeVisible();
       await page.getByRole('button', { name: /^Account/ }).click();
       const sheet = page.getByRole('dialog', { name: 'Account' });
       await expect(sheet).toBeVisible();
       await page.waitForTimeout(400);
-      const small = await page.evaluate(() => [...document.querySelectorAll('header.ios-navbar button, nav.ios-tabbar button, [role="dialog"] button')]
+      const small = await page.evaluate(() => [...document.querySelectorAll('header.phone-navbar button, nav.phone-tabbar button, [role="dialog"] button')]
         .map(el => ({ name: el.getAttribute('aria-label') || el.textContent, box: el.getBoundingClientRect() }))
         .filter(({ box }) => box.width < 44 || box.height < 44)
         .map(({ name, box }) => `${name} ${Math.round(box.width)}×${Math.round(box.height)}`));
@@ -100,17 +100,41 @@ for (const phone of phones) {
       await expect(page).toHaveURL(/\/app\/upload$/);
     });
 
-    test('the Documents large title collapses into the bar after scrolling', async ({ page }) => {
+    test('the top bar is compact and titled, and each page keeps its own h1', async ({ page }) => {
       await open(page, '/app/documents');
-      const bar = page.locator('header.ios-navbar');
-      await expect(page.locator('h1[data-large-title]')).toHaveText('Documents');
-      await expect(bar).toHaveAttribute('data-collapsed', 'false');
-      // Scroll only once the rows are there, or the list is too short to scroll.
-      await page.locator('a[href^="/app/documents/"]').first().waitFor();
-      await page.locator('h1[data-large-title]').evaluate(h1 => h1.closest('.overflow-y-auto')!.scrollTo({ top: 400 }));
-      await expect(bar).toHaveAttribute('data-collapsed', 'true');
-      await expect(bar.locator('.ios-navbar-title')).toHaveText('Documents');
-      await expect(bar.locator('.ios-navbar-title')).toHaveCSS('opacity', '1');
+      const bar = page.locator('header.phone-navbar');
+      await expect(bar.locator('.phone-navbar-title')).toHaveText('Documents');
+      expect((await bar.boundingBox())!.height).toBeLessThanOrEqual(49);
+      await expect(page.locator('h1')).toHaveCount(1);
+      await expect(page.getByRole('heading', { level: 1, name: 'Documents' })).toHaveCSS('font-size', '24px');
+      await expect(page.locator('body')).toHaveCSS('font-family', /Geist/);
+    });
+
+    test('a downward flick on the grabber dismisses the sheet', async ({ page }) => {
+      await open(page, '/app/documents');
+      await page.getByRole('button', { name: /^Account/ }).click();
+      const sheet = page.getByRole('dialog', { name: 'Account' });
+      await expect(sheet).toBeVisible();
+      await page.waitForTimeout(400);
+      const grabber = (await sheet.locator('.phone-grabber-zone').boundingBox())!;
+      const x = grabber.x + grabber.width / 2;
+      const y = grabber.y + grabber.height / 2;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x, y + 60, { steps: 2 });
+      await page.mouse.up();
+      await expect(sheet).toBeHidden();
+      await expect(page).toHaveURL(/\/app\/documents$/);
+    });
+
+    test('nothing moves under reduced motion', async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await open(page, '/app/documents');
+      await page.getByRole('button', { name: /^Account/ }).click();
+      const sheet = page.getByRole('dialog', { name: 'Account' });
+      await expect(sheet).toHaveAttribute('data-motion', 'none');
+      await expect(sheet).toHaveCSS('animation-name', 'none');
+      await expect(page.locator('.phone-tab-marker')).toHaveCSS('transition-duration', /^0s/);
     });
 
     test("the document page's back button returns to Documents", async ({ page }) => {
@@ -118,9 +142,8 @@ for (const phone of phones) {
       const first = page.locator('a[href^="/app/documents/"]').first();
       await first.click();
       await expect(page).toHaveURL(/\/app\/documents\/[^/]+$/);
-      const back = page.locator('header.ios-navbar').getByRole('button', { name: 'Documents' });
+      const back = page.locator('header.phone-navbar').getByRole('button', { name: 'Back to Documents' });
       await expect(back).toBeVisible();
-      await expect(page.locator('header.ios-navbar')).toHaveAttribute('data-collapsed', 'true');
       await back.click();
       await expect(page).toHaveURL(/\/app\/documents$/);
     });

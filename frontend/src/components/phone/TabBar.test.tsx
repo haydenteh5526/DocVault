@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi, afterEach } from 'vitest'
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { render, screen, cleanup, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -12,6 +12,14 @@ const items = [
   { label: 'Upload', path: '/app/upload', icon: Upload },
 ]
 
+let reduced = false
+beforeEach(() => {
+  reduced = false
+  window.matchMedia = vi.fn((query: string) => ({
+    matches: query.includes('reduced-motion') ? reduced : false,
+    media: query, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+  })) as unknown as typeof window.matchMedia
+})
 afterEach(cleanup)
 
 function renderBar(current = '/app/documents', led: 'clear' | 'attention' = 'clear', status = 'All caught up') {
@@ -21,20 +29,37 @@ function renderBar(current = '/app/documents', led: 'clear' | 'attention' = 'cle
 }
 
 describe('TabBar', () => {
-  it('renders the primary items in order with icon above label', () => {
+  it('renders the primary items in order, each a pressable tab', () => {
     const { nav } = renderBar()
     expect(within(nav).getAllByRole('button').map(b => b.textContent)).toEqual(['DocBot', 'Documents', 'Upload'])
-    for (const button of within(nav).getAllByRole('button')) expect(button).toHaveClass('ios-tab')
+    for (const button of within(nav).getAllByRole('button')) expect(button).toHaveClass('phone-tab', 'press')
   })
 
-  it('marks the current item with aria-current and the tint, and no other', () => {
+  it("marks the current item in the desktop menu's colours: foreground selected, muted otherwise", () => {
     const { nav } = renderBar('/app/upload')
     const upload = within(nav).getByRole('button', { name: 'Upload' })
     expect(upload).toHaveAttribute('aria-current', 'page')
-    expect(upload).toHaveClass('ios-tab-selected')
+    expect(upload).toHaveClass('text-foreground')
     const documents = within(nav).getByRole('button', { name: 'Documents' })
     expect(documents).not.toHaveAttribute('aria-current')
-    expect(documents).not.toHaveClass('ios-tab-selected')
+    expect(documents).toHaveClass('text-muted-foreground')
+  })
+
+  it('slides one marker under the selected item, and hides it where no tab is current', () => {
+    const { nav } = renderBar('/app/upload')
+    const marker = nav.querySelector('.phone-tab-marker') as HTMLElement
+    expect(marker.style.width).toBe(`${100 / 3}%`)
+    expect(marker.style.transform).toBe('translateX(200%)')
+    expect(marker).toHaveAttribute('data-motion', 'slide')
+    cleanup()
+    const { nav: none } = renderBar('/app/profile')
+    expect(none.querySelector('.phone-tab-marker')).toHaveStyle({ opacity: '0' })
+  })
+
+  it('moves the marker without sliding under reduced motion', () => {
+    reduced = true
+    const { nav } = renderBar()
+    expect(nav.querySelector('.phone-tab-marker')).toHaveAttribute('data-motion', 'none')
   })
 
   it("carries DocBot's status in its label, with a 24 px mascot and the light as a corner badge", () => {

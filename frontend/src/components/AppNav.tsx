@@ -1,10 +1,9 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useMediaQuery } from '@/lib/useMediaQuery'
-import { TabBar } from './ios/TabBar'
-import { NavBar } from './ios/NavBar'
-import { Sheet } from './ios/Sheet'
-import { Row, Section } from './ios/GroupedList'
-import { useLargeTitle } from '@/lib/useLargeTitle'
+import { TabBar } from './phone/TabBar'
+import { NavBar } from './phone/NavBar'
+import { Sheet } from './phone/Sheet'
+import { Row, Section } from './phone/GroupedList'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { ChevronsUpDown, FileSearch, FileText, LogOut, Search, Settings, ShieldCheck, SunMoon, Upload, UserRound } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
@@ -34,9 +33,20 @@ function backFor(pathname: string) {
   if (/^\/app\/documents\/[^/]+/.test(pathname)) return { label: 'Documents', parent: '/app/documents' }
   return undefined
 }
-function PhoneNavBar({ pathname, children }: { pathname: string; children: ReactNode }) {
-  const { title, collapsed } = useLargeTitle(pathname)
-  return <NavBar title={title} collapsed={collapsed} back={backFor(pathname)}>{children}</NavBar>
+const titles: [RegExp, string][] = [
+  [/^\/app\/?$|^\/app\/ask(\/|$)/, ASSISTANT_NAME],
+  [/^\/app\/documents\/[^/]+/, 'Document'],
+  [/^\/app\/documents\/?$/, 'Documents'],
+  [/^\/app\/upload/, 'Upload'],
+  [/^\/app\/warranties/, 'Warranties'],
+  [/^\/app\/search/, 'Search'],
+  [/^\/app\/chats/, 'Recent chats'],
+  [/^\/app\/profile/, 'Profile'],
+  [/^\/app\/settings/, 'Settings'],
+]
+/** The phone top bar's title for a page. */
+function titleFor(pathname: string) {
+  return titles.find(([pattern]) => pattern.test(pathname.toLowerCase()))?.[1] ?? 'DocVault'
 }
 const menuButton = 'block w-full px-3 py-2 text-left text-sm rounded-md hover:bg-accent'
 
@@ -72,8 +82,8 @@ export function AppNav({ openSettings, openSearch }: {openSettings: () => void; 
   const logOut = (replace = false) => { logout(); setOpen(false); navigate('/', { replace }) }
   const accountName = profile.data?.display_name || 'Account'
   const account = <div ref={accountRef} className={desktop ? 'relative min-w-0 flex-1' : 'relative'}>
-    <button className={desktop ? 'flex w-full items-center gap-2 rounded-md p-2 text-sm hover:bg-accent' : 'ios-icon-button'} aria-label={['Account', accountName, profile.data?.email].filter(Boolean).join(' · ')} aria-expanded={open} onClick={() => setOpen(!open)}>
-      {desktop ? <UserRound size={18}/> : <span className="ios-avatar"><UserRound size={18} aria-hidden/></span>}{desktop && <><span className="flex-1 truncate text-left">{accountName}</span><ChevronsUpDown size={14}/></>}
+    <button className={desktop ? 'flex w-full items-center gap-2 rounded-md p-2 text-sm hover:bg-accent' : 'phone-icon-button press'} aria-label={['Account', accountName, profile.data?.email].filter(Boolean).join(' · ')} aria-expanded={open} onClick={() => setOpen(!open)}>
+      {desktop ? <UserRound size={18}/> : <span className="phone-avatar"><UserRound size={18} aria-hidden/></span>}{desktop && <><span className="flex-1 truncate text-left">{accountName}</span><ChevronsUpDown size={14}/></>}
     </button>
     {open && desktop && <div className="absolute bottom-full left-0 z-50 mb-2 min-w-48 rounded-lg border bg-popover p-1 shadow-lg">
       <button className={menuButton} onClick={() => go('/app/profile')}>Profile</button>
@@ -100,13 +110,14 @@ export function AppNav({ openSettings, openSearch }: {openSettings: () => void; 
   const brand = <button aria-label="DocVault" onClick={() => go('/app')}><Wordmark /></button>
   const bell = <NotificationCenter/>
   if (!desktop) return <>
-    <PhoneNavBar pathname={pathname}>
-      <button aria-label="Search commands" className="ios-icon-button" onClick={openSearch}><Search size={22}/></button>{bell}{account}
-    </PhoneNavBar>
+    <NavBar title={titleFor(pathname)} back={backFor(pathname)}>
+      <button aria-label="Search commands" className="phone-icon-button press" onClick={openSearch}><Search size={20}/></button>{bell}{account}
+    </NavBar>
     <TabBar items={primary} isCurrent={isCurrent} go={go} activity={activity}/>
     <Sheet open={open} onClose={() => setOpen(false)} label="Account">
-      <div className="ios-account-head"><span className="ios-avatar ios-avatar-large"><UserRound size={28} aria-hidden/></span>
-        <span className="min-w-0"><span className="ios-title3 block truncate">{accountName}</span>{profile.data?.email && <span className="ios-subheadline block truncate text-muted-foreground">{profile.data.email}</span>}</span>
+      <div className="mb-6 flex items-center gap-3 px-4">
+        <span className="phone-avatar size-11 shrink-0"><UserRound size={22} aria-hidden/></span>
+        <span className="min-w-0"><span className="block truncate font-semibold tracking-tight">{accountName}</span>{profile.data?.email && <span className="block truncate text-sm text-muted-foreground">{profile.data.email}</span>}</span>
       </div>
       <Section>
         <Row icon={UserRound} title="Profile" accessory="chevron" onSelect={() => sheetGo('/app/profile')}/>

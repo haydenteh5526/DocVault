@@ -56,21 +56,46 @@ describe('Sheet', () => {
 
   it('closes on a tap on the dim', async () => {
     const { user } = await openSheet()
-    await user.click(document.querySelector('.ios-sheet-dim')!)
+    await user.click(document.querySelector('.phone-sheet-dim')!)
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 
-  it('closes on a grabber drag past a quarter of its height, and not on a short one', async () => {
+  // Drags at given times (ms), so the release speed is known.
+  function drag(grabber: Element, points: [y: number, t: number][], release = true) {
+    const clock = vi.spyOn(performance, 'now')
+    const [[y0, t0], ...rest] = points
+    clock.mockReturnValue(t0)
+    fireEvent.pointerDown(grabber, { clientY: y0, pointerId: 1 })
+    for (const [y, t] of rest) { clock.mockReturnValue(t); fireEvent.pointerMove(grabber, { clientY: y, pointerId: 1 }) }
+    const [yLast] = points[points.length - 1]
+    if (release) fireEvent.pointerUp(grabber, { clientY: yLast, pointerId: 1 })
+    clock.mockRestore()
+  }
+
+  it('closes on a slow grabber drag past a quarter of its height, and not on a short one', async () => {
     const { dialog } = await openSheet()
-    const grabber = dialog.querySelector('.ios-grabber-zone')!
-    fireEvent.pointerDown(grabber, { clientY: 100, pointerId: 1 })
-    fireEvent.pointerMove(grabber, { clientY: 140, pointerId: 1 })
-    fireEvent.pointerUp(grabber, { clientY: 140, pointerId: 1 })
+    const grabber = dialog.querySelector('.phone-grabber-zone')!
+    drag(grabber, [[100, 0], [120, 200], [140, 400]])
     expect(screen.getByRole('dialog')).toBeInTheDocument()
-    fireEvent.pointerDown(grabber, { clientY: 100, pointerId: 1 })
-    fireEvent.pointerMove(grabber, { clientY: 100 + window.innerHeight, pointerId: 1 })
-    fireEvent.pointerUp(grabber, { clientY: 100 + window.innerHeight, pointerId: 1 })
+    drag(grabber, [[100, 1000], [100 + window.innerHeight / 2, 2000], [100 + window.innerHeight / 2, 2400]])
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('closes on a short downward flick faster than 0.5 px/ms', async () => {
+    const { dialog } = await openSheet()
+    drag(dialog.querySelector('.phone-grabber-zone')!, [[100, 0], [110, 10], [140, 30]])
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('follows the finger 1:1 downwards and resists past the top', async () => {
+    const { dialog } = await openSheet()
+    const grabber = dialog.querySelector('.phone-grabber-zone')!
+    drag(grabber, [[300, 0], [360, 500]], false)
+    expect(dialog.style.transform).toBe('translateY(60px)')
+    drag(grabber, [[300, 600], [200, 1100]], false)
+    const up = Number(/translateY\((-?[\d.]+)px\)/.exec(dialog.style.transform)![1])
+    expect(up).toBeLessThan(0)
+    expect(up).toBeGreaterThan(-30)
   })
 
   it("closes on the browser's back (Android's back button), which pops the entry the sheet pushed", async () => {
@@ -86,8 +111,9 @@ describe('Sheet', () => {
     expect(dialog).toHaveAttribute('data-motion', 'none')
   })
 
-  it('slides in otherwise', async () => {
+  it('rises on the spring otherwise, on the popover surface', async () => {
     const { dialog } = await openSheet()
-    expect(dialog).toHaveAttribute('data-motion', 'slide')
+    expect(dialog).toHaveAttribute('data-motion', 'spring')
+    expect(dialog).toHaveClass('bg-popover', 'text-popover-foreground', 'border-t')
   })
 })

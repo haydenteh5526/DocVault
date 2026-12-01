@@ -1,0 +1,81 @@
+/*
+ * The phone layout (below 1024 px, plan PR 7 Revision 2): the desktop design, fitted to phones.
+ * AppShell sets .phone on its root. Colours, type and surfaces are the app's own tokens; only fit and motion live here.
+ */
+.phone {
+  --phone-navbar-height: calc(48px + env(safe-area-inset-top));
+  --phone-tabbar-height: calc(56px + env(safe-area-inset-bottom));
+}
+
+/* Every control a finger can reach is at least 44 px. */
+.phone :is(button, a[href], [role="button"], select, input:not([type="hidden"], [type="checkbox"], [type="radio"])) { min-height: 44px; }
+.phone :is(button, a[href], [role="button"]):not(.phone-tab) { min-width: 44px; }
+
+/* Press: buttons, rows and tabs give a little. */
+.phone .press { transition: transform var(--dur-fast) var(--ease-out-soft); }
+.phone .press:active { transform: scale(.98); transition-timing-function: var(--ease-spring); }
+
+/* The compact top bar. */
+.phone .phone-navbar {
+  position: relative; z-index: 20; flex-shrink: 0; display: flex; align-items: center; gap: 4px;
+  height: var(--phone-navbar-height);
+  padding: env(safe-area-inset-top) max(8px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
+}
+.phone .phone-navbar:has(> button:first-child) { padding-left: max(8px, env(safe-area-inset-left)); }
+.phone .phone-navbar-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1rem; font-weight: 600; letter-spacing: -.01em; }
+.phone .phone-navbar-trailing { display: flex; flex-shrink: 0; align-items: center; }
+.phone .phone-icon-button { display: inline-flex; align-items: center; justify-content: center; border-radius: 9999px; }
+.phone .phone-avatar { display: flex; width: 28px; height: 28px; align-items: center; justify-content: center; border-radius: 9999px; background: var(--muted); color: var(--foreground); }
+
+/* The bottom menu. */
+.phone .phone-tabbar {
+  position: fixed; inset-inline: 0; bottom: 0; z-index: 30; display: flex;
+  height: var(--phone-tabbar-height); padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background: var(--background); border-top: 1px solid var(--border);
+}
+.phone .phone-tab {
+  position: relative; z-index: 1; display: flex; flex: 1; min-height: 56px; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  font-size: .6875rem; line-height: 1rem; font-weight: 500;
+}
+.phone .phone-tab-marker {
+  position: absolute; top: 6px; left: env(safe-area-inset-left); height: 32px; display: flex; justify-content: center; pointer-events: none;
+  transition: transform var(--dur-slow) var(--ease-spring), opacity var(--dur-base) var(--ease-out-soft);
+}
+.phone .phone-tab-marker > span { width: 56px; height: 100%; border-radius: 9999px; background: var(--accent); }
+.phone .phone-tab-marker[data-motion="none"] { transition: none; }
+.phone .phone-main { padding-bottom: var(--phone-tabbar-height); }
+
+/* Sheets: rise on the spring, the dim fades, the exit eases out. */
+.phone .phone-sheet-root { position: fixed; inset: 0; z-index: 100; }
+.phone .phone-sheet-dim { position: absolute; inset: 0; background: rgba(0, 0, 0, .5); }
+.phone .phone-sheet {
+  position: absolute; inset-inline: 0; bottom: 0; display: flex; flex-direction: column; overflow: hidden;
+  border-radius: 16px 16px 0 0; padding-bottom: env(safe-area-inset-bottom);
+  box-shadow: 0 -8px 32px rgba(0, 0, 0, .25);
+  transition: transform var(--dur-slow) var(--ease-spring);
+}
+.phone .phone-sheet-medium { height: max(50dvh, min(480px, calc(100dvh - env(safe-area-inset-top) - 10px))); }
+.phone .phone-sheet-large { height: calc(100dvh - env(safe-area-inset-top) - 10px); }
+.phone .phone-sheet[data-dragging] { transition: none; }
+.phone .phone-sheet[data-motion="spring"] { animation: phone-sheet-in var(--dur-slow) var(--ease-spring); }
+.phone .phone-sheet-dim[data-motion="spring"] { animation: phone-fade-in var(--dur-base) var(--ease-out-soft); }
+.phone .phone-sheet[data-motion="spring"][data-leaving] { animation: phone-sheet-out var(--dur-base) var(--ease-out-soft) forwards; }
+.phone .phone-sheet-dim[data-motion="spring"][data-leaving] { animation: phone-fade-out var(--dur-base) var(--ease-out-soft) forwards; }
+.phone [data-motion="none"] { animation: none; transition: none; }
+.phone .phone-grabber-zone { display: flex; flex-shrink: 0; justify-content: center; padding: 8px 0 12px; touch-action: none; cursor: grab; }
+.phone .phone-grabber { width: 36px; height: 5px; border-radius: 3px; background: var(--muted-foreground); opacity: .4; }
+.phone .phone-sheet-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 16px; }
+@keyframes phone-sheet-in { from { transform: translateY(100%); } }
+@keyframes phone-sheet-out { to { transform: translateY(100%); } }
+@keyframes phone-fade-in { from { opacity: 0; } }
+@keyframes phone-fade-out { to { opacity: 0; } }
+
+/* Lists inside sheets: 16 px edges, 24 px between groups, 44 px rows. */
+.phone .phone-section { margin-bottom: 24px; }
+.phone .phone-row { display: flex; width: 100%; min-height: 44px; align-items: center; gap: 12px; padding: 10px 16px; text-align: left; font-size: .9375rem; }
+.phone .phone-row:active { background: var(--accent); }
+
+@media (prefers-reduced-motion: reduce) {
+  .phone .press, .phone .phone-tab-marker, .phone .phone-sheet, .phone .phone-sheet-dim { animation: none !important; transition: none !important; }
+  .phone .press:active { transform: none; }
+}

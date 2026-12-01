@@ -24,6 +24,8 @@ interface Message {
   action?: AssistantAction | null
 }
 
+const SUGGESTIONS = ['When is my next bill due?', 'What needs my yes?', 'Find a warranty']
+
 export default function AskAI() {
   const {accountId} = useAuth()
   // /app/ask restores this session's last thread; /app/ask/:id opens that one.
@@ -200,12 +202,11 @@ export default function AskAI() {
   }
 
   return (
-    <div className="ios-plain flex h-full min-w-0">
+    <div className="flex h-full min-w-0">
     <div className="flex min-w-0 flex-1 flex-col h-full overflow-hidden relative">
       <div className="flex shrink-0 flex-wrap items-center gap-x-3 border-b px-4 py-2 pr-12 sm:px-8 sm:pr-14">
-        {/* On a phone the tab bar already shows the mascot, and the large title needs the width. */}
-        <span className="max-lg:hidden"><DocBotMark size={28} state={loading ? 'working' : markState(activity.led)}/></span>
-        <div className="mr-auto"><h1 data-large-title className="font-semibold">{ASSISTANT_NAME}</h1><small className="flex items-center gap-1.5 text-muted-foreground"><StatusLed state={loading ? 'processing' : activity.led}/>{loading ? 'Working' : activity.status}</small></div>
+        <DocBotMark size={28} state={loading ? 'working' : markState(activity.led)}/>
+        <div className="mr-auto"><h1 className="font-semibold">{ASSISTANT_NAME}</h1><small className="flex items-center gap-1.5 text-muted-foreground"><StatusLed state={loading ? 'processing' : activity.led}/>{loading ? 'Working' : activity.status}</small></div>
         <button className="min-h-11 rounded-full border px-3 text-sm" aria-expanded={wide && hasActivity ? !hideRail : activityOpen} onClick={() => wide && hasActivity ? setHideRail(!hideRail) : setActivityOpen(true)}>Activity</button>
         <Link to="/app/chats" className="inline-flex min-h-11 items-center text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground"><History size={18} aria-hidden className="sm:hidden"/><span className="max-sm:sr-only">Recent chats</span></Link>
       </div>
@@ -353,6 +354,10 @@ export default function AskAI() {
       {/* Floating input bar */}
       <div className="shrink-0 px-4 sm:px-8 py-4">
         <form onSubmit={handleSubmit} className="max-w-3xl mx-auto">
+          {/* Chat first on a phone: ideas above the composer while the thread is empty. They only fill the field. */}
+          {messages.length === 0 && historyStatus === 'ready' && <div className="mb-3 flex gap-2 overflow-x-auto lg:hidden" aria-label="Suggestions" role="group">
+            {SUGGESTIONS.map(text => <button key={text} type="button" className="press shrink-0 rounded-full border px-3 text-sm text-muted-foreground" onClick={() => { setInput(text); textareaRef.current?.focus() }}>{text}</button>)}
+          </div>}
           <div className="relative group">
             <div className="docbot-composer relative flex items-end gap-2 bg-card border border-input rounded-3xl p-2 focus-within:border-muted-foreground transition-colors">
               <Link to="/app/upload" aria-label="Upload a document" className="grid size-10 shrink-0 place-items-center rounded-full"><Plus size={19}/></Link>

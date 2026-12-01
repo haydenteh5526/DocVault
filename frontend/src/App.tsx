@@ -8,7 +8,7 @@ import { ToastProvider } from './components/Toast'
 import { CommandPalette } from './components/CommandPalette'
 import { useVaultEntrance } from './lib/vaultEntrance'
 import { useMediaQuery } from './lib/useMediaQuery'
-import './components/ios/ios.css'
+import './components/phone/phone.css'
 // Route pages are code-split so the initial bundle (landing + auth) stays small;
 // each page loads on demand behind the <Suspense> boundary below.
 const Landing = lazy(() => import('./pages/Landing'))
@@ -86,7 +86,7 @@ function AppShell() {
   const [paletteOpen, setPaletteOpen] = useState(false)
   const settingsTrapRef = useFocusTrap<HTMLDivElement>(settingsOpen)
   const entrance = useVaultEntrance()
-  // One iOS design for every phone, chosen by width only (plan PR 7, M6).
+  // One phone layout for every phone, chosen by width only (plan PR 7, M6).
   const phone = useMediaQuery('(max-width: 1023.98px)')
   useEffect(() => {
     function key(e: KeyboardEvent) {
@@ -97,10 +97,10 @@ function AppShell() {
     return () => document.removeEventListener('keydown', key)
   }, [])
   return (
-    <div className={`flex h-dvh min-w-0 flex-col bg-background lg:flex-row ${phone ? 'ios ' : ''}${entrance}`}>
+    <div className={`flex h-dvh min-w-0 flex-col bg-background lg:flex-row ${phone ? 'phone ' : ''}${entrance}`}>
       <a className="skip-link" href="#content">Skip to content</a>
       <AppNav openSettings={() => setSettingsOpen(true)} openSearch={() => setPaletteOpen(true)} />
-      <main id="content" tabIndex={-1} className={'vault-room flex min-h-0 min-w-0 flex-1 flex-col' + (phone ? ' ios-main' : '')}>
+      <main id="content" tabIndex={-1} className={'vault-room flex min-h-0 min-w-0 flex-1 flex-col' + (phone ? ' phone-main' : '')}>
         <div className="hidden h-14 shrink-0 items-center justify-end border-b px-8 lg:flex">
           <button className="flex items-center gap-2 rounded-md border border-input px-3 py-1.5 text-sm text-muted-foreground hover:bg-accent" aria-label="Open command palette" onClick={() => setPaletteOpen(true)}><Search size={16}/>Find a page or document <kbd>Ctrl K</kbd></button>
         </div>

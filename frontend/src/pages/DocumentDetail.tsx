@@ -186,7 +186,7 @@ export default function DocumentDetail() {
                 <span className="text-foreground/70 truncate">{doc.title}</span>
               </div>
               <div className="flex items-center gap-3">
-                <h2 data-nav-title className="text-2xl font-semibold tracking-tight truncate text-foreground/90 max-lg:sr-only">{doc.title}</h2>
+                <h2 className="text-2xl font-semibold tracking-tight truncate text-foreground/90">{doc.title}</h2>
                 {doc.is_favourite && <Star className="h-5 w-5 text-amber-500 fill-amber-500 shrink-0" />}
               </div>
               

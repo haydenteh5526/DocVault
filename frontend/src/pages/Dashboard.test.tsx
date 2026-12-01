@@ -87,11 +87,11 @@ describe('Dashboard rows', () => {
     expect(screen.getAllByText('bill')).toHaveLength(1)
   })
 
-  it('has one h1, the large title the phone navigation bar collapses (plan PR 7)', async () => {
+  it('has one h1, sized text-2xl on phones and text-3xl on desktop (plan PR 7)', async () => {
     renderDashboard()
     await screen.findByText('October electricity bill')
     expect(document.querySelectorAll('h1')).toHaveLength(1)
-    expect(screen.getByRole('heading', { level: 1, name: 'Documents' })).toHaveAttribute('data-large-title')
+    expect(screen.getByRole('heading', { level: 1, name: 'Documents' })).toHaveClass('text-2xl', 'lg:text-3xl')
   })
 })
 

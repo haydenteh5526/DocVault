@@ -193,12 +193,19 @@ describe('DocBot at /app/ask', () => {
   }
   afterEach(() => localStorage.removeItem('token'))
 
+  it('offers suggestions above the composer while the thread is empty; a tap only fills the field (plan PR 7)', async () => {
+    home(false)
+    const group = await screen.findByRole('group', { name: 'Suggestions' })
+    expect(group).toHaveClass('lg:hidden')
+    await userEvent.click(within(group).getByRole('button', { name: 'What needs my yes?' }))
+    expect(screen.getByPlaceholderText('Message DocBot')).toHaveValue('What needs my yes?')
+    expect(screen.getByPlaceholderText('Message DocBot')).toHaveFocus()
+  })
+
   it("is DocBot's thread, headed DocBot", async () => {
     home(true)
     expect(await screen.findByRole('heading', { level: 1, name: 'DocBot' })).toBeInTheDocument()
-    // One h1, the phone navigation bar's large title (plan PR 7).
     expect(document.querySelectorAll('h1')).toHaveLength(1)
-    expect(document.querySelector('h1')).toHaveAttribute('data-large-title')
     expect(screen.getByPlaceholderText('Message DocBot')).toBeInTheDocument()
   })
 

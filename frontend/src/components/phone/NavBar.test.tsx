@@ -8,11 +8,11 @@ import { NavBar } from './NavBar'
 
 afterEach(cleanup)
 
-function at(entries: string[], props: Partial<Parameters<typeof NavBar>[0]> = {}) {
+function at(entries: string[]) {
   return render(<MemoryRouter initialEntries={entries} initialIndex={entries.length - 1}>
     <Routes>
       <Route path="/app/documents" element={<p>Documents list</p>}/>
-      <Route path="/app/documents/:id" element={<NavBar title="October bill" collapsed back={{ label: 'Documents', parent: '/app/documents' }} {...props}><button>Bell</button></NavBar>}/>
+      <Route path="/app/documents/:id" element={<NavBar title="Document" back={{ label: 'Documents', parent: '/app/documents' }}><button>Bell</button></NavBar>}/>
       <Route path="/app/upload" element={<p>Upload page</p>}/>
     </Routes>
   </MemoryRouter>)
@@ -21,27 +21,29 @@ function at(entries: string[], props: Partial<Parameters<typeof NavBar>[0]> = {}
 describe('NavBar', () => {
   it('goes back through history when there is an in-app entry', async () => {
     at(['/app/upload', '/app/documents/d1'])
-    await userEvent.click(screen.getByRole('button', { name: 'Documents' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Back to Documents' }))
     expect(await screen.findByText('Upload page')).toBeInTheDocument()
   })
 
   it('goes to the parent when the pushed screen was opened directly', async () => {
     at(['/app/documents/d1'])
-    await userEvent.click(screen.getByRole('button', { name: 'Documents' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Back to Documents' }))
     expect(await screen.findByText('Documents list')).toBeInTheDocument()
   })
 
-  it('hides the inline title from assistive technology, since the page heading names the screen', () => {
+  it('is a compact bar on the page background with a bottom border, showing the title and trailing buttons', () => {
     at(['/app/documents/d1'])
-    const title = screen.getByText('October bill')
-    expect(title).toHaveAttribute('aria-hidden', 'true')
-    expect(title.closest('header')).toHaveAttribute('data-collapsed', 'true')
+    const bar = screen.getByText('Document').closest('header')!
+    expect(bar).toHaveClass('phone-navbar', 'bg-background', 'border-b')
+    // The page's own heading names the screen for assistive technology.
+    expect(screen.getByText('Document')).toHaveAttribute('aria-hidden', 'true')
+    expect(screen.getByRole('button', { name: 'Back to Documents' })).toHaveClass('press')
     expect(screen.getByRole('button', { name: 'Bell' })).toBeInTheDocument()
   })
 
-  it('shows no back button on a root screen and keeps the bar clear until the title collapses', () => {
-    render(<MemoryRouter><NavBar title="Documents" collapsed={false}/></MemoryRouter>)
+  it('shows no back button on a root screen', () => {
+    render(<MemoryRouter><NavBar title="Documents"/></MemoryRouter>)
     expect(screen.queryByRole('button')).toBeNull()
-    expect(screen.getByText('Documents').closest('header')).toHaveAttribute('data-collapsed', 'false')
+    expect(screen.getByText('Documents')).toBeInTheDocument()
   })
 })

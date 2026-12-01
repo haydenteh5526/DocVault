@@ -154,19 +154,19 @@ describe('AppShell navigation', () => {
     expect(docBot.querySelector('svg.absolute [data-part="led-tick"]')).toBeInTheDocument()
   })
 
-  it('uses the iOS tab bar and layout below 1024 px only (plan PR 7)', async () => {
+  it('uses the phone bottom menu and layout below 1024 px only (plan PR 7)', async () => {
     mediaAt(390)
     const { container, unmount } = renderShell('/app/documents')
     await screen.findByText('Documents page')
-    expect(container.querySelector('.ios')).toBeInTheDocument()
-    expect(screen.getByRole('navigation', { name: 'Main navigation' })).toHaveClass('ios-tabbar')
-    expect(document.getElementById('content')).toHaveClass('ios-main')
+    expect(container.querySelector('.phone')).toBeInTheDocument()
+    expect(screen.getByRole('navigation', { name: 'Main navigation' })).toHaveClass('phone-tabbar')
+    expect(document.getElementById('content')).toHaveClass('phone-main')
     unmount()
     mediaAt(1024)
     const desktop = renderShell('/app/documents')
     await screen.findByText('Documents page')
-    expect(desktop.container.querySelector('.ios')).toBeNull()
-    expect(desktop.container.querySelector('.ios-tabbar')).toBeNull()
+    expect(desktop.container.querySelector('.phone')).toBeNull()
+    expect(desktop.container.querySelector('.phone-tabbar')).toBeNull()
   })
 
   it('puts the three labelled destinations in the phone tab bar', async () => {
@@ -258,7 +258,7 @@ describe('the phone account menu (L5, M2)', () => {
     renderShell()
     await screen.findByText('Documents page')
     expect(screen.queryByRole('button', { name: 'DocVault' })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Search commands' }).closest('header')).toHaveClass('ios-navbar')
+    expect(screen.getByRole('button', { name: 'Search commands' }).closest('header')).toHaveClass('phone-navbar')
   })
 
   it('gives a document a back button to Documents on a phone', async () => {
@@ -266,10 +266,9 @@ describe('the phone account menu (L5, M2)', () => {
     const user = userEvent.setup()
     renderShell('/app/documents/d1')
     await screen.findByText('Document page')
-    const bar = document.querySelector('header.ios-navbar') as HTMLElement
-    await user.click(within(bar).getByRole('button', { name: 'Documents' }))
+    await user.click(screen.getByRole('button', { name: 'Back to Documents' }))
     expect(await screen.findByText('Documents page')).toBeVisible()
-    expect(within(document.querySelector('header.ios-navbar') as HTMLElement).queryByRole('button', { name: 'Documents' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Back to Documents' })).toBeNull()
   })
 
   it('closes when you tap the dim behind the sheet', async () => {
@@ -279,7 +278,7 @@ describe('the phone account menu (L5, M2)', () => {
     await screen.findByText('Documents page')
     await user.click(await screen.findByRole('button', { name: /Account/ }))
     expect(screen.getByRole('button', { name: 'Warranties' })).toBeVisible()
-    await user.click(document.querySelector('.ios-sheet-dim')!)
+    await user.click(document.querySelector('.phone-sheet-dim')!)
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Warranties' })).not.toBeInTheDocument())
   })
 
@@ -291,6 +290,25 @@ describe('the phone account menu (L5, M2)', () => {
     await user.click(within(nav).getByRole('button', { name: /^DocBot, / }))
     await screen.findByText('Ask page')
     expect(screen.getByRole('navigation', { name: 'Main navigation' })).toBe(nav)
+  })
+})
+
+describe('the desktop design on phones (plan PR 7, Revision 2)', () => {
+  it("keeps the app's own surface and font: no iOS class, the shell on bg-background", async () => {
+    mediaAt(390)
+    const { container } = renderShell('/app/documents')
+    await screen.findByText('Documents page')
+    const shell = container.querySelector('.phone') as HTMLElement
+    expect(shell).toHaveClass('bg-background')
+    expect(container.querySelector('.ios')).toBeNull()
+    expect(shell.getAttribute('style')).toBeNull()
+  })
+
+  it("titles the top bar with the page's name", async () => {
+    mediaAt(390)
+    renderShell('/app/upload')
+    await screen.findByText('Upload page')
+    expect(document.querySelector('header.phone-navbar .phone-navbar-title')).toHaveTextContent('Upload')
   })
 })
 
@@ -308,7 +326,7 @@ describe('the phone account sheet (plan PR 7, Task 3)', () => {
     expect([...sections].map(section => within(section as HTMLElement).getAllByRole('button').map(b => b.textContent))).toEqual([
       ['Profile', 'Search', 'Warranties'], ['Settings', 'Theme'], ['Log out'],
     ])
-    expect(within(sheet).getByRole('button', { name: 'Log out' })).toHaveClass('ios-row-destructive')
+    expect(within(sheet).getByRole('button', { name: 'Log out' })).toHaveClass('text-destructive')
   })
 
   it('logs out from the sheet', async () => {
