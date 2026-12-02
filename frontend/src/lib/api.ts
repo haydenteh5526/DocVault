@@ -948,7 +948,8 @@ export async function getConversation(id: string): Promise<ConversationDetail> {
 }
 
 export async function deleteConversation(id: string): Promise<void> {
-  await authorizedFetch(`${BASE}/conversations/${id}`, { method: 'DELETE' })
+  const res = await authorizedFetch(`${BASE}/conversations/${id}`, { method: 'DELETE' })
+  if (!res.ok) throw await apiErrorFrom(res, 'Could not delete the conversation')
 }
 
 export async function renameConversation(id: string, title: string): Promise<Conversation> {

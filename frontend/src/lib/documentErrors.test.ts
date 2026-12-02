@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, afterEach, vi } from 'vitest'
-import { detailMessage, forgotPassword, loginUser, renameDocument, resetPassword, verify2FA } from './api'
+import { deleteConversation, detailMessage, forgotPassword, loginUser, renameDocument, resetPassword, verify2FA } from './api'
 
 function reply(status: number, body: unknown) {
   return vi.fn().mockResolvedValue(
@@ -21,6 +21,18 @@ describe('renameDocument', () => {
   it('returns the updated document on success', async () => {
     vi.stubGlobal('fetch', reply(200, { id: 'd1', title: 'October bill' }))
     await expect(renameDocument('d1', 'October bill')).resolves.toMatchObject({ title: 'October bill' })
+  })
+})
+
+describe('deleteConversation', () => {
+  it('throws when the server does not delete it, so the page never acts as if it had (PR 7a review)', async () => {
+    vi.stubGlobal('fetch', reply(500, {}))
+    await expect(deleteConversation('c1')).rejects.toThrow()
+  })
+
+  it('resolves when the server deletes it', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 204 })))
+    await expect(deleteConversation('c1')).resolves.toBeUndefined()
   })
 })
 
