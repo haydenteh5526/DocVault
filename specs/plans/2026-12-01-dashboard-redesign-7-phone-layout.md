@@ -1,6 +1,6 @@
 # Dashboard Redesign, PR 7: A Phone Layout That Keeps the Desktop Design
 
-**Status:** approved by the owner on 1 December 2026, with decisions M1–M6 as recommended. **Revision 1 (1 December):** light-mode tint, destructive and secondary colours that pass 4.5:1, and the tint on plain buttons only. **Revision 2 (1 December, owner-approved):** the phone keeps the desktop design and only its layout adapts, to a premium look, feel and motion standard. It replaces M3–M5, Revision 1 and every iOS-specific look in this plan; see "Revision 2" below, which governs where it and the original text differ. Split into PR 7a (Tasks 1–3) and PR 7b (Tasks 4–5) on 1 December. **Revision 3 (2 December, owner-approved):** the default status bar, and one visible title per phone screen; see "Revision 3" below. **Revision 4 (2 December, owner-approved):** one More button on DocBot's phone bar; see "Revision 4" below. PR 7a is being built on `feature/dashboard-redesign-7a-phone-layout`. Shared diagnosis, decisions D1–D7 and global constraints: see `2026-11-22-dashboard-redesign-1-extraction.md`, section "Programme".
+**Status:** approved by the owner on 1 December 2026, with decisions M1–M6 as recommended. **Revision 1 (1 December):** light-mode tint, destructive and secondary colours that pass 4.5:1, and the tint on plain buttons only. **Revision 2 (1 December, owner-approved):** the phone keeps the desktop design and only its layout adapts, to a premium look, feel and motion standard. It replaces M3–M5, Revision 1 and every iOS-specific look in this plan; see "Revision 2" below, which governs where it and the original text differ. Split into PR 7a (Tasks 1–3) and PR 7b (Tasks 4–5) on 1 December. **Revision 3 (2 December, owner-approved):** the default status bar, and one visible title per phone screen; see "Revision 3" below. **Revision 4 (2 December, owner-approved):** one More button on DocBot's phone bar; see "Revision 4" below. **Revision 5 (2 December, owner-approved):** a confirmation before deleting a conversation, on phone and desktop, and sheets that fit their content; see "Revision 5" below. PR 7a is being built on `feature/dashboard-redesign-7a-phone-layout`. Shared diagnosis, decisions D1–D7 and global constraints: see `2026-11-22-dashboard-redesign-1-extraction.md`, section "Programme".
 
 **Issue:** `Part of #48`.
 
@@ -85,13 +85,39 @@ Motion rules:
   - Check 6 reads "desktop layout and look unchanged; desktop gains only the 7b motion".
   - New check 8: "motion follows the Revision 2 table, animates only transform and opacity, and stops under reduced motion (tests; recordings; Reviewer)".
 
+## Revision 5 (2 December): confirm before deleting a conversation, and sheets that fit their content
+
+Two findings from PR 7a's third-round reviews needed plan changes. This section governs where it and the text above differ.
+
+**1. Confirm before deleting a conversation (code review M1, design review H1, rated High).** Revision 4 said Delete "keeps its confirmation", but neither desktop nor phone ever had one. The backend `DELETE` is permanent, with no undo, and on a phone Delete is a 44 px row directly under Rename.
+
+- Every way of deleting a conversation asks first: DocBot's desktop ⋮, the phone More sheet (both through the shared `deleteCurrent()`), and Recent chats (`SearchChats.tsx`'s delete action).
+- The question reads exactly "Delete this conversation? This can't be undone." Choosing Cancel changes nothing. Choosing Delete deletes as today.
+- **For 7a:** use `window.confirm()`, matching how Rename already uses `window.prompt()`.
+- **In 7b:** replace both browser dialogs with the app's own: a destructive confirmation (`ActionSheet` with a destructive Delete and Cancel) on phones, a small dialog on desktop, and Rename as a sheet or dialog with a text field.
+- This is a deliberate desktop behaviour change. Acceptance check 6 ("desktop layout and look unchanged; desktop gains only the 7b motion") carries this one exception.
+- **Tests:**
+  - Each of the three delete paths calls the confirmation with that exact text.
+  - Cancel makes no `DELETE` request and leaves the conversation in place.
+  - Confirming deletes it and resets the page as it does today.
+
+**2. Sheets that fit their content (design review M1).** The More sheet used the medium detent, so with a conversation open it was about a third empty, and with none open it showed two rows in a 480 px panel.
+
+- `Sheet` gains a `detent: 'fit'` option. Its height follows its content, capped at the medium height, with the content scrolling past the cap.
+- The More sheet and the account sheet use `fit`. Other sheets keep the detents this plan names.
+- **Tests:** a `fit` sheet with two rows is shorter than a `medium` sheet. A `fit` sheet with more content than the cap stops at the medium height and scrolls.
+
+**Notes for later (no change to 7a):**
+- **7b, Task 4:** Activity, opened from the More sheet, still shows as a centred desktop dialog on phones. It becomes a sheet (design review L4).
+- **7b, with the confirmation above:** Rename moves from `window.prompt()` to a sheet with a text field (design review L5).
+
 ## Revision 4 (2 December): one More button on DocBot's phone bar
 
 PR 7a's second design review (M2) found that Revision 3 left out DocBot's conversation menu (⋮: pin, rename, delete). Built as a slim row above the thread, it read as an empty second header, about 10% of the thread at 320×700. This section replaces Revision 3's DocBot trailing buttons and governs where it and the text above differ.
 
 - **DocBot's phone top bar (below 1024 px)** has three trailing buttons, each at least 44 px: **More** (`MoreHorizontal`, `aria-label` "More"), the bell, and account. Line 1 ("DocBot" with `StatusLed`) and line 2 (the status text) keep about 156 px at 320 px, so the status stays readable beside the LED.
 - **More** opens a medium `Sheet` labelled "More", built from `GroupedList`:
-  - **"This conversation"**: Pin (or Unpin), Rename and Delete, the same actions as the desktop ⋮. Shown only while a conversation is open. Delete is in the destructive colour and keeps its confirmation.
+  - **"This conversation"**: Pin (or Unpin), Rename and Delete, the same actions as the desktop ⋮. Shown only while a conversation is open. Delete is in the destructive colour and asks for confirmation (Revision 5).
   - **"DocBot"**: Activity and Recent chats, with the same targets as the desktop buttons.
 - **Removed on phones:** the separate conversation-options row above the thread. The thread starts directly under the bar. Search stays out of this bar (Revision 3).
 - **Desktop is unchanged:** the ⋮ stays at the header's top right, and Activity and Recent chats stay where they are.
