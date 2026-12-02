@@ -1,6 +1,6 @@
 # Dashboard Redesign, PR 7: A Phone Layout That Keeps the Desktop Design
 
-**Status:** approved by the owner on 1 December 2026, with decisions M1–M6 as recommended. **Revision 1 (1 December):** light-mode tint, destructive and secondary colours that pass 4.5:1, and the tint on plain buttons only. **Revision 2 (1 December, owner-approved):** the phone keeps the desktop design and only its layout adapts, to a premium look, feel and motion standard. It replaces M3–M5, Revision 1 and every iOS-specific look in this plan; see "Revision 2" below, which governs where it and the original text differ. Split into PR 7a (Tasks 1–3) and PR 7b (Tasks 4–5) on 1 December. PR 7a is being built on `feature/dashboard-redesign-7a-phone-layout`. Shared diagnosis, decisions D1–D7 and global constraints: see `2026-11-22-dashboard-redesign-1-extraction.md`, section "Programme".
+**Status:** approved by the owner on 1 December 2026, with decisions M1–M6 as recommended. **Revision 1 (1 December):** light-mode tint, destructive and secondary colours that pass 4.5:1, and the tint on plain buttons only. **Revision 2 (1 December, owner-approved):** the phone keeps the desktop design and only its layout adapts, to a premium look, feel and motion standard. It replaces M3–M5, Revision 1 and every iOS-specific look in this plan; see "Revision 2" below, which governs where it and the original text differ. Split into PR 7a (Tasks 1–3) and PR 7b (Tasks 4–5) on 1 December. **Revision 3 (2 December, owner-approved):** the default status bar, and one visible title per phone screen; see "Revision 3" below. PR 7a is being built on `feature/dashboard-redesign-7a-phone-layout`. Shared diagnosis, decisions D1–D7 and global constraints: see `2026-11-22-dashboard-redesign-1-extraction.md`, section "Programme".
 
 **Issue:** `Part of #48`.
 
@@ -84,6 +84,29 @@ Motion rules:
   - Check 4 reads "the desktop colour tokens on phones in light and dark; reduced motion, reduced transparency and more contrast honoured".
   - Check 6 reads "desktop layout and look unchanged; desktop gains only the 7b motion".
   - New check 8: "motion follows the Revision 2 table, animates only transform and opacity, and stops under reduced motion (tests; recordings; Reviewer)".
+
+## Revision 3 (2 December): the status bar and one title per phone screen
+
+Two findings from PR 7a's code and design reviews needed plan changes. This section governs where it and the text above differ.
+
+**1. Status bar (code review M1).** Do not add `<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">`. `index.html` serves every page. In an installed home-screen app, that style lays the status bar over the landing, login and register pages, which have no safe-area padding, and forces white status text that is unreadable on light backgrounds. Use the default status bar. Keep `viewport-fit=cover`: it takes effect only where `env()` insets are used, in `phone.css` under `/app`.
+
+**2. One visible title per phone screen (design review M7).** Revision 2 showed the page title in the top bar and again as each page's `<h1>`.
+
+- **Root screens (Documents, Upload, and later the Overview):** below 1024 px the top bar shows the title. The page's `<h1>` stays in the page as `max-lg:sr-only`, so each page keeps exactly one `<h1>` for assistive technology. Desktop is unchanged.
+- **DocBot below 1024 px:** its page header row is hidden, and its `<h1>` stays `sr-only`. The top bar carries the header instead:
+  - line 1: "DocBot" with `StatusLed`
+  - line 2: the status text, small, truncated with an ellipsis when it does not fit
+  - trailing buttons: Activity, Recent chats, the bell and account, each at least 44 px
+
+  Search is left out of the bar on DocBot's page only, because the composer is that page's input. Five buttons would leave about 68 px for the title at 320 px; four leave about 112 px. The command palette stays in the bar on every other screen.
+- **Pushed screens** (document detail and the account sheet's pages) keep the back button and the inline title. Their headings follow the same `max-lg:sr-only` rule wherever a visible heading would repeat the bar's title.
+- **Tests:** each root screen and DocBot has exactly one `<h1>`, `sr-only` below 1024 px and visible at 1024 px and wider. DocBot's phone bar shows the status and the four trailing buttons, and no search button. No visible text repeats the bar's title on these screens at 390 px.
+
+**Notes for later revisions (no change to 7a):**
+- **7b (Task 4):** every sheet uses one shared Escape handler (a stack of open sheets), so Escape closes only the top sheet. Calling `stopPropagation` in one sheet's `document` listener does not stop the others.
+- **4b:** the top bar's back label follows the `fromOverview` navigation state ("Overview" or "Documents").
+- The low-contrast "Dismiss" on the move-suggestion card was fixed in PR 7a at the owner's choice, so it is not carried forward.
 
 ## Scope
 
@@ -233,7 +256,7 @@ The dark values are unchanged and all pass. **Filled buttons** keep the app's cu
 
 ## What changes for 4b and 5 (revisions written after PR 7 merges)
 
-- **4b, the Overview on phones:** a large title "Overview" with `NavBar`'s trailing buttons. Needs your yes, Coming up, Recent activity and the Vault index become `GroupedList` sections. The approval strips become grouped cells with their buttons at 44 px. The command bar takes the iOS search-field style. The LED pill and brief sit under the large title.
+- **4b, the Overview on phones:** the title "Overview" in `NavBar` with its trailing buttons (Revision 3: one visible title; the back label follows `fromOverview`). Needs your yes, Coming up, Recent activity and the Vault index become `GroupedList` sections. The approval strips become grouped cells with their buttons at 44 px. The command bar takes the iOS search-field style. The LED pill and brief sit under the large title.
 - **5, Documents on phones:** the filter sheet uses `Sheet`. Document rows become `GroupedList` rows that keep PR 5's two-line density. Select mode follows iOS ("Select" and "Done" in the bar).
 
 ## Acceptance checks
