@@ -1,6 +1,6 @@
 # Dashboard Redesign, PR 7: A Phone Layout That Keeps the Desktop Design
 
-**Status:** approved by the owner on 1 December 2026, with decisions M1–M6 as recommended. **Revision 1 (1 December):** light-mode tint, destructive and secondary colours that pass 4.5:1, and the tint on plain buttons only. **Revision 2 (1 December, owner-approved):** the phone keeps the desktop design and only its layout adapts, to a premium look, feel and motion standard. It replaces M3–M5, Revision 1 and every iOS-specific look in this plan; see "Revision 2" below, which governs where it and the original text differ. Split into PR 7a (Tasks 1–3) and PR 7b (Tasks 4–5) on 1 December. **Revision 3 (2 December, owner-approved):** the default status bar, and one visible title per phone screen; see "Revision 3" below. PR 7a is being built on `feature/dashboard-redesign-7a-phone-layout`. Shared diagnosis, decisions D1–D7 and global constraints: see `2026-11-22-dashboard-redesign-1-extraction.md`, section "Programme".
+**Status:** approved by the owner on 1 December 2026, with decisions M1–M6 as recommended. **Revision 1 (1 December):** light-mode tint, destructive and secondary colours that pass 4.5:1, and the tint on plain buttons only. **Revision 2 (1 December, owner-approved):** the phone keeps the desktop design and only its layout adapts, to a premium look, feel and motion standard. It replaces M3–M5, Revision 1 and every iOS-specific look in this plan; see "Revision 2" below, which governs where it and the original text differ. Split into PR 7a (Tasks 1–3) and PR 7b (Tasks 4–5) on 1 December. **Revision 3 (2 December, owner-approved):** the default status bar, and one visible title per phone screen; see "Revision 3" below. **Revision 4 (2 December, owner-approved):** one More button on DocBot's phone bar; see "Revision 4" below. PR 7a is being built on `feature/dashboard-redesign-7a-phone-layout`. Shared diagnosis, decisions D1–D7 and global constraints: see `2026-11-22-dashboard-redesign-1-extraction.md`, section "Programme".
 
 **Issue:** `Part of #48`.
 
@@ -84,6 +84,29 @@ Motion rules:
   - Check 4 reads "the desktop colour tokens on phones in light and dark; reduced motion, reduced transparency and more contrast honoured".
   - Check 6 reads "desktop layout and look unchanged; desktop gains only the 7b motion".
   - New check 8: "motion follows the Revision 2 table, animates only transform and opacity, and stops under reduced motion (tests; recordings; Reviewer)".
+
+## Revision 4 (2 December): one More button on DocBot's phone bar
+
+PR 7a's second design review (M2) found that Revision 3 left out DocBot's conversation menu (⋮: pin, rename, delete). Built as a slim row above the thread, it read as an empty second header, about 10% of the thread at 320×700. This section replaces Revision 3's DocBot trailing buttons and governs where it and the text above differ.
+
+- **DocBot's phone top bar (below 1024 px)** has three trailing buttons, each at least 44 px: **More** (`MoreHorizontal`, `aria-label` "More"), the bell, and account. Line 1 ("DocBot" with `StatusLed`) and line 2 (the status text) keep about 156 px at 320 px, so the status stays readable beside the LED.
+- **More** opens a medium `Sheet` labelled "More", built from `GroupedList`:
+  - **"This conversation"**: Pin (or Unpin), Rename and Delete, the same actions as the desktop ⋮. Shown only while a conversation is open. Delete is in the destructive colour and keeps its confirmation.
+  - **"DocBot"**: Activity and Recent chats, with the same targets as the desktop buttons.
+- **Removed on phones:** the separate conversation-options row above the thread. The thread starts directly under the bar. Search stays out of this bar (Revision 3).
+- **Desktop is unchanged:** the ⋮ stays at the header's top right, and Activity and Recent chats stay where they are.
+- **Tests:**
+  - On phones, DocBot's bar has exactly More, the bell and account.
+  - More lists the conversation actions only while a conversation is open, and Activity and Recent chats always.
+  - Each action does what the desktop control does.
+  - No options row renders above the thread.
+  - At 320 px the status text is not truncated to an ellipsis alone.
+
+**Notes from the owner's choices on the second-round reviews (no change to 7a):**
+- **7b, Task 5:** Warranties, Search, Profile and Recent chats get their back button and a single visible title on phones (code review M2). 7a's PR description names this as left for 7b.
+- **7b, shared sheet handling (Task 4):** besides the shared Escape stack (Revision 3), guard the race where a sheet closes during a navigation and its `history.back()` lands after the new page (code review L6).
+- **Polish brief:** a stronger press on bottom-menu items than 0.98 (design review L7).
+- **Follow-up tickets, pre-existing on `main`:** a white flash on a cold load, with `theme-color` following the OS rather than the in-app theme (design review L9); "View original bill" crowded against the tab strip, desktop too (design review L10).
 
 ## Revision 3 (2 December): the status bar and one title per phone screen
 
