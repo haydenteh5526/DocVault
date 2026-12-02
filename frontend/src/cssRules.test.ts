@@ -127,6 +127,11 @@ describe('motion tokens and the phone layout (plan PR 7, Revisions 2 and 3)', ()
     expect(phone).toContain(`.phone .phone-sheet-fit { height: auto; max-height: ${medium}; }`)
   })
 
+  it('takes no taps on a closing sheet, and tightens sheet groups on short screens', () => {
+    expect(phone).toContain('.phone .phone-sheet[data-leaving], .phone .phone-sheet-dim[data-leaving] { pointer-events: none; }')
+    expect(phone).toMatch(/@media \(max-height: 500px\) \{ \.phone \.phone-sheet \.phone-section \{ margin-bottom: 8px; \} \}/)
+  })
+
   it('lines the top bar up with the 32 px page edges from 640 px', () => {
     expect(phone).toMatch(/@media \(min-width: 640px\) \{\s*\.phone \.phone-navbar \{ padding-left: max\(32px/)
   })

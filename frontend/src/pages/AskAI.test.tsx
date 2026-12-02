@@ -7,6 +7,7 @@ import { MemoryRouter, Routes, Route, Link, useLocation } from 'react-router-dom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createConversation, deleteConversation, getConversation, getHousemates, getOverview, renameConversation, sendMessage, togglePinConversation, type ConversationDetail } from '@/lib/api'
 import { overviewFixture } from '@/lib/overviewFixture'
+import { ToastProvider } from '@/components/Toast'
 import { AuthProvider } from '@/lib/auth'
 import AskAI from './AskAI'
 
@@ -428,6 +429,28 @@ describe("the session's thread at /app/ask (review M1, L5)", () => {
         await user.click(within(screen.getByRole('dialog', { name: 'More' })).getByRole('button', { name: 'Pin conversation' }))
         await waitFor(() => expect(screen.queryByRole('dialog', { name: 'More' })).toBeNull())
       } finally { window.removeEventListener('unhandledrejection', quiet) }
+    })
+
+    it('says so when a delete from the sheet fails, and sends one delete for a double tap', async () => {
+      const user = userEvent.setup()
+      vi.mocked(getConversation).mockImplementation(async id => conversation(id))
+      vi.mocked(deleteConversation).mockRejectedValueOnce(new Error('offline'))
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+      localStorage.setItem('token', 'h.' + btoa(JSON.stringify({ sub: 'owner-a' })) + '.s')
+      render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <ToastProvider><AuthProvider><MemoryRouter initialEntries={['/app/ask/b']}>
+          <Routes><Route path="/app/ask/:conversationId" element={<AskAI />} /></Routes>
+        </MemoryRouter></AuthProvider></ToastProvider>
+      </QueryClientProvider>)
+      await screen.findByLabelText('Draft to edit')
+      await user.click(within(slot).getByRole('button', { name: 'More' }))
+      const remove = within(screen.getByRole('dialog', { name: 'More' })).getByRole('button', { name: 'Delete' })
+      await user.click(remove)
+      await user.click(remove)
+      expect(await screen.findByText('Could not delete the conversation.')).toBeInTheDocument()
+      expect(deleteConversation).toHaveBeenCalledTimes(1)
+      expect(confirm).toHaveBeenCalledTimes(1)
+      confirm.mockRestore()
     })
 
     it('opens Activity from the sheet, as the desktop button does', async () => {

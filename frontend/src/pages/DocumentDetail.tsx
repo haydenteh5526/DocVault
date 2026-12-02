@@ -209,7 +209,8 @@ export default function DocumentDetail() {
               {originalUrl && (
                 <Button variant="outline" size="sm" className="h-9 rounded-full" asChild>
                   <a href={originalUrl} download={doc.title} target="_blank" rel="noopener noreferrer">
-                    <Download size={14} className="mr-1.5" /> Download
+                    {/* Icon-only on the smallest phones, so the actions keep one line; the label is still read out. */}
+                    <Download size={14} className="sm:mr-1.5" /> <span className="max-sm:sr-only">Download</span>
                   </a>
                 </Button>
               )}
@@ -585,8 +586,8 @@ function ShareButton({ documentId }: { documentId: string }) {
   }
 
   return (
-    <Button variant="outline" size="sm" onClick={handleShare} disabled={loading} className="h-9 rounded-full bg-background/50 hover:bg-background shadow-sm hover:shadow transition-all w-24">
-      {copied ? <><Check size={14} className="mr-1.5 text-green-600" /> Copied</> : <><Share2 size={14} className="mr-1.5" /> Share</>}
+    <Button variant="outline" size="sm" onClick={handleShare} disabled={loading} className="h-9 rounded-full bg-background/50 hover:bg-background shadow-sm hover:shadow transition-all sm:w-24">
+      {copied ? <><Check size={14} className="sm:mr-1.5 text-green-600" /> <span className="max-sm:sr-only">Copied</span></> : <><Share2 size={14} className="sm:mr-1.5" /> <span className="max-sm:sr-only">Share</span></>}
     </Button>
   )
 }

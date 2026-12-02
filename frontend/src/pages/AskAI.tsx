@@ -15,6 +15,7 @@ import { Dialog, DialogContent, DialogTitle, DialogClose, DialogPortal, DialogOv
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { setDocBotWorking } from '@/lib/docbotWorking'
 import { Sheet } from '@/components/phone/Sheet'
+import { useToast } from '@/components/Toast'
 import { Row, Section } from '@/components/phone/GroupedList'
 import Markdown from 'react-markdown'
 import { Button } from '@/components/ui/button'
@@ -241,13 +242,26 @@ export default function AskAI() {
     if (conversationId) navigate('/app/ask', { replace: true })
   }
   const [moreOpen, setMoreOpen] = useState(false)
+  const { toast } = useToast()
   // A sheet row acts, then the sheet closes, even if the action failed.
   const fromSheet = (run: () => Promise<void>) => async () => { try { await run() } finally { setMoreOpen(false) } }
   // Delete closes the sheet first and waits for it to take back its history entry, so the navigation that follows
   // replaces the deleted conversation's own entry and Back can never land on it.
+  const deleting = useRef(false)
   const deleteFromSheet = () => new Promise<void>(resolve => {
+    // A second tap while the sheet closes does nothing, so the owner is asked once and one delete is sent.
+    if (deleting.current) { resolve(); return }
+    deleting.current = true
     let done = false
-    const go = () => { if (done) return; done = true; window.removeEventListener('popstate', go); clearTimeout(timer); void deleteCurrent().finally(resolve) }
+    const go = () => {
+      if (done) return
+      done = true
+      window.removeEventListener('popstate', go)
+      clearTimeout(timer)
+      deleteCurrent()
+        .catch(() => toast('Could not delete the conversation.', 'error'))
+        .finally(() => { deleting.current = false; resolve() })
+    }
     window.addEventListener('popstate', go)
     const timer = setTimeout(go, 400)
     setMoreOpen(false)

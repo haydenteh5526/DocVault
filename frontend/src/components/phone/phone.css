@@ -96,6 +96,8 @@
 .phone .phone-sheet[data-motion="spring"][data-leaving] { animation: phone-sheet-out var(--dur-base) var(--ease-out-soft) forwards; }
 .phone .phone-sheet-dim[data-motion="spring"][data-leaving] { animation: phone-fade-out var(--dur-base) var(--ease-out-soft) forwards; }
 .phone [data-motion="none"] { animation: none; transition: none; }
+/* A closing sheet takes no more taps. */
+.phone .phone-sheet[data-leaving], .phone .phone-sheet-dim[data-leaving] { pointer-events: none; }
 .phone .phone-grabber-zone { display: flex; flex-shrink: 0; justify-content: center; padding: 8px 0 12px; touch-action: none; cursor: grab; }
 .phone .phone-grabber { width: 36px; height: 5px; border-radius: 3px; background: var(--muted-foreground); opacity: .4; }
 .phone .phone-sheet-body {
@@ -111,6 +113,8 @@
 
 /* Lists inside sheets: 16 px edges, 24 px between groups, 44 px rows. */
 .phone .phone-section { margin-bottom: 24px; }
+/* On a short screen (landscape) sheet groups sit closer, so a capped sheet cuts through a row and its fade shows there is more. */
+@media (max-height: 500px) { .phone .phone-sheet .phone-section { margin-bottom: 8px; } }
 .phone .phone-row { display: flex; width: 100%; min-height: 44px; align-items: center; gap: 12px; padding: 10px 16px; text-align: left; font-size: .9375rem; }
 .phone .phone-row:active { background: var(--accent); }
 
