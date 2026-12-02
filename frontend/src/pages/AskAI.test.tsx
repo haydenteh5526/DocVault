@@ -478,6 +478,25 @@ describe("the session's thread at /app/ask (review M1, L5)", () => {
     confirm.mockRestore()
   })
 
+  it('says so when the desktop Delete fails, as the phone sheet does', async () => {
+    const user = userEvent.setup()
+    vi.mocked(getConversation).mockImplementation(async id => conversation(id))
+    vi.mocked(deleteConversation).mockRejectedValueOnce(new Error('offline'))
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    localStorage.setItem('token', token)
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <ToastProvider><AuthProvider><MemoryRouter initialEntries={['/app/ask/b']}>
+        <Routes><Route path="/app/ask/:conversationId" element={<AskAI />} /></Routes>
+      </MemoryRouter></AuthProvider></ToastProvider>
+    </QueryClientProvider>)
+    await screen.findByLabelText('Draft to edit')
+    await user.click(screen.getByRole('button', { name: 'Conversation options' }))
+    await user.click(screen.getByRole('button', { name: 'Delete' }))
+    expect(await screen.findByText('Could not delete the conversation.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Pin conversation' })).toBeNull()
+    confirm.mockRestore()
+  })
+
   it('a thread opened at /app/ask/{id} becomes the one the DocBot menu reopens', async () => {
     sessionStorage.setItem('docbot-thread:owner-a', 'older-thread')
     vi.mocked(getConversation).mockImplementation(async id => conversation(id))

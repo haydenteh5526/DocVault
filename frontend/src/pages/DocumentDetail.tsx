@@ -207,7 +207,8 @@ export default function DocumentDetail() {
                 <Star size={16} className={doc.is_favourite ? 'fill-amber-500 text-amber-500' : 'text-muted-foreground'} />
               </Button>
               {originalUrl && (
-                <Button variant="outline" size="sm" className="h-9 rounded-full" asChild>
+                // On the smallest phones Download and Share are the same 44 px circle.
+                <Button variant="outline" size="sm" className="h-9 rounded-full max-sm:size-11 max-sm:p-0" asChild>
                   <a href={originalUrl} download={doc.title} target="_blank" rel="noopener noreferrer">
                     {/* Icon-only on the smallest phones, so the actions keep one line; the label is still read out. */}
                     <Download size={14} className="sm:mr-1.5" /> <span className="max-sm:sr-only">Download</span>
@@ -585,11 +586,13 @@ function ShareButton({ documentId }: { documentId: string }) {
     }
   }
 
-  return (
-    <Button variant="outline" size="sm" onClick={handleShare} disabled={loading} className="h-9 rounded-full bg-background/50 hover:bg-background shadow-sm hover:shadow transition-all sm:w-24">
+  return (<>
+    <Button variant="outline" size="sm" onClick={handleShare} disabled={loading} className="h-9 rounded-full bg-background/50 hover:bg-background shadow-sm hover:shadow transition-all sm:w-24 max-sm:size-11 max-sm:p-0 max-sm:bg-background">
       {copied ? <><Check size={14} className="sm:mr-1.5 text-green-600" /> <span className="max-sm:sr-only">Copied</span></> : <><Share2 size={14} className="sm:mr-1.5" /> <span className="max-sm:sr-only">Share</span></>}
     </Button>
-  )
+    {/* Said aloud too, since on a phone the button only swaps its icon. */}
+    <span role="status" aria-label="Share link" className="sr-only">{copied ? 'Link copied' : ''}</span>
+  </>)
 }
 
 function RelatedDocuments({ documentId }: { documentId: string }) {

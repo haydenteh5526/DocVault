@@ -25,6 +25,7 @@ vi.mock('@/lib/api', async importOriginal => {
   return {
     ...actual,
     getDocument: vi.fn(),
+    shareDocument: vi.fn(async () => ({ share_url: 'https://example.test/s/abc' })),
     getHousemates: vi.fn(),
     previewBillSplit: vi.fn(),
     saveBillSplit: vi.fn(),
@@ -342,6 +343,19 @@ describe('DocumentDetail page head', () => {
     renderPage('/app/documents/x')
     expect(await screen.findByRole('button', { name: 'Delete document' })).toBeInTheDocument()
   })
+  it('gives Download and Share the same 44 px circle on the smallest phones, and announces a copied link', async () => {
+    const user = userEvent.setup()
+    vi.mocked(getDocument).mockResolvedValue(bill('x', '123.47') as Document)
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: vi.fn(async () => undefined) } })
+    renderPage('/app/documents/x')
+    const share = await screen.findByRole('button', { name: 'Share' })
+    expect(share).toHaveClass('max-sm:size-11', 'max-sm:p-0')
+    const download = screen.queryByRole('link', { name: 'Download' })
+    if (download) expect(download).toHaveClass('max-sm:size-11', 'max-sm:p-0')
+    await user.click(share)
+    await waitFor(() => expect(screen.getByRole('status', { name: 'Share link' })).toHaveTextContent('Link copied'))
+  })
+
   it("has one h1, the document's title, which wraps to two lines on phones and truncates on desktop (plan PR 7)", async () => {
     vi.mocked(getDocument).mockResolvedValue(bill('x', '123.47') as Document)
     renderPage('/app/documents/x')
