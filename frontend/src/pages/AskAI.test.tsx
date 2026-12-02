@@ -494,6 +494,9 @@ describe("the session's thread at /app/ask (review M1, L5)", () => {
     await user.click(screen.getByRole('button', { name: 'Delete' }))
     expect(await screen.findByText('Could not delete the conversation.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Pin conversation' })).toBeNull()
+    // The server kept it, so the page keeps it too.
+    expect(screen.getByLabelText('Draft to edit')).toBeInTheDocument()
+    expect(screen.queryByText('Ask anything about your documents')).toBeNull()
     confirm.mockRestore()
   })
 

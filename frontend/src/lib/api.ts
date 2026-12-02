@@ -949,7 +949,8 @@ export async function getConversation(id: string): Promise<ConversationDetail> {
 
 export async function deleteConversation(id: string): Promise<void> {
   const res = await authorizedFetch(`${BASE}/conversations/${id}`, { method: 'DELETE' })
-  if (!res.ok) throw await apiErrorFrom(res, 'Could not delete the conversation')
+  // A conversation already gone (404, say deleted in another tab) counts as deleted.
+  if (!res.ok && res.status !== 404) throw await apiErrorFrom(res, 'Could not delete the conversation')
 }
 
 export async function renameConversation(id: string, title: string): Promise<Conversation> {

@@ -140,3 +140,31 @@ describe('motion tokens and the phone layout (plan PR 7, Revisions 2 and 3)', ()
     expect(phone).toMatch(/prefers-reduced-motion: reduce\)\s*\{[^}]*\.press[^}]*\.phone-tab-marker[^}]*\.phone-sheet[^}]*animation: none !important; transition: none !important;/)
   })
 })
+
+describe('motion tokens and the phone layout (plan PR 7, Revision 2)', () => {
+  const phone = readFileSync('src/components/phone/phone.css', 'utf8')
+
+  it('defines the easing and duration tokens, with a linear() spring behind @supports', () => {
+    expect(index).toMatch(/--ease-out-soft:\s*cubic-bezier\(\.2, 0, 0, 1\)/)
+    expect(index).toMatch(/--ease-spring:\s*cubic-bezier\(\.32, \.72, 0, 1\)/)
+    expect(index).toMatch(/@supports \(transition-timing-function: linear\(0, 1\)\)\s*\{[^}]*--ease-spring:\s*linear\(/)
+    expect(index).toMatch(/--dur-fast:\s*120ms;[\s\S]*--dur-base:\s*200ms;[\s\S]*--dur-slow:\s*340ms;/)
+  })
+
+  it("uses the app's own tokens: no iOS colours, no system font stack, no blurred bars", () => {
+    expect(phone).not.toMatch(/--ios-|-apple-system|backdrop-filter|#0A84FF|#007AFF/i)
+    expect(phone).not.toMatch(/font-family/)
+  })
+
+  it('presses to 0.98 and animates only transform and opacity', () => {
+    expect(phone).toMatch(/\.phone \.press:active \{ transform: scale\(\.98\)/)
+    for (const [, props] of phone.matchAll(/transition:\s*([^;]+);/g)) {
+      for (const part of props.split(',')) expect(['transform', 'opacity', 'none']).toContain(part.trim().split(/\s+/)[0])
+    }
+    for (const [, body] of phone.matchAll(/@keyframes [\w-]+ \{([^}]*\})\s*\}/g)) expect(body).toMatch(/^\s*(from|to) \{ (transform|opacity):/)
+  })
+
+  it('turns the phone motion off under reduced motion', () => {
+    expect(phone).toMatch(/prefers-reduced-motion: reduce\)\s*\{[^}]*\.press[^}]*\.phone-tab-marker[^}]*\.phone-sheet[^}]*animation: none !important; transition: none !important;/)
+  })
+})

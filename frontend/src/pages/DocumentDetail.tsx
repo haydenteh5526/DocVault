@@ -572,15 +572,22 @@ function TagEditor({ doc, onChange }: { doc: Document; onChange: (d: Document) =
 
 function ShareButton({ documentId }: { documentId: string }) {
   const [copied, setCopied] = useState(false)
+  const [failed, setFailed] = useState(false)
   const [loading, setLoading] = useState(false)
+  const { toast } = useToast()
 
   async function handleShare() {
     setLoading(true)
+    setFailed(false)
     try {
       const { share_url } = await shareDocument(documentId, 24)
       await navigator.clipboard.writeText(share_url)
       setCopied(true)
       setTimeout(() => setCopied(false), 2500)
+    } catch {
+      // Seen in a toast, heard through the status region.
+      setFailed(true)
+      toast('Could not copy the link.', 'error')
     } finally {
       setLoading(false)
     }
@@ -591,7 +598,7 @@ function ShareButton({ documentId }: { documentId: string }) {
       {copied ? <><Check size={14} className="sm:mr-1.5 text-green-600" /> <span className="max-sm:sr-only">Copied</span></> : <><Share2 size={14} className="sm:mr-1.5" /> <span className="max-sm:sr-only">Share</span></>}
     </Button>
     {/* Said aloud too, since on a phone the button only swaps its icon. */}
-    <span role="status" aria-label="Share link" className="sr-only">{copied ? 'Link copied' : ''}</span>
+    <span role="status" aria-label="Share link" className="sr-only">{copied ? 'Link copied' : failed ? 'Could not copy the link.' : ''}</span>
   </>)
 }
 

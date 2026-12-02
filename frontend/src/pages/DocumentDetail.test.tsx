@@ -345,15 +345,24 @@ describe('DocumentDetail page head', () => {
   })
   it('gives Download and Share the same 44 px circle on the smallest phones, and announces a copied link', async () => {
     const user = userEvent.setup()
-    vi.mocked(getDocument).mockResolvedValue(bill('x', '123.47') as Document)
+    vi.mocked(getDocument).mockResolvedValue({ ...bill('x', '123.47'), image_url: 'http://example.test/bill.png' } as Document)
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: vi.fn(async () => undefined) } })
     renderPage('/app/documents/x')
     const share = await screen.findByRole('button', { name: 'Share' })
     expect(share).toHaveClass('max-sm:size-11', 'max-sm:p-0')
-    const download = screen.queryByRole('link', { name: 'Download' })
-    if (download) expect(download).toHaveClass('max-sm:size-11', 'max-sm:p-0')
+    expect(screen.getByRole('link', { name: 'Download' })).toHaveClass('max-sm:size-11', 'max-sm:p-0')
     await user.click(share)
     await waitFor(() => expect(screen.getByRole('status', { name: 'Share link' })).toHaveTextContent('Link copied'))
+  })
+
+  it('says so when the link cannot be copied', async () => {
+    const user = userEvent.setup()
+    vi.mocked(getDocument).mockResolvedValue(bill('x', '123.47') as Document)
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: vi.fn(async () => { throw new Error('denied') }) } })
+    renderPage('/app/documents/x')
+    await user.click(await screen.findByRole('button', { name: 'Share' }))
+    await waitFor(() => expect(screen.getByRole('status', { name: 'Share link' })).toHaveTextContent('Could not copy the link.'))
+    expect(screen.getByRole('button', { name: 'Share' })).toBeInTheDocument()
   })
 
   it("has one h1, the document's title, which wraps to two lines on phones and truncates on desktop (plan PR 7)", async () => {

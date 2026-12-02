@@ -34,17 +34,24 @@ async function ensureDocuments(request: APIRequestContext, count = 10) {
   const listed = await (await request.get('/api/v1/documents?limit=50', { headers })).json();
   // A 1×1 PNG: the list only needs rows, not readable pages.
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
-  for (let i = listed.total ?? 0; i < count; i++) {
+  // Counts only this spec's own uploads, which no other spec deletes.
+  const own = (listed.documents ?? []).filter((doc: { title: string }) => /^phone-\d+/.test(doc.title)).length;
+  for (let i = own; i < count; i++) {
     const created = await request.post('/api/v1/documents', { headers, multipart: { file: { name: `phone-${i + 1}.png`, mimeType: 'image/png', buffer: png } } });
     expect(created.status()).toBe(201);
   }
 }
 
-/** Opens an existing document by its address, so neither a click's delay nor a stale list can race the test. */
+/** Opens one of this spec's own documents by its address, so neither a click's delay nor another spec's cleanup can race the test. */
 async function openFirstDocument(page: Page) {
   // Chosen through the API, so it is a document that exists now (other specs delete theirs as they finish).
-  const listed = await (await page.request.get('/api/v1/documents?limit=1', { headers: { Authorization: `Bearer ${token}` } })).json();
-  await page.goto(`/app/documents/${listed.documents[0].id}`);
+  const headers = { Authorization: `Bearer ${token}` };
+  const listed = await (await page.request.get('/api/v1/documents?limit=50', { headers })).json();
+  // Only this spec's own uploads: other specs delete theirs as they finish, even while this one runs.
+  let id = '';
+  for (const doc of listed.documents) if (/^phone-\d+/.test(doc.title) && (await page.request.get(`/api/v1/documents/${doc.id}`, { headers })).ok()) { id = doc.id; break; }
+  expect(id, 'an existing document').not.toBe('');
+  await page.goto(`/app/documents/${id}`);
   await page.locator('main h1').waitFor({ state: 'attached' });
   await page.getByRole('button', { name: 'Delete document' }).waitFor();
 }

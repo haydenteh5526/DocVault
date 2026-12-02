@@ -30,6 +30,11 @@ describe('deleteConversation', () => {
     await expect(deleteConversation('c1')).rejects.toThrow()
   })
 
+  it('treats a conversation that is already gone (404) as deleted', async () => {
+    vi.stubGlobal('fetch', reply(404, { detail: 'Conversation not found' }))
+    await expect(deleteConversation('c1')).resolves.toBeUndefined()
+  })
+
   it('resolves when the server deletes it', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 204 })))
     await expect(deleteConversation('c1')).resolves.toBeUndefined()
