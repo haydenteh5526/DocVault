@@ -39,6 +39,8 @@ function checkMessage(proposed: number) {
 
 export default function Dashboard() {
   const [selected, setSelected] = useState<Set<string>>(new Set())
+  // A shorter search placeholder on a phone, so it is never cut mid-word; the field keeps its full label.
+  const phone = useMediaQuery('not all and (min-width: 1024px)')
   const [creatingFolder, setCreatingFolder] = useState(false)
   const [newFolderName, setNewFolderName] = useState('')
   const [editingFolder, setEditingFolder] = useState<string | null>(null)
@@ -394,7 +396,7 @@ export default function Dashboard() {
           e.preventDefault()
           clearTimeout(titleClick.current)
           if (e.detail === 1) titleClick.current = setTimeout(() => goTo('/app/documents/' + doc.id), 300)
-        }}} onDoubleClick={e => {if(viewMode === 'grid'){e.preventDefault();clearTimeout(titleClick.current);setRenamingDoc(doc.id);setRenameValue(doc.title)}}}><span className={stacked ? 'truncate' : undefined}><Highlight text={doc.title} query={query}/></span></Link>}
+        }}} onDoubleClick={e => {if(viewMode === 'grid'){e.preventDefault();clearTimeout(titleClick.current);setRenamingDoc(doc.id);setRenameValue(doc.title)}}}><span className={stacked ? 'truncate max-lg:whitespace-normal max-lg:line-clamp-2' : undefined}><Highlight text={doc.title} query={query}/></span></Link>}
       {query && excerpts.get(doc.id) && <p className="truncate text-sm text-muted-foreground"><Highlight text={excerpts.get(doc.id)!} query={query}/></p>}
     </div>
   }
@@ -427,7 +429,7 @@ export default function Dashboard() {
     </section>}
     <div className="mb-4 flex flex-wrap items-center gap-2">
       <div className="relative min-w-[min(100%,16rem)] flex-1 max-lg:basis-full"><Search className="absolute top-3 left-3 text-muted-foreground" size={18}/>
-        <Input ref={searchRef} aria-label="Search documents" placeholder="Search by name or by what's on the page" className="pl-10" value={typedQuery} onChange={e => setTypedQuery(e.target.value)}/>
+        <Input ref={searchRef} aria-label="Search documents" placeholder={phone ? 'Search documents' : "Search by name or by what's on the page"} className="pl-10" value={typedQuery} onChange={e => setTypedQuery(e.target.value)}/>
       </div>
       <FacetFilter label="Status" options={statusOptions} selected={statusFacet} onChange={setStatusFacet}/>
       <FacetFilter label="Type" options={typeOptions} selected={typeFacet} onChange={setTypeFacet}/>

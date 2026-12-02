@@ -5,6 +5,7 @@ import { render, screen, cleanup, within, act, waitFor } from '@testing-library/
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import App from '../App'
+import { setDocBotWorking } from '../lib/docbotWorking'
 import { getDocument, getDocuments, getOverview, listConversations, type Conversation, type Document } from '../lib/api'
 import { attentionFixture, overviewFixture } from '../lib/overviewFixture'
 
@@ -39,8 +40,9 @@ function mediaAt(width: number) {
   window.matchMedia = vi.fn((query: string) => {
     const min = /min-width:\s*(\d+)px/.exec(query)
     const max = /max-width:\s*([\d.]+)px/.exec(query)
+    const matched = min ? width >= Number(min[1]) : max ? width <= Number(max[1]) : false
     return {
-      matches: min ? width >= Number(min[1]) : max ? width <= Number(max[1]) : false,
+      matches: query.startsWith('not all and') ? !matched : matched,
       media: query,
       addEventListener: vi.fn(),
       removeEventListener: vi.fn(),
@@ -318,6 +320,19 @@ describe('the desktop design on phones (plan PR 7, Revision 2)', () => {
     expect(within(bar).getByRole('button', { name: /^Account/ })).toBeInTheDocument()
   })
 
+  it("shows Working and the processing light in DocBot's phone bar while DocBot writes", async () => {
+    mediaAt(390)
+    renderShell('/app/ask')
+    await screen.findByText('Ask page')
+    const bar = document.querySelector('header.phone-navbar') as HTMLElement
+    await within(bar).findByText('All caught up')
+    act(() => setDocBotWorking(true))
+    expect(within(bar).getByText('Working')).toBeInTheDocument()
+    expect(bar.querySelector('.phone-navbar-title svg circle')).toHaveAttribute('fill', 'var(--vault-led-blue)')
+    act(() => setDocBotWorking(false))
+    expect(within(bar).getByText('All caught up')).toBeInTheDocument()
+  })
+
   it('keeps search in the top bar on every other screen', async () => {
     mediaAt(390)
     renderShell('/app/documents')
@@ -345,9 +360,11 @@ describe('the phone account sheet (plan PR 7, Task 3)', () => {
     expect(within(sheet).getByText('test@example.com')).toBeVisible()
     const sections = sheet.querySelectorAll('section')
     expect([...sections].map(section => within(section as HTMLElement).getAllByRole('button').map(b => b.textContent))).toEqual([
-      ['Profile', 'Search', 'Warranties'], ['Settings', 'Theme'], ['Log out'],
+      ['Profile', 'Search', 'Warranties'], ['Settings', 'ThemeDark'], ['Log out'],
     ])
     expect(within(sheet).getByRole('button', { name: 'Log out' })).toHaveClass('text-destructive')
+    // The Theme row says what the theme is now.
+    expect(within(sheet).getByRole('button', { name: /^Theme/ })).toHaveTextContent('Dark')
   })
 
   it('logs out from the sheet', async () => {

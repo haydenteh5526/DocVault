@@ -1,5 +1,5 @@
 import { useTransitionNavigate } from '@/lib/useTransitionNavigate'
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, useLayoutEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
@@ -13,6 +13,7 @@ import { useDocBotActivity } from '@/lib/useDocBotActivity'
 import { markState } from '@/lib/attention'
 import { Dialog, DialogContent, DialogTitle, DialogClose, DialogPortal, DialogOverlay } from '@/components/ui/dialog'
 import { useMediaQuery } from '@/lib/useMediaQuery'
+import { setDocBotWorking } from '@/lib/docbotWorking'
 import Markdown from 'react-markdown'
 import { Button } from '@/components/ui/button'
 import { AssistantActionCard } from '@/components/AssistantAction'
@@ -44,9 +45,10 @@ export default function AskAI() {
   const activity = useDocBotActivity()
   const wide = useMediaQuery('(min-width: 1280px)')
   // On a phone, Activity and Recent chats live in the top bar's slot (Revision 3).
-  const phone = useMediaQuery('(max-width: 1023.999px)')
+  const phone = useMediaQuery('not all and (min-width: 1024px)')
   const [phoneBar, setPhoneBar] = useState<HTMLElement | null>(null)
-  useEffect(() => { setPhoneBar(phone ? document.getElementById('phone-bar-slot') : null) }, [phone])
+  // Found before the first paint, so the buttons never flash in the page first.
+  useLayoutEffect(() => { setPhoneBar(phone ? document.getElementById('phone-bar-slot') : null) }, [phone])
   const [activityOpen, setActivityOpen] = useState(false)
   const [hideRail, setHideRail] = useState(false)
   const hasActivity = Boolean(activity.attention.length || activity.upcoming.length || activity.people.length)
@@ -56,6 +58,8 @@ export default function AskAI() {
   const [input, setInput] = useState('')
   const [messages, setMessages] = useState<Message[]>([])
   const [loading, setLoading] = useState(false)
+  // The phone top bar says "Working" while a reply is written, as the header does on desktop.
+  useEffect(() => { setDocBotWorking(loading); return () => setDocBotWorking(false) }, [loading])
   const [activeConversationId, setActiveConversationId] = useState<string | null>(conversationId || null)
   const [chatMenuOpen, setChatMenuOpen] = useState(false)
   const [conversationTitle, setConversationTitle] = useState('')
@@ -217,7 +221,7 @@ export default function AskAI() {
       <div className={`flex shrink-0 flex-wrap items-center gap-x-3 border-b px-4 py-2 max-lg:contents sm:px-8 lg:pr-14 ${activeConversationId && messages.length > 0 ? 'pr-12 sm:pr-14' : ''}`}>
         <span className="max-lg:hidden"><DocBotMark size={28} state={loading ? 'working' : markState(activity.led)}/></span>
         <div className="mr-auto max-lg:contents"><h1 className="font-semibold max-lg:sr-only">{ASSISTANT_NAME}</h1><small className="flex items-center gap-1.5 text-muted-foreground max-lg:hidden"><StatusLed state={loading ? 'processing' : activity.led}/>{loading ? 'Working' : activity.status}</small></div>
-        {!phoneBar && <>
+        {!phone && <>
           <button className="min-h-11 rounded-full border px-3 text-sm" aria-expanded={activityExpanded} onClick={toggleActivity}>Activity</button>
           <Link to="/app/chats" className="inline-flex min-h-11 min-w-11 items-center justify-center text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground"><History size={18} aria-hidden className="sm:hidden"/><span className="max-sm:sr-only">Recent chats</span></Link>
         </>}
@@ -302,7 +306,7 @@ export default function AskAI() {
         {messages.length === 0 && historyStatus === 'ready' && (
           <div className="flex flex-col items-center justify-center h-full text-center">
             <DocBotMark variant="full" size={72} state={markState(activity.led)}/>
-            <p className="mb-4 mt-2 flex items-center gap-1.5 text-xs text-muted-foreground"><StatusLed state={activity.led}/>{activity.status}</p>
+            <p className="mb-4 mt-2 flex items-center gap-1.5 text-xs text-muted-foreground max-lg:hidden"><StatusLed state={activity.led}/>{activity.status}</p>
 
             <h2 className="font-semibold text-xl tracking-tight text-foreground">Ask anything about your documents</h2>
             <p className="text-sm text-muted-foreground mt-2 max-w-sm leading-relaxed">

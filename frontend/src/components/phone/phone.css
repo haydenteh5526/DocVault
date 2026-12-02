@@ -1,6 +1,7 @@
 /*
  * The phone layout (below 1024 px, plan PR 7 Revision 2): the desktop design, fitted to phones.
  * AppShell sets .phone on its root. Colours, type and surfaces are the app's own tokens; only fit and motion live here.
+ * Reduced transparency needs no rule: every phone surface is opaque and nothing is blurred; the sheet's dim is a plain scrim.
  */
 .phone {
   --phone-navbar-height: calc(48px + env(safe-area-inset-top));
@@ -28,6 +29,11 @@
   padding: env(safe-area-inset-top) max(8px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
 }
 .phone .phone-navbar:has(> button:first-child) { padding-left: max(8px, env(safe-area-inset-left)); }
+/* From 640 px the pages use 32 px edges, so the bar's title lines up with them. */
+@media (min-width: 640px) {
+  .phone .phone-navbar { padding-left: max(32px, env(safe-area-inset-left)); padding-right: max(24px, env(safe-area-inset-right)); }
+  .phone .phone-navbar:has(> button:first-child) { padding-left: max(24px, env(safe-area-inset-left)); }
+}
 .phone .phone-navbar-title { display: flex; flex: 1; min-width: 0; flex-direction: column; justify-content: center; overflow: hidden; white-space: nowrap; font-size: 1rem; line-height: 1.25rem; font-weight: 600; letter-spacing: -.01em; }
 .phone .phone-navbar-trailing { display: flex; flex-shrink: 0; align-items: center; }
 .phone .phone-icon-button { display: inline-flex; min-width: 44px; min-height: 44px; align-items: center; justify-content: center; border-radius: 9999px; }
@@ -72,8 +78,8 @@
 .phone .phone-sheet-root { position: fixed; inset: 0; z-index: 100; }
 .phone .phone-sheet-dim { position: absolute; inset: 0; background: rgba(0, 0, 0, .5); }
 .phone .phone-sheet {
-  /* It runs 40 px past the bottom edge, so the spring's settle never shows a gap beneath it. */
-  position: absolute; inset-inline: 0; bottom: -40px; display: flex; flex-direction: column; overflow: hidden;
+  /* It runs 40 px past the bottom edge, so the spring's settle never shows a gap beneath it; on wide phones it stays a readable width. */
+  position: absolute; inset-inline: 0; bottom: -40px; max-width: 560px; margin-inline: auto; display: flex; flex-direction: column; overflow: hidden;
   border-radius: 16px 16px 0 0; padding-bottom: calc(env(safe-area-inset-bottom) + 40px);
   box-shadow: 0 -8px 32px rgba(0, 0, 0, .25);
   transition: transform var(--dur-slow) var(--ease-spring);
@@ -88,7 +94,11 @@
 .phone [data-motion="none"] { animation: none; transition: none; }
 .phone .phone-grabber-zone { display: flex; flex-shrink: 0; justify-content: center; padding: 8px 0 12px; touch-action: none; cursor: grab; }
 .phone .phone-grabber { width: 36px; height: 5px; border-radius: 3px; background: var(--muted-foreground); opacity: .4; }
-.phone .phone-sheet-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 16px; }
+.phone .phone-sheet-body {
+  flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 16px;
+  /* The last 24 px fade, so a list that runs on shows there is more below. */
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
+}
 @keyframes phone-sheet-in { from { transform: translateY(100%); } }
 @keyframes phone-sheet-out { to { transform: translateY(100%); } }
 @keyframes phone-fade-in { from { opacity: 0; } }

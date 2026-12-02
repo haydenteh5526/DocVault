@@ -4,6 +4,8 @@ import { TabBar } from './phone/TabBar'
 import { NavBar } from './phone/NavBar'
 import { Sheet } from './phone/Sheet'
 import { Row, Section } from './phone/GroupedList'
+import { useDocBotWorking } from '@/lib/docbotWorking'
+import { useTheme } from '@/lib/theme'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { ChevronsUpDown, FileSearch, FileText, LogOut, Search, Settings, ShieldCheck, SunMoon, Upload, UserRound } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
@@ -58,6 +60,8 @@ export function AppNav({ openSettings, openSearch }: {openSettings: () => void; 
   const profile = useQuery({queryKey:['profile'], queryFn: getProfile})
   // The same overview Documents and the bell read, so the three cannot disagree.
   const activity = useDocBotActivity()
+  const working = useDocBotWorking()
+  const { mode: themeMode } = useTheme()
   const desktop = useMediaQuery('(min-width: 1024px)')
   // The account menu belongs to the page it was opened on, so any change of page closes it.
   const [openFor, setOpenFor] = useState<string | null>(null)
@@ -112,7 +116,7 @@ export function AppNav({ openSettings, openSearch }: {openSettings: () => void; 
   const bell = <NotificationCenter/>
   if (!desktop) return <>
     {/* DocBot's page has no header row on a phone: the bar carries its name, light and status, and the page puts its own buttons in the slot (Revision 3). */}
-    <NavBar title={docBotPage ? <span className="inline-flex items-center gap-1.5">{ASSISTANT_NAME}<StatusLed state={activity.led}/></span> : titleFor(pathname)} subtitle={docBotPage ? activity.status : undefined} back={backFor(pathname)}>
+    <NavBar title={docBotPage ? <span className="inline-flex items-center gap-1.5">{ASSISTANT_NAME}<StatusLed state={working ? 'processing' : activity.led}/></span> : titleFor(pathname)} subtitle={docBotPage ? (working ? 'Working' : activity.status) : undefined} back={backFor(pathname)}>
       <div id="phone-bar-slot" className="contents"/>
       {!docBotPage && <button aria-label="Search commands" className="phone-icon-button press" onClick={openSearch}><Search size={20}/></button>}{bell}{account}
     </NavBar>
@@ -128,7 +132,7 @@ export function AppNav({ openSettings, openSearch }: {openSettings: () => void; 
       </Section>
       <Section>
         <Row icon={Settings} title="Settings" onSelect={settings}/>
-        <Row icon={SunMoon} title="Theme" onSelect={settings}/>
+        <Row icon={SunMoon} title="Theme" accessory={<span className="text-sm text-muted-foreground">{themeMode[0].toUpperCase() + themeMode.slice(1)}</span>} onSelect={settings}/>
       </Section>
       <Section><Row icon={LogOut} title="Log out" destructive onSelect={() => logOut(true)}/></Section>
     </Sheet>

@@ -198,7 +198,7 @@ describe('DocBot at /app/ask', () => {
     slot.id = 'phone-bar-slot'
     document.body.appendChild(slot)
     try {
-      window.matchMedia = vi.fn((query: string) => ({ matches: query.includes('max-width'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as unknown as typeof window.matchMedia
+      window.matchMedia = vi.fn((query: string) => ({ matches: query.startsWith('not all and'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as unknown as typeof window.matchMedia
       vi.mocked(getOverview).mockResolvedValue(overviewFixture())
       localStorage.setItem('token', 'h.' + btoa(JSON.stringify({ sub: 'owner-a' })) + '.s')
       render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -210,6 +210,17 @@ describe('DocBot at /app/ask', () => {
       expect(screen.getAllByRole('button', { name: 'Activity' })).toHaveLength(1)
       expect(screen.getByRole('heading', { level: 1, name: 'DocBot' }).closest('[class*="max-lg:contents"]')).not.toBeNull()
     } finally { slot.remove() }
+  })
+
+  it('never shows Activity or Recent chats in the page on a phone, not even on the first render', () => {
+    window.matchMedia = vi.fn((query: string) => ({ matches: query.startsWith('not all and'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as unknown as typeof window.matchMedia
+    vi.mocked(getOverview).mockResolvedValue(overviewFixture())
+    localStorage.setItem('token', 'h.' + btoa(JSON.stringify({ sub: 'owner-a' })) + '.s')
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <AuthProvider><MemoryRouter initialEntries={['/app/ask']}><AskAI /></MemoryRouter></AuthProvider>
+    </QueryClientProvider>)
+    expect(screen.queryByRole('button', { name: 'Activity' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Recent chats' })).toBeNull()
   })
 
   it('offers suggestions above the composer while the thread is empty; a tap only fills the field (plan PR 7)', async () => {
