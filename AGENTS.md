@@ -20,7 +20,7 @@
 - Merge rule: merge with a merge commit pinned to the reviewed head SHA (`gh pr merge <n> --merge --match-head-commit <sha>`) only when all hold:
   - The Reviewer's verdict on that exact head commit is `APPROVE`, nothing suspected is unresolved, and every earlier finding is recorded in the description as fixed or left by the owner's decision.
   - `backend`, `frontend`, `mobile` and `e2e` are green on that commit, and the PR is open, mergeable and current with `main`.
-  - For a UI change, the Design reviewer's latest verdict is `APPROVE`, or every finding is recorded in the description as fixed or left by the owner's decision.
+  - For a UI change, the Design reviewer's latest verdict, given on proof captured from the current UI (re-run it after any UI change), is `APPROVE`, or every finding is recorded in the description as fixed or left by the owner's decision.
   - The description, commits and branch name carry no tool or AI attribution.
   - Nothing else changes: no force-push, no issue closing, no branch deletion.
 - Record the Reviewer's full report in the PR description, with what was fixed and what was left. For a UI change, record the Design reviewer's full report beside it in the same way.
@@ -59,11 +59,11 @@ Check `/health/ready` first, and use disposable `DATABASE_URL` and storage setti
   - Save timestamped frame strips from each recording next to it.
   - Run `design-reviewer` with the plan, the proof table, the screenshots and the frame strips.
   - Show the owner the screenshots, a short table of what each one proves, and the design reviewer's full report unedited. The owner decides which findings to fix.
-- **Proof table:** each row gives the screenshot's local path, its viewport and what it proves.
+- **Proof table:** each row gives a screenshot's, recording's or frame strip's local path, its viewport and what it proves. A motion change lists each recording and its frame strip.
   - Put the table in the drafted PR description, and pass it to the Reviewer and the Design reviewer as part of the hand-off.
   - Keep it in the PR description once the PR is open.
 - **Repo hygiene:**
-  - Save verification screenshots under `evaluation/visual-proof/<branch>/`, which is ignored by Git.
+  - Save verification screenshots, recordings and frame strips under `evaluation/visual-proof/<branch>/`, which is ignored by Git.
   - A plan may name another folder only if it also adds that folder to `.gitignore`.
   - Commit screenshots only when the plan explicitly lists them as tracked evaluation assets.
-- **Review gate:** for a UI change, the Reviewer checks the proof table against the diff and confirms each listed file exists on disk. It reports a missing table, a missing file or an uncovered screen or state as a finding.
+- **Review gate:** for a UI change, the Reviewer checks the proof table against the diff and confirms each listed file exists on disk. It reports a missing table, a missing file (screenshot, recording or frame strip) or an uncovered screen, state or animated flow as a finding.
