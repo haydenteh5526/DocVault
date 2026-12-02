@@ -242,7 +242,7 @@ export default function DocumentDetail() {
                 <FolderOpen size={16} className="text-amber-600" />
               </div>
               <p className="text-sm flex-1 text-amber-900/80 dark:text-amber-200/80">AI suggests moving this to <span className="font-semibold text-amber-900 dark:text-amber-200">{doc.document_type}</span></p>
-              <Button size="sm" className="shrink-0 h-8 text-xs bg-amber-500 hover:bg-amber-600 text-white border-0 shadow-sm" onClick={async () => {
+              <Button size="sm" className="shrink-0 h-8 text-xs bg-amber-500 hover:bg-amber-400 text-amber-950 border-0 shadow-sm" onClick={async () => {
                 const { createCategory, moveToCategory, getCategories } = await import('@/lib/api')
                 const cats = await getCategories()
                 let cat = cats.find((c: { name: string }) => c.name === doc.document_type)
@@ -250,7 +250,7 @@ export default function DocumentDetail() {
                 await moveToCategory(doc.id, cat.id)
                 setDoc({ ...doc, category_id: cat.id })
               }}>Move</Button>
-              <Button size="sm" variant="ghost" className="shrink-0 h-8 text-xs text-amber-700/60 hover:text-amber-700 hover:bg-amber-500/10" onClick={() => setDoc({ ...doc, document_type: null })}>Dismiss</Button>
+              <Button size="sm" variant="ghost" className="shrink-0 h-8 text-xs text-amber-800 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-200 hover:bg-amber-500/10" onClick={() => setDoc({ ...doc, document_type: null })}>Dismiss</Button>
             </div>
           )}
 
