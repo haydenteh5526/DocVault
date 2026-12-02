@@ -12,16 +12,18 @@
 | Role | Where | Does | Must not |
 | --- | --- | --- | --- |
 | Architect | Root checkout. Ephemeral session (Opus, medium effort; high only for complex architecture), archived once you approve the plan. | Turns an issue's acceptance checks into one plan in `specs/plans/`: files, names, signatures, exact copy, tests, owner decisions. Keeps each plan to one PR (about 250 lines max) and splits large redesigns into sequenced plans. Commits the plan on the feature branch and waits for approval. | Change application code, commit to `main`, or start Build sessions. |
-| Build / Issue / Redesign | Its own top-level worktree, cut from the branch holding the approved plan (Sonnet, medium effort). | Builds test first and runs the local gates. For a UI change, captures and shows the [visual proof](#uiux-visual-proof). Calls `reviewer`, or `reviewer-deep` for auth or ownership, reminder-approval safety and DB migrations. Shows the owner the full report, applies only approved fixes, opens the PR. After the owner approves, merges only under the merge rule below, then archives the worktree. | Add scope, change the plan's decisions, filter the report, or merge unapproved. |
+| Build / Issue / Redesign | Its own top-level worktree, cut from the branch holding the approved plan (Sonnet, medium effort). | Builds test first and runs the local gates. For a UI change, captures the [visual proof](#uiux-visual-proof), runs `design-reviewer` on it and shows the owner its full report. Calls `reviewer`, or `reviewer-deep` for auth or ownership, reminder-approval safety and DB migrations. Shows the owner the full report, applies only approved fixes, opens the PR. After the owner approves, merges only under the merge rule below, then archives the worktree. | Add scope, change the plan's decisions, filter the report, or merge unapproved. |
 | Reviewer | Read-only subagent (`reviewer` or `reviewer-deep`) with fresh context. | Checks the diff against the plan, the issue's acceptance checks, `gh pr checks` and, for a UI change, the visual proof. Reports findings by severity with file, line and failure scenario, then `APPROVE` or `CHANGES_REQUESTED`. | Edit code, push, comment, merge, or re-run full local suites. |
+| Design reviewer | Read-only subagent (`design-reviewer`) with fresh context. | Judges every screenshot and the frame strips from each recording against the plan, the design system and a premium product bar: layout, hierarchy, accessibility as seen, and motion. Reports findings by severity and gaps in the proof table, then `APPROVE` or `CHANGES_REQUESTED`. | Edit code, capture proof, push, comment, merge, or suggest copying another product's layout or branding. |
 
 - The owner approves the plan, decides which findings to fix and approves the merge.
 - Merge rule: merge with a merge commit pinned to the reviewed head SHA (`gh pr merge <n> --merge --match-head-commit <sha>`) only when all hold:
   - The Reviewer's verdict on that exact head commit is `APPROVE`, nothing suspected is unresolved, and every earlier finding is recorded in the description as fixed or left by the owner's decision.
   - `backend`, `frontend`, `mobile` and `e2e` are green on that commit, and the PR is open, mergeable and current with `main`.
+  - For a UI change, the Design reviewer's latest verdict, given on proof captured from the current UI (re-run it after any UI change), is `APPROVE`, or every finding is recorded in the description as fixed or left by the owner's decision.
   - The description, commits and branch name carry no tool or AI attribution.
   - Nothing else changes: no force-push, no issue closing, no branch deletion.
-- Record the Reviewer's full report in the PR description, with what was fixed and what was left.
+- Record the Reviewer's full report in the PR description, with what was fixed and what was left. For a UI change, record the Design reviewer's full report beside it in the same way.
 - A plan that proves wrong or ambiguous goes back to the Architect. Do not improvise around it.
 - Freeze any evaluation protocol in a commit before the first measured run, and keep failed runs in the record.
 - Rename a tool-generated branch to a descriptive project name before opening its PR.
@@ -51,12 +53,17 @@ Check `/health/ready` first, and use disposable `DATABASE_URL` and storage setti
 - **Capture before asking to push or open a PR:**
   - Use a headless Playwright script against a disposable local stack: `chromium.launch({ headless: true })` from `@playwright/test`. Never `channel: 'chrome'`, never `headless: false`, never the Playwright MCP plugin, never the owner's Chrome.
   - Cover every modified screen, flow and key state (for example default, active, toast, error, empty and populated) at desktop `1366×768` and mobile `390×844`.
-- **Inspect, then show:** view every image first and fix any layout, overflow or contrast defect. Then show the screenshots in the chat with a short table of what each one proves.
-- **Proof table:** each row gives the screenshot's local path, its viewport and what it proves.
-  - Put the table in the drafted PR description, and pass it to the Reviewer as part of the hand-off.
+  - For a change that adds or alters motion, also record short headless clips (`recordVideo`, `390×844`) of each animated flow.
+- **Inspect, design-review, then show:**
+  - View every image first and fix any layout, overflow or contrast defect yourself.
+  - Save timestamped frame strips from each recording next to it.
+  - Run `design-reviewer` with the plan, the proof table, the screenshots and the frame strips.
+  - Show the owner the screenshots, a short table of what each one proves, and the design reviewer's full report unedited. The owner decides which findings to fix.
+- **Proof table:** each row gives a screenshot's, recording's or frame strip's local path, its viewport and what it proves. A motion change lists each recording and its frame strip.
+  - Put the table in the drafted PR description, and pass it to the Reviewer and the Design reviewer as part of the hand-off.
   - Keep it in the PR description once the PR is open.
 - **Repo hygiene:**
-  - Save verification screenshots under `evaluation/visual-proof/<branch>/`, which is ignored by Git.
+  - Save verification screenshots, recordings and frame strips under `evaluation/visual-proof/<branch>/`, which is ignored by Git.
   - A plan may name another folder only if it also adds that folder to `.gitignore`.
   - Commit screenshots only when the plan explicitly lists them as tracked evaluation assets.
-- **Review gate:** for a UI change, the Reviewer checks the proof table against the diff and confirms each listed file exists on disk. It reports a missing table, a missing file or an uncovered screen or state as a finding.
+- **Review gate:** for a UI change, the Reviewer checks the proof table against the diff and confirms each listed file exists on disk. It reports a missing table, a missing file (screenshot, recording or frame strip) or an uncovered screen, state or animated flow as a finding.
