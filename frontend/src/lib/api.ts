@@ -628,6 +628,7 @@ export async function toggleFavourite(id: string): Promise<{ is_favourite: boole
 
 export async function shareDocument(id: string, expiresHours = 24): Promise<{ share_url: string; expires_in_hours: number }> {
   const res = await authorizedFetch(`${BASE}/documents/${id}/share?expires_hours=${expiresHours}`)
+  if (!res.ok) throw await apiErrorFrom(res, 'Could not create a share link')
   return res.json()
 }
 

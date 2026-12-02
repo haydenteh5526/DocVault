@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, afterEach, vi } from 'vitest'
-import { deleteConversation, detailMessage, forgotPassword, loginUser, renameDocument, resetPassword, verify2FA } from './api'
+import { deleteConversation, shareDocument, detailMessage, forgotPassword, loginUser, renameDocument, resetPassword, verify2FA } from './api'
 
 function reply(status: number, body: unknown) {
   return vi.fn().mockResolvedValue(
@@ -38,6 +38,18 @@ describe('deleteConversation', () => {
   it('resolves when the server deletes it', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 204 })))
     await expect(deleteConversation('c1')).resolves.toBeUndefined()
+  })
+})
+
+describe('shareDocument', () => {
+  it('throws when the server will not create the link, so nothing is copied and the page says so', async () => {
+    vi.stubGlobal('fetch', reply(500, {}))
+    await expect(shareDocument('d1')).rejects.toThrow()
+  })
+
+  it('returns the link when the server creates it', async () => {
+    vi.stubGlobal('fetch', reply(200, { share_url: 'https://example.test/s/abc', expires_in_hours: 24 }))
+    await expect(shareDocument('d1')).resolves.toMatchObject({ share_url: 'https://example.test/s/abc' })
   })
 })
 
