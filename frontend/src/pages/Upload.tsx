@@ -80,7 +80,7 @@ export default function UploadPage() {
   }
 
   return <div className="mx-auto h-full max-w-3xl overflow-y-auto px-4 py-6 sm:px-8 sm:py-9">
-    <h1 className="text-2xl font-semibold tracking-tight lg:text-3xl">Upload Documents</h1>
+    <h1 className="text-2xl font-semibold tracking-tight max-lg:sr-only lg:text-3xl">Upload Documents</h1>
     <p className="mt-2 text-sm text-muted-foreground">Drag multiple files or choose from your device</p>
     {!finished && <section className={'mt-6 rounded-lg border-2 border-dashed px-4 py-10 text-center ' + (dragging ? 'border-primary bg-muted' : 'border-input')}
       onDragOver={e => {e.preventDefault();setDragging(true)}} onDragLeave={() => setDragging(false)}

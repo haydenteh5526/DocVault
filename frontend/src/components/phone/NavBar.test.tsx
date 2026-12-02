@@ -36,9 +36,14 @@ describe('NavBar', () => {
     const bar = screen.getByText('Document').closest('header')!
     expect(bar).toHaveClass('phone-navbar', 'bg-background', 'border-b')
     // The page's own heading names the screen for assistive technology.
-    expect(screen.getByText('Document')).toHaveAttribute('aria-hidden', 'true')
+    expect(screen.getByText('Document').closest('.phone-navbar-title')).toHaveAttribute('aria-hidden', 'true')
     expect(screen.getByRole('button', { name: 'Back to Documents' })).toHaveClass('press')
     expect(screen.getByRole('button', { name: 'Bell' })).toBeInTheDocument()
+  })
+
+  it('shows a small truncating second line when given one', () => {
+    render(<MemoryRouter><NavBar title="DocBot" subtitle="1 needs your yes"/></MemoryRouter>)
+    expect(screen.getByText('1 needs your yes')).toHaveClass('truncate', 'text-xs', 'text-muted-foreground')
   })
 
   it('shows no back button on a root screen', () => {

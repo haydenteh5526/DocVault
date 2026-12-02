@@ -51,6 +51,8 @@ describe('the theme colour is white (R-D, R-E)', () => {
     expect(html).toMatch(/<meta name="theme-color" media="\(prefers-color-scheme: light\)" content="#FFFFFF"\s*\/?>/)
     expect(html).toMatch(/<meta name="theme-color" media="\(prefers-color-scheme: dark\)" content="#0A0A0B"\s*\/?>/)
     expect(html).toContain('viewport-fit=cover, interactive-widget=resizes-content')
+    // The default status bar (plan PR 7 Revision 3): black-translucent would cover the public pages in a home-screen install.
+    expect(html).not.toContain('apple-mobile-web-app-status-bar-style')
   })
 
   it('is #FFFFFF in the manifest, which still points at /favicon.svg', () => {

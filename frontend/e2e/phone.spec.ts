@@ -16,7 +16,14 @@ let token = '';
 
 async function signInOnce(request: APIRequestContext) {
   if (token) return;
-  const response = await request.post('/api/v1/auth/login', { data: { email: process.env.E2E_EMAIL, password: process.env.E2E_PASSWORD } });
+  const signIn = () => request.post('/api/v1/auth/login', { data: { email: process.env.E2E_EMAIL, password: process.env.E2E_PASSWORD } });
+  let response = await signIn();
+  // The API allows 10 sign-ins a minute; a full browser run can use them up, so wait it out once.
+  if (response.status() === 429) {
+    test.info().setTimeout(test.info().timeout + 75_000);
+    await new Promise(r => setTimeout(r, (Number(response.headers()['retry-after']) || 61) * 1000));
+    response = await signIn();
+  }
   expect(response.status(), 'sign-in').toBe(200);
   token = (await response.json()).access_token;
 }
@@ -31,6 +38,15 @@ async function ensureDocuments(request: APIRequestContext, count = 10) {
     const created = await request.post('/api/v1/documents', { headers, multipart: { file: { name: `phone-${i + 1}.png`, mimeType: 'image/png', buffer: png } } });
     expect(created.status()).toBe(201);
   }
+}
+
+/** Opens an existing document by its address, so neither a click's delay nor a stale list can race the test. */
+async function openFirstDocument(page: Page) {
+  // Chosen through the API, so it is a document that exists now (other specs delete theirs as they finish).
+  const listed = await (await page.request.get('/api/v1/documents?limit=1', { headers: { Authorization: `Bearer ${token}` } })).json();
+  await page.goto(`/app/documents/${listed.documents[0].id}`);
+  await page.locator('main h1').waitFor({ state: 'attached' });
+  await page.getByRole('button', { name: 'Delete document' }).waitFor();
 }
 
 async function open(page: Page, path: string) {
@@ -109,7 +125,7 @@ for (const phone of phones) {
       const sheet = page.getByRole('dialog', { name: 'Account' });
       await expect(sheet).toBeVisible();
       await page.waitForTimeout(400);
-      const small = await page.evaluate(() => [...document.querySelectorAll('header.phone-navbar button, nav.phone-tabbar button, [role="dialog"] button')]
+      const small = await page.evaluate(() => [...document.querySelectorAll('header.phone-navbar :is(button, a[href]), nav.phone-tabbar button, [role="dialog"] button')]
         .map(el => ({ name: el.getAttribute('aria-label') || el.textContent, box: el.getBoundingClientRect() }))
         .filter(({ box }) => box.width < 44 || box.height < 44)
         .map(({ name, box }) => `${name} ${Math.round(box.width)}×${Math.round(box.height)}`));
@@ -138,14 +154,34 @@ for (const phone of phones) {
       await expect(page).toHaveURL(/\/app\/upload$/);
     });
 
-    test('the top bar is compact and titled, and each page keeps its own h1', async ({ page }) => {
-      await open(page, '/app/documents');
-      const bar = page.locator('header.phone-navbar');
-      await expect(bar.locator('.phone-navbar-title')).toHaveText('Documents');
-      expect((await bar.boundingBox())!.height).toBeLessThanOrEqual(49);
-      await expect(page.locator('h1')).toHaveCount(1);
-      await expect(page.getByRole('heading', { level: 1, name: 'Documents' })).toHaveCSS('font-size', '24px');
+    test('one visible title per screen: the top bar shows it, and the one h1 is read out but not shown', async ({ page }) => {
+      for (const [path, title, h1] of [['/app/documents', 'Documents', 'Documents'], ['/app/upload', 'Upload', 'Upload Documents'], ['/app/ask', 'DocBot', 'DocBot']]) {
+        await open(page, path);
+        const bar = page.locator('header.phone-navbar');
+        await expect(bar.locator('.phone-navbar-title')).toContainText(title);
+        expect((await bar.boundingBox())!.height).toBeLessThanOrEqual(49);
+        await expect(page.locator('h1')).toHaveCount(1);
+        await expect(page.getByRole('heading', { level: 1, name: h1 })).toHaveCSS('width', '1px');
+        const repeats = page.locator('main').getByText(title, { exact: true });
+        for (const el of await repeats.all()) expect(await el.evaluate(e => e.getBoundingClientRect().width > 1 && e.closest('.sr-only, [class*="sr-only"]') === null), `${path}: visible "${title}" in the page`).toBe(false);
+      }
       await expect(page.locator('body')).toHaveCSS('font-family', /Geist/);
+    });
+
+    test("DocBot's top bar carries its status, Activity, Recent chats, the bell and account, and no search", async ({ page }) => {
+      await open(page, '/app/ask');
+      const bar = page.locator('header.phone-navbar');
+      await expect(bar.locator('.phone-navbar-title .text-xs')).toHaveText(/\S/);
+      await expect(bar.getByRole('button', { name: 'Activity' })).toBeVisible();
+      await expect(bar.getByRole('link', { name: 'Recent chats' })).toBeVisible();
+      await expect(bar.getByRole('button', { name: /^Notifications/ })).toBeVisible();
+      await expect(bar.getByRole('button', { name: /^Account/ })).toBeVisible();
+      await expect(bar.getByRole('button', { name: 'Search commands' })).toHaveCount(0);
+      await page.setViewportSize({ width: 320, height: 700 });
+      const title = (await bar.locator('.phone-navbar-title').boundingBox())!;
+      expect(title.width).toBeGreaterThan(90);
+      await page.goto('/app/documents');
+      await expect(page.locator('header.phone-navbar').getByRole('button', { name: 'Search commands' })).toBeVisible();
     });
 
     test('a downward flick on the grabber dismisses the sheet', async ({ page }) => {
@@ -185,9 +221,7 @@ for (const phone of phones) {
       await page.goto('/app/ask');
       await page.getByPlaceholder('Message DocBot').waitFor();
       await expectAxeClean(page);
-      await page.goto('/app/documents');
-      await page.locator('a[href^="/app/documents/"]').first().click();
-      await page.getByRole('button', { name: 'Delete document' }).waitFor();
+      await openFirstDocument(page);
       await expectAxeClean(page);
     });
 
@@ -198,9 +232,7 @@ for (const phone of phones) {
         await page.waitForTimeout(300);
         expect(await smallTargets(page), path).toEqual([]);
       }
-      await page.goto('/app/documents');
-      await page.locator('a[href^="/app/documents/"]').first().click();
-      await page.getByRole('button', { name: 'Delete document' }).waitFor();
+      await openFirstDocument(page);
       expect(await smallTargets(page), 'document page').toEqual([]);
     });
 

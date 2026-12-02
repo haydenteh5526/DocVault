@@ -1,8 +1,9 @@
 import { useTransitionNavigate } from '@/lib/useTransitionNavigate'
 import { useState, useRef, useEffect } from 'react'
+import { createPortal } from 'react-dom'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
-import { Send, Plus, History, FileText, MoreVertical, Pin, Pencil, Trash2 } from 'lucide-react'
+import { Send, Plus, History, FileText, MoreVertical, Pin, Pencil, Trash2, Activity as ActivityIcon } from 'lucide-react'
 import { useAuth } from '@/lib/auth'
 import { DocBotMark } from '@/components/DocBotMark'
 import { StatusLed } from '@/components/vault/StatusLed'
@@ -42,6 +43,10 @@ export default function AskAI() {
   const skipRestore = useRef(Boolean(handedQuestion))
   const activity = useDocBotActivity()
   const wide = useMediaQuery('(min-width: 1280px)')
+  // On a phone, Activity and Recent chats live in the top bar's slot (Revision 3).
+  const phone = useMediaQuery('(max-width: 1023.999px)')
+  const [phoneBar, setPhoneBar] = useState<HTMLElement | null>(null)
+  useEffect(() => { setPhoneBar(phone ? document.getElementById('phone-bar-slot') : null) }, [phone])
   const [activityOpen, setActivityOpen] = useState(false)
   const [hideRail, setHideRail] = useState(false)
   const hasActivity = Boolean(activity.attention.length || activity.upcoming.length || activity.people.length)
@@ -201,16 +206,26 @@ export default function AskAI() {
     }
   }
 
+  const activityExpanded = wide && hasActivity ? !hideRail : activityOpen
+  const toggleActivity = () => wide && hasActivity ? setHideRail(!hideRail) : setActivityOpen(true)
+
   return (
     <div className="flex h-full min-w-0">
     <div className="flex min-w-0 flex-1 flex-col h-full overflow-hidden relative">
       {/* Room for the conversation menu only when it shows; desktop keeps its space either way. */}
-      <div className={`flex shrink-0 flex-wrap items-center gap-x-3 border-b px-4 py-2 sm:px-8 lg:pr-14 ${activeConversationId && messages.length > 0 ? 'pr-12 sm:pr-14' : ''}`}>
-        <DocBotMark size={28} state={loading ? 'working' : markState(activity.led)}/>
-        <div className="mr-auto"><h1 className="font-semibold">{ASSISTANT_NAME}</h1><small className="flex items-center gap-1.5 text-muted-foreground"><StatusLed state={loading ? 'processing' : activity.led}/>{loading ? 'Working' : activity.status}</small></div>
-        <button className="min-h-11 rounded-full border px-3 text-sm" aria-expanded={wide && hasActivity ? !hideRail : activityOpen} onClick={() => wide && hasActivity ? setHideRail(!hideRail) : setActivityOpen(true)}>Activity</button>
-        <Link to="/app/chats" className="inline-flex min-h-11 min-w-11 items-center justify-center text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground"><History size={18} aria-hidden className="sm:hidden"/><span className="max-sm:sr-only">Recent chats</span></Link>
+      {/* On a phone the top bar carries this header (Revision 3): the row folds away, its h1 stays for assistive technology, and its buttons move to the bar. */}
+      <div className={`flex shrink-0 flex-wrap items-center gap-x-3 border-b px-4 py-2 max-lg:contents sm:px-8 lg:pr-14 ${activeConversationId && messages.length > 0 ? 'pr-12 sm:pr-14' : ''}`}>
+        <span className="max-lg:hidden"><DocBotMark size={28} state={loading ? 'working' : markState(activity.led)}/></span>
+        <div className="mr-auto max-lg:contents"><h1 className="font-semibold max-lg:sr-only">{ASSISTANT_NAME}</h1><small className="flex items-center gap-1.5 text-muted-foreground max-lg:hidden"><StatusLed state={loading ? 'processing' : activity.led}/>{loading ? 'Working' : activity.status}</small></div>
+        {!phoneBar && <>
+          <button className="min-h-11 rounded-full border px-3 text-sm" aria-expanded={activityExpanded} onClick={toggleActivity}>Activity</button>
+          <Link to="/app/chats" className="inline-flex min-h-11 min-w-11 items-center justify-center text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground"><History size={18} aria-hidden className="sm:hidden"/><span className="max-sm:sr-only">Recent chats</span></Link>
+        </>}
       </div>
+      {phoneBar && createPortal(<>
+        <button className="phone-icon-button press" aria-label="Activity" aria-expanded={activityExpanded} onClick={toggleActivity}><ActivityIcon size={20} aria-hidden/></button>
+        <Link to="/app/chats" className="phone-icon-button press" aria-label="Recent chats"><History size={20} aria-hidden/></Link>
+      </>, phoneBar)}
       {/* Top-right 3-dot menu for active conversation */}
       {activeConversationId && messages.length > 0 && (
         <div className="absolute top-3 right-4 z-20">

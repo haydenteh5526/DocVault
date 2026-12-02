@@ -28,9 +28,9 @@
   padding: env(safe-area-inset-top) max(8px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
 }
 .phone .phone-navbar:has(> button:first-child) { padding-left: max(8px, env(safe-area-inset-left)); }
-.phone .phone-navbar-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1rem; font-weight: 600; letter-spacing: -.01em; }
+.phone .phone-navbar-title { display: flex; flex: 1; min-width: 0; flex-direction: column; justify-content: center; overflow: hidden; white-space: nowrap; font-size: 1rem; line-height: 1.25rem; font-weight: 600; letter-spacing: -.01em; }
 .phone .phone-navbar-trailing { display: flex; flex-shrink: 0; align-items: center; }
-.phone .phone-icon-button { display: inline-flex; align-items: center; justify-content: center; border-radius: 9999px; }
+.phone .phone-icon-button { display: inline-flex; min-width: 44px; min-height: 44px; align-items: center; justify-content: center; border-radius: 9999px; }
 .phone .phone-avatar { display: flex; width: 28px; height: 28px; align-items: center; justify-content: center; border-radius: 9999px; background: var(--muted); color: var(--foreground); }
 
 /* The bottom menu. */

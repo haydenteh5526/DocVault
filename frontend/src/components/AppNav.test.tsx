@@ -304,6 +304,27 @@ describe('the desktop design on phones (plan PR 7, Revision 2)', () => {
     expect(shell.getAttribute('style')).toBeNull()
   })
 
+  it("carries DocBot's header in the phone top bar: name, light and status, the page's slot, the bell and account, and no search (Revision 3)", async () => {
+    mediaAt(390)
+    renderShell('/app/ask')
+    await screen.findByText('Ask page')
+    const bar = document.querySelector('header.phone-navbar') as HTMLElement
+    expect(within(bar).getByText('DocBot')).toBeInTheDocument()
+    expect(await within(bar).findByText('All caught up')).toHaveClass('truncate')
+    expect(bar.querySelector('[data-part="led-tick"]')).toBeInTheDocument()
+    expect(bar.querySelector('#phone-bar-slot')).toBeInTheDocument()
+    expect(within(bar).queryByRole('button', { name: 'Search commands' })).toBeNull()
+    expect(within(bar).getByRole('button', { name: /^Notifications/ })).toBeInTheDocument()
+    expect(within(bar).getByRole('button', { name: /^Account/ })).toBeInTheDocument()
+  })
+
+  it('keeps search in the top bar on every other screen', async () => {
+    mediaAt(390)
+    renderShell('/app/documents')
+    await screen.findByText('Documents page')
+    expect(within(document.querySelector('header.phone-navbar') as HTMLElement).getByRole('button', { name: 'Search commands' })).toBeInTheDocument()
+  })
+
   it("titles the top bar with the page's name", async () => {
     mediaAt(390)
     renderShell('/app/upload')

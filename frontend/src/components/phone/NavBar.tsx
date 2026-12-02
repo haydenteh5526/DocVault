@@ -3,8 +3,9 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { ChevronLeft } from 'lucide-react'
 
 /** The phone's compact top bar: a back button on pushed screens, the page title, then trailing buttons. */
-export function NavBar({ title, back, children }: {
-  title: string
+export function NavBar({ title, subtitle, back, children }: {
+  title: ReactNode
+  subtitle?: ReactNode
   back?: { label: string; parent: string }
   children?: ReactNode
 }) {
@@ -15,7 +16,10 @@ export function NavBar({ title, back, children }: {
   return <header className="phone-navbar border-b bg-background">
     {back && <button className="phone-icon-button press -ml-2 text-foreground" aria-label={`Back to ${back.label}`} onClick={goBack}><ChevronLeft size={24} strokeWidth={1.75} aria-hidden/></button>}
     {/* The page's own heading is the accessible one. */}
-    <span className="phone-navbar-title" aria-hidden="true">{title}</span>
+    <span className="phone-navbar-title" aria-hidden="true">
+      <span className="flex min-w-0 items-center gap-1.5"><span className="truncate">{title}</span></span>
+      {subtitle && <span className="block truncate text-xs font-normal text-muted-foreground">{subtitle}</span>}
+    </span>
     <div className="phone-navbar-trailing">{children}</div>
   </header>
 }

@@ -107,11 +107,14 @@ export function AppNav({ openSettings, openSearch }: {openSettings: () => void; 
   const isCurrent = (path: string) => path === '/app'
     ? pathname === '/app' || pathname === '/app/' || pathname === '/app/ask' || pathname.startsWith('/app/ask/')
     : pathname === path || pathname.startsWith(path + '/')
+  const docBotPage = isCurrent('/app')
   const brand = <button aria-label="DocVault" onClick={() => go('/app')}><Wordmark /></button>
   const bell = <NotificationCenter/>
   if (!desktop) return <>
-    <NavBar title={titleFor(pathname)} back={backFor(pathname)}>
-      <button aria-label="Search commands" className="phone-icon-button press" onClick={openSearch}><Search size={20}/></button>{bell}{account}
+    {/* DocBot's page has no header row on a phone: the bar carries its name, light and status, and the page puts its own buttons in the slot (Revision 3). */}
+    <NavBar title={docBotPage ? <>{ASSISTANT_NAME} <StatusLed state={activity.led}/></> : titleFor(pathname)} subtitle={docBotPage ? activity.status : undefined} back={backFor(pathname)}>
+      <div id="phone-bar-slot" className="contents"/>
+      {!docBotPage && <button aria-label="Search commands" className="phone-icon-button press" onClick={openSearch}><Search size={20}/></button>}{bell}{account}
     </NavBar>
     <TabBar items={primary} isCurrent={isCurrent} go={go} activity={activity}/>
     <Sheet open={open} onClose={() => setOpen(false)} label="Account">
