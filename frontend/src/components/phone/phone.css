@@ -87,6 +87,8 @@
   transition: transform var(--dur-slow) var(--ease-spring);
 }
 .phone .phone-sheet-medium { height: calc(40px + max(50dvh, min(480px, calc(100dvh - env(safe-area-inset-top) - 10px)))); }
+/* Fit: as tall as its content, never taller than medium, scrolling past that (Revision 5). */
+.phone .phone-sheet-fit { height: auto; max-height: calc(40px + max(50dvh, min(480px, calc(100dvh - env(safe-area-inset-top) - 10px)))); }
 .phone .phone-sheet-large { height: calc(40px + 100dvh - env(safe-area-inset-top) - 10px); }
 .phone .phone-sheet[data-dragging] { transition: none; }
 .phone .phone-sheet[data-motion="spring"] { animation: phone-sheet-in var(--dur-slow) var(--ease-spring); }

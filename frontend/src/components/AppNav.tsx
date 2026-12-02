@@ -121,7 +121,7 @@ export function AppNav({ openSettings, openSearch }: {openSettings: () => void; 
       {!docBotPage && <button aria-label="Search commands" className="phone-icon-button press" onClick={openSearch}><Search size={20}/></button>}{bell}{account}
     </NavBar>
     <TabBar items={primary} isCurrent={isCurrent} go={go} activity={activity}/>
-    <Sheet open={open} onClose={() => setOpen(false)} label="Account">
+    <Sheet open={open} onClose={() => setOpen(false)} label="Account" detent="fit">
       <div className="mb-6 flex items-center gap-3 px-4">
         <span className="phone-avatar size-11 shrink-0"><UserRound size={22} aria-hidden/></span>
         <span className="min-w-0"><span className="block truncate font-semibold tracking-tight">{accountName}</span>{profile.data?.email && <span className="block truncate text-sm text-muted-foreground">{profile.data.email}</span>}</span>

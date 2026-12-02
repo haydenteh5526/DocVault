@@ -133,6 +133,13 @@ describe('Sheet', () => {
     expect(dialog).toHaveAttribute('data-motion', 'none')
   })
 
+  it("fits its content with detent 'fit', capped at the medium height (Revision 5)", () => {
+    render(<Sheet open onClose={() => {}} label="More" detent="fit"><button>Activity</button></Sheet>)
+    const dialog = screen.getByRole('dialog', { name: 'More' })
+    expect(dialog).toHaveClass('phone-sheet-fit')
+    expect(dialog).not.toHaveClass('phone-sheet-medium')
+  })
+
   it('rises on the spring otherwise, on the popover surface', async () => {
     const { dialog } = await openSheet()
     expect(dialog).toHaveAttribute('data-motion', 'spring')

@@ -8,7 +8,7 @@ import { useAuth } from '@/lib/auth'
 import { DocBotMark } from '@/components/DocBotMark'
 import { StatusLed } from '@/components/vault/StatusLed'
 import { DocBotActivity } from '@/components/DocBotActivity'
-import { ASSISTANT_NAME } from '@/lib/assistant'
+import { ASSISTANT_NAME, CONFIRM_DELETE_CONVERSATION } from '@/lib/assistant'
 import { useDocBotActivity } from '@/lib/useDocBotActivity'
 import { markState } from '@/lib/attention'
 import { Dialog, DialogContent, DialogTitle, DialogClose, DialogPortal, DialogOverlay } from '@/components/ui/dialog'
@@ -230,6 +230,7 @@ export default function AskAI() {
   }
   async function deleteCurrent() {
     if (!activeConversationId) return
+    if (!window.confirm(CONFIRM_DELETE_CONVERSATION)) return
     await deleteConversation(activeConversationId)
     if (homeKey) sessionStorage.removeItem(homeKey)
     // /app and /app/ask keep their URL, so reset the page here rather than relying on a navigation (review M1).
@@ -426,7 +427,7 @@ export default function AskAI() {
       </div>
     </div>
     {wide && hasActivity && !hideRail && <aside aria-label="Activity" className="w-72 overflow-auto border-l p-5"><DocBotActivity activity={activity}/></aside>}
-    {phone && <Sheet open={moreOpen} onClose={() => setMoreOpen(false)} label="More">
+    {phone && <Sheet open={moreOpen} onClose={() => setMoreOpen(false)} label="More" detent="fit">
       {hasConversation && <Section header="This conversation">
         <Row icon={Pin} title={isPinned ? 'Unpin' : 'Pin conversation'} onSelect={fromSheet(pinCurrent)}/>
         <Row icon={Pencil} title="Rename" onSelect={fromSheet(renameCurrent)}/>

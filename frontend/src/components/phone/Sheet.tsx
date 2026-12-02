@@ -22,7 +22,8 @@ export function Sheet({ open, onClose, label, detent = 'medium', className = '',
   open: boolean
   onClose: () => void
   label: string
-  detent?: 'medium' | 'large'
+  /** 'fit' sizes to its content, capped at the medium height, and scrolls past it (Revision 5). */
+  detent?: 'fit' | 'medium' | 'large'
   className?: string
   children: ReactNode
 }) {

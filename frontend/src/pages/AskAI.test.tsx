@@ -334,8 +334,11 @@ describe("the session's thread at /app/ask (review M1, L5)", () => {
     } as never)
     at('/app/ask')
     await screen.findByLabelText('Draft to edit')
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
     await user.click(screen.getByRole('button', { name: 'Conversation options' }))
     await user.click(screen.getByRole('button', { name: 'Delete' }))
+    expect(confirm).toHaveBeenCalledWith("Delete this conversation? This can't be undone.")
+    confirm.mockRestore()
     expect(deleteConversation).toHaveBeenCalledWith('saved-thread')
     expect(await screen.findByText('Ask anything about your documents')).toBeInTheDocument()
     expect(screen.queryByLabelText('Draft to edit')).not.toBeInTheDocument()
@@ -348,6 +351,7 @@ describe("the session's thread at /app/ask (review M1, L5)", () => {
 
   describe('the More sheet on a phone (plan PR 7, Revision 4)', () => {
     let slot: HTMLElement
+    const desktopMedia = window.matchMedia
     beforeEach(() => {
       slot = document.createElement('div')
       slot.id = 'phone-bar-slot'
@@ -355,7 +359,7 @@ describe("the session's thread at /app/ask (review M1, L5)", () => {
       window.matchMedia = vi.fn((query: string) => ({ matches: query.startsWith('not all and'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as unknown as typeof window.matchMedia
       Object.defineProperty(HTMLElement.prototype, 'offsetParent', { configurable: true, get() { return this.parentNode } })
     })
-    afterEach(() => { slot.remove(); window.history.replaceState(null, '') })
+    afterEach(() => { slot.remove(); window.history.replaceState(null, ''); window.matchMedia = desktopMedia })
     const sections = (sheet: HTMLElement) => [...sheet.querySelectorAll('section')].map(section => ({
       header: section.querySelector('h2')?.textContent,
       rows: [...section.querySelectorAll('button, a')].map(row => row.textContent),
@@ -397,8 +401,17 @@ describe("the session's thread at /app/ask (review M1, L5)", () => {
       await user.click(within(screen.getByRole('dialog', { name: 'More' })).getByRole('button', { name: 'Rename' }))
       expect(renameConversation).toHaveBeenCalledWith('b', 'Bills this month')
       await user.click(within(slot).getByRole('button', { name: 'More' }))
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
       await user.click(within(screen.getByRole('dialog', { name: 'More' })).getByRole('button', { name: 'Delete' }))
-      expect(deleteConversation).toHaveBeenCalledWith('b')
+      expect(confirm).toHaveBeenLastCalledWith("Delete this conversation? This can't be undone.")
+      // Cancel: nothing sent, the conversation stays.
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'More' })).toBeNull())
+      expect(deleteConversation).not.toHaveBeenCalled()
+      expect(screen.getByLabelText('Draft to edit')).toBeInTheDocument()
+      await user.click(within(slot).getByRole('button', { name: 'More' }))
+      await user.click(within(screen.getByRole('dialog', { name: 'More' })).getByRole('button', { name: 'Delete' }))
+      await waitFor(() => expect(deleteConversation).toHaveBeenCalledWith('b'))
+      confirm.mockRestore()
       expect(await screen.findByText('Ask anything about your documents')).toBeInTheDocument()
     })
 
@@ -425,6 +438,21 @@ describe("the session's thread at /app/ask (review M1, L5)", () => {
       await user.click(within(screen.getByRole('dialog', { name: 'More' })).getByRole('button', { name: 'Activity' }))
       expect(await screen.findByRole('dialog', { name: 'Activity' })).toBeInTheDocument()
     })
+  })
+
+  it('keeps the thread and sends no delete when the owner cancels the desktop Delete (Revision 5)', async () => {
+    const user = userEvent.setup()
+    sessionStorage.setItem('docbot-thread:owner-a', 'saved-thread')
+    vi.mocked(getConversation).mockImplementation(async id => conversation(id))
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    at('/app/ask')
+    await screen.findByLabelText('Draft to edit')
+    await user.click(screen.getByRole('button', { name: 'Conversation options' }))
+    await user.click(screen.getByRole('button', { name: 'Delete' }))
+    expect(confirm).toHaveBeenCalledWith("Delete this conversation? This can't be undone.")
+    expect(deleteConversation).not.toHaveBeenCalled()
+    expect(screen.getByLabelText('Draft to edit')).toBeInTheDocument()
+    confirm.mockRestore()
   })
 
   it('a thread opened at /app/ask/{id} becomes the one the DocBot menu reopens', async () => {

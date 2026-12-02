@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { Search, MessageSquare, MoreHorizontal } from 'lucide-react'
 import { listConversations, deleteConversation, renameConversation, togglePinConversation, type Conversation } from '@/lib/api'
+import { CONFIRM_DELETE_CONVERSATION } from '@/lib/assistant'
 import { useToast } from '@/components/Toast'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -43,7 +44,10 @@ export default function SearchChats() {
     try {
       if (action === 'rename') await renameConversation(chat.id, name.trim())
       else if (action === 'pin') await togglePinConversation(chat.id, !chat.is_pinned)
-      else await deleteConversation(chat.id)
+      else {
+        if (!window.confirm(CONFIRM_DELETE_CONVERSATION)) return
+        await deleteConversation(chat.id)
+      }
       await load()
       setEditing('')
     } catch {

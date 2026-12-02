@@ -199,17 +199,39 @@ for (const phone of phones) {
       const headers = { Authorization: `Bearer ${token}` };
       const created = await (await page.request.post('/api/v1/conversations', { headers, data: { title: 'Phone delete check' } })).json();
       expect((await page.request.post(`/api/v1/conversations/${created.id}/messages`, { headers, data: { question: 'Hello DocBot' } })).ok()).toBe(true);
-      page.on('dialog', dialog => dialog.accept());
+      const asked: string[] = [];
+      page.on('dialog', dialog => { asked.push(dialog.message()); void dialog.accept(); });
       await open(page, '/app/documents');
       await page.goto(`/app/ask/${created.id}`);
       await page.getByText('Hello DocBot').first().waitFor();
       await page.locator('header.phone-navbar').getByRole('button', { name: 'More' }).click();
       await page.getByRole('dialog', { name: 'More' }).getByRole('button', { name: 'Delete' }).click();
       await expect(page).toHaveURL(/\/app\/ask$/);
+      expect(asked).toEqual(["Delete this conversation? This can't be undone."]);
       await expect(page.getByText('Ask anything about your documents')).toBeVisible();
       await page.goBack();
       await expect(page).not.toHaveURL(new RegExp(created.id));
       await expect(page.getByText('Could not load this conversation')).toHaveCount(0);
+    });
+
+    test("a 'fit' sheet is as tall as its content, and an overfull one stops at the medium height and scrolls", async ({ page }) => {
+      await open(page, '/app/ask');
+      await page.locator('header.phone-navbar').getByRole('button', { name: 'More' }).click();
+      const more = page.getByRole('dialog', { name: 'More' });
+      await expect(more).toBeVisible();
+      await page.waitForTimeout(400);
+      const viewport = page.viewportSize()!;
+      const medium = Math.max(viewport.height / 2, Math.min(480, viewport.height - 10));
+      expect((await more.boundingBox())!.height - 40).toBeLessThan(medium - 100);
+      await page.keyboard.press('Escape');
+      await page.setViewportSize({ width: 844, height: 390 });
+      await page.goto('/app/documents');
+      await page.getByRole('button', { name: /^Account/ }).click();
+      const account = page.getByRole('dialog', { name: 'Account' });
+      await expect(account).toBeVisible();
+      await page.waitForTimeout(400);
+      expect(Math.round((await account.boundingBox())!.height - 40)).toBeLessThanOrEqual(390 - 10);
+      expect(await account.locator('.phone-sheet-body').evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
     });
 
     test('a downward flick on the grabber dismisses the sheet', async ({ page }) => {
