@@ -226,9 +226,9 @@ export default function AskAI() {
         <button className="phone-icon-button press" aria-label="Activity" aria-expanded={activityExpanded} onClick={toggleActivity}><ActivityIcon size={20} aria-hidden/></button>
         <Link to="/app/chats" className="phone-icon-button press" aria-label="Recent chats"><History size={20} aria-hidden/></Link>
       </>, phoneBar)}
-      {/* Top-right 3-dot menu for active conversation */}
+      {/* Top-right 3-dot menu for active conversation. On a phone, with no header row, it gets a slim row of its own above the thread. */}
       {activeConversationId && messages.length > 0 && (
-        <div className="absolute top-3 right-4 z-20">
+        <div className="absolute top-3 right-4 z-20 max-lg:relative max-lg:inset-auto max-lg:flex max-lg:shrink-0 max-lg:justify-end max-lg:px-2">
           <button
             aria-label="Conversation options" onClick={() => setChatMenuOpen(!chatMenuOpen)}
             className="p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-accent/50 transition-colors"

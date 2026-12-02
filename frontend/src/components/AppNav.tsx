@@ -112,7 +112,7 @@ export function AppNav({ openSettings, openSearch }: {openSettings: () => void; 
   const bell = <NotificationCenter/>
   if (!desktop) return <>
     {/* DocBot's page has no header row on a phone: the bar carries its name, light and status, and the page puts its own buttons in the slot (Revision 3). */}
-    <NavBar title={docBotPage ? <>{ASSISTANT_NAME} <StatusLed state={activity.led}/></> : titleFor(pathname)} subtitle={docBotPage ? activity.status : undefined} back={backFor(pathname)}>
+    <NavBar title={docBotPage ? <span className="inline-flex items-center gap-1.5">{ASSISTANT_NAME}<StatusLed state={activity.led}/></span> : titleFor(pathname)} subtitle={docBotPage ? activity.status : undefined} back={backFor(pathname)}>
       <div id="phone-bar-slot" className="contents"/>
       {!docBotPage && <button aria-label="Search commands" className="phone-icon-button press" onClick={openSearch}><Search size={20}/></button>}{bell}{account}
     </NavBar>
