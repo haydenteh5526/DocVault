@@ -1,18 +1,18 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi, afterEach } from 'vitest'
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { render, screen, cleanup, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Routes, Route, Link, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { createConversation, deleteConversation, getConversation, getHousemates, getOverview, sendMessage, type ConversationDetail } from '@/lib/api'
+import { createConversation, deleteConversation, getConversation, getHousemates, getOverview, renameConversation, sendMessage, togglePinConversation, type ConversationDetail } from '@/lib/api'
 import { overviewFixture } from '@/lib/overviewFixture'
 import { AuthProvider } from '@/lib/auth'
 import AskAI from './AskAI'
 
 vi.mock('@/lib/api', async importOriginal => {
   const actual = await importOriginal<typeof import('@/lib/api')>()
-  return { ...actual, getConversation: vi.fn(), createConversation: vi.fn(), sendMessage: vi.fn(), getHousemates: vi.fn(), deleteConversation: vi.fn(async () => undefined), getOverview: vi.fn(async () => overviewFixture()) }
+  return { ...actual, getConversation: vi.fn(), createConversation: vi.fn(), sendMessage: vi.fn(), getHousemates: vi.fn(), deleteConversation: vi.fn(async () => undefined), togglePinConversation: vi.fn(async () => undefined), renameConversation: vi.fn(async () => undefined), getOverview: vi.fn(async () => overviewFixture()) }
 })
 
 // jsdom has no scrollIntoView, which the chat calls after every message.
@@ -193,26 +193,7 @@ describe('DocBot at /app/ask', () => {
   }
   afterEach(() => localStorage.removeItem('token'))
 
-  it("puts Activity and Recent chats in the phone top bar's slot, not in the page header", async () => {
-    const slot = document.createElement('div')
-    slot.id = 'phone-bar-slot'
-    document.body.appendChild(slot)
-    try {
-      window.matchMedia = vi.fn((query: string) => ({ matches: query.startsWith('not all and'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as unknown as typeof window.matchMedia
-      vi.mocked(getOverview).mockResolvedValue(overviewFixture())
-      localStorage.setItem('token', 'h.' + btoa(JSON.stringify({ sub: 'owner-a' })) + '.s')
-      render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <AuthProvider><MemoryRouter initialEntries={['/app/ask']}><AskAI /></MemoryRouter></AuthProvider>
-      </QueryClientProvider>)
-      const activity = await within(slot).findByRole('button', { name: 'Activity' })
-      expect(activity).toHaveClass('phone-icon-button')
-      expect(within(slot).getByRole('link', { name: 'Recent chats' })).toHaveAttribute('href', '/app/chats')
-      expect(screen.getAllByRole('button', { name: 'Activity' })).toHaveLength(1)
-      expect(screen.getByRole('heading', { level: 1, name: 'DocBot' }).closest('[class*="max-lg:contents"]')).not.toBeNull()
-    } finally { slot.remove() }
-  })
-
-  it('never shows Activity or Recent chats in the page on a phone, not even on the first render', () => {
+  it('never shows Activity, Recent chats or More in the page on a phone, not even on the first render', () => {
     window.matchMedia = vi.fn((query: string) => ({ matches: query.startsWith('not all and'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as unknown as typeof window.matchMedia
     vi.mocked(getOverview).mockResolvedValue(overviewFixture())
     localStorage.setItem('token', 'h.' + btoa(JSON.stringify({ sub: 'owner-a' })) + '.s')
@@ -363,6 +344,72 @@ describe("the session's thread at /app/ask (review M1, L5)", () => {
     expect(await screen.findByText('A fresh answer.')).toBeInTheDocument()
     expect(createConversation).toHaveBeenCalledTimes(1)
     expect(sendMessage).toHaveBeenCalledWith('c-fresh', 'Start again')
+  })
+
+  describe('the More sheet on a phone (plan PR 7, Revision 4)', () => {
+    let slot: HTMLElement
+    beforeEach(() => {
+      slot = document.createElement('div')
+      slot.id = 'phone-bar-slot'
+      document.body.appendChild(slot)
+      window.matchMedia = vi.fn((query: string) => ({ matches: query.startsWith('not all and'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as unknown as typeof window.matchMedia
+      Object.defineProperty(HTMLElement.prototype, 'offsetParent', { configurable: true, get() { return this.parentNode } })
+    })
+    afterEach(() => { slot.remove(); window.history.replaceState(null, '') })
+    const sections = (sheet: HTMLElement) => [...sheet.querySelectorAll('section')].map(section => ({
+      header: section.querySelector('h2')?.textContent,
+      rows: [...section.querySelectorAll('button, a')].map(row => row.textContent),
+    }))
+
+    it("puts only More in the bar's slot, and no options row above the thread", async () => {
+      vi.mocked(getConversation).mockImplementation(async id => conversation(id))
+      at('/app/ask/b')
+      await screen.findByLabelText('Draft to edit')
+      expect(within(slot).getAllByRole('button').map(b => b.getAttribute('aria-label'))).toEqual(['More'])
+      expect(screen.queryByRole('button', { name: 'Conversation options' })).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Activity' })).toBeNull()
+    })
+
+    it('lists Activity and Recent chats always, and the conversation actions only while one is open', async () => {
+      const user = userEvent.setup()
+      at('/app/ask')
+      await screen.findByText('Ask anything about your documents')
+      await user.click(within(slot).getByRole('button', { name: 'More' }))
+      expect(sections(screen.getByRole('dialog', { name: 'More' }))).toEqual([{ header: 'DocBot', rows: ['Activity', 'Recent chats'] }])
+    })
+
+    it('offers Pin, Rename and Delete for the open conversation, each doing what the desktop menu does', async () => {
+      const user = userEvent.setup()
+      vi.mocked(getConversation).mockImplementation(async id => conversation(id))
+      at('/app/ask/b')
+      await screen.findByLabelText('Draft to edit')
+      await user.click(within(slot).getByRole('button', { name: 'More' }))
+      const sheet = screen.getByRole('dialog', { name: 'More' })
+      expect(sections(sheet)).toEqual([
+        { header: 'This conversation', rows: ['Pin conversation', 'Rename', 'Delete'] },
+        { header: 'DocBot', rows: ['Activity', 'Recent chats'] },
+      ])
+      expect(within(sheet).getByRole('button', { name: 'Delete' })).toHaveClass('text-destructive')
+      await user.click(within(sheet).getByRole('button', { name: 'Pin conversation' }))
+      expect(togglePinConversation).toHaveBeenCalledWith('b', true)
+      await user.click(within(slot).getByRole('button', { name: 'More' }))
+      vi.spyOn(window, 'prompt').mockReturnValue('Bills this month')
+      await user.click(within(screen.getByRole('dialog', { name: 'More' })).getByRole('button', { name: 'Rename' }))
+      expect(renameConversation).toHaveBeenCalledWith('b', 'Bills this month')
+      await user.click(within(slot).getByRole('button', { name: 'More' }))
+      await user.click(within(screen.getByRole('dialog', { name: 'More' })).getByRole('button', { name: 'Delete' }))
+      expect(deleteConversation).toHaveBeenCalledWith('b')
+      expect(await screen.findByText('Ask anything about your documents')).toBeInTheDocument()
+    })
+
+    it('opens Activity from the sheet, as the desktop button does', async () => {
+      const user = userEvent.setup()
+      at('/app/ask')
+      await screen.findByText('Ask anything about your documents')
+      await user.click(within(slot).getByRole('button', { name: 'More' }))
+      await user.click(within(screen.getByRole('dialog', { name: 'More' })).getByRole('button', { name: 'Activity' }))
+      expect(await screen.findByRole('dialog', { name: 'Activity' })).toBeInTheDocument()
+    })
   })
 
   it('a thread opened at /app/ask/{id} becomes the one the DocBot menu reopens', async () => {

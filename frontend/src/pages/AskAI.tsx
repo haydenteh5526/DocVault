@@ -3,7 +3,7 @@ import { useState, useRef, useEffect, useLayoutEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
-import { Send, Plus, History, FileText, MoreVertical, Pin, Pencil, Trash2, Activity as ActivityIcon } from 'lucide-react'
+import { Send, Plus, History, FileText, MoreVertical, MoreHorizontal, Pin, Pencil, Trash2, Activity as ActivityIcon } from 'lucide-react'
 import { useAuth } from '@/lib/auth'
 import { DocBotMark } from '@/components/DocBotMark'
 import { StatusLed } from '@/components/vault/StatusLed'
@@ -14,6 +14,8 @@ import { markState } from '@/lib/attention'
 import { Dialog, DialogContent, DialogTitle, DialogClose, DialogPortal, DialogOverlay } from '@/components/ui/dialog'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { setDocBotWorking } from '@/lib/docbotWorking'
+import { Sheet } from '@/components/phone/Sheet'
+import { Row, Section } from '@/components/phone/GroupedList'
 import Markdown from 'react-markdown'
 import { Button } from '@/components/ui/button'
 import { AssistantActionCard } from '@/components/AssistantAction'
@@ -210,6 +212,34 @@ export default function AskAI() {
     }
   }
 
+  // The conversation's actions, shared by the desktop ⋮ menu and the phone's More sheet (Revision 4).
+  async function pinCurrent() {
+    if (!activeConversationId) return
+    const newPinned = !isPinned
+    await togglePinConversation(activeConversationId, newPinned)
+    setIsPinned(newPinned)
+  }
+  async function renameCurrent() {
+    if (!activeConversationId) return
+    const newTitle = prompt('Rename conversation:', conversationTitle)
+    if (newTitle && newTitle.trim()) {
+      await renameConversation(activeConversationId, newTitle.trim())
+      setConversationTitle(newTitle.trim())
+    }
+  }
+  async function deleteCurrent() {
+    if (!activeConversationId) return
+    await deleteConversation(activeConversationId)
+    if (homeKey) sessionStorage.removeItem(homeKey)
+    // /app and /app/ask keep their URL, so reset the page here rather than relying on a navigation (review M1).
+    setActiveConversationId(null)
+    setMessages([])
+    setConversationTitle('')
+    setIsPinned(false)
+    if (conversationId) navigate('/app/ask', { replace: true })
+  }
+  const [moreOpen, setMoreOpen] = useState(false)
+  const hasConversation = !!activeConversationId && messages.length > 0
   const activityExpanded = wide && hasActivity ? !hideRail : activityOpen
   const toggleActivity = () => wide && hasActivity ? setHideRail(!hideRail) : setActivityOpen(true)
 
@@ -226,13 +256,12 @@ export default function AskAI() {
           <Link to="/app/chats" className="inline-flex min-h-11 min-w-11 items-center justify-center text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground"><History size={18} aria-hidden className="sm:hidden"/><span className="max-sm:sr-only">Recent chats</span></Link>
         </>}
       </div>
-      {phoneBar && createPortal(<>
-        <button className="phone-icon-button press" aria-label="Activity" aria-expanded={activityExpanded} onClick={toggleActivity}><ActivityIcon size={20} aria-hidden/></button>
-        <Link to="/app/chats" className="phone-icon-button press" aria-label="Recent chats"><History size={20} aria-hidden/></Link>
-      </>, phoneBar)}
-      {/* Top-right 3-dot menu for active conversation. On a phone, with no header row, it gets a slim row of its own above the thread. */}
-      {activeConversationId && messages.length > 0 && (
-        <div className="absolute top-3 right-4 z-20 max-lg:relative max-lg:inset-auto max-lg:flex max-lg:shrink-0 max-lg:justify-end max-lg:px-2">
+      {phoneBar && createPortal(
+        <button className="phone-icon-button press" aria-label="More" aria-expanded={moreOpen} onClick={() => setMoreOpen(true)}><MoreHorizontal size={22} aria-hidden/></button>,
+        phoneBar)}
+      {/* Top-right 3-dot menu for active conversation. On a phone its actions are in the More sheet instead (Revision 4). */}
+      {!phone && hasConversation && (
+        <div className="absolute top-3 right-4 z-20">
           <button
             aria-label="Conversation options" onClick={() => setChatMenuOpen(!chatMenuOpen)}
             className="p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-accent/50 transition-colors"
@@ -244,28 +273,14 @@ export default function AskAI() {
               <div className="fixed inset-0 z-40" onClick={() => setChatMenuOpen(false)} />
               <div className="absolute right-0 top-full mt-1 w-44 bg-card border border-border rounded-lg shadow-md z-50 overflow-hidden">
                 <button
-                  onClick={async () => {
-                    if (!activeConversationId) return
-                    const newPinned = !isPinned
-                    await togglePinConversation(activeConversationId, newPinned)
-                    setIsPinned(newPinned)
-                    setChatMenuOpen(false)
-                  }}
+                  onClick={async () => { await pinCurrent(); setChatMenuOpen(false) }}
                   className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-foreground/80 hover:bg-accent/50 transition-colors"
                 >
                   <Pin size={14} className="text-muted-foreground" />
                   {isPinned ? 'Unpin' : 'Pin conversation'}
                 </button>
                 <button
-                  onClick={async () => {
-                    if (!activeConversationId) return
-                    const newTitle = prompt('Rename conversation:', conversationTitle)
-                    if (newTitle && newTitle.trim()) {
-                      await renameConversation(activeConversationId, newTitle.trim())
-                      setConversationTitle(newTitle.trim())
-                    }
-                    setChatMenuOpen(false)
-                  }}
+                  onClick={async () => { await renameCurrent(); setChatMenuOpen(false) }}
                   className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-foreground/80 hover:bg-accent/50 transition-colors"
                 >
                   <Pencil size={14} className="text-muted-foreground" />
@@ -273,18 +288,7 @@ export default function AskAI() {
                 </button>
                 <div className="border-t border-border/30" />
                 <button
-                  onClick={async () => {
-                    if (!activeConversationId) return
-                    await deleteConversation(activeConversationId)
-                    if (homeKey) sessionStorage.removeItem(homeKey)
-                    // /app and /app/ask keep their URL, so reset the page here rather than relying on a navigation (review M1).
-                    setActiveConversationId(null)
-                    setMessages([])
-                    setConversationTitle('')
-                    setIsPinned(false)
-                    if (conversationId) navigate('/app/ask', { replace: true })
-                    setChatMenuOpen(false)
-                  }}
+                  onClick={async () => { await deleteCurrent(); setChatMenuOpen(false) }}
                   className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-destructive hover:bg-destructive/10 transition-colors"
                 >
                   <Trash2 size={14} />
@@ -410,6 +414,18 @@ export default function AskAI() {
       </div>
     </div>
     {wide && hasActivity && !hideRail && <aside aria-label="Activity" className="w-72 overflow-auto border-l p-5"><DocBotActivity activity={activity}/></aside>}
+    {phone && <Sheet open={moreOpen} onClose={() => setMoreOpen(false)} label="More">
+      {hasConversation && <Section header="This conversation">
+        <Row icon={Pin} title={isPinned ? 'Unpin' : 'Pin conversation'} onSelect={async () => { await pinCurrent(); setMoreOpen(false) }}/>
+        <Row icon={Pencil} title="Rename" onSelect={async () => { await renameCurrent(); setMoreOpen(false) }}/>
+        <Row icon={Trash2} title="Delete" destructive onSelect={async () => { await deleteCurrent(); setMoreOpen(false) }}/>
+      </Section>}
+      <Section header={ASSISTANT_NAME}>
+        <Row icon={ActivityIcon} title="Activity" onSelect={() => { setMoreOpen(false); toggleActivity() }}/>
+        {/* The new page replaces the sheet's history entry, so back returns to DocBot. */}
+        <Row icon={History} title="Recent chats" accessory="chevron" onSelect={() => { navigate('/app/chats', { replace: true }); setMoreOpen(false) }}/>
+      </Section>
+    </Sheet>}
     <Dialog open={activityOpen} onOpenChange={setActivityOpen}><DialogPortal><DialogOverlay className="fixed inset-0 z-40 bg-black/60"/><DialogContent aria-describedby={undefined} className="fixed inset-x-3 top-[12%] z-50 mx-auto max-h-[75dvh] max-w-md overflow-auto rounded-2xl border bg-card p-5">
       <div className="mb-4 flex justify-between"><DialogTitle>Activity</DialogTitle><DialogClose>Close</DialogClose></div>
       {hasActivity ? <DocBotActivity activity={activity}/> : <p>{activity.status}</p>}

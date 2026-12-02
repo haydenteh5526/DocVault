@@ -168,20 +168,31 @@ for (const phone of phones) {
       await expect(page.locator('body')).toHaveCSS('font-family', /Geist/);
     });
 
-    test("DocBot's top bar carries its status, Activity, Recent chats, the bell and account, and no search", async ({ page }) => {
+    test("DocBot's top bar has exactly More, the bell and account, and its status stays readable at 320 px", async ({ page }) => {
       await open(page, '/app/ask');
       const bar = page.locator('header.phone-navbar');
       await expect(bar.locator('.phone-navbar-title .text-xs')).toHaveText(/\S/);
-      await expect(bar.getByRole('button', { name: 'Activity' })).toBeVisible();
-      await expect(bar.getByRole('link', { name: 'Recent chats' })).toBeVisible();
-      await expect(bar.getByRole('button', { name: /^Notifications/ })).toBeVisible();
-      await expect(bar.getByRole('button', { name: /^Account/ })).toBeVisible();
-      await expect(bar.getByRole('button', { name: 'Search commands' })).toHaveCount(0);
+      await expect(bar.getByRole('button', { name: 'More' })).toBeVisible();
+      const names = await bar.locator('.phone-navbar-trailing').locator('button, a[href]').evaluateAll(els => els.map(el => el.getAttribute('aria-label')?.replace(/[,·].*/, '').trim()));
+      expect(names).toEqual(['More', 'Notifications', 'Account']);
+      await expect(page.getByRole('button', { name: 'Conversation options' })).toHaveCount(0);
       await page.setViewportSize({ width: 320, height: 700 });
-      const title = (await bar.locator('.phone-navbar-title').boundingBox())!;
-      expect(title.width).toBeGreaterThan(90);
+      const status = bar.locator('.phone-navbar-title .text-xs');
+      // Not cut down to an ellipsis alone: the status line keeps real room beside the buttons.
+      expect((await status.boundingBox())!.width).toBeGreaterThan(120);
       await page.goto('/app/documents');
       await expect(page.locator('header.phone-navbar').getByRole('button', { name: 'Search commands' })).toBeVisible();
+    });
+
+    test("DocBot's More sheet lists Activity and Recent chats, and Recent chats opens the list", async ({ page }) => {
+      await open(page, '/app/ask');
+      await page.locator('header.phone-navbar').getByRole('button', { name: 'More' }).click();
+      const sheet = page.getByRole('dialog', { name: 'More' });
+      await expect(sheet.getByRole('button', { name: 'Activity' })).toBeVisible();
+      await sheet.getByRole('button', { name: 'Recent chats' }).click();
+      await expect(page).toHaveURL(/\/app\/chats$/);
+      await page.goBack();
+      await expect(page).toHaveURL(/\/app(\/ask)?$/);
     });
 
     test('a downward flick on the grabber dismisses the sheet', async ({ page }) => {
