@@ -195,6 +195,23 @@ for (const phone of phones) {
       await expect(page).toHaveURL(/\/app(\/ask)?$/);
     });
 
+    test("Back after deleting a conversation from DocBot's More sheet never lands on the deleted conversation", async ({ page }) => {
+      const headers = { Authorization: `Bearer ${token}` };
+      const created = await (await page.request.post('/api/v1/conversations', { headers, data: { title: 'Phone delete check' } })).json();
+      expect((await page.request.post(`/api/v1/conversations/${created.id}/messages`, { headers, data: { question: 'Hello DocBot' } })).ok()).toBe(true);
+      page.on('dialog', dialog => dialog.accept());
+      await open(page, '/app/documents');
+      await page.goto(`/app/ask/${created.id}`);
+      await page.getByText('Hello DocBot').first().waitFor();
+      await page.locator('header.phone-navbar').getByRole('button', { name: 'More' }).click();
+      await page.getByRole('dialog', { name: 'More' }).getByRole('button', { name: 'Delete' }).click();
+      await expect(page).toHaveURL(/\/app\/ask$/);
+      await expect(page.getByText('Ask anything about your documents')).toBeVisible();
+      await page.goBack();
+      await expect(page).not.toHaveURL(new RegExp(created.id));
+      await expect(page.getByText('Could not load this conversation')).toHaveCount(0);
+    });
+
     test('a downward flick on the grabber dismisses the sheet', async ({ page }) => {
       await open(page, '/app/documents');
       await page.getByRole('button', { name: /^Account/ }).click();

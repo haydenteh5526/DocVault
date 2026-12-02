@@ -37,6 +37,8 @@
 .phone .phone-navbar-title { display: flex; flex: 1; min-width: 0; flex-direction: column; justify-content: center; overflow: hidden; white-space: nowrap; font-size: 1rem; line-height: 1.25rem; font-weight: 600; letter-spacing: -.01em; }
 .phone .phone-navbar-trailing { display: flex; flex-shrink: 0; align-items: center; }
 .phone .phone-icon-button { display: inline-flex; min-width: 44px; min-height: 44px; align-items: center; justify-content: center; border-radius: 9999px; }
+/* DocBot's composer: one line of text sits centred in the 44 px field. */
+.phone .docbot-composer textarea { padding-top: 11px; padding-bottom: 10px; }
 .phone .phone-avatar { display: flex; width: 28px; height: 28px; align-items: center; justify-content: center; border-radius: 9999px; background: var(--muted); color: var(--foreground); }
 
 /* The bottom menu. */
@@ -95,8 +97,9 @@
 .phone .phone-grabber-zone { display: flex; flex-shrink: 0; justify-content: center; padding: 8px 0 12px; touch-action: none; cursor: grab; }
 .phone .phone-grabber { width: 36px; height: 5px; border-radius: 3px; background: var(--muted-foreground); opacity: .4; }
 .phone .phone-sheet-body {
-  flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 16px;
-  /* The last 24 px fade, so a list that runs on shows there is more below. */
+  flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 28px;
+  /* The last 24 px fade, so a list that runs on shows there is more below; the padding keeps the last row clear of it at rest. */
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
   mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
 }
 @keyframes phone-sheet-in { from { transform: translateY(100%); } }

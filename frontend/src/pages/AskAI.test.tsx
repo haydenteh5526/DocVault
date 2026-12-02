@@ -402,6 +402,21 @@ describe("the session's thread at /app/ask (review M1, L5)", () => {
       expect(await screen.findByText('Ask anything about your documents')).toBeInTheDocument()
     })
 
+    it('closes the sheet even when an action fails', async () => {
+      const user = userEvent.setup()
+      vi.mocked(getConversation).mockImplementation(async id => conversation(id))
+      vi.mocked(togglePinConversation).mockRejectedValueOnce(new Error('offline'))
+      const quiet = (e: PromiseRejectionEvent) => e.preventDefault()
+      window.addEventListener('unhandledrejection', quiet)
+      try {
+        at('/app/ask/b')
+        await screen.findByLabelText('Draft to edit')
+        await user.click(within(slot).getByRole('button', { name: 'More' }))
+        await user.click(within(screen.getByRole('dialog', { name: 'More' })).getByRole('button', { name: 'Pin conversation' }))
+        await waitFor(() => expect(screen.queryByRole('dialog', { name: 'More' })).toBeNull())
+      } finally { window.removeEventListener('unhandledrejection', quiet) }
+    })
+
     it('opens Activity from the sheet, as the desktop button does', async () => {
       const user = userEvent.setup()
       at('/app/ask')

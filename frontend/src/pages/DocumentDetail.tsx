@@ -201,8 +201,8 @@ export default function DocumentDetail() {
               </div>
             </div>
 
-            {/* Top right actions */}
-            <div className="flex items-center gap-2 shrink-0">
+            {/* Top right actions; on a phone they wrap rather than run off the edge. */}
+            <div className="flex items-center gap-2 shrink-0 max-lg:flex-wrap max-lg:shrink">
               <Button variant="ghost" size="icon" className="h-9 w-9 rounded-full hover:bg-amber-500/10" onClick={handleToggleFavourite} aria-label={doc.is_favourite ? 'Remove from favourites' : 'Add to favourites'}>
                 <Star size={16} className={doc.is_favourite ? 'fill-amber-500 text-amber-500' : 'text-muted-foreground'} />
               </Button>
@@ -237,11 +237,11 @@ export default function DocumentDetail() {
 
           {/* Folder suggestion inline */}
           {!isProcessing && doc.document_type && !doc.category_id && (
-            <div className="mt-5 flex items-center gap-3 rounded-xl border border-amber-500/20 bg-amber-500/5 px-4 py-3">
+            <div className="mt-5 flex items-center gap-3 rounded-xl border border-amber-500/20 bg-amber-500/5 px-4 py-3 max-sm:flex-wrap">
               <div className="w-8 h-8 rounded-lg bg-amber-500/10 flex items-center justify-center shrink-0">
                 <FolderOpen size={16} className="text-amber-600" />
               </div>
-              <p className="text-sm flex-1 text-amber-900/80 dark:text-amber-200/80">AI suggests moving this to <span className="font-semibold text-amber-900 dark:text-amber-200">{doc.document_type}</span></p>
+              <p className="text-sm flex-1 text-amber-900/80 dark:text-amber-200/80 max-sm:min-w-[calc(100%-3rem)]">AI suggests moving this to <span className="font-semibold text-amber-900 dark:text-amber-200">{doc.document_type}</span></p>
               <Button size="sm" className="shrink-0 h-8 text-xs bg-amber-500 hover:bg-amber-400 text-amber-950 border-0 shadow-sm" onClick={async () => {
                 const { createCategory, moveToCategory, getCategories } = await import('@/lib/api')
                 const cats = await getCategories()
@@ -470,7 +470,7 @@ function formatFileSize(bytes: number | null): string {
 
 function TabButton({ active, onClick, icon, label }: { active: boolean; onClick: () => void; icon: React.ReactNode; label: string }) {
   return (
-    <button onClick={onClick} className="relative px-5 py-2.5 text-sm font-semibold transition-colors duration-200 group flex items-center gap-2">
+    <button onClick={onClick} className="relative px-5 py-2.5 text-sm font-semibold transition-colors duration-200 group flex items-center gap-2 whitespace-nowrap max-sm:px-3">
       <span className={`relative z-10 flex items-center gap-2 ${active ? 'text-foreground' : 'text-muted-foreground group-hover:text-foreground/80'}`}>
         <span className={active ? 'text-primary' : ''}>{icon}</span>
         {label}

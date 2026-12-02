@@ -61,7 +61,8 @@ export default function AskAI() {
   const [messages, setMessages] = useState<Message[]>([])
   const [loading, setLoading] = useState(false)
   // The phone top bar says "Working" while a reply is written, as the header does on desktop.
-  useEffect(() => { setDocBotWorking(loading); return () => setDocBotWorking(false) }, [loading])
+  useEffect(() => { setDocBotWorking(loading) }, [loading])
+  useEffect(() => () => setDocBotWorking(false), [])
   const [activeConversationId, setActiveConversationId] = useState<string | null>(conversationId || null)
   const [chatMenuOpen, setChatMenuOpen] = useState(false)
   const [conversationTitle, setConversationTitle] = useState('')
@@ -239,6 +240,17 @@ export default function AskAI() {
     if (conversationId) navigate('/app/ask', { replace: true })
   }
   const [moreOpen, setMoreOpen] = useState(false)
+  // A sheet row acts, then the sheet closes, even if the action failed.
+  const fromSheet = (run: () => Promise<void>) => async () => { try { await run() } finally { setMoreOpen(false) } }
+  // Delete closes the sheet first and waits for it to take back its history entry, so the navigation that follows
+  // replaces the deleted conversation's own entry and Back can never land on it.
+  const deleteFromSheet = () => new Promise<void>(resolve => {
+    let done = false
+    const go = () => { if (done) return; done = true; window.removeEventListener('popstate', go); clearTimeout(timer); void deleteCurrent().finally(resolve) }
+    window.addEventListener('popstate', go)
+    const timer = setTimeout(go, 400)
+    setMoreOpen(false)
+  })
   const hasConversation = !!activeConversationId && messages.length > 0
   const activityExpanded = wide && hasActivity ? !hideRail : activityOpen
   const toggleActivity = () => wide && hasActivity ? setHideRail(!hideRail) : setActivityOpen(true)
@@ -416,9 +428,9 @@ export default function AskAI() {
     {wide && hasActivity && !hideRail && <aside aria-label="Activity" className="w-72 overflow-auto border-l p-5"><DocBotActivity activity={activity}/></aside>}
     {phone && <Sheet open={moreOpen} onClose={() => setMoreOpen(false)} label="More">
       {hasConversation && <Section header="This conversation">
-        <Row icon={Pin} title={isPinned ? 'Unpin' : 'Pin conversation'} onSelect={async () => { await pinCurrent(); setMoreOpen(false) }}/>
-        <Row icon={Pencil} title="Rename" onSelect={async () => { await renameCurrent(); setMoreOpen(false) }}/>
-        <Row icon={Trash2} title="Delete" destructive onSelect={async () => { await deleteCurrent(); setMoreOpen(false) }}/>
+        <Row icon={Pin} title={isPinned ? 'Unpin' : 'Pin conversation'} onSelect={fromSheet(pinCurrent)}/>
+        <Row icon={Pencil} title="Rename" onSelect={fromSheet(renameCurrent)}/>
+        <Row icon={Trash2} title="Delete" destructive onSelect={deleteFromSheet}/>
       </Section>}
       <Section header={ASSISTANT_NAME}>
         <Row icon={ActivityIcon} title="Activity" onSelect={() => { setMoreOpen(false); toggleActivity() }}/>

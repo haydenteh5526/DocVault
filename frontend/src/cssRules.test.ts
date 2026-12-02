@@ -119,7 +119,7 @@ describe('motion tokens and the phone layout (plan PR 7, Revisions 2 and 3)', ()
 
   it('keeps sheets a readable width on wide phones and fades a list that runs on', () => {
     expect(phone).toMatch(/\.phone \.phone-sheet \{[^}]*max-width: 560px; margin-inline: auto;/)
-    expect(phone).toMatch(/\.phone \.phone-sheet-body \{[^}]*mask-image: linear-gradient\(to bottom, #000 calc\(100% - 24px\), transparent\)/)
+    expect(phone).toMatch(/\.phone \.phone-sheet-body \{[^}]*padding-bottom: 28px;[^}]*-webkit-mask-image: linear-gradient\(to bottom, #000 calc\(100% - 24px\), transparent\);[^}]*mask-image/)
   })
 
   it('lines the top bar up with the 32 px page edges from 640 px', () => {
