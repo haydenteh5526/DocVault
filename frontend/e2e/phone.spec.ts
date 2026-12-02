@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import { test, expect, devices, type Page, type APIRequestContext } from '@playwright/test';
 
 // The phone layout (plan PR 7, Revision 2): the desktop design fitted to every phone, chosen by width only.
@@ -38,6 +39,43 @@ async function open(page: Page, path: string) {
     localStorage.setItem('docvault-onboarding-done', '1');
   }, token);
   await page.goto(path);
+}
+
+/** WCAG A/AA, with motion stopped so nothing is caught mid-animation. */
+async function expectAxeClean(page: Page) {
+  await page.addStyleTag({ content: '*, *::before, *::after { animation-duration: 0s !important; transition: none !important; }' });
+  await page.waitForTimeout(50);
+  const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+  expect(results.violations.map(v => ({ id: v.id, targets: v.nodes.flatMap(n => n.target) }))).toEqual([]);
+}
+
+/** Controls in the page whose finger target, counting a link's or checkbox label's invisible area, is under 44 px. */
+async function smallTargets(page: Page) {
+  return page.evaluate(() => {
+    const hit = (el: Element, pseudo: string) => {
+      const style = getComputedStyle(el, pseudo);
+      return style.position === 'absolute' && style.content !== 'none' ? { w: parseFloat(style.width), h: parseFloat(style.height) } : { w: 0, h: 0 };
+    };
+    return [...document.querySelectorAll('main :is(a[href], button, select, input:not([type="hidden"]), textarea, [role="button"])')]
+      .filter(el => (el as HTMLElement).offsetParent !== null && getComputedStyle(el).visibility !== 'hidden')
+      .map(el => {
+        const box = el.getBoundingClientRect();
+        let extra = el.matches('a[href]') ? hit(el, '::after') : { w: 0, h: 0 };
+        if (el.matches('input[type="checkbox"], input[type="radio"]')) extra = el.closest('label') ? hit(el.closest('label')!, '::before') : extra;
+        return { name: el.getAttribute('aria-label') || el.textContent?.trim().slice(0, 30) || el.tagName, w: Math.max(box.width, extra.w), h: Math.max(box.height, extra.h) };
+      })
+      .filter(({ w, h }) => w < 43.5 || h < 43.5)
+      .map(({ name, w, h }) => `${name} ${Math.round(w)}×${Math.round(h)}`);
+  });
+}
+
+/** How far the menu marker's pill sits from the centre of the selected tab, in px. */
+async function markerOffset(page: Page) {
+  return page.evaluate(() => {
+    const pill = document.querySelector('.phone-tab-marker > span')!.getBoundingClientRect();
+    const tab = document.querySelector('nav .phone-tab[aria-current]')!.getBoundingClientRect();
+    return Math.abs((pill.left + pill.width / 2) - (tab.left + tab.width / 2));
+  });
 }
 
 test.describe.configure({ mode: 'serial' });
@@ -135,6 +173,44 @@ for (const phone of phones) {
       await expect(sheet).toHaveAttribute('data-motion', 'none');
       await expect(sheet).toHaveCSS('animation-name', 'none');
       await expect(page.locator('.phone-tab-marker')).toHaveCSS('transition-duration', /^0s/);
+    });
+
+    test('axe finds no WCAG A/AA violations on the phone screens and the open sheet', async ({ page }) => {
+      await open(page, '/app/documents');
+      await page.locator('a[href^="/app/documents/"]').first().waitFor();
+      await expectAxeClean(page);
+      await page.getByRole('button', { name: /^Account/ }).click();
+      await expect(page.getByRole('dialog', { name: 'Account' })).toBeVisible();
+      await expectAxeClean(page);
+      await page.goto('/app/ask');
+      await page.getByPlaceholder('Message DocBot').waitFor();
+      await expectAxeClean(page);
+      await page.goto('/app/documents');
+      await page.locator('a[href^="/app/documents/"]').first().click();
+      await page.getByRole('button', { name: 'Delete document' }).waitFor();
+      await expectAxeClean(page);
+    });
+
+    test('every control in the page content is at least 44×44 px to a finger', async ({ page }) => {
+      for (const path of ['/app/documents', '/app/ask', '/app/upload']) {
+        await open(page, path);
+        await page.locator('main h1').first().waitFor();
+        await page.waitForTimeout(300);
+        expect(await smallTargets(page), path).toEqual([]);
+      }
+      await page.goto('/app/documents');
+      await page.locator('a[href^="/app/documents/"]').first().click();
+      await page.getByRole('button', { name: 'Delete document' }).waitFor();
+      expect(await smallTargets(page), 'document page').toEqual([]);
+    });
+
+    test('the menu marker sits centred on its tab, upright and in landscape', async ({ page }) => {
+      await open(page, '/app/upload');
+      await page.waitForTimeout(400);
+      expect(await markerOffset(page)).toBeLessThan(1);
+      await page.setViewportSize({ width: 844, height: 390 });
+      await page.waitForTimeout(400);
+      expect(await markerOffset(page)).toBeLessThan(1);
     });
 
     test("the document page's back button returns to Documents", async ({ page }) => {

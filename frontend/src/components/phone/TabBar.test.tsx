@@ -31,24 +31,25 @@ function renderBar(current = '/app/documents', led: 'clear' | 'attention' = 'cle
 describe('TabBar', () => {
   it('renders the primary items in order, each a pressable tab', () => {
     const { nav } = renderBar()
-    expect(within(nav).getAllByRole('button').map(b => b.textContent)).toEqual(['DocBot', 'Documents', 'Upload'])
+    expect(within(nav).getAllByRole('button').map(b => b.getAttribute('aria-label'))).toEqual(['DocBot, All caught up', 'Documents', 'Upload'])
     for (const button of within(nav).getAllByRole('button')) expect(button).toHaveClass('phone-tab', 'press')
   })
 
-  it("marks the current item in the desktop menu's colours: foreground selected, muted otherwise", () => {
+  it("marks the current item in the desktop menu's colours: a muted layer under a foreground layer that the selected tab fades in", () => {
     const { nav } = renderBar('/app/upload')
     const upload = within(nav).getByRole('button', { name: 'Upload' })
     expect(upload).toHaveAttribute('aria-current', 'page')
-    expect(upload).toHaveClass('text-foreground')
-    const documents = within(nav).getByRole('button', { name: 'Documents' })
-    expect(documents).not.toHaveAttribute('aria-current')
-    expect(documents).toHaveClass('text-muted-foreground')
+    for (const tab of within(nav).getAllByRole('button').slice(1)) {
+      expect(tab.querySelector('.phone-tab-off')).toHaveClass('text-muted-foreground')
+      expect(tab.querySelector('.phone-tab-on')).toHaveAttribute('aria-hidden', 'true')
+    }
+    expect(within(nav).getByRole('button', { name: 'Documents' })).not.toHaveAttribute('aria-current')
   })
 
   it('slides one marker under the selected item, and hides it where no tab is current', () => {
     const { nav } = renderBar('/app/upload')
     const marker = nav.querySelector('.phone-tab-marker') as HTMLElement
-    expect(marker.style.width).toBe(`${100 / 3}%`)
+    expect(marker.style.getPropertyValue('--tabs')).toBe('3')
     expect(marker.style.transform).toBe('translateX(200%)')
     expect(marker).toHaveAttribute('data-motion', 'slide')
     cleanup()

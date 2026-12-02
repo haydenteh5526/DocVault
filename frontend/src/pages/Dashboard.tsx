@@ -426,7 +426,7 @@ export default function Dashboard() {
       </li>)}</ul> : <p className="mt-1 text-sm text-muted-foreground">{overview.data ? 'Nothing needs your attention.' : overview.isError ? 'Could not check document status.' : 'Checking documents…'}</p>}
     </section>}
     <div className="mb-4 flex flex-wrap items-center gap-2">
-      <div className="relative min-w-[min(100%,16rem)] flex-1"><Search className="absolute top-3 left-3 text-muted-foreground" size={18}/>
+      <div className="relative min-w-[min(100%,16rem)] flex-1 max-lg:basis-full"><Search className="absolute top-3 left-3 text-muted-foreground" size={18}/>
         <Input ref={searchRef} aria-label="Search documents" placeholder="Search by name or by what's on the page" className="pl-10" value={typedQuery} onChange={e => setTypedQuery(e.target.value)}/>
       </div>
       <FacetFilter label="Status" options={statusOptions} selected={statusFacet} onChange={setStatusFacet}/>
@@ -482,7 +482,8 @@ export default function Dashboard() {
     </Table>) : <ul className={viewMode === 'grid' ? 'grid gap-3 sm:grid-cols-2 xl:grid-cols-3' : 'divide-y border-y'}>
       {docsInFolder.map(doc => <li key={doc.id} {...rowDrag(doc)}
         className={(viewMode === 'grid' ? 'rounded-lg border bg-card p-4' : 'px-2 py-1') + ' flex min-h-11 items-start gap-2 transition-colors duration-150 hover:bg-accent/50'}>
-        <input type="checkbox" className="mt-3.5" aria-label={'Select ' + doc.title} checked={selected.has(doc.id)} onChange={() => toggleSelect(doc.id)} />
+        {/* On a phone an invisible area gives the box a 44 px target without moving the row. */}
+        <label className="relative mt-3.5 flex shrink-0 max-lg:before:absolute max-lg:before:-inset-y-4 max-lg:before:-left-6 max-lg:before:-right-2 max-lg:before:content-['']"><input type="checkbox" aria-label={'Select ' + doc.title} checked={selected.has(doc.id)} onChange={() => toggleSelect(doc.id)} /></label>
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-2">
             {doc.is_favourite && <><Star size={14} className="shrink-0 fill-current text-muted-foreground" aria-hidden="true"/><span className="sr-only">Starred</span></>}

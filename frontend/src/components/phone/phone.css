@@ -8,12 +8,18 @@
 }
 
 /* Every control a finger can reach is at least 44 px. */
-.phone :is(button, a[href], [role="button"], select, input:not([type="hidden"], [type="checkbox"], [type="radio"])) { min-height: 44px; }
-.phone :is(button, a[href], [role="button"]):not(.phone-tab) { min-width: 44px; }
+.phone :is(button, [role="button"], select, textarea, input:not([type="hidden"], [type="checkbox"], [type="radio"])) { min-height: 44px; }
+.phone :is(button, [role="button"]):not(.phone-tab) { min-width: 44px; }
+/* Links keep their layout: an invisible area makes each one at least 44 px to a finger. Zero specificity, so utilities win. */
+:where(.phone a[href]) { position: relative; }
+:where(.phone a[href])::after {
+  content: ''; position: absolute;
+  inset: min(0px, calc((100% - 44px) / 2)) min(0px, calc((100% - 44px) / 2));
+}
 
-/* Press: buttons, rows and tabs give a little. */
-.phone .press { transition: transform var(--dur-fast) var(--ease-out-soft); }
-.phone .press:active { transform: scale(.98); transition-timing-function: var(--ease-spring); }
+/* Press: buttons, rows and tabs ease in to 0.98 and spring back. */
+.phone .press { transition: transform var(--dur-fast) var(--ease-spring); }
+.phone .press:active { transform: scale(.98); transition-timing-function: var(--ease-out-soft); }
 
 /* The compact top bar. */
 .phone .phone-navbar {
@@ -38,28 +44,42 @@
   font-size: .6875rem; line-height: 1rem; font-weight: 500;
 }
 .phone .phone-tab-marker {
+  /* Sized against the tabs' own box, which excludes the side safe areas, so it stays on its tab in landscape. */
   position: absolute; top: 6px; left: env(safe-area-inset-left); height: 32px; display: flex; justify-content: center; pointer-events: none;
+  width: calc((100% - env(safe-area-inset-left) - env(safe-area-inset-right)) / var(--tabs, 3));
   transition: transform var(--dur-slow) var(--ease-spring), opacity var(--dur-base) var(--ease-out-soft);
 }
-.phone .phone-tab-marker > span { width: 56px; height: 100%; border-radius: 9999px; background: var(--accent); }
+.phone .phone-tab-marker > span { width: 56px; height: 100%; border-radius: 9999px; background: var(--border); }
+.dark .phone .phone-tab-marker > span { background: var(--accent); }
+/* The selected label and icon cross-fade from muted to foreground as the marker arrives. */
+.phone .phone-tab-layer { display: grid; }
+.phone .phone-tab-layer > * { grid-area: 1 / 1; display: flex; justify-content: center; }
+.phone .phone-tab-on { color: var(--foreground); opacity: 0; transition: opacity var(--dur-base) var(--ease-out-soft); }
+.phone .phone-tab[aria-current] .phone-tab-on { opacity: 1; }
+.phone .phone-tab[aria-current] .phone-tab-off { opacity: 0; transition: opacity var(--dur-base) var(--ease-out-soft); }
 .phone .phone-tab-marker[data-motion="none"] { transition: none; }
 .phone .phone-main { padding-bottom: var(--phone-tabbar-height); }
 /* The menu sits out of the page cross-fade, so its live marker slides instead of ghosting. */
 .phone .phone-tabbar { view-transition-name: phone-tabbar; }
 ::view-transition-old(phone-tabbar) { display: none; }
 ::view-transition-new(phone-tabbar) { animation: none; }
+/* The top bar stays still too: its title swaps while only the page content moves. */
+.phone .phone-navbar { view-transition-name: phone-navbar; }
+::view-transition-old(phone-navbar) { display: none; }
+::view-transition-new(phone-navbar) { animation: none; }
 
 /* Sheets: rise on the spring, the dim fades, the exit eases out. */
 .phone .phone-sheet-root { position: fixed; inset: 0; z-index: 100; }
 .phone .phone-sheet-dim { position: absolute; inset: 0; background: rgba(0, 0, 0, .5); }
 .phone .phone-sheet {
-  position: absolute; inset-inline: 0; bottom: 0; display: flex; flex-direction: column; overflow: hidden;
-  border-radius: 16px 16px 0 0; padding-bottom: env(safe-area-inset-bottom);
+  /* It runs 40 px past the bottom edge, so the spring's settle never shows a gap beneath it. */
+  position: absolute; inset-inline: 0; bottom: -40px; display: flex; flex-direction: column; overflow: hidden;
+  border-radius: 16px 16px 0 0; padding-bottom: calc(env(safe-area-inset-bottom) + 40px);
   box-shadow: 0 -8px 32px rgba(0, 0, 0, .25);
   transition: transform var(--dur-slow) var(--ease-spring);
 }
-.phone .phone-sheet-medium { height: max(50dvh, min(480px, calc(100dvh - env(safe-area-inset-top) - 10px))); }
-.phone .phone-sheet-large { height: calc(100dvh - env(safe-area-inset-top) - 10px); }
+.phone .phone-sheet-medium { height: calc(40px + max(50dvh, min(480px, calc(100dvh - env(safe-area-inset-top) - 10px)))); }
+.phone .phone-sheet-large { height: calc(40px + 100dvh - env(safe-area-inset-top) - 10px); }
 .phone .phone-sheet[data-dragging] { transition: none; }
 .phone .phone-sheet[data-motion="spring"] { animation: phone-sheet-in var(--dur-slow) var(--ease-spring); }
 .phone .phone-sheet-dim[data-motion="spring"] { animation: phone-fade-in var(--dur-base) var(--ease-out-soft); }
@@ -79,7 +99,13 @@
 .phone .phone-row { display: flex; width: 100%; min-height: 44px; align-items: center; gap: 12px; padding: 10px 16px; text-align: left; font-size: .9375rem; }
 .phone .phone-row:active { background: var(--accent); }
 
+/* More contrast: stronger hairlines and a solid grabber. */
+@media (prefers-contrast: more) {
+  .phone { --border: color-mix(in oklab, var(--foreground) 45%, var(--background)); }
+  .phone .phone-grabber { opacity: 1; }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .phone .press, .phone .phone-tab-marker, .phone .phone-sheet, .phone .phone-sheet-dim { animation: none !important; transition: none !important; }
+  .phone .press, .phone .phone-tab-marker, .phone .phone-tab-on, .phone .phone-tab-off, .phone .phone-sheet, .phone .phone-sheet-dim { animation: none !important; transition: none !important; }
   .phone .press:active { transform: none; }
 }

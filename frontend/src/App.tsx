@@ -87,7 +87,7 @@ function AppShell() {
   const settingsTrapRef = useFocusTrap<HTMLDivElement>(settingsOpen)
   const entrance = useVaultEntrance()
   // One phone layout for every phone, chosen by width only (plan PR 7, M6).
-  const phone = useMediaQuery('(max-width: 1023.98px)')
+  const phone = useMediaQuery('(max-width: 1023.999px)')
   useEffect(() => {
     function key(e: KeyboardEvent) {
       if ((e.metaKey || e.ctrlKey) && e.key === 'k') { e.preventDefault(); setPaletteOpen(o => !o) }

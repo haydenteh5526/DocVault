@@ -4,8 +4,11 @@ import { useReducedMotion } from '@/lib/useReducedMotion'
 
 /** Matches --dur-base, the exit. */
 const EXIT_MS = 200
-/** A release faster than this (px/ms, downwards) dismisses, however short the drag. */
+/** A release faster than this (px/ms, downwards) dismisses a drag of at least FLICK_MIN px. */
 const FLICK = 0.5
+const FLICK_MIN = 24
+/** A finger that rests this long (ms) before lifting has no speed left. */
+const STALE = 80
 
 /** Past the top the sheet gives a little and no more. */
 function resist(dy: number) { return dy >= 0 ? dy : -24 * (1 - 1 / (1 - dy / 80)) }
@@ -31,7 +34,7 @@ export function Sheet({ open, onClose, label, detent = 'medium', className = '',
   const [wasOpen, setWasOpen] = useState(open)
   // Where the finger has the sheet; the ref keeps the last sample for the release speed.
   const [offset, setOffset] = useState<number | null>(null)
-  if (wasOpen !== open) { setWasOpen(open); if (open) setOffset(null); else if (!still) setLeaving(true) }
+  if (wasOpen !== open) { setWasOpen(open); if (open) { setOffset(null); setLeaving(false) } else if (!still) setLeaving(true) }
   const drag = useRef<{ start: number; y: number; t: number; v: number } | null>(null)
 
   useEffect(() => {
@@ -78,7 +81,8 @@ export function Sheet({ open, onClose, label, detent = 'medium', className = '',
     if (!d) return
     const dy = e.clientY - d.start
     const height = e.currentTarget.closest('[role="dialog"]')?.getBoundingClientRect().height || window.innerHeight
-    if (dy > 0 && (d.v > FLICK || dy > height / 4)) onClose()
+    const speed = performance.now() - d.t > STALE ? 0 : d.v
+    if (dy > 0 && ((speed > FLICK && dy >= FLICK_MIN) || dy > height / 4)) onClose()
     else setOffset(null)
   }
 

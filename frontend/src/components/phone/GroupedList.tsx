@@ -6,7 +6,7 @@ import { ChevronRight, type LucideIcon } from 'lucide-react'
 export function Section({ header, footer, children }: { header?: string; footer?: ReactNode; children: ReactNode }) {
   return <section className="phone-section">
     {header && <h2 className="mb-1 px-4 text-xs font-medium text-muted-foreground">{header}</h2>}
-    <ul className="divide-y border-y">{children}</ul>
+    <ul className="divide-y">{children}</ul>
     {footer && <p className="mt-2 px-4 text-xs text-muted-foreground">{footer}</p>}
   </section>
 }

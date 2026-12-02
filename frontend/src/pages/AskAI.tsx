@@ -204,11 +204,12 @@ export default function AskAI() {
   return (
     <div className="flex h-full min-w-0">
     <div className="flex min-w-0 flex-1 flex-col h-full overflow-hidden relative">
-      <div className="flex shrink-0 flex-wrap items-center gap-x-3 border-b px-4 py-2 pr-12 sm:px-8 sm:pr-14">
+      {/* Room for the conversation menu only when it shows; desktop keeps its space either way. */}
+      <div className={`flex shrink-0 flex-wrap items-center gap-x-3 border-b px-4 py-2 sm:px-8 lg:pr-14 ${activeConversationId && messages.length > 0 ? 'pr-12 sm:pr-14' : ''}`}>
         <DocBotMark size={28} state={loading ? 'working' : markState(activity.led)}/>
         <div className="mr-auto"><h1 className="font-semibold">{ASSISTANT_NAME}</h1><small className="flex items-center gap-1.5 text-muted-foreground"><StatusLed state={loading ? 'processing' : activity.led}/>{loading ? 'Working' : activity.status}</small></div>
         <button className="min-h-11 rounded-full border px-3 text-sm" aria-expanded={wide && hasActivity ? !hideRail : activityOpen} onClick={() => wide && hasActivity ? setHideRail(!hideRail) : setActivityOpen(true)}>Activity</button>
-        <Link to="/app/chats" className="inline-flex min-h-11 items-center text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground"><History size={18} aria-hidden className="sm:hidden"/><span className="max-sm:sr-only">Recent chats</span></Link>
+        <Link to="/app/chats" className="inline-flex min-h-11 min-w-11 items-center justify-center text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground"><History size={18} aria-hidden className="sm:hidden"/><span className="max-sm:sr-only">Recent chats</span></Link>
       </div>
       {/* Top-right 3-dot menu for active conversation */}
       {activeConversationId && messages.length > 0 && (
@@ -299,8 +300,9 @@ export default function AskAI() {
         {messages.map((msg, i) => (
           // Keyed by conversation as well as position, so a card's edits never carry into another conversation.
           <div key={`${conversationId ?? 'new'}:${i}`} className={`flex gap-3 ${msg.role === 'user' ? 'justify-end' : ''}`}>
-            {msg.role === 'assistant' && <DocBotMark size={20}/>}
-            <div className="min-w-0 max-w-[85%] break-words">
+            {msg.role === 'assistant' && <span className="max-lg:hidden"><DocBotMark size={20}/></span>}
+            {/* On a phone DocBot's replies use the full width between the 16 px edges. */}
+            <div className={`min-w-0 break-words ${msg.role === 'assistant' ? 'max-w-[85%] max-lg:max-w-full max-lg:flex-1' : 'max-w-[85%]'}`}>
               <div className={`rounded-lg px-4 py-3 text-sm leading-relaxed ${
                 msg.role === 'user'
                   ? 'bg-muted text-foreground'
@@ -355,7 +357,7 @@ export default function AskAI() {
       <div className="shrink-0 px-4 sm:px-8 py-4">
         <form onSubmit={handleSubmit} className="max-w-3xl mx-auto">
           {/* Chat first on a phone: ideas above the composer while the thread is empty. They only fill the field. */}
-          {messages.length === 0 && historyStatus === 'ready' && <div className="mb-3 flex gap-2 overflow-x-auto lg:hidden" aria-label="Suggestions" role="group">
+          {messages.length === 0 && historyStatus === 'ready' && <div className="-mx-4 mb-3 flex gap-2 overflow-x-auto px-4 lg:hidden" aria-label="Suggestions" role="group">
             {SUGGESTIONS.map(text => <button key={text} type="button" className="press shrink-0 rounded-full border px-3 text-sm text-muted-foreground" onClick={() => { setInput(text); textareaRef.current?.focus() }}>{text}</button>)}
           </div>}
           <div className="relative group">

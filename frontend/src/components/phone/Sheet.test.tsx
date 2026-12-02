@@ -61,13 +61,14 @@ describe('Sheet', () => {
   })
 
   // Drags at given times (ms), so the release speed is known.
-  function drag(grabber: Element, points: [y: number, t: number][], release = true) {
+  function drag(grabber: Element, points: [y: number, t: number][], release: boolean | 'late' = true) {
     const clock = vi.spyOn(performance, 'now')
     const [[y0, t0], ...rest] = points
     clock.mockReturnValue(t0)
     fireEvent.pointerDown(grabber, { clientY: y0, pointerId: 1 })
     for (const [y, t] of rest) { clock.mockReturnValue(t); fireEvent.pointerMove(grabber, { clientY: y, pointerId: 1 }) }
-    const [yLast] = points[points.length - 1]
+    const [yLast, tLast] = points[points.length - 1]
+    clock.mockReturnValue(tLast + (release === 'late' ? 300 : 0))
     if (release) fireEvent.pointerUp(grabber, { clientY: yLast, pointerId: 1 })
     clock.mockRestore()
   }
@@ -85,6 +86,27 @@ describe('Sheet', () => {
     const { dialog } = await openSheet()
     drag(dialog.querySelector('.phone-grabber-zone')!, [[100, 0], [110, 10], [140, 30]])
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('ignores a fast twitch shorter than 24 px, and a flick that rests before lifting', async () => {
+    const { dialog } = await openSheet()
+    const grabber = dialog.querySelector('.phone-grabber-zone')!
+    drag(grabber, [[100, 0], [105, 5]])
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    drag(grabber, [[100, 100], [110, 110], [140, 130]], 'late')
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+
+  it('opens again cleanly when reopened during its exit', async () => {
+    const user = userEvent.setup()
+    render(<Harness/>)
+    await user.click(screen.getByRole('button', { name: 'Open account' }))
+    await user.keyboard('{Escape}')
+    expect(screen.getByRole('dialog')).toHaveAttribute('data-leaving')
+    await user.click(screen.getByRole('button', { name: 'Open account' }))
+    expect(screen.getByRole('dialog')).not.toHaveAttribute('data-leaving')
+    await new Promise(r => setTimeout(r, 260))
+    expect(screen.getByRole('dialog', { name: 'Account' })).toBeInTheDocument()
   })
 
   it('follows the finger 1:1 downwards and resists past the top', async () => {

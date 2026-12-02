@@ -342,6 +342,13 @@ describe('DocumentDetail page head', () => {
     renderPage('/app/documents/x')
     expect(await screen.findByRole('button', { name: 'Delete document' })).toBeInTheDocument()
   })
+  it("has one h1, the document's title, which wraps to two lines on phones and truncates on desktop (plan PR 7)", async () => {
+    vi.mocked(getDocument).mockResolvedValue(bill('x', '123.47') as Document)
+    renderPage('/app/documents/x')
+    await screen.findByRole('button', { name: 'Delete document' })
+    expect(document.querySelectorAll('h1')).toHaveLength(1)
+    expect(document.querySelector('h1')).toHaveClass('max-lg:line-clamp-2', 'lg:truncate')
+  })
 })
 
 describe('the return path to the Overview', () => {

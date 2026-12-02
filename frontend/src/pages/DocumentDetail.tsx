@@ -187,7 +187,7 @@ export default function DocumentDetail() {
                 <span className="text-foreground/70 truncate">{doc.title}</span>
               </div>
               <div className="flex items-center gap-3">
-                <h2 className="text-2xl font-semibold tracking-tight truncate text-foreground/90">{doc.title}</h2>
+                <h1 className="text-2xl font-semibold tracking-tight text-foreground/90 max-lg:line-clamp-2 lg:truncate">{doc.title}</h1>
                 {doc.is_favourite && <Star className="h-5 w-5 text-amber-500 fill-amber-500 shrink-0" />}
               </div>
               
@@ -387,24 +387,24 @@ export default function DocumentDetail() {
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                     {doc.document_type && (
                       <div className="rounded-lg bg-muted/30 p-3">
-                        <p className="text-[10px] uppercase tracking-wider text-muted-foreground/60 mb-1">Type</p>
+                        <p className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1">Type</p>
                         <p className="text-sm font-semibold">{doc.document_type}</p>
                       </div>
                     )}
                     {doc.brand && (
                       <div className="rounded-lg bg-muted/30 p-3">
-                        <p className="text-[10px] uppercase tracking-wider text-muted-foreground/60 mb-1">Brand</p>
+                        <p className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1">Brand</p>
                         <p className="text-sm font-semibold">{doc.brand}</p>
                       </div>
                     )}
                     {doc.model && (
                       <div className="rounded-lg bg-muted/30 p-3">
-                        <p className="text-[10px] uppercase tracking-wider text-muted-foreground/60 mb-1">Model</p>
+                        <p className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1">Model</p>
                         <p className="text-sm font-semibold">{doc.model}</p>
                       </div>
                     )}
                     <div className="rounded-lg bg-muted/30 p-3">
-                      <p className="text-[10px] uppercase tracking-wider text-muted-foreground/60 mb-1">File size</p>
+                      <p className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1">File size</p>
                       <p className="text-sm font-semibold">{formatFileSize(doc.file_size)}</p>
                     </div>
                   </div>

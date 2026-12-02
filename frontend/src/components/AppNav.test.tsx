@@ -175,7 +175,7 @@ describe('AppShell navigation', () => {
     renderShell('/app/ask')
     await screen.findByText('Ask page')
     const nav = screen.getByRole('navigation', {name:'Main navigation'})
-    expect(within(nav).getAllByRole('button').map(b => b.textContent)).toEqual(['DocBot','Documents','Upload'])
+    expect(within(nav).getAllByRole('button').map(b => b.getAttribute('aria-label')?.replace(/, .*/, ''))).toEqual(['DocBot','Documents','Upload'])
     await user.click(within(nav).getByRole('button', {name:'Upload'}))
     expect(await screen.findByText('Upload page')).toBeVisible()
     expect(screen.queryByRole('button', {name:'Open menu'})).not.toBeInTheDocument()
