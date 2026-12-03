@@ -456,6 +456,25 @@ describe("the session's thread at /app/ask (review M1, L5)", () => {
       confirm.mockRestore()
     })
 
+    it('says so when Rename from the sheet fails, and closes the sheet', async () => {
+      const user = userEvent.setup()
+      vi.mocked(getConversation).mockImplementation(async id => conversation(id))
+      vi.mocked(renameConversation).mockRejectedValueOnce(new Error('offline'))
+      const ask = vi.spyOn(window, 'prompt').mockReturnValue('Bills this month')
+      localStorage.setItem('token', 'h.' + btoa(JSON.stringify({ sub: 'owner-a' })) + '.s')
+      render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <ToastProvider><AuthProvider><MemoryRouter initialEntries={['/app/ask/b']}>
+          <Routes><Route path="/app/ask/:conversationId" element={<AskAI />} /></Routes>
+        </MemoryRouter></AuthProvider></ToastProvider>
+      </QueryClientProvider>)
+      await screen.findByLabelText('Draft to edit')
+      await user.click(within(slot).getByRole('button', { name: 'More' }))
+      await user.click(within(screen.getByRole('dialog', { name: 'More' })).getByRole('button', { name: 'Rename' }))
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'More' })).toBeNull())
+      expect(await screen.findByText('Could not update the conversation.')).toBeInTheDocument()
+      ask.mockRestore()
+    })
+
     it('opens Activity from the sheet, as the desktop button does', async () => {
       const user = userEvent.setup()
       at('/app/ask')
@@ -496,6 +515,25 @@ describe("the session's thread at /app/ask (review M1, L5)", () => {
     await user.click(screen.getByRole('button', { name: 'Pin conversation' }))
     expect(await screen.findByText('Could not update the conversation.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Pin conversation' })).toBeNull()
+  })
+
+  it('says so when the desktop Rename fails, leaving nothing unhandled', async () => {
+    const user = userEvent.setup()
+    vi.mocked(getConversation).mockImplementation(async id => conversation(id))
+    vi.mocked(renameConversation).mockRejectedValueOnce(new Error('offline'))
+    const ask = vi.spyOn(window, 'prompt').mockReturnValue('Bills this month')
+    localStorage.setItem('token', token)
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <ToastProvider><AuthProvider><MemoryRouter initialEntries={['/app/ask/b']}>
+        <Routes><Route path="/app/ask/:conversationId" element={<AskAI />} /></Routes>
+      </MemoryRouter></AuthProvider></ToastProvider>
+    </QueryClientProvider>)
+    await screen.findByLabelText('Draft to edit')
+    await user.click(screen.getByRole('button', { name: 'Conversation options' }))
+    await user.click(screen.getByRole('button', { name: 'Rename' }))
+    expect(await screen.findByText('Could not update the conversation.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Rename' })).toBeNull()
+    ask.mockRestore()
   })
 
   it('says so when the desktop Delete fails, as the phone sheet does', async () => {
