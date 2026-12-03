@@ -1,6 +1,6 @@
 # Dashboard Redesign, PR 7: A Phone Layout That Keeps the Desktop Design
 
-**Status:** approved by the owner on 1 December 2026, with decisions M1–M6 as recommended. **Revision 1 (1 December):** light-mode tint, destructive and secondary colours that pass 4.5:1, and the tint on plain buttons only. **Revision 2 (1 December, owner-approved):** the phone keeps the desktop design and only its layout adapts, to a premium look, feel and motion standard. It replaces M3–M5, Revision 1 and every iOS-specific look in this plan; see "Revision 2" below, which governs where it and the original text differ. Split into PR 7a (Tasks 1–3) and PR 7b (Tasks 4–5) on 1 December. **Revision 3 (2 December, owner-approved):** the default status bar, and one visible title per phone screen; see "Revision 3" below. **Revision 4 (2 December, owner-approved):** one More button on DocBot's phone bar; see "Revision 4" below. **Revision 5 (2 December, owner-approved):** a confirmation before deleting a conversation, on phone and desktop, and sheets that fit their content; see "Revision 5" below. PR 7a is being built on `feature/dashboard-redesign-7a-phone-layout`. Shared diagnosis, decisions D1–D7 and global constraints: see `2026-11-22-dashboard-redesign-1-extraction.md`, section "Programme".
+**Status:** approved by the owner on 1 December 2026, with decisions M1–M6 as recommended. **Revision 1 (1 December):** light-mode tint, destructive and secondary colours that pass 4.5:1, and the tint on plain buttons only. **Revision 2 (1 December, owner-approved):** the phone keeps the desktop design and only its layout adapts, to a premium look, feel and motion standard. It replaces M3–M5, Revision 1 and every iOS-specific look in this plan; see "Revision 2" below, which governs where it and the original text differ. Split into PR 7a (Tasks 1–3) and PR 7b (Tasks 4–5) on 1 December. **Revision 3 (2 December, owner-approved):** the default status bar, and one visible title per phone screen; see "Revision 3" below. **Revision 4 (2 December, owner-approved):** one More button on DocBot's phone bar; see "Revision 4" below. **Revision 5 (2 December, owner-approved):** a confirmation before deleting a conversation, on phone and desktop, and sheets that fit their content; see "Revision 5" below. **Revision 6 (3 December, owner-approved):** where toasts sit on phones and beside DocBot's composer; see "Revision 6" below. PR 7a merged on 3 December as `7bb7acd` (PR #56, reviewed head `6cf6dc9`); PR 7b (Tasks 4–5, the 7b motion and Revisions 5–6) is next. Shared diagnosis, decisions D1–D7 and global constraints: see `2026-11-22-dashboard-redesign-1-extraction.md`, section "Programme".
 
 **Issue:** `Part of #48`.
 
@@ -84,6 +84,18 @@ Motion rules:
   - Check 4 reads "the desktop colour tokens on phones in light and dark; reduced motion, reduced transparency and more contrast honoured".
   - Check 6 reads "desktop layout and look unchanged; desktop gains only the 7b motion".
   - New check 8: "motion follows the Revision 2 table, animates only transform and opacity, and stops under reduced motion (tests; recordings; Reviewer)".
+
+## Revision 6 (3 December): where toasts sit
+
+From PR 7a's design review. It belongs to 7b and lands with the toast motion in the Revision 2 table ("Bell and toasts"). This section governs where it and the text above differ.
+
+**Files:** `components/Toast.tsx`, `pages/AskAI.tsx`, `Toast.test.tsx`.
+
+- Today the stack is `fixed bottom-6 right-6` with `min-w-[280px]` at every width. On phones it covers the bottom menu, and on DocBot's desktop page it overlaps the composer by about 6 px near Send.
+- **Phones (below 1024 px):** the stack sits 12 px above the bottom menu (`bottom: calc(var(--phone-tabbar-height) + 12px)`), centred, with 16 px side margins (`left: 16px; right: 16px`, items `max-width: 24rem; margin-inline: auto`). `min-w-[280px]` goes.
+- **Desktop:** the stack keeps `right: 24px` and reads `bottom: var(--toast-bottom, 24px)`. DocBot's page sets `--toast-bottom` on `document.documentElement` to the composer's height plus 16 px (a `ResizeObserver` on the composer, removed on unmount), so a toast never covers the composer or Send.
+- [ ] **Tests first:** at 390 px the stack's bottom is the tab bar height plus 12 px and it has no `min-width`; on DocBot's page at 1366 px, `--toast-bottom` equals the composer's height plus 16 px and is removed after leaving the page.
+- [ ] Commit: `Keep toasts clear of the bottom menu and DocBot's composer`
 
 ## Revision 5 (2 December): confirm before deleting a conversation, and sheets that fit their content
 
