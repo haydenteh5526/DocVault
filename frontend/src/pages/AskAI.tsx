@@ -243,8 +243,10 @@ export default function AskAI() {
   }
   const [moreOpen, setMoreOpen] = useState(false)
   const { toast } = useToast()
-  // A sheet row acts, then the sheet closes, even if the action failed.
-  const fromSheet = (run: () => Promise<void>) => async () => { try { await run() } finally { setMoreOpen(false) } }
+  // A sheet row acts, then the sheet closes; a failure is said, never left unhandled.
+  const fromSheet = (run: () => Promise<void>) => async () => {
+    try { await run() } catch { toast('Could not update the conversation.', 'error') } finally { setMoreOpen(false) }
+  }
   // Delete closes the sheet first and waits for it to take back its history entry, so the navigation that follows
   // replaces the deleted conversation's own entry and Back can never land on it.
   const deleting = useRef(false)
@@ -300,14 +302,18 @@ export default function AskAI() {
               <div className="fixed inset-0 z-40" onClick={() => setChatMenuOpen(false)} />
               <div className="absolute right-0 top-full mt-1 w-44 bg-card border border-border rounded-lg shadow-md z-50 overflow-hidden">
                 <button
-                  onClick={async () => { await pinCurrent(); setChatMenuOpen(false) }}
+                  onClick={async () => {
+                    try { await pinCurrent() } catch { toast('Could not update the conversation.', 'error') } finally { setChatMenuOpen(false) }
+                  }}
                   className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-foreground/80 hover:bg-accent/50 transition-colors"
                 >
                   <Pin size={14} className="text-muted-foreground" />
                   {isPinned ? 'Unpin' : 'Pin conversation'}
                 </button>
                 <button
-                  onClick={async () => { await renameCurrent(); setChatMenuOpen(false) }}
+                  onClick={async () => {
+                    try { await renameCurrent() } catch { toast('Could not update the conversation.', 'error') } finally { setChatMenuOpen(false) }
+                  }}
                   className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-foreground/80 hover:bg-accent/50 transition-colors"
                 >
                   <Pencil size={14} className="text-muted-foreground" />

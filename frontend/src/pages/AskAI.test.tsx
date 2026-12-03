@@ -420,15 +420,18 @@ describe("the session's thread at /app/ask (review M1, L5)", () => {
       const user = userEvent.setup()
       vi.mocked(getConversation).mockImplementation(async id => conversation(id))
       vi.mocked(togglePinConversation).mockRejectedValueOnce(new Error('offline'))
-      const quiet = (e: PromiseRejectionEvent) => e.preventDefault()
-      window.addEventListener('unhandledrejection', quiet)
-      try {
-        at('/app/ask/b')
-        await screen.findByLabelText('Draft to edit')
-        await user.click(within(slot).getByRole('button', { name: 'More' }))
-        await user.click(within(screen.getByRole('dialog', { name: 'More' })).getByRole('button', { name: 'Pin conversation' }))
-        await waitFor(() => expect(screen.queryByRole('dialog', { name: 'More' })).toBeNull())
-      } finally { window.removeEventListener('unhandledrejection', quiet) }
+      localStorage.setItem('token', 'h.' + btoa(JSON.stringify({ sub: 'owner-a' })) + '.s')
+      render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <ToastProvider><AuthProvider><MemoryRouter initialEntries={['/app/ask/b']}>
+          <Routes><Route path="/app/ask/:conversationId" element={<AskAI />} /></Routes>
+        </MemoryRouter></AuthProvider></ToastProvider>
+      </QueryClientProvider>)
+      await screen.findByLabelText('Draft to edit')
+      await user.click(within(slot).getByRole('button', { name: 'More' }))
+      await user.click(within(screen.getByRole('dialog', { name: 'More' })).getByRole('button', { name: 'Pin conversation' }))
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'More' })).toBeNull())
+      // Said, and handled: nothing is left as an unhandled rejection.
+      expect(await screen.findByText('Could not update the conversation.')).toBeInTheDocument()
     })
 
     it('says so when a delete from the sheet fails, and sends one delete for a double tap', async () => {
@@ -476,6 +479,23 @@ describe("the session's thread at /app/ask (review M1, L5)", () => {
     expect(deleteConversation).not.toHaveBeenCalled()
     expect(screen.getByLabelText('Draft to edit')).toBeInTheDocument()
     confirm.mockRestore()
+  })
+
+  it('says so when the desktop Pin fails, leaving nothing unhandled', async () => {
+    const user = userEvent.setup()
+    vi.mocked(getConversation).mockImplementation(async id => conversation(id))
+    vi.mocked(togglePinConversation).mockRejectedValueOnce(new Error('offline'))
+    localStorage.setItem('token', token)
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <ToastProvider><AuthProvider><MemoryRouter initialEntries={['/app/ask/b']}>
+        <Routes><Route path="/app/ask/:conversationId" element={<AskAI />} /></Routes>
+      </MemoryRouter></AuthProvider></ToastProvider>
+    </QueryClientProvider>)
+    await screen.findByLabelText('Draft to edit')
+    await user.click(screen.getByRole('button', { name: 'Conversation options' }))
+    await user.click(screen.getByRole('button', { name: 'Pin conversation' }))
+    expect(await screen.findByText('Could not update the conversation.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Pin conversation' })).toBeNull()
   })
 
   it('says so when the desktop Delete fails, as the phone sheet does', async () => {
