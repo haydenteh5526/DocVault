@@ -39,6 +39,8 @@ function checkMessage(proposed: number) {
 
 export default function Dashboard() {
   const [selected, setSelected] = useState<Set<string>>(new Set())
+  // A shorter search placeholder on a phone, so it is never cut mid-word; the field keeps its full label.
+  const phone = useMediaQuery('not all and (min-width: 1024px)')
   const [creatingFolder, setCreatingFolder] = useState(false)
   const [newFolderName, setNewFolderName] = useState('')
   const [editingFolder, setEditingFolder] = useState<string | null>(null)
@@ -394,7 +396,7 @@ export default function Dashboard() {
           e.preventDefault()
           clearTimeout(titleClick.current)
           if (e.detail === 1) titleClick.current = setTimeout(() => goTo('/app/documents/' + doc.id), 300)
-        }}} onDoubleClick={e => {if(viewMode === 'grid'){e.preventDefault();clearTimeout(titleClick.current);setRenamingDoc(doc.id);setRenameValue(doc.title)}}}><span className={stacked ? 'truncate' : undefined}><Highlight text={doc.title} query={query}/></span></Link>}
+        }}} onDoubleClick={e => {if(viewMode === 'grid'){e.preventDefault();clearTimeout(titleClick.current);setRenamingDoc(doc.id);setRenameValue(doc.title)}}}><span className={stacked ? 'truncate max-lg:whitespace-normal max-lg:line-clamp-2' : undefined}><Highlight text={doc.title} query={query}/></span></Link>}
       {query && excerpts.get(doc.id) && <p className="truncate text-sm text-muted-foreground"><Highlight text={excerpts.get(doc.id)!} query={query}/></p>}
     </div>
   }
@@ -407,7 +409,7 @@ export default function Dashboard() {
 
   return <div className="mx-auto h-full max-w-6xl overflow-y-auto px-4 py-6 sm:px-8 sm:py-9">
     <header className="mb-6 flex flex-wrap items-end justify-between gap-3">
-      <div><h1 className="text-3xl font-semibold tracking-tight">{currentCategoryName || 'Documents'}</h1>
+      <div><h1 className="text-2xl font-semibold tracking-tight max-lg:sr-only lg:text-3xl">{currentCategoryName || 'Documents'}</h1>
         <p className="mt-1 text-sm text-muted-foreground">{totalDocs} {totalDocs === 1 ? 'document' : 'documents'} · {categories.length} {categories.length === 1 ? 'folder' : 'folders'}</p>
       </div>
       <div className="flex items-center gap-2">
@@ -426,8 +428,8 @@ export default function Dashboard() {
       </li>)}</ul> : <p className="mt-1 text-sm text-muted-foreground">{overview.data ? 'Nothing needs your attention.' : overview.isError ? 'Could not check document status.' : 'Checking documents…'}</p>}
     </section>}
     <div className="mb-4 flex flex-wrap items-center gap-2">
-      <div className="relative min-w-[min(100%,16rem)] flex-1"><Search className="absolute top-3 left-3 text-muted-foreground" size={18}/>
-        <Input ref={searchRef} aria-label="Search documents" placeholder="Search by name or by what's on the page" className="pl-10" value={typedQuery} onChange={e => setTypedQuery(e.target.value)}/>
+      <div className="relative min-w-[min(100%,16rem)] flex-1 max-lg:basis-full"><Search className="absolute top-3 left-3 text-muted-foreground" size={18}/>
+        <Input ref={searchRef} aria-label="Search documents" placeholder={phone ? 'Search documents' : "Search by name or by what's on the page"} className="pl-10" value={typedQuery} onChange={e => setTypedQuery(e.target.value)}/>
       </div>
       <FacetFilter label="Status" options={statusOptions} selected={statusFacet} onChange={setStatusFacet}/>
       <FacetFilter label="Type" options={typeOptions} selected={typeFacet} onChange={setTypeFacet}/>
@@ -449,7 +451,8 @@ export default function Dashboard() {
         <label>View <select value={viewMode} onChange={e => switchView(e.target.value as ViewMode)}><option value="list">List</option><option value="grid">Grid</option></select></label>
       </div></details>
       {currentFolder && <Button size="sm" variant="ghost" onClick={() => setSearchParams({})}>All Documents</Button>}
-      {selected.size > 0 && <><span className="text-sm">{selected.size} selected</span><Button size="sm" variant="destructive" onClick={handleBulkDelete}>Delete selected</Button><Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>Clear selection</Button></>}
+      {/* On a phone the selection actions keep one line of their own, so selecting moves the list by one row at most. */}
+      {selected.size > 0 && <div className="flex items-center gap-2 max-lg:basis-full max-lg:flex-nowrap"><span className="whitespace-nowrap text-sm">{selected.size} selected</span><Button size="sm" variant="destructive" onClick={handleBulkDelete}>Delete selected</Button><Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>Clear selection</Button></div>}
     </div>
     {creatingFolder && <form className="my-3 flex gap-2" onSubmit={e => {e.preventDefault(); void handleCreateFolder()}}>
       <Input aria-label="Folder name" placeholder="Folder name..." value={newFolderName} onChange={e => setNewFolderName(e.target.value)} autoFocus/>
@@ -482,7 +485,8 @@ export default function Dashboard() {
     </Table>) : <ul className={viewMode === 'grid' ? 'grid gap-3 sm:grid-cols-2 xl:grid-cols-3' : 'divide-y border-y'}>
       {docsInFolder.map(doc => <li key={doc.id} {...rowDrag(doc)}
         className={(viewMode === 'grid' ? 'rounded-lg border bg-card p-4' : 'px-2 py-1') + ' flex min-h-11 items-start gap-2 transition-colors duration-150 hover:bg-accent/50'}>
-        <input type="checkbox" className="mt-3.5" aria-label={'Select ' + doc.title} checked={selected.has(doc.id)} onChange={() => toggleSelect(doc.id)} />
+        {/* On a phone an invisible area gives the box a 44 px target without moving the row. */}
+        <label className="relative mt-3.5 flex shrink-0 max-lg:before:absolute max-lg:before:-inset-y-4 max-lg:before:-left-6 max-lg:before:-right-2 max-lg:before:content-['']"><input type="checkbox" aria-label={'Select ' + doc.title} checked={selected.has(doc.id)} onChange={() => toggleSelect(doc.id)} /></label>
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-2">
             {doc.is_favourite && <><Star size={14} className="shrink-0 fill-current text-muted-foreground" aria-hidden="true"/><span className="sr-only">Starred</span></>}

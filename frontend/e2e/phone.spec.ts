@@ -1,0 +1,316 @@
+import AxeBuilder from '@axe-core/playwright';
+import { test, expect, devices, type Page, type APIRequestContext } from '@playwright/test';
+
+// The phone layout (plan PR 7, Revision 2): the desktop design fitted to every phone, chosen by width only.
+// Runs at 390×844 and again as Playwright's Pixel 7 (Android user agent, 412×915).
+// Needs a disposable stack and a verified synthetic account (E2E_EMAIL, E2E_PASSWORD).
+
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+const { defaultBrowserType, ...pixel7 } = devices['Pixel 7'];
+const phones = [
+  { name: '390×844', use: { viewport: { width: 390, height: 844 } } },
+  { name: 'Pixel 7', use: pixel7 },
+];
+
+let token = '';
+
+async function signInOnce(request: APIRequestContext) {
+  if (token) return;
+  const signIn = () => request.post('/api/v1/auth/login', { data: { email: process.env.E2E_EMAIL, password: process.env.E2E_PASSWORD } });
+  let response = await signIn();
+  // The API allows 10 sign-ins a minute; a full browser run can use them up, so wait it out once.
+  if (response.status() === 429) {
+    test.info().setTimeout(test.info().timeout + 75_000);
+    await new Promise(r => setTimeout(r, (Number(response.headers()['retry-after']) || 61) * 1000));
+    response = await signIn();
+  }
+  expect(response.status(), 'sign-in').toBe(200);
+  token = (await response.json()).access_token;
+}
+
+/** Enough documents for the Documents list to have rows to open. */
+async function ensureDocuments(request: APIRequestContext, count = 10) {
+  const headers = { Authorization: `Bearer ${token}` };
+  const listed = await (await request.get('/api/v1/documents?limit=50', { headers })).json();
+  // A 1×1 PNG: the list only needs rows, not readable pages.
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
+  // Counts only this spec's own uploads, which no other spec deletes.
+  const own = (listed.documents ?? []).filter((doc: { title: string }) => /^phone-\d+/.test(doc.title)).length;
+  for (let i = own; i < count; i++) {
+    const created = await request.post('/api/v1/documents', { headers, multipart: { file: { name: `phone-${i + 1}.png`, mimeType: 'image/png', buffer: png } } });
+    expect(created.status()).toBe(201);
+  }
+}
+
+/** Opens one of this spec's own documents by its address, so neither a click's delay nor another spec's cleanup can race the test. */
+async function openFirstDocument(page: Page) {
+  // Chosen through the API, so it is a document that exists now (other specs delete theirs as they finish).
+  const headers = { Authorization: `Bearer ${token}` };
+  const listed = await (await page.request.get('/api/v1/documents?limit=50', { headers })).json();
+  // Only this spec's own uploads: other specs delete theirs as they finish, even while this one runs.
+  let id = '';
+  for (const doc of listed.documents) if (/^phone-\d+/.test(doc.title) && (await page.request.get(`/api/v1/documents/${doc.id}`, { headers })).ok()) { id = doc.id; break; }
+  expect(id, 'an existing document').not.toBe('');
+  await page.goto(`/app/documents/${id}`);
+  await page.locator('main h1').waitFor({ state: 'attached' });
+  await page.getByRole('button', { name: 'Delete document' }).waitFor();
+}
+
+async function open(page: Page, path: string) {
+  await page.addInitScript(value => {
+    localStorage.setItem('token', value);
+    localStorage.setItem('docvault-onboarding-done', '1');
+  }, token);
+  await page.goto(path);
+}
+
+/** WCAG A/AA, with motion stopped so nothing is caught mid-animation. */
+async function expectAxeClean(page: Page) {
+  await page.addStyleTag({ content: '*, *::before, *::after { animation-duration: 0s !important; transition: none !important; }' });
+  await page.waitForTimeout(50);
+  const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+  expect(results.violations.map(v => ({ id: v.id, targets: v.nodes.flatMap(n => n.target) }))).toEqual([]);
+}
+
+/** Controls in the page whose finger target, counting a link's or checkbox label's invisible area, is under 44 px. */
+async function smallTargets(page: Page) {
+  return page.evaluate(() => {
+    const hit = (el: Element, pseudo: string) => {
+      const style = getComputedStyle(el, pseudo);
+      return style.position === 'absolute' && style.content !== 'none' ? { w: parseFloat(style.width), h: parseFloat(style.height) } : { w: 0, h: 0 };
+    };
+    return [...document.querySelectorAll('main :is(a[href], button, select, input:not([type="hidden"]), textarea, [role="button"])')]
+      .filter(el => (el as HTMLElement).offsetParent !== null && getComputedStyle(el).visibility !== 'hidden')
+      .map(el => {
+        const box = el.getBoundingClientRect();
+        let extra = el.matches('a[href]') ? hit(el, '::after') : { w: 0, h: 0 };
+        if (el.matches('input[type="checkbox"], input[type="radio"]')) extra = el.closest('label') ? hit(el.closest('label')!, '::before') : extra;
+        return { name: el.getAttribute('aria-label') || el.textContent?.trim().slice(0, 30) || el.tagName, w: Math.max(box.width, extra.w), h: Math.max(box.height, extra.h) };
+      })
+      .filter(({ w, h }) => w < 43.5 || h < 43.5)
+      .map(({ name, w, h }) => `${name} ${Math.round(w)}×${Math.round(h)}`);
+  });
+}
+
+/** How far the menu marker's pill sits from the centre of the selected tab, in px. */
+async function markerOffset(page: Page) {
+  return page.evaluate(() => {
+    const pill = document.querySelector('.phone-tab-marker > span')!.getBoundingClientRect();
+    const tab = document.querySelector('nav .phone-tab[aria-current]')!.getBoundingClientRect();
+    return Math.abs((pill.left + pill.width / 2) - (tab.left + tab.width / 2));
+  });
+}
+
+test.describe.configure({ mode: 'serial' });
+
+test.beforeAll(async ({ request }) => {
+  await signInOnce(request);
+  await ensureDocuments(request);
+});
+
+for (const phone of phones) {
+  test.describe(`phone layout, ${phone.name}`, () => {
+    test.use(phone.use);
+
+    test('the tab bar sits at the bottom with no sideways scroll at 320, 360 and 390 px', async ({ page }) => {
+      await open(page, '/app/documents');
+      const tabBar = page.getByRole('navigation', { name: 'Main navigation' });
+      await expect(tabBar.getByRole('button', { name: 'Documents' })).toHaveAttribute('aria-current', 'page');
+      for (const width of [320, 360, 390]) {
+        await page.setViewportSize({ width, height: 800 });
+        const box = (await tabBar.boundingBox())!;
+        expect(Math.round(box.y + box.height), `tab bar bottom at ${width}`).toBe(800);
+        expect(box.width).toBe(width);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth), `scroll width at ${width}`).toBeLessThanOrEqual(width);
+      }
+    });
+
+    test('every control in the bars and the account sheet is at least 44×44 px', async ({ page }) => {
+      await open(page, '/app/documents');
+      await expect(page.getByRole('heading', { level: 1, name: 'Documents' })).toBeVisible();
+      await page.getByRole('button', { name: /^Account/ }).click();
+      const sheet = page.getByRole('dialog', { name: 'Account' });
+      await expect(sheet).toBeVisible();
+      await page.waitForTimeout(400);
+      const small = await page.evaluate(() => [...document.querySelectorAll('header.phone-navbar :is(button, a[href]), nav.phone-tabbar button, [role="dialog"] button')]
+        .map(el => ({ name: el.getAttribute('aria-label') || el.textContent, box: el.getBoundingClientRect() }))
+        .filter(({ box }) => box.width < 44 || box.height < 44)
+        .map(({ name, box }) => `${name} ${Math.round(box.width)}×${Math.round(box.height)}`));
+      expect(small).toEqual([]);
+    });
+
+    test('the account sheet opens and Log out is reachable', async ({ page }) => {
+      await open(page, '/app/documents');
+      await page.getByRole('button', { name: /^Account/ }).click();
+      const sheet = page.getByRole('dialog', { name: 'Account' });
+      await expect(sheet.getByRole('button', { name: 'Log out' })).toBeInViewport();
+      await expect(sheet.getByRole('button', { name: 'Log out' })).toBeEnabled();
+      for (const name of ['Profile', 'Search', 'Warranties', 'Settings', 'Theme']) await expect(sheet.getByRole('button', { name })).toBeVisible();
+    });
+
+    test("the browser's back closes an open sheet before it leaves the page", async ({ page }) => {
+      await open(page, '/app/upload');
+      await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: 'Documents' }).click();
+      await expect(page).toHaveURL(/\/app\/documents$/);
+      await page.getByRole('button', { name: /^Account/ }).click();
+      await expect(page.getByRole('dialog', { name: 'Account' })).toBeVisible();
+      await page.goBack();
+      await expect(page.getByRole('dialog', { name: 'Account' })).toBeHidden();
+      await expect(page).toHaveURL(/\/app\/documents$/);
+      await page.goBack();
+      await expect(page).toHaveURL(/\/app\/upload$/);
+    });
+
+    test('one visible title per screen: the top bar shows it, and the one h1 is read out but not shown', async ({ page }) => {
+      for (const [path, title, h1] of [['/app/documents', 'Documents', 'Documents'], ['/app/upload', 'Upload', 'Upload Documents'], ['/app/ask', 'DocBot', 'DocBot']]) {
+        await open(page, path);
+        const bar = page.locator('header.phone-navbar');
+        await expect(bar.locator('.phone-navbar-title')).toContainText(title);
+        expect((await bar.boundingBox())!.height).toBeLessThanOrEqual(49);
+        await expect(page.locator('h1')).toHaveCount(1);
+        await expect(page.getByRole('heading', { level: 1, name: h1 })).toHaveCSS('width', '1px');
+        const repeats = page.locator('main').getByText(title, { exact: true });
+        for (const el of await repeats.all()) expect(await el.evaluate(e => e.getBoundingClientRect().width > 1 && e.closest('.sr-only, [class*="sr-only"]') === null), `${path}: visible "${title}" in the page`).toBe(false);
+      }
+      await expect(page.locator('body')).toHaveCSS('font-family', /Geist/);
+    });
+
+    test("DocBot's top bar has exactly More, the bell and account, and its status stays readable at 320 px", async ({ page }) => {
+      await open(page, '/app/ask');
+      const bar = page.locator('header.phone-navbar');
+      await expect(bar.locator('.phone-navbar-title .text-xs')).toHaveText(/\S/);
+      await expect(bar.getByRole('button', { name: 'More' })).toBeVisible();
+      const names = await bar.locator('.phone-navbar-trailing').locator('button, a[href]').evaluateAll(els => els.map(el => el.getAttribute('aria-label')?.replace(/[,·].*/, '').trim()));
+      expect(names).toEqual(['More', 'Notifications', 'Account']);
+      await expect(page.getByRole('button', { name: 'Conversation options' })).toHaveCount(0);
+      await page.setViewportSize({ width: 320, height: 700 });
+      const status = bar.locator('.phone-navbar-title .text-xs');
+      // Not cut down to an ellipsis alone: the status line keeps real room beside the buttons.
+      expect((await status.boundingBox())!.width).toBeGreaterThan(120);
+      await page.goto('/app/documents');
+      await expect(page.locator('header.phone-navbar').getByRole('button', { name: 'Search commands' })).toBeVisible();
+    });
+
+    test("DocBot's More sheet lists Activity and Recent chats, and Recent chats opens the list", async ({ page }) => {
+      await open(page, '/app/ask');
+      await page.locator('header.phone-navbar').getByRole('button', { name: 'More' }).click();
+      const sheet = page.getByRole('dialog', { name: 'More' });
+      await expect(sheet.getByRole('button', { name: 'Activity' })).toBeVisible();
+      await sheet.getByRole('button', { name: 'Recent chats' }).click();
+      await expect(page).toHaveURL(/\/app\/chats$/);
+      await page.goBack();
+      await expect(page).toHaveURL(/\/app(\/ask)?$/);
+    });
+
+    test("Back after deleting a conversation from DocBot's More sheet never lands on the deleted conversation", async ({ page }) => {
+      const headers = { Authorization: `Bearer ${token}` };
+      const created = await (await page.request.post('/api/v1/conversations', { headers, data: { title: 'Phone delete check' } })).json();
+      expect((await page.request.post(`/api/v1/conversations/${created.id}/messages`, { headers, data: { question: 'Hello DocBot' } })).ok()).toBe(true);
+      const asked: string[] = [];
+      page.on('dialog', dialog => { asked.push(dialog.message()); void dialog.accept(); });
+      await open(page, '/app/documents');
+      await page.goto(`/app/ask/${created.id}`);
+      await page.getByText('Hello DocBot').first().waitFor();
+      await page.locator('header.phone-navbar').getByRole('button', { name: 'More' }).click();
+      await page.getByRole('dialog', { name: 'More' }).getByRole('button', { name: 'Delete' }).click();
+      await expect(page).toHaveURL(/\/app\/ask$/);
+      expect(asked).toEqual(["Delete this conversation? This can't be undone."]);
+      await expect(page.getByText('Ask anything about your documents')).toBeVisible();
+      await page.goBack();
+      await expect(page).not.toHaveURL(new RegExp(created.id));
+      await expect(page.getByText('Could not load this conversation')).toHaveCount(0);
+    });
+
+    test("a 'fit' sheet is as tall as its content, and an overfull one stops at the medium height and scrolls", async ({ page }) => {
+      await open(page, '/app/ask');
+      await page.locator('header.phone-navbar').getByRole('button', { name: 'More' }).click();
+      const more = page.getByRole('dialog', { name: 'More' });
+      await expect(more).toBeVisible();
+      await page.waitForTimeout(400);
+      const viewport = page.viewportSize()!;
+      const medium = Math.max(viewport.height / 2, Math.min(480, viewport.height - 10));
+      expect((await more.boundingBox())!.height - 40).toBeLessThan(medium - 100);
+      await page.keyboard.press('Escape');
+      await page.setViewportSize({ width: 844, height: 390 });
+      await page.goto('/app/documents');
+      await page.getByRole('button', { name: /^Account/ }).click();
+      const account = page.getByRole('dialog', { name: 'Account' });
+      await expect(account).toBeVisible();
+      await page.waitForTimeout(400);
+      expect(Math.round((await account.boundingBox())!.height - 40)).toBeLessThanOrEqual(390 - 10);
+      expect(await account.locator('.phone-sheet-body').evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+    });
+
+    test('a downward flick on the grabber dismisses the sheet', async ({ page }) => {
+      await open(page, '/app/documents');
+      await page.getByRole('button', { name: /^Account/ }).click();
+      const sheet = page.getByRole('dialog', { name: 'Account' });
+      await expect(sheet).toBeVisible();
+      await page.waitForTimeout(400);
+      const grabber = (await sheet.locator('.phone-grabber-zone').boundingBox())!;
+      const x = grabber.x + grabber.width / 2;
+      const y = grabber.y + grabber.height / 2;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x, y + 60, { steps: 2 });
+      await page.mouse.up();
+      await expect(sheet).toBeHidden();
+      await expect(page).toHaveURL(/\/app\/documents$/);
+    });
+
+    test('nothing moves under reduced motion', async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await open(page, '/app/documents');
+      await page.getByRole('button', { name: /^Account/ }).click();
+      const sheet = page.getByRole('dialog', { name: 'Account' });
+      await expect(sheet).toHaveAttribute('data-motion', 'none');
+      await expect(sheet).toHaveCSS('animation-name', 'none');
+      await expect(page.locator('.phone-tab-marker')).toHaveCSS('transition-duration', /^0s/);
+    });
+
+    test('axe finds no WCAG A/AA violations on the phone screens and the open sheet', async ({ page }) => {
+      await open(page, '/app/documents');
+      await page.locator('a[href^="/app/documents/"]').first().waitFor();
+      await expectAxeClean(page);
+      await page.getByRole('button', { name: /^Account/ }).click();
+      await expect(page.getByRole('dialog', { name: 'Account' })).toBeVisible();
+      await expectAxeClean(page);
+      await page.goto('/app/ask');
+      await page.getByPlaceholder('Message DocBot').waitFor();
+      await expectAxeClean(page);
+      await openFirstDocument(page);
+      await expectAxeClean(page);
+    });
+
+    test('every control in the page content is at least 44×44 px to a finger', async ({ page }) => {
+      for (const path of ['/app/documents', '/app/ask', '/app/upload']) {
+        await open(page, path);
+        await page.locator('main h1').first().waitFor();
+        await page.waitForTimeout(300);
+        expect(await smallTargets(page), path).toEqual([]);
+      }
+      await openFirstDocument(page);
+      expect(await smallTargets(page), 'document page').toEqual([]);
+    });
+
+    test('the menu marker sits centred on its tab, upright and in landscape', async ({ page }) => {
+      await open(page, '/app/upload');
+      await page.waitForTimeout(400);
+      expect(await markerOffset(page)).toBeLessThan(1);
+      await page.setViewportSize({ width: 844, height: 390 });
+      await page.waitForTimeout(400);
+      expect(await markerOffset(page)).toBeLessThan(1);
+    });
+
+    test("the document page's back button returns to Documents", async ({ page }) => {
+      await open(page, '/app/documents');
+      const first = page.locator('a[href^="/app/documents/"]').first();
+      await first.click();
+      await expect(page).toHaveURL(/\/app\/documents\/[^/]+$/);
+      const back = page.locator('header.phone-navbar').getByRole('button', { name: 'Back to Documents' });
+      await expect(back).toBeVisible();
+      await back.click();
+      await expect(page).toHaveURL(/\/app\/documents$/);
+    });
+  });
+}

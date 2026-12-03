@@ -170,14 +170,15 @@ export default function DocumentDetail() {
       {/* Hero Section */}
       <div className="relative border-b border-border/40 bg-background  overflow-hidden shrink-0 z-10">
                 <div className="relative px-4 sm:px-8 pt-6 pb-4">
-          <div className="flex items-start gap-5">
-            <Button variant="ghost" size="icon" onClick={() => fromOverview ? navigate('/app') : navigate(-1)} className="shrink-0 rounded-full hover:bg-accent" aria-label={fromOverview ? 'Back to Overview' : 'Go back'}>
+          {/* On a phone the title takes the full width and the actions wrap below it. */}
+          <div className="flex items-start gap-5 max-lg:flex-wrap max-lg:gap-y-3">
+            <Button variant="ghost" size="icon" onClick={() => fromOverview ? navigate('/app') : navigate(-1)} className="shrink-0 rounded-full hover:bg-accent max-lg:hidden" aria-label={fromOverview ? 'Back to Overview' : 'Go back'}>
               <ArrowLeft size={18} className="text-muted-foreground" />
             </Button>
             
-            <div className="flex-1 min-w-0 pt-0.5">
+            <div className="flex-1 min-w-0 pt-0.5 max-lg:basis-full">
               {/* Breadcrumbs */}
-              <div className="flex items-center gap-1.5 text-xs text-muted-foreground mb-1">
+              <div className="flex items-center gap-1.5 text-xs text-muted-foreground mb-1 max-lg:hidden">
                 {fromOverview
                   ? <button onClick={() => navigate('/app')} className="hover:text-foreground transition-colors">Overview</button>
                   : <button onClick={() => navigate('/app/documents')} className="hover:text-foreground transition-colors">All Documents</button>}
@@ -186,7 +187,7 @@ export default function DocumentDetail() {
                 <span className="text-foreground/70 truncate">{doc.title}</span>
               </div>
               <div className="flex items-center gap-3">
-                <h2 className="text-2xl font-semibold tracking-tight truncate text-foreground/90">{doc.title}</h2>
+                <h1 className="text-2xl font-semibold tracking-tight text-foreground/90 max-lg:line-clamp-2 lg:truncate">{doc.title}</h1>
                 {doc.is_favourite && <Star className="h-5 w-5 text-amber-500 fill-amber-500 shrink-0" />}
               </div>
               
@@ -200,15 +201,17 @@ export default function DocumentDetail() {
               </div>
             </div>
 
-            {/* Top right actions */}
-            <div className="flex items-center gap-2 shrink-0">
+            {/* Top right actions; on a phone they wrap rather than run off the edge. */}
+            <div className="flex items-center gap-2 shrink-0 max-lg:flex-wrap max-lg:shrink">
               <Button variant="ghost" size="icon" className="h-9 w-9 rounded-full hover:bg-amber-500/10" onClick={handleToggleFavourite} aria-label={doc.is_favourite ? 'Remove from favourites' : 'Add to favourites'}>
                 <Star size={16} className={doc.is_favourite ? 'fill-amber-500 text-amber-500' : 'text-muted-foreground'} />
               </Button>
               {originalUrl && (
-                <Button variant="outline" size="sm" className="h-9 rounded-full" asChild>
+                // On the smallest phones Download and Share are the same 44 px circle.
+                <Button variant="outline" size="sm" className="h-9 rounded-full max-sm:size-11 max-sm:p-0" asChild>
                   <a href={originalUrl} download={doc.title} target="_blank" rel="noopener noreferrer">
-                    <Download size={14} className="mr-1.5" /> Download
+                    {/* Icon-only on the smallest phones, so the actions keep one line; the label is still read out. */}
+                    <Download size={14} className="sm:mr-1.5" /> <span className="max-sm:sr-only">Download</span>
                   </a>
                 </Button>
               )}
@@ -236,12 +239,12 @@ export default function DocumentDetail() {
 
           {/* Folder suggestion inline */}
           {!isProcessing && doc.document_type && !doc.category_id && (
-            <div className="mt-5 flex items-center gap-3 rounded-xl border border-amber-500/20 bg-amber-500/5 px-4 py-3">
+            <div className="mt-5 flex items-center gap-3 rounded-xl border border-amber-500/20 bg-amber-500/5 px-4 py-3 max-sm:flex-wrap">
               <div className="w-8 h-8 rounded-lg bg-amber-500/10 flex items-center justify-center shrink-0">
                 <FolderOpen size={16} className="text-amber-600" />
               </div>
-              <p className="text-sm flex-1 text-amber-900/80 dark:text-amber-200/80">AI suggests moving this to <span className="font-semibold text-amber-900 dark:text-amber-200">{doc.document_type}</span></p>
-              <Button size="sm" className="shrink-0 h-8 text-xs bg-amber-500 hover:bg-amber-600 text-white border-0 shadow-sm" onClick={async () => {
+              <p className="text-sm flex-1 text-amber-900/80 dark:text-amber-200/80 max-sm:min-w-[calc(100%-3rem)]">AI suggests moving this to <span className="font-semibold text-amber-900 dark:text-amber-200">{doc.document_type}</span></p>
+              <Button size="sm" className="shrink-0 h-8 text-xs bg-amber-500 hover:bg-amber-400 text-amber-950 border-0 shadow-sm" onClick={async () => {
                 const { createCategory, moveToCategory, getCategories } = await import('@/lib/api')
                 const cats = await getCategories()
                 let cat = cats.find((c: { name: string }) => c.name === doc.document_type)
@@ -249,7 +252,7 @@ export default function DocumentDetail() {
                 await moveToCategory(doc.id, cat.id)
                 setDoc({ ...doc, category_id: cat.id })
               }}>Move</Button>
-              <Button size="sm" variant="ghost" className="shrink-0 h-8 text-xs text-amber-700/60 hover:text-amber-700 hover:bg-amber-500/10" onClick={() => setDoc({ ...doc, document_type: null })}>Dismiss</Button>
+              <Button size="sm" variant="ghost" className="shrink-0 h-8 text-xs text-amber-800 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-200 hover:bg-amber-500/10" onClick={() => setDoc({ ...doc, document_type: null })}>Dismiss</Button>
             </div>
           )}
 
@@ -386,24 +389,24 @@ export default function DocumentDetail() {
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                     {doc.document_type && (
                       <div className="rounded-lg bg-muted/30 p-3">
-                        <p className="text-[10px] uppercase tracking-wider text-muted-foreground/60 mb-1">Type</p>
+                        <p className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1">Type</p>
                         <p className="text-sm font-semibold">{doc.document_type}</p>
                       </div>
                     )}
                     {doc.brand && (
                       <div className="rounded-lg bg-muted/30 p-3">
-                        <p className="text-[10px] uppercase tracking-wider text-muted-foreground/60 mb-1">Brand</p>
+                        <p className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1">Brand</p>
                         <p className="text-sm font-semibold">{doc.brand}</p>
                       </div>
                     )}
                     {doc.model && (
                       <div className="rounded-lg bg-muted/30 p-3">
-                        <p className="text-[10px] uppercase tracking-wider text-muted-foreground/60 mb-1">Model</p>
+                        <p className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1">Model</p>
                         <p className="text-sm font-semibold">{doc.model}</p>
                       </div>
                     )}
                     <div className="rounded-lg bg-muted/30 p-3">
-                      <p className="text-[10px] uppercase tracking-wider text-muted-foreground/60 mb-1">File size</p>
+                      <p className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1">File size</p>
                       <p className="text-sm font-semibold">{formatFileSize(doc.file_size)}</p>
                     </div>
                   </div>
@@ -469,7 +472,7 @@ function formatFileSize(bytes: number | null): string {
 
 function TabButton({ active, onClick, icon, label }: { active: boolean; onClick: () => void; icon: React.ReactNode; label: string }) {
   return (
-    <button onClick={onClick} className="relative px-5 py-2.5 text-sm font-semibold transition-colors duration-200 group flex items-center gap-2">
+    <button onClick={onClick} className="relative px-5 py-2.5 text-sm font-semibold transition-colors duration-200 group flex items-center gap-2 whitespace-nowrap max-sm:px-3">
       <span className={`relative z-10 flex items-center gap-2 ${active ? 'text-foreground' : 'text-muted-foreground group-hover:text-foreground/80'}`}>
         <span className={active ? 'text-primary' : ''}>{icon}</span>
         {label}
@@ -569,25 +572,34 @@ function TagEditor({ doc, onChange }: { doc: Document; onChange: (d: Document) =
 
 function ShareButton({ documentId }: { documentId: string }) {
   const [copied, setCopied] = useState(false)
+  const [failed, setFailed] = useState(false)
   const [loading, setLoading] = useState(false)
+  const { toast } = useToast()
 
   async function handleShare() {
     setLoading(true)
+    setFailed(false)
     try {
       const { share_url } = await shareDocument(documentId, 24)
       await navigator.clipboard.writeText(share_url)
       setCopied(true)
       setTimeout(() => setCopied(false), 2500)
+    } catch {
+      // Seen in a toast, heard through the status region.
+      setFailed(true)
+      toast('Could not copy the link.', 'error')
     } finally {
       setLoading(false)
     }
   }
 
-  return (
-    <Button variant="outline" size="sm" onClick={handleShare} disabled={loading} className="h-9 rounded-full bg-background/50 hover:bg-background shadow-sm hover:shadow transition-all w-24">
-      {copied ? <><Check size={14} className="mr-1.5 text-green-600" /> Copied</> : <><Share2 size={14} className="mr-1.5" /> Share</>}
+  return (<>
+    <Button variant="outline" size="sm" onClick={handleShare} disabled={loading} className="h-9 rounded-full bg-background/50 hover:bg-background shadow-sm hover:shadow transition-all sm:w-24 max-sm:size-11 max-sm:p-0 max-sm:bg-background">
+      {copied ? <><Check size={14} className="sm:mr-1.5 text-green-600" /> <span className="max-sm:sr-only">Copied</span></> : <><Share2 size={14} className="sm:mr-1.5" /> <span className="max-sm:sr-only">Share</span></>}
     </Button>
-  )
+    {/* Said aloud too, since on a phone the button only swaps its icon. */}
+    <span role="status" aria-label="Share link" className="sr-only">{copied ? 'Link copied' : failed ? 'Could not copy the link.' : ''}</span>
+  </>)
 }
 
 function RelatedDocuments({ documentId }: { documentId: string }) {

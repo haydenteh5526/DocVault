@@ -107,6 +107,18 @@
 }
 .skip-link { position: fixed; top: 8px; left: 8px; z-index: 120; padding: 8px 16px; color: var(--primary-foreground); background: var(--primary); border-radius: 8px; transform: translateY(-160%); }
 .skip-link:focus { transform: none; }
+/* Motion (plan PR 7, Revision 2): CSS only. Animate transform and opacity, never layout. */
+:root {
+  --ease-out-soft: cubic-bezier(.2, 0, 0, 1);
+  --ease-spring: cubic-bezier(.32, .72, 0, 1);
+  --dur-fast: 120ms;
+  --dur-base: 200ms;
+  --dur-slow: 340ms;
+}
+/* A spring with a slight settle where linear() is supported; the cubic-bezier above otherwise. */
+@supports (transition-timing-function: linear(0, 1)) {
+  :root { --ease-spring: linear(0, .06 3%, .22 8%, .5 16%, .75 25%, .9 34%, .98 43%, 1.015 52%, 1.02 60%, 1.012 70%, 1.004 82%, 1); }
+}
 /* Page transitions (see useTransitionNavigate): a short cross-fade with an 8 px rise on the new page. */
 ::view-transition-old(root) { animation: 180ms ease-out both vtOut; }
 ::view-transition-new(root) { animation: 180ms ease-out both vtIn; }

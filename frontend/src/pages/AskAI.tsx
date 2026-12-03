@@ -1,17 +1,22 @@
 import { useTransitionNavigate } from '@/lib/useTransitionNavigate'
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, useLayoutEffect } from 'react'
+import { createPortal } from 'react-dom'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
-import { Send, Plus, History, FileText, MoreVertical, Pin, Pencil, Trash2 } from 'lucide-react'
+import { Send, Plus, History, FileText, MoreVertical, MoreHorizontal, Pin, Pencil, Trash2, Activity as ActivityIcon } from 'lucide-react'
 import { useAuth } from '@/lib/auth'
 import { DocBotMark } from '@/components/DocBotMark'
 import { StatusLed } from '@/components/vault/StatusLed'
 import { DocBotActivity } from '@/components/DocBotActivity'
-import { ASSISTANT_NAME } from '@/lib/assistant'
+import { ASSISTANT_NAME, CONFIRM_DELETE_CONVERSATION } from '@/lib/assistant'
 import { useDocBotActivity } from '@/lib/useDocBotActivity'
 import { markState } from '@/lib/attention'
 import { Dialog, DialogContent, DialogTitle, DialogClose, DialogPortal, DialogOverlay } from '@/components/ui/dialog'
 import { useMediaQuery } from '@/lib/useMediaQuery'
+import { setDocBotWorking } from '@/lib/docbotWorking'
+import { Sheet } from '@/components/phone/Sheet'
+import { useToast } from '@/components/Toast'
+import { Row, Section } from '@/components/phone/GroupedList'
 import Markdown from 'react-markdown'
 import { Button } from '@/components/ui/button'
 import { AssistantActionCard } from '@/components/AssistantAction'
@@ -23,6 +28,8 @@ interface Message {
   sources?: AskResponse['sources']
   action?: AssistantAction | null
 }
+
+const SUGGESTIONS = ['When is my next bill due?', 'What needs my yes?', 'Find a warranty']
 
 export default function AskAI() {
   const {accountId} = useAuth()
@@ -40,6 +47,11 @@ export default function AskAI() {
   const skipRestore = useRef(Boolean(handedQuestion))
   const activity = useDocBotActivity()
   const wide = useMediaQuery('(min-width: 1280px)')
+  // On a phone, Activity and Recent chats live in the top bar's slot (Revision 3).
+  const phone = useMediaQuery('not all and (min-width: 1024px)')
+  const [phoneBar, setPhoneBar] = useState<HTMLElement | null>(null)
+  // Found before the first paint, so the buttons never flash in the page first.
+  useLayoutEffect(() => { setPhoneBar(phone ? document.getElementById('phone-bar-slot') : null) }, [phone])
   const [activityOpen, setActivityOpen] = useState(false)
   const [hideRail, setHideRail] = useState(false)
   const hasActivity = Boolean(activity.attention.length || activity.upcoming.length || activity.people.length)
@@ -49,6 +61,9 @@ export default function AskAI() {
   const [input, setInput] = useState('')
   const [messages, setMessages] = useState<Message[]>([])
   const [loading, setLoading] = useState(false)
+  // The phone top bar says "Working" while a reply is written, as the header does on desktop.
+  useEffect(() => { setDocBotWorking(loading) }, [loading])
+  useEffect(() => () => setDocBotWorking(false), [])
   const [activeConversationId, setActiveConversationId] = useState<string | null>(conversationId || null)
   const [chatMenuOpen, setChatMenuOpen] = useState(false)
   const [conversationTitle, setConversationTitle] = useState('')
@@ -199,17 +214,82 @@ export default function AskAI() {
     }
   }
 
+  // The conversation's actions, shared by the desktop ⋮ menu and the phone's More sheet (Revision 4).
+  async function pinCurrent() {
+    if (!activeConversationId) return
+    const newPinned = !isPinned
+    await togglePinConversation(activeConversationId, newPinned)
+    setIsPinned(newPinned)
+  }
+  async function renameCurrent() {
+    if (!activeConversationId) return
+    const newTitle = prompt('Rename conversation:', conversationTitle)
+    if (newTitle && newTitle.trim()) {
+      await renameConversation(activeConversationId, newTitle.trim())
+      setConversationTitle(newTitle.trim())
+    }
+  }
+  async function deleteCurrent() {
+    if (!activeConversationId) return
+    if (!window.confirm(CONFIRM_DELETE_CONVERSATION)) return
+    await deleteConversation(activeConversationId)
+    if (homeKey) sessionStorage.removeItem(homeKey)
+    // /app and /app/ask keep their URL, so reset the page here rather than relying on a navigation (review M1).
+    setActiveConversationId(null)
+    setMessages([])
+    setConversationTitle('')
+    setIsPinned(false)
+    if (conversationId) navigate('/app/ask', { replace: true })
+  }
+  const [moreOpen, setMoreOpen] = useState(false)
+  const { toast } = useToast()
+  // A sheet row acts, then the sheet closes; a failure is said, never left unhandled.
+  const fromSheet = (run: () => Promise<void>) => async () => {
+    try { await run() } catch { toast('Could not update the conversation.', 'error') } finally { setMoreOpen(false) }
+  }
+  // Delete closes the sheet first and waits for it to take back its history entry, so the navigation that follows
+  // replaces the deleted conversation's own entry and Back can never land on it.
+  const deleting = useRef(false)
+  const deleteFromSheet = () => new Promise<void>(resolve => {
+    // A second tap while the sheet closes does nothing, so the owner is asked once and one delete is sent.
+    if (deleting.current) { resolve(); return }
+    deleting.current = true
+    let done = false
+    const go = () => {
+      if (done) return
+      done = true
+      window.removeEventListener('popstate', go)
+      clearTimeout(timer)
+      deleteCurrent()
+        .catch(() => toast('Could not delete the conversation.', 'error'))
+        .finally(() => { deleting.current = false; resolve() })
+    }
+    window.addEventListener('popstate', go)
+    const timer = setTimeout(go, 400)
+    setMoreOpen(false)
+  })
+  const hasConversation = !!activeConversationId && messages.length > 0
+  const activityExpanded = wide && hasActivity ? !hideRail : activityOpen
+  const toggleActivity = () => wide && hasActivity ? setHideRail(!hideRail) : setActivityOpen(true)
+
   return (
     <div className="flex h-full min-w-0">
     <div className="flex min-w-0 flex-1 flex-col h-full overflow-hidden relative">
-      <div className="flex shrink-0 flex-wrap items-center gap-x-3 border-b px-4 py-2 pr-12 sm:px-8 sm:pr-14">
-        <DocBotMark size={28} state={loading ? 'working' : markState(activity.led)}/>
-        <div className="mr-auto"><h1 className="font-semibold">{ASSISTANT_NAME}</h1><small className="flex items-center gap-1.5 text-muted-foreground"><StatusLed state={loading ? 'processing' : activity.led}/>{loading ? 'Working' : activity.status}</small></div>
-        <button className="min-h-11 rounded-full border px-3 text-sm" aria-expanded={wide && hasActivity ? !hideRail : activityOpen} onClick={() => wide && hasActivity ? setHideRail(!hideRail) : setActivityOpen(true)}>Activity</button>
-        <Link to="/app/chats" className="inline-flex min-h-11 items-center text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground"><History size={18} aria-hidden className="sm:hidden"/><span className="max-sm:sr-only">Recent chats</span></Link>
+      {/* Room for the conversation menu only when it shows; desktop keeps its space either way. */}
+      {/* On a phone the top bar carries this header (Revision 3): the row folds away, its h1 stays for assistive technology, and its buttons move to the bar. */}
+      <div className={`flex shrink-0 flex-wrap items-center gap-x-3 border-b px-4 py-2 max-lg:contents sm:px-8 lg:pr-14 ${activeConversationId && messages.length > 0 ? 'pr-12 sm:pr-14' : ''}`}>
+        <span className="max-lg:hidden"><DocBotMark size={28} state={loading ? 'working' : markState(activity.led)}/></span>
+        <div className="mr-auto max-lg:contents"><h1 className="font-semibold max-lg:sr-only">{ASSISTANT_NAME}</h1><small className="flex items-center gap-1.5 text-muted-foreground max-lg:hidden"><StatusLed state={loading ? 'processing' : activity.led}/>{loading ? 'Working' : activity.status}</small></div>
+        {!phone && <>
+          <button className="min-h-11 rounded-full border px-3 text-sm" aria-expanded={activityExpanded} onClick={toggleActivity}>Activity</button>
+          <Link to="/app/chats" className="inline-flex min-h-11 min-w-11 items-center justify-center text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground"><History size={18} aria-hidden className="sm:hidden"/><span className="max-sm:sr-only">Recent chats</span></Link>
+        </>}
       </div>
-      {/* Top-right 3-dot menu for active conversation */}
-      {activeConversationId && messages.length > 0 && (
+      {phoneBar && createPortal(
+        <button className="phone-icon-button press" aria-label="More" aria-expanded={moreOpen} onClick={() => setMoreOpen(true)}><MoreHorizontal size={22} aria-hidden/></button>,
+        phoneBar)}
+      {/* Top-right 3-dot menu for active conversation. On a phone its actions are in the More sheet instead (Revision 4). */}
+      {!phone && hasConversation && (
         <div className="absolute top-3 right-4 z-20">
           <button
             aria-label="Conversation options" onClick={() => setChatMenuOpen(!chatMenuOpen)}
@@ -223,11 +303,7 @@ export default function AskAI() {
               <div className="absolute right-0 top-full mt-1 w-44 bg-card border border-border rounded-lg shadow-md z-50 overflow-hidden">
                 <button
                   onClick={async () => {
-                    if (!activeConversationId) return
-                    const newPinned = !isPinned
-                    await togglePinConversation(activeConversationId, newPinned)
-                    setIsPinned(newPinned)
-                    setChatMenuOpen(false)
+                    try { await pinCurrent() } catch { toast('Could not update the conversation.', 'error') } finally { setChatMenuOpen(false) }
                   }}
                   className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-foreground/80 hover:bg-accent/50 transition-colors"
                 >
@@ -236,13 +312,7 @@ export default function AskAI() {
                 </button>
                 <button
                   onClick={async () => {
-                    if (!activeConversationId) return
-                    const newTitle = prompt('Rename conversation:', conversationTitle)
-                    if (newTitle && newTitle.trim()) {
-                      await renameConversation(activeConversationId, newTitle.trim())
-                      setConversationTitle(newTitle.trim())
-                    }
-                    setChatMenuOpen(false)
+                    try { await renameCurrent() } catch { toast('Could not update the conversation.', 'error') } finally { setChatMenuOpen(false) }
                   }}
                   className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-foreground/80 hover:bg-accent/50 transition-colors"
                 >
@@ -252,16 +322,7 @@ export default function AskAI() {
                 <div className="border-t border-border/30" />
                 <button
                   onClick={async () => {
-                    if (!activeConversationId) return
-                    await deleteConversation(activeConversationId)
-                    if (homeKey) sessionStorage.removeItem(homeKey)
-                    // /app and /app/ask keep their URL, so reset the page here rather than relying on a navigation (review M1).
-                    setActiveConversationId(null)
-                    setMessages([])
-                    setConversationTitle('')
-                    setIsPinned(false)
-                    if (conversationId) navigate('/app/ask', { replace: true })
-                    setChatMenuOpen(false)
+                    try { await deleteCurrent() } catch { toast('Could not delete the conversation.', 'error') } finally { setChatMenuOpen(false) }
                   }}
                   className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-destructive hover:bg-destructive/10 transition-colors"
                 >
@@ -284,7 +345,7 @@ export default function AskAI() {
         {messages.length === 0 && historyStatus === 'ready' && (
           <div className="flex flex-col items-center justify-center h-full text-center">
             <DocBotMark variant="full" size={72} state={markState(activity.led)}/>
-            <p className="mb-4 mt-2 flex items-center gap-1.5 text-xs text-muted-foreground"><StatusLed state={activity.led}/>{activity.status}</p>
+            <p className="mb-4 mt-2 flex items-center gap-1.5 text-xs text-muted-foreground max-lg:hidden"><StatusLed state={activity.led}/>{activity.status}</p>
 
             <h2 className="font-semibold text-xl tracking-tight text-foreground">Ask anything about your documents</h2>
             <p className="text-sm text-muted-foreground mt-2 max-w-sm leading-relaxed">
@@ -297,8 +358,9 @@ export default function AskAI() {
         {messages.map((msg, i) => (
           // Keyed by conversation as well as position, so a card's edits never carry into another conversation.
           <div key={`${conversationId ?? 'new'}:${i}`} className={`flex gap-3 ${msg.role === 'user' ? 'justify-end' : ''}`}>
-            {msg.role === 'assistant' && <DocBotMark size={20}/>}
-            <div className="min-w-0 max-w-[85%] break-words">
+            {msg.role === 'assistant' && <span className="max-lg:hidden"><DocBotMark size={20}/></span>}
+            {/* On a phone DocBot's replies use the full width between the 16 px edges. */}
+            <div className={`min-w-0 break-words ${msg.role === 'assistant' ? 'max-w-[85%] max-lg:max-w-full max-lg:flex-1' : 'max-w-[85%]'}`}>
               <div className={`rounded-lg px-4 py-3 text-sm leading-relaxed ${
                 msg.role === 'user'
                   ? 'bg-muted text-foreground'
@@ -352,6 +414,10 @@ export default function AskAI() {
       {/* Floating input bar */}
       <div className="shrink-0 px-4 sm:px-8 py-4">
         <form onSubmit={handleSubmit} className="max-w-3xl mx-auto">
+          {/* Chat first on a phone: ideas above the composer while the thread is empty. They only fill the field. */}
+          {messages.length === 0 && historyStatus === 'ready' && <div className="-mx-4 mb-3 flex gap-2 overflow-x-auto px-4 lg:hidden" aria-label="Suggestions" role="group">
+            {SUGGESTIONS.map(text => <button key={text} type="button" className="press shrink-0 rounded-full border px-3 text-sm text-muted-foreground" onClick={() => { setInput(text); textareaRef.current?.focus() }}>{text}</button>)}
+          </div>}
           <div className="relative group">
             <div className="docbot-composer relative flex items-end gap-2 bg-card border border-input rounded-3xl p-2 focus-within:border-muted-foreground transition-colors">
               <Link to="/app/upload" aria-label="Upload a document" className="grid size-10 shrink-0 place-items-center rounded-full"><Plus size={19}/></Link>
@@ -383,6 +449,18 @@ export default function AskAI() {
       </div>
     </div>
     {wide && hasActivity && !hideRail && <aside aria-label="Activity" className="w-72 overflow-auto border-l p-5"><DocBotActivity activity={activity}/></aside>}
+    {phone && <Sheet open={moreOpen} onClose={() => setMoreOpen(false)} label="More" detent="fit">
+      {hasConversation && <Section header="This conversation">
+        <Row icon={Pin} title={isPinned ? 'Unpin' : 'Pin conversation'} onSelect={fromSheet(pinCurrent)}/>
+        <Row icon={Pencil} title="Rename" onSelect={fromSheet(renameCurrent)}/>
+        <Row icon={Trash2} title="Delete" destructive onSelect={deleteFromSheet}/>
+      </Section>}
+      <Section header={ASSISTANT_NAME}>
+        <Row icon={ActivityIcon} title="Activity" onSelect={() => { setMoreOpen(false); toggleActivity() }}/>
+        {/* The new page replaces the sheet's history entry, so back returns to DocBot. */}
+        <Row icon={History} title="Recent chats" accessory="chevron" onSelect={() => { navigate('/app/chats', { replace: true }); setMoreOpen(false) }}/>
+      </Section>
+    </Sheet>}
     <Dialog open={activityOpen} onOpenChange={setActivityOpen}><DialogPortal><DialogOverlay className="fixed inset-0 z-40 bg-black/60"/><DialogContent aria-describedby={undefined} className="fixed inset-x-3 top-[12%] z-50 mx-auto max-h-[75dvh] max-w-md overflow-auto rounded-2xl border bg-card p-5">
       <div className="mb-4 flex justify-between"><DialogTitle>Activity</DialogTitle><DialogClose>Close</DialogClose></div>
       {hasActivity ? <DocBotActivity activity={activity}/> : <p>{activity.status}</p>}

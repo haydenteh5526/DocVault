@@ -628,6 +628,7 @@ export async function toggleFavourite(id: string): Promise<{ is_favourite: boole
 
 export async function shareDocument(id: string, expiresHours = 24): Promise<{ share_url: string; expires_in_hours: number }> {
   const res = await authorizedFetch(`${BASE}/documents/${id}/share?expires_hours=${expiresHours}`)
+  if (!res.ok) throw await apiErrorFrom(res, 'Could not create a share link')
   return res.json()
 }
 
@@ -948,7 +949,9 @@ export async function getConversation(id: string): Promise<ConversationDetail> {
 }
 
 export async function deleteConversation(id: string): Promise<void> {
-  await authorizedFetch(`${BASE}/conversations/${id}`, { method: 'DELETE' })
+  const res = await authorizedFetch(`${BASE}/conversations/${id}`, { method: 'DELETE' })
+  // A conversation already gone (404, say deleted in another tab) counts as deleted.
+  if (!res.ok && res.status !== 404) throw await apiErrorFrom(res, 'Could not delete the conversation')
 }
 
 export async function renameConversation(id: string, title: string): Promise<Conversation> {

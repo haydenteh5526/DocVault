@@ -85,12 +85,27 @@ describe('Recent chats', () => {
     await waitFor(() => expect(renameConversation).toHaveBeenCalledWith('c1', 'Electricity due date'))
   })
 
-  it('deletes a conversation', async () => {
+  it('deletes a conversation once the owner confirms (plan PR 7, Revision 5)', async () => {
     const user = userEvent.setup()
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
     renderPage()
     await openMenu(user, 'When is my bill due')
     await user.click(await screen.findByRole('menuitem', { name: 'Delete' }))
+    expect(confirm).toHaveBeenCalledWith("Delete this conversation? This can't be undone.")
     await waitFor(() => expect(deleteConversation).toHaveBeenCalledWith('c1'))
+    confirm.mockRestore()
+  })
+
+  it('keeps the conversation and sends no delete when the owner cancels', async () => {
+    const user = userEvent.setup()
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    renderPage()
+    await openMenu(user, 'When is my bill due')
+    await user.click(await screen.findByRole('menuitem', { name: 'Delete' }))
+    expect(confirm).toHaveBeenCalledWith("Delete this conversation? This can't be undone.")
+    expect(deleteConversation).not.toHaveBeenCalled()
+    expect(screen.getByText('When is my bill due')).toBeInTheDocument()
+    confirm.mockRestore()
   })
 
   it('says so when an update fails', async () => {

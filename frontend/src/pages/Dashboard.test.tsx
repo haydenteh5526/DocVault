@@ -86,6 +86,13 @@ describe('Dashboard rows', () => {
     await screen.findByText('October electricity bill')
     expect(screen.getAllByText('bill')).toHaveLength(1)
   })
+
+  it('has one h1, read out but not shown on phones where the top bar carries the title (plan PR 7 Revision 3)', async () => {
+    renderDashboard()
+    await screen.findByText('October electricity bill')
+    expect(document.querySelectorAll('h1')).toHaveLength(1)
+    expect(screen.getByRole('heading', { level: 1, name: 'Documents' })).toHaveClass('max-lg:sr-only', 'lg:text-3xl')
+  })
 })
 
 describe('renaming a document', () => {

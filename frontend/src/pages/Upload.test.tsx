@@ -159,3 +159,11 @@ describe('files handed over from the Overview', () => {
     await waitFor(() => expect(screen.getByTestId('handed')).toHaveTextContent('cleared'))
   })
 })
+
+describe('the heading on phones (plan PR 7)', () => {
+  it('keeps "Upload Documents" as its one h1, sr-only on phones where the top bar shows Upload (Revision 3)', () => {
+    renderUpload()
+    expect(document.querySelectorAll('h1')).toHaveLength(1)
+    expect(screen.getByRole('heading', { level: 1, name: 'Upload Documents' })).toHaveClass('max-lg:sr-only', 'lg:text-3xl')
+  })
+})

@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import '@testing-library/jest-dom/vitest'
-import { render, screen, cleanup, within, act } from '@testing-library/react'
+import { render, screen, cleanup, within, act, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import App from '../App'
+import { setDocBotWorking } from '../lib/docbotWorking'
 import { getDocument, getDocuments, getOverview, listConversations, type Conversation, type Document } from '../lib/api'
 import { attentionFixture, overviewFixture } from '../lib/overviewFixture'
 
@@ -38,8 +39,10 @@ const token = `h.${btoa(JSON.stringify({ sub: 'a1' }))}.s`
 function mediaAt(width: number) {
   window.matchMedia = vi.fn((query: string) => {
     const min = /min-width:\s*(\d+)px/.exec(query)
+    const max = /max-width:\s*([\d.]+)px/.exec(query)
+    const matched = min ? width >= Number(min[1]) : max ? width <= Number(max[1]) : false
     return {
-      matches: min ? width >= Number(min[1]) : false,
+      matches: query.startsWith('not all and') ? !matched : matched,
       media: query,
       addEventListener: vi.fn(),
       removeEventListener: vi.fn(),
@@ -149,8 +152,23 @@ describe('AppShell navigation', () => {
     renderShell('/app/documents')
     const nav = screen.getByRole('navigation', { name: 'Main navigation' })
     const docBot = await within(nav).findByRole('button', { name: 'DocBot, All caught up' })
-    expect(docBot.querySelector('svg[data-variant="head"]')).toHaveAttribute('width', '20')
+    expect(docBot.querySelector('svg[data-variant="head"]')).toHaveAttribute('width', '24')
     expect(docBot.querySelector('svg.absolute [data-part="led-tick"]')).toBeInTheDocument()
+  })
+
+  it('uses the phone bottom menu and layout below 1024 px only (plan PR 7)', async () => {
+    mediaAt(390)
+    const { container, unmount } = renderShell('/app/documents')
+    await screen.findByText('Documents page')
+    expect(container.querySelector('.phone')).toBeInTheDocument()
+    expect(screen.getByRole('navigation', { name: 'Main navigation' })).toHaveClass('phone-tabbar')
+    expect(document.getElementById('content')).toHaveClass('phone-main')
+    unmount()
+    mediaAt(1024)
+    const desktop = renderShell('/app/documents')
+    await screen.findByText('Documents page')
+    expect(desktop.container.querySelector('.phone')).toBeNull()
+    expect(desktop.container.querySelector('.phone-tabbar')).toBeNull()
   })
 
   it('puts the three labelled destinations in the phone tab bar', async () => {
@@ -159,7 +177,7 @@ describe('AppShell navigation', () => {
     renderShell('/app/ask')
     await screen.findByText('Ask page')
     const nav = screen.getByRole('navigation', {name:'Main navigation'})
-    expect(within(nav).getAllByRole('button').map(b => b.textContent)).toEqual(['DocBot','Documents','Upload'])
+    expect(within(nav).getAllByRole('button').map(b => b.getAttribute('aria-label')?.replace(/, .*/, ''))).toEqual(['DocBot','Documents','Upload'])
     await user.click(within(nav).getByRole('button', {name:'Upload'}))
     expect(await screen.findByText('Upload page')).toBeVisible()
     expect(screen.queryByRole('button', {name:'Open menu'})).not.toBeInTheDocument()
@@ -174,7 +192,7 @@ describe('AppShell navigation', () => {
     expect(screen.getByRole('button',{name:'Warranties'})).toBeVisible()
     await user.click(screen.getByRole('button',{name:'Search'}))
     expect(await screen.findByText('Search page')).toBeVisible()
-    expect(screen.queryByRole('button',{name:'Warranties'})).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('button',{name:'Warranties'})).not.toBeInTheDocument())
   })
 
   it('moves between pages with a view transition', async () => {
@@ -216,7 +234,7 @@ describe('the phone account menu (L5, M2)', () => {
       window.dispatchEvent(new PopStateEvent('popstate'))
     })
     await screen.findByText('Documents page')
-    expect(screen.queryByRole('button', { name: 'Warranties' })).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Warranties' })).not.toBeInTheDocument())
   })
 
   it('stays closed when history returns to the page it was opened on (L-B)', async () => {
@@ -234,29 +252,36 @@ describe('the phone account menu (L5, M2)', () => {
     await screen.findByText('Ask page')
     goTo('/app/documents')
     await screen.findByText('Documents page')
-    expect(screen.queryByRole('button', { name: 'Warranties' })).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Warranties' })).not.toBeInTheDocument())
   })
 
-  it('closes when the logo opens a page', async () => {
+  it('shows no wordmark on a phone, where the navigation bar carries the title instead', async () => {
+    mediaAt(390)
+    renderShell()
+    await screen.findByText('Documents page')
+    expect(screen.queryByRole('button', { name: 'DocVault' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Search commands' }).closest('header')).toHaveClass('phone-navbar')
+  })
+
+  it('gives a document a back button to Documents on a phone', async () => {
+    mediaAt(390)
+    const user = userEvent.setup()
+    renderShell('/app/documents/d1')
+    await screen.findByText('Document page')
+    await user.click(screen.getByRole('button', { name: 'Back to Documents' }))
+    expect(await screen.findByText('Documents page')).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Back to Documents' })).toBeNull()
+  })
+
+  it('closes when you tap the dim behind the sheet', async () => {
     mediaAt(390)
     const user = userEvent.setup()
     renderShell()
     await screen.findByText('Documents page')
     await user.click(await screen.findByRole('button', { name: /Account/ }))
     expect(screen.getByRole('button', { name: 'Warranties' })).toBeVisible()
-    await user.click(screen.getByRole('button', { name: 'DocVault' }))
-    expect(screen.queryByRole('button', { name: 'Warranties' })).not.toBeInTheDocument()
-  })
-
-  it('closes when you click outside it', async () => {
-    mediaAt(390)
-    const user = userEvent.setup()
-    renderShell()
-    await screen.findByText('Documents page')
-    await user.click(await screen.findByRole('button', { name: /Account/ }))
-    expect(screen.getByRole('button', { name: 'Warranties' })).toBeVisible()
-    await user.click(screen.getByText('Documents page'))
-    expect(screen.queryByRole('button', { name: 'Warranties' })).not.toBeInTheDocument()
+    await user.click(document.querySelector('.phone-sheet-dim')!)
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Warranties' })).not.toBeInTheDocument())
   })
 
   it('does not remount the navigation when moving between sections', async () => {
@@ -267,6 +292,99 @@ describe('the phone account menu (L5, M2)', () => {
     await user.click(within(nav).getByRole('button', { name: /^DocBot, / }))
     await screen.findByText('Ask page')
     expect(screen.getByRole('navigation', { name: 'Main navigation' })).toBe(nav)
+  })
+})
+
+describe('the desktop design on phones (plan PR 7, Revision 2)', () => {
+  it("keeps the app's own surface and font: no iOS class, the shell on bg-background", async () => {
+    mediaAt(390)
+    const { container } = renderShell('/app/documents')
+    await screen.findByText('Documents page')
+    const shell = container.querySelector('.phone') as HTMLElement
+    expect(shell).toHaveClass('bg-background')
+    expect(container.querySelector('.ios')).toBeNull()
+    expect(shell.getAttribute('style')).toBeNull()
+  })
+
+  it("carries DocBot's header in the phone top bar: name, light and status, the page's slot, the bell and account, and no search (Revision 3)", async () => {
+    mediaAt(390)
+    renderShell('/app/ask')
+    await screen.findByText('Ask page')
+    const bar = document.querySelector('header.phone-navbar') as HTMLElement
+    expect(within(bar).getByText('DocBot')).toBeInTheDocument()
+    expect(await within(bar).findByText('All caught up')).toHaveClass('truncate')
+    expect(bar.querySelector('[data-part="led-tick"]')).toBeInTheDocument()
+    expect(bar.querySelector('#phone-bar-slot')).toBeInTheDocument()
+    expect(within(bar).queryByRole('button', { name: 'Search commands' })).toBeNull()
+    expect(within(bar).getByRole('button', { name: /^Notifications/ })).toBeInTheDocument()
+    expect(within(bar).getByRole('button', { name: /^Account/ })).toBeInTheDocument()
+  })
+
+  it("shows Working and the processing light in DocBot's phone bar while DocBot writes", async () => {
+    mediaAt(390)
+    renderShell('/app/ask')
+    await screen.findByText('Ask page')
+    const bar = document.querySelector('header.phone-navbar') as HTMLElement
+    await within(bar).findByText('All caught up')
+    act(() => setDocBotWorking(true))
+    expect(within(bar).getByText('Working')).toBeInTheDocument()
+    expect(bar.querySelector('.phone-navbar-title svg circle')).toHaveAttribute('fill', 'var(--vault-led-blue)')
+    act(() => setDocBotWorking(false))
+    expect(within(bar).getByText('All caught up')).toBeInTheDocument()
+  })
+
+  it('keeps search in the top bar on every other screen', async () => {
+    mediaAt(390)
+    renderShell('/app/documents')
+    await screen.findByText('Documents page')
+    expect(within(document.querySelector('header.phone-navbar') as HTMLElement).getByRole('button', { name: 'Search commands' })).toBeInTheDocument()
+  })
+
+  it("titles the top bar with the page's name", async () => {
+    mediaAt(390)
+    renderShell('/app/upload')
+    await screen.findByText('Upload page')
+    expect(document.querySelector('header.phone-navbar .phone-navbar-title')).toHaveTextContent('Upload')
+  })
+})
+
+describe('the phone account sheet (plan PR 7, Task 3)', () => {
+  it('opens as a sheet labelled Account with the name, email and grouped rows', async () => {
+    mediaAt(390)
+    const user = userEvent.setup()
+    renderShell()
+    await screen.findByText('Documents page')
+    await user.click(await screen.findByRole('button', { name: /Account/ }))
+    const sheet = screen.getByRole('dialog', { name: 'Account' })
+    expect(within(sheet).getByText('Test')).toBeVisible()
+    expect(within(sheet).getByText('test@example.com')).toBeVisible()
+    const sections = sheet.querySelectorAll('section')
+    expect([...sections].map(section => within(section as HTMLElement).getAllByRole('button').map(b => b.textContent))).toEqual([
+      ['Profile', 'Search', 'Warranties'], ['Settings', 'ThemeDark'], ['Log out'],
+    ])
+    expect(within(sheet).getByRole('button', { name: 'Log out' })).toHaveClass('text-destructive')
+    // The Theme row says what the theme is now.
+    expect(within(sheet).getByRole('button', { name: /^Theme/ })).toHaveTextContent('Dark')
+  })
+
+  it('logs out from the sheet', async () => {
+    mediaAt(390)
+    const user = userEvent.setup()
+    renderShell()
+    await screen.findByText('Documents page')
+    await user.click(await screen.findByRole('button', { name: /Account/ }))
+    await user.click(within(screen.getByRole('dialog', { name: 'Account' })).getByRole('button', { name: 'Log out' }))
+    await waitFor(() => expect(localStorage.getItem('token')).toBeNull())
+    await waitFor(() => expect(window.location.pathname).not.toMatch(/^\/app/))
+  })
+
+  it('keeps the pop-over menu on desktop', async () => {
+    const user = userEvent.setup()
+    renderShell()
+    await screen.findByText('Documents page')
+    await user.click(screen.getByRole('button', { name: /Account/ }))
+    expect(screen.queryByRole('dialog', { name: 'Account' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Log out' })).toBeVisible()
   })
 })
 
