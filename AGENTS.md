@@ -13,8 +13,8 @@
 | --- | --- | --- | --- |
 | Architect | Root checkout. Ephemeral session (Opus, medium effort; high only for complex architecture), archived once you approve the plan. | Turns an issue's acceptance checks into one plan in `specs/plans/`: files, names, signatures, exact copy, tests, owner decisions. Keeps each plan to one PR (about 250 lines max) and splits large redesigns into sequenced plans. Commits the plan on the feature branch and waits for approval. | Change application code, commit to `main`, or start Build sessions. |
 | Build / Issue / Redesign | Its own top-level worktree, cut from the branch holding the approved plan (Sonnet, medium effort). | Builds test first and runs the local gates. For a UI change, captures the [visual proof](#uiux-visual-proof), runs `design-reviewer` on it and shows the owner its full report. Calls `reviewer`, or `reviewer-deep` for auth or ownership, reminder-approval safety and DB migrations. Shows the owner the full report, applies only approved fixes, opens the PR. After the owner approves, merges only under the merge rule below, then archives the worktree. | Add scope, change the plan's decisions, filter the report, or merge unapproved. |
-| Reviewer | Read-only subagent (`reviewer` or `reviewer-deep`) with fresh context. | Checks the diff against the plan, the issue's acceptance checks, `gh pr checks` and, for a UI change, the visual proof. Reports findings by severity with file, line and failure scenario, then `APPROVE` or `CHANGES_REQUESTED`. | Edit code, push, comment, merge, or re-run full local suites. |
-| Design reviewer | Read-only subagent (`design-reviewer`) with fresh context. | Judges every screenshot and the frame strips from each recording against the plan, the design system and a premium product bar: layout, hierarchy, accessibility as seen, and motion. Reports findings by severity and gaps in the proof table, then `APPROVE` or `CHANGES_REQUESTED`. | Edit code, capture proof, push, comment, merge, or suggest copying another product's layout or branding. |
+| Reviewer | Read-only subagent (`reviewer` or `reviewer-deep`) with fresh context. | Checks the diff against the plan, the issue's acceptance checks, `gh pr checks` and, for a UI change, the visual proof. Reports a one-sentence verdict, then findings by severity, each in at most two lines with file, line, failure scenario and fix, then `APPROVE` or `CHANGES_REQUESTED`. | Edit code, push, comment, merge, or re-run full local suites. |
+| Design reviewer | Read-only subagent (`design-reviewer`) with fresh context. | Judges every screenshot and the frame strips from each recording against the plan, the design system and a premium product bar: layout, hierarchy, accessibility as seen, and motion. Reports a one-sentence verdict, then findings by severity, each in at most two lines with its fix, and gaps in the proof table, then `APPROVE` or `CHANGES_REQUESTED`. | Edit code, capture proof, push, comment, merge, or suggest copying another product's layout or branding. |
 
 - The owner approves the plan, decides which findings to fix and approves the merge.
 - Merge rule: merge with a merge commit pinned to the reviewed head SHA (`gh pr merge <n> --merge --match-head-commit <sha>`) only when all hold:
@@ -23,14 +23,14 @@
   - For a UI change, the Design reviewer's latest verdict, given on proof captured from the current UI (re-run it after any UI change), is `APPROVE`, or every finding is recorded in the description as fixed or left by the owner's decision.
   - The description, commits and branch name carry no tool or AI attribution.
   - Nothing else changes: no force-push, no issue closing, no branch deletion.
-- Record the Reviewer's report in the PR description, with what was fixed and what was left. For a UI change, record the Design reviewer's report beside it in the same way. Reports are short and plain: a one-sentence verdict, then each finding in at most two lines with its fix.
+- Reviewers write their reports short at the source, so a "full report" is that short report with nothing dropped. Record the Reviewer's full report in the PR description, with what was fixed and what was left. For a UI change, record the Design reviewer's full report beside it in the same way.
 - A plan that proves wrong or ambiguous goes back to the Architect. Do not improvise around it.
 - Freeze any evaluation protocol in a commit before the first measured run, and keep failed runs in the record.
 - Rename a tool-generated branch to a descriptive project name before opening its PR.
 
 ## Pull requests
 
-- Keep the description short and plain: what changed and why in a few lines, one line per check, one line per review finding marked fixed or left, and the proof table for a UI change. No narrative or restated plan.
+- Keep the description short and plain: what changed and why in a few lines, one line per check, the review reports with each finding marked fixed or left, and the proof table for a UI change. No narrative or restated plan.
 - Use a descriptive project branch and the configured Git identity. Submit a pull request to protected `main`, reference the relevant issue and record verification. GitHub Issues holds progress and acceptance criteria. Use a closing keyword only when the PR meets all acceptance checks.
 - Keep the branch current with `main`, resolve review conversations and wait for the four checks before merging.
 - Maintain dependencies manually through tested PRs. Keep scheduled dependency updates disabled and retain the CI audits.
