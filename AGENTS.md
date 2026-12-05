@@ -23,13 +23,14 @@
   - For a UI change, the Design reviewer's latest verdict, given on proof captured from the current UI (re-run it after any UI change), is `APPROVE`, or every finding is recorded in the description as fixed or left by the owner's decision.
   - The description, commits and branch name carry no tool or AI attribution.
   - Nothing else changes: no force-push, no issue closing, no branch deletion.
-- Record the Reviewer's full report in the PR description, with what was fixed and what was left. For a UI change, record the Design reviewer's full report beside it in the same way.
+- Record the Reviewer's report in the PR description, with what was fixed and what was left. For a UI change, record the Design reviewer's report beside it in the same way. Reports are short and plain: a one-sentence verdict, then each finding in at most two lines with its fix.
 - A plan that proves wrong or ambiguous goes back to the Architect. Do not improvise around it.
 - Freeze any evaluation protocol in a commit before the first measured run, and keep failed runs in the record.
 - Rename a tool-generated branch to a descriptive project name before opening its PR.
 
 ## Pull requests
 
+- Keep the description short and plain: what changed and why in a few lines, one line per check, one line per review finding marked fixed or left, and the proof table for a UI change. No narrative or restated plan.
 - Use a descriptive project branch and the configured Git identity. Submit a pull request to protected `main`, reference the relevant issue and record verification. GitHub Issues holds progress and acceptance criteria. Use a closing keyword only when the PR meets all acceptance checks.
 - Keep the branch current with `main`, resolve review conversations and wait for the four checks before merging.
 - Maintain dependencies manually through tested PRs. Keep scheduled dependency updates disabled and retain the CI audits.
