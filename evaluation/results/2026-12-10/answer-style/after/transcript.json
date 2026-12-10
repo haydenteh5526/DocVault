@@ -1,0 +1,257 @@
+[
+  {
+    "name": "bill",
+    "question": "Which was higher, the September or the October electricity bill?",
+    "url": "http://127.0.0.1:3140/app/ask/24fe23c4-f509-4e98-9425-da2bc5cf8091",
+    "status": 200,
+    "body": {
+      "user_message": {
+        "id": "8ad4eaf3-2fbd-4f94-b0cf-f1b0bdd8df54",
+        "role": "user",
+        "content": "Which was higher, the September or the October electricity bill?",
+        "sources": null,
+        "action": null,
+        "created_at": "2026-12-10T16:20:38.038074"
+      },
+      "assistant_message": {
+        "id": "f0b7b384-0dc7-4636-980d-3f15d6def40a",
+        "role": "assistant",
+        "content": "Brightwell Energy electricity bill October 2026 **EUR 90.63** was higher than September's bill.  \n- September bill: EUR 72.33 for 212 kWh.  \n- October bill: EUR 90.63 for 245 kWh.  \n- October had a higher unit rate and more units used.  \n- October also included a standing charge.",
+        "sources": [
+          {
+            "document_id": "13134a9a-6368-41a4-942b-9390cc85bbd6",
+            "document_title": "Brightwell Energy electricity bill, September 2026",
+            "chunk_text": "Title: Brightwell Energy electricity bill September 2026",
+            "similarity": 0.6978,
+            "line_start": 1,
+            "line_end": 1
+          },
+          {
+            "document_id": "46a91833-1200-45a8-bb3e-7bf51dd8c0a1",
+            "document_title": "Brightwell Energy electricity bill, October 2026",
+            "chunk_text": "Title: Brightwell Energy electricity bill October 2026",
+            "similarity": 0.6781,
+            "line_start": 1,
+            "line_end": 1
+          },
+          {
+            "document_id": "ae335bd9-0be4-4942-8cca-2d03d438513b",
+            "document_title": "Brightwell Energy electricity bill, November 2026",
+            "chunk_text": "Title: Brightwell Energy electricity bill November 2026",
+            "similarity": 0.6548,
+            "line_start": 1,
+            "line_end": 1
+          },
+          {
+            "document_id": "6d19ef10-66df-4410-9ef2-a0de49874488",
+            "document_title": "Harbourline Gas bill, August to October 2026",
+            "chunk_text": "Title: Harbourline Gas bill, August to October 2026",
+            "similarity": 0.6108,
+            "line_start": 1,
+            "line_end": 1
+          },
+          {
+            "document_id": "13134a9a-6368-41a4-942b-9390cc85bbd6",
+            "document_title": "Brightwell Energy electricity bill, September 2026",
+            "chunk_text": "Electricity bill (synthetic example, not a real account) Account number: ACC-SYN-410233 Bill number: BE-2026-09-0412 Meter reference: MPRN-SYN-0000-1187 Bill date: 1 October 2026 Billing period: 1 Sep",
+            "similarity": 0.5934,
+            "line_start": 3,
+            "line_end": 23
+          }
+        ],
+        "action": {
+          "kind": "answer",
+          "meta": {
+            "selector": "rules",
+            "model": null,
+            "fallback_reason": null
+          },
+          "document_id": null,
+          "document_title": null,
+          "facts": null,
+          "preview": null,
+          "proposal": null,
+          "draft": null,
+          "topic": null,
+          "evidence": null,
+          "missing": null,
+          "options": null,
+          "option_ids": null,
+          "pending": null,
+          "reason": null
+        },
+        "created_at": "2026-12-10T16:20:38.038074"
+      }
+    }
+  },
+  {
+    "name": "manual",
+    "question": "Where do I find the filter to clear a blocked pump in the washer-dryer?",
+    "url": "http://127.0.0.1:3140/app/ask/81c82ea5-b956-422c-8701-c9036433cf0b",
+    "status": 200,
+    "body": {
+      "user_message": {
+        "id": "da44528a-6f06-4bc9-ac44-f166de5b069b",
+        "role": "user",
+        "content": "Where do I find the filter to clear a blocked pump in the washer-dryer?",
+        "sources": null,
+        "action": null,
+        "created_at": "2026-12-10T16:20:51.619448"
+      },
+      "assistant_message": {
+        "id": "3f3be7ff-f6bf-4b05-b4dc-0cddf362167b",
+        "role": "assistant",
+        "content": "Vantor WD8-1400 washer-dryer user manual: The **drain filter** is behind the lower right panel.  \n- Clean it once a month.  \n- It is part of the pump maintenance.  \n- Ensure the hose is clear when cleaning.  \n- Refer to the manual for detailed steps.",
+        "sources": [
+          {
+            "document_id": "bdb0d48c-b10f-4530-8566-0ee029bedfd2",
+            "document_title": "Vantor WD8-1400 washer-dryer user manual",
+            "chunk_text": "Clean the lint filter after every drying programme. The drain filter is behind the lower right panel. Clean it once a month. Leave the door open after use so that the drum can dry.",
+            "similarity": 0.6878,
+            "line_start": 15,
+            "line_end": 18
+          },
+          {
+            "document_id": "bdb0d48c-b10f-4530-8566-0ee029bedfd2",
+            "document_title": "Vantor WD8-1400 washer-dryer user manual",
+            "chunk_text": "Code Meaning What to do E10 Water inlet fault Check the tap and the hose E21 Drain pump blocked Clean the drain filter E32 Door lock fault Close the door firmly and restart E45 Dryer overheating Clean",
+            "similarity": 0.6,
+            "line_start": 22,
+            "line_end": 32
+          },
+          {
+            "document_id": "4bb20ea5-ac07-4be0-bded-397620cc0e86",
+            "document_title": "Nordale DW60 dishwasher user manual",
+            "chunk_text": "Code Meaning What to do E01 Water inlet fault Check the tap and the hose E15 Leak detected Switch off and close the tap E21 Water temperature too low Switch off and call the helpline E24 Drain filter ",
+            "similarity": 0.5991,
+            "line_start": 23,
+            "line_end": 31
+          },
+          {
+            "document_id": "4bb20ea5-ac07-4be0-bded-397620cc0e86",
+            "document_title": "Nordale DW60 dishwasher user manual",
+            "chunk_text": "Clean the filter at the bottom of the tub every two weeks. Run an empty hot cycle with a dishwasher cleaner every three months.",
+            "similarity": 0.5854,
+            "line_start": 17,
+            "line_end": 19
+          },
+          {
+            "document_id": "bdb0d48c-b10f-4530-8566-0ee029bedfd2",
+            "document_title": "Vantor WD8-1400 washer-dryer user manual",
+            "chunk_text": "User manual: Vantor WD8-1400 washer-dryer (synthetic example)",
+            "similarity": 0.5824,
+            "line_start": 3,
+            "line_end": 3
+          }
+        ],
+        "action": {
+          "kind": "answer",
+          "meta": {
+            "selector": "rules",
+            "model": null,
+            "fallback_reason": null
+          },
+          "document_id": null,
+          "document_title": null,
+          "facts": null,
+          "preview": null,
+          "proposal": null,
+          "draft": null,
+          "topic": null,
+          "evidence": null,
+          "missing": null,
+          "options": null,
+          "option_ids": null,
+          "pending": null,
+          "reason": null
+        },
+        "created_at": "2026-12-10T16:20:51.619448"
+      }
+    }
+  },
+  {
+    "name": "decline",
+    "question": "What is the warranty on the microwave?",
+    "url": "http://127.0.0.1:3140/app/ask/f0a71084-9cc2-4e4c-9bcb-0a6c6ad0fa55",
+    "status": 200,
+    "body": {
+      "user_message": {
+        "id": "34af921c-0873-4a37-a8f4-a32dac37ef83",
+        "role": "user",
+        "content": "What is the warranty on the microwave?",
+        "sources": null,
+        "action": null,
+        "created_at": "2026-12-10T16:21:05.217415"
+      },
+      "assistant_message": {
+        "id": "05084403-4835-4a2d-96bd-5b99e5ae8e90",
+        "role": "assistant",
+        "content": "I couldn't find this in your documents.",
+        "sources": [
+          {
+            "document_id": "de27fbe6-fe1d-4e76-8c4b-6ca7e1c61f4c",
+            "document_title": "Fernhill laptop warranty",
+            "chunk_text": "Limited warranty certificate (synthetic example) Product: Fernhill FL14 laptop Serial number: FRN-SYN-FL14-5530 Date of purchase: 8 January 2026 Warranty period: 2 years from the date of purchase Warr",
+            "similarity": 0.6313,
+            "line_start": 3,
+            "line_end": 19
+          },
+          {
+            "document_id": "de27fbe6-fe1d-4e76-8c4b-6ca7e1c61f4c",
+            "document_title": "Fernhill laptop warranty",
+            "chunk_text": "Title: Fernhill laptop warranty",
+            "similarity": 0.6162,
+            "line_start": 1,
+            "line_end": 1
+          },
+          {
+            "document_id": "93bd5519-29d9-47b1-991c-8f4756e58576",
+            "document_title": "Orbis television guarantee",
+            "chunk_text": "Five year picture promise (synthetic example) Product: Orbis 55 inch television 055-Q Serial number: ORB-SYN-O550-9014 Date of purchase: 29 November 2025 Guarantee period: 5 years from the date of pur",
+            "similarity": 0.6018,
+            "line_start": 3,
+            "line_end": 16
+          },
+          {
+            "document_id": "d6326df1-dc17-4966-8ab9-1dad1d42aa13",
+            "document_title": "Hearthstone kettle guarantee",
+            "chunk_text": "Two year promise (synthetic example) Product: Hearthstone Kettle K17 Serial number: HTH-SYN-K17-7742 Date of purchase: 20 June 2025 Guarantee period: 2 years from the date of purchase Guarantee ends: ",
+            "similarity": 0.5949,
+            "line_start": 3,
+            "line_end": 16
+          },
+          {
+            "document_id": "c354b850-e0c2-47ee-ab66-911b1c0bebb4",
+            "document_title": "Zephyr vacuum cleaner guarantee",
+            "chunk_text": "Guarantee certificate (synthetic example) Product: Zephyr V10 cordless vacuum cleaner Serial number: ZEP-SYN-V10-3306 Date of purchase: 17 April 2026 Guarantee period: 2 years from the date of purchas",
+            "similarity": 0.5825,
+            "line_start": 3,
+            "line_end": 19
+          }
+        ],
+        "action": {
+          "kind": "answer",
+          "meta": {
+            "selector": "rules",
+            "model": null,
+            "fallback_reason": null
+          },
+          "document_id": null,
+          "document_title": null,
+          "facts": null,
+          "preview": null,
+          "proposal": null,
+          "draft": null,
+          "topic": null,
+          "evidence": null,
+          "missing": null,
+          "options": null,
+          "option_ids": null,
+          "pending": null,
+          "reason": null
+        },
+        "created_at": "2026-12-10T16:21:05.217415"
+      }
+    }
+  }
+]
