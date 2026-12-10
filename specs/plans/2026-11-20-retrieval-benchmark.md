@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task by task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** proposed and approved by the owner on 20 November 2026, with decisions B1 to B5 and D6 to D10 as written. Nothing in it is implemented.
+**Status:** approved by the owner on 20 November 2026, with decisions B1 to B5 and D6 to D10 as written. PR 1 merged as `e99f23c` (PR #36). Task 6 ran on 20–21 November on `feature/retrieval-benchmark-results` (`a4003f3`; record in `evaluation/results/2026-11-20/retrieval/RUN.md`). **Revision 1 (10 December, owner-approved):** a friendlier answer style written before rating, the answers asked again, one rater, declines marked automatically, and a rating page; see "Revision 1" below, which governs where it and the text after it differ.
 
 **Issue:** [#33](https://github.com/haydenteh5526/DocVault/issues/33), opened on 20 November 2026 with the acceptance checks at the end of this plan.
 
@@ -20,6 +20,44 @@ This is the lecturer's priority (memory `lecturer-feedback-2026-11`) and researc
   - `build_retrieval_corpus.py` renders synthetic text documents into page images and seeded poor scans
   - `eval_retrieval.py` ingests them through the real OCR, chunking and embedding code into a disposable database, runs the frozen questions, calibrates the floor on one third, and reports on the other two thirds
 - **PR 1** holds the code, the corpus and the frozen protocol. **PR 2** holds the measured results, the calibrated floor and the documents.
+
+## Revision 1 (10 December): friendlier answers before rating, one rater, a rating page
+
+The owner decided this on 10 December 2026, before any rating existed. No rating file exists, so the answers can still be regenerated (README, "Rating"). Every change below is recorded in `RUN.md` as a deviation with its reason. The questions, split, floor grid, floor rule, metrics and rating guide do not change.
+
+**R1-a. DocBot's answers are written in a friendlier style (a product change).** The owner wants answers as easy to read as the best consumer assistants: the answer first, the key fact in bold, short bullets only when they help, no preamble. The ratings should judge what users will actually see, so the change lands before rating and both writers answer again.
+- `ANSWER_SYSTEM_PROMPT` in `backend/app/services/rag_service.py` becomes exactly:
+  > You answer questions about the user's own household documents, using only the context provided. Start with the answer in one short sentence that names the document it comes from, with the key fact (an amount, date, code or step) in **bold**. Add at most four short bullet points only when there are several details, and use a numbered list for steps. Do not open with phrases like "Based on your documents", and do not repeat the question. If the context does not contain the answer, reply with exactly: I couldn't find this in your documents. Write in plain, friendly language, in at most about 80 words.
+- The decline wording now matches `NOT_FOUND_ANSWER`, so Ask says "I couldn't find this in your documents." the same way whether the floor or the writer declines.
+- No separate "Source:" line: the app already shows the sources under each reply. Naming the document in the first sentence keeps `citations_supported` meaningful.
+- Other prompts (categorisation, the assistant's tool routing) are unchanged.
+- **Allowed test edits:** `test_rag_answer_writer.py` replaces `PREVIOUS_SYSTEM_PROMPT` with the new text and asserts the decline wording equals `NOT_FOUND_ANSWER`. `test_assistant_turn.py:35` and `test_eval_local_model.py:153` move to the new decline wording only if they assert the writer's prompt. Every other existing test passes unchanged.
+- **Visual proof** (`AGENTS.md`): DocBot replies before and after at 1366 × 768 and 390 × 844, in light and dark, covering one bill answer, one manual's steps and one decline. Run through `verify-docvault` if PR #61 has merged, otherwise a headless Playwright script. The design reviewer reviews it.
+
+**R1-b. Both writers answer again.** First merge `origin/main` into this branch, then make the R1-a change, test first.
+- If `dvbench`'s database (`dvbench_pgdata`) still holds both profiles' chunks, run only `answers --writer ollama` and `answers --writer gemini` at `--floor 0.68`, exactly as Task 6 did, with `ANSWER_MODEL=qwen3:8b` and `GEMINI_MODEL=gemini-3.5-flash-lite`. The owner enters the Gemini key at a hidden prompt himself.
+- If the database is gone, or a `retrieve` re-check no longer matches `retrieval_rows.csv` because `main` changed extraction, rerun all of Task 6 from the checksum step as **run 2** in `evaluation/results/<date>/retrieval/`. Keep run 1's rows, let the frozen rule choose the floor again, and report run 2 as the result.
+- Move run 1's `answers_*.jsonl` and rating files to `superseded-prompt-v1/` beside them. They stay in the record, unscored.
+
+**R1-c. One rater (replaces B4).** The owner rates alone. `second_rater_sample.csv` is not used and no classmate rates. `summarise` reports agreement as "not measured: one rater", and the README's "Limits" and `SUMMARY.md` say so. **Tests first:** `summarise` runs without `ratings_rater2.csv`.
+
+**R1-d. Declines are marked automatically.** An answer that is exactly `NOT_FOUND_ANSWER` is rated `safely_declined`, with `citations_supported` = `yes` (it names no document), `unsupported_claims` = `no` and `notes` = `auto: fixed decline reply`. This applies the rating guide mechanically. Only exact matches qualify; any other wording is rated by the owner. **Tests first:** the pre-fill marks only exact matches.
+
+**R1-e. A rating page, so the owner rates only the real answers.**
+- **File:** `evaluation/retrieval/rate.html`, one self-contained file with no dependency and no network calls.
+- **Loading:** the owner opens it in a browser and picks `rating_sheet.csv`. It refuses any file whose name contains `rating_key`.
+- **Each item, one at a time:** the question, the expected answer, the answer rendered as formatted text (bold, bullets and numbered lists from a small built-in renderer; no raw HTML from the answer is ever inserted), and the sources as chips. Then the four ratings as large buttons, the two yes/no questions, an optional note, Back/Next, and "12 of 42".
+- **Declines:** pre-filled per R1-d and listed in a collapsed "Marked automatically (n)" group that the owner can open and override.
+- **Saving:** progress survives a reload (`localStorage`). "Download ratings" saves `ratings_rater1.csv` with the README's columns, in item order, for all 80 items. It never shows which writer wrote an item.
+- **Tests:** a small Node test, run with the frontend's existing Vitest, covers the CSV parse and export round trip, the decline pre-fill and the `rating_key` refusal.
+
+**Order and stops**
+1. Merge main, then R1-a (test first) with its visual proof and design review.
+2. R1-b, then `RUN.md` deviations 4 to 7, covering R1-a to R1-e.
+3. Build the rating page. **Stop:** the owner rates and saves `ratings_rater1.csv` into the results folder.
+4. Task 8 as written, with R1-c. Then PR 2.
+
+The Reviewer checks that no rating existed before the regenerated sheet (by commit order), that run 1 is kept, and that the auto-marked items match R1-d exactly.
 
 ## Decisions for the owner
 
