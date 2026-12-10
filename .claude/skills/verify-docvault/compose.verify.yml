@@ -1,0 +1,65 @@
+# Verification override for docker-compose.yml. Used only by scripts/stack.mjs.
+#
+# Keyless by construction:
+#   - env_file is reset, so the repo's .env (which may hold real keys) is never loaded into a container.
+#   - stack.mjs passes --env-file verify.env, so .env is not read for ${...} interpolation either.
+#   - every outside-service setting is set to blank below, so nothing can fall through from a default.
+# Ports bind to 127.0.0.1 only. db, redis and ollama publish nothing.
+
+x-keyless: &keyless
+  # Outside services, all blank: Gemini, Groq, Mistral, Resend, Langfuse, Google and Cognito sign-in, AWS (Textract).
+  GEMINI_API_KEY: ""
+  GROQ_API_KEY: ""
+  MISTRAL_API_KEY: ""
+  RESEND_API_KEY: ""
+  LANGFUSE_PUBLIC_KEY: ""
+  LANGFUSE_SECRET_KEY: ""
+  GOOGLE_CLIENT_ID: ""
+  GOOGLE_CLIENT_SECRET: ""
+  COGNITO_DOMAIN: ""
+  COGNITO_CLIENT_ID: ""
+  AWS_ACCESS_KEY_ID: ""
+  AWS_SECRET_ACCESS_KEY: ""
+  AWS_SESSION_TOKEN: ""
+  OCR_BACKEND: tesseract
+  # Local models off, as in CI: no model download, keyword router and the no-key reply.
+  OLLAMA_URL: ""
+  ANSWER_MODEL: ""
+  ASSISTANT_MODEL: ""
+  EMBEDDING_PROVIDER: auto
+  # Email stays inside the stack: Mailpit, no login, no TLS.
+  SMTP_HOST: mailpit
+  SMTP_PORT: "1025"
+  SMTP_STARTTLS: "false"
+  SMTP_USER: ""
+  SMTP_PASS: ""
+  # Disposable values for this stack only.
+  JWT_SECRET: verify-docvault-disposable-secret-not-for-production
+  FRONTEND_URL: http://127.0.0.1:${VERIFY_WEB_PORT:-3981}
+  CORS_ORIGINS: '["http://127.0.0.1:${VERIFY_WEB_PORT:-3981}"]'
+  S3_PUBLIC_ENDPOINT: http://127.0.0.1:${VERIFY_S3_PORT:-8983}
+
+services:
+  api:
+    env_file: !reset []
+    environment: *keyless
+    ports: !override
+      - "127.0.0.1:${VERIFY_API_PORT:-8981}:8000"
+  worker:
+    env_file: !reset []
+    environment: *keyless
+  mailpit:
+    ports: !override
+      - "127.0.0.1:${VERIFY_MAIL_PORT:-8982}:8025"
+  storage:
+    ports: !override
+      - "127.0.0.1:${VERIFY_S3_PORT:-8983}:9000"
+  ollama:
+    ports: !reset []
+  redis:
+    ports: !reset []
+  db:
+    ports: !reset []
+  web:
+    ports: !override
+      - "127.0.0.1:${VERIFY_WEB_PORT:-3981}:3000"
