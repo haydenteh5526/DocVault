@@ -2,21 +2,21 @@
   {
     "name": "bill",
     "question": "Which was higher, the September or the October electricity bill?",
-    "url": "http://127.0.0.1:3140/app/ask/24fe23c4-f509-4e98-9425-da2bc5cf8091",
+    "url": "http://127.0.0.1:3140/app/ask/8aeb186f-4255-4721-a821-e93c87911976",
     "status": 200,
     "body": {
       "user_message": {
-        "id": "8ad4eaf3-2fbd-4f94-b0cf-f1b0bdd8df54",
+        "id": "8b9d134a-27de-496c-8843-41cbaa6677af",
         "role": "user",
         "content": "Which was higher, the September or the October electricity bill?",
         "sources": null,
         "action": null,
-        "created_at": "2026-12-10T16:20:38.038074"
+        "created_at": "2026-12-10T16:30:31.230069"
       },
       "assistant_message": {
-        "id": "f0b7b384-0dc7-4636-980d-3f15d6def40a",
+        "id": "e64a8a71-efaf-4b68-83dd-90b8738bce8d",
         "role": "assistant",
-        "content": "Brightwell Energy electricity bill October 2026 **EUR 90.63** was higher than September's bill.  \n- September bill: EUR 72.33 for 212 kWh.  \n- October bill: EUR 90.63 for 245 kWh.  \n- October had a higher unit rate and more units used.  \n- October also included a standing charge.",
+        "content": "**Brightwell Energy electricity bill September 2026** had a total charge of **EUR 90.63**, while **October 2026** had a total charge of **EUR 90.63**. Both bills had the same total charge.",
         "sources": [
           {
             "document_id": "13134a9a-6368-41a4-942b-9390cc85bbd6",
@@ -80,28 +80,28 @@
           "pending": null,
           "reason": null
         },
-        "created_at": "2026-12-10T16:20:38.038074"
+        "created_at": "2026-12-10T16:30:31.230069"
       }
     }
   },
   {
     "name": "manual",
     "question": "Where do I find the filter to clear a blocked pump in the washer-dryer?",
-    "url": "http://127.0.0.1:3140/app/ask/81c82ea5-b956-422c-8701-c9036433cf0b",
+    "url": "http://127.0.0.1:3140/app/ask/849febdc-b7c4-403a-ae61-03b1fa2b8442",
     "status": 200,
     "body": {
       "user_message": {
-        "id": "da44528a-6f06-4bc9-ac44-f166de5b069b",
+        "id": "3fe8dddf-2d38-48e1-b980-30dd2068c1d2",
         "role": "user",
         "content": "Where do I find the filter to clear a blocked pump in the washer-dryer?",
         "sources": null,
         "action": null,
-        "created_at": "2026-12-10T16:20:51.619448"
+        "created_at": "2026-12-10T16:30:44.393402"
       },
       "assistant_message": {
-        "id": "3f3be7ff-f6bf-4b05-b4dc-0cddf362167b",
+        "id": "e87d4f79-7cda-4ce3-bf11-92f9002476c7",
         "role": "assistant",
-        "content": "Vantor WD8-1400 washer-dryer user manual: The **drain filter** is behind the lower right panel.  \n- Clean it once a month.  \n- It is part of the pump maintenance.  \n- Ensure the hose is clear when cleaning.  \n- Refer to the manual for detailed steps.",
+        "content": "The **drain filter** is behind the **lower right panel** in the washer-dryer. Clean it once a month.",
         "sources": [
           {
             "document_id": "bdb0d48c-b10f-4530-8566-0ee029bedfd2",
@@ -165,26 +165,111 @@
           "pending": null,
           "reason": null
         },
-        "created_at": "2026-12-10T16:20:51.619448"
+        "created_at": "2026-12-10T16:30:44.393402"
+      }
+    }
+  },
+  {
+    "name": "steps",
+    "question": "How do I clear error E21 on the washer-dryer?",
+    "url": "http://127.0.0.1:3140/app/ask/b13b6ee8-27a2-42e8-b382-54f76b4a4ee2",
+    "status": 200,
+    "body": {
+      "user_message": {
+        "id": "ad43eb75-39e5-46d1-a4c7-27a515f88d5e",
+        "role": "user",
+        "content": "How do I clear error E21 on the washer-dryer?",
+        "sources": null,
+        "action": null,
+        "created_at": "2026-12-10T16:30:57.326030"
+      },
+      "assistant_message": {
+        "id": "b6fd5120-28c9-4678-a519-acc45e1ed869",
+        "role": "assistant",
+        "content": "1. **Close the door firmly and restart** the washer-dryer.  \n2. If the error remains, **switch off at the wall and call the Vantor helpline on 0000 000 0005**.",
+        "sources": [
+          {
+            "document_id": "bdb0d48c-b10f-4530-8566-0ee029bedfd2",
+            "document_title": "Vantor WD8-1400 washer-dryer user manual",
+            "chunk_text": "Code Meaning What to do E10 Water inlet fault Check the tap and the hose E21 Drain pump blocked Clean the drain filter E32 Door lock fault Close the door firmly and restart E45 Dryer overheating Clean",
+            "similarity": 0.6947,
+            "line_start": 22,
+            "line_end": 32
+          },
+          {
+            "document_id": "4bb20ea5-ac07-4be0-bded-397620cc0e86",
+            "document_title": "Nordale DW60 dishwasher user manual",
+            "chunk_text": "Code Meaning What to do E01 Water inlet fault Check the tap and the hose E15 Leak detected Switch off and close the tap E21 Water temperature too low Switch off and call the helpline E24 Drain filter ",
+            "similarity": 0.6536,
+            "line_start": 23,
+            "line_end": 31
+          },
+          {
+            "document_id": "bdb0d48c-b10f-4530-8566-0ee029bedfd2",
+            "document_title": "Vantor WD8-1400 washer-dryer user manual",
+            "chunk_text": "Title: Vantor WD8-1400 washer-dryer user manual",
+            "similarity": 0.6304,
+            "line_start": 1,
+            "line_end": 1
+          },
+          {
+            "document_id": "66f8441e-f570-4838-8348-26b05c8c8bfc",
+            "document_title": "Ventis CH90 cooker hood user manual",
+            "chunk_text": "Code Meaning What to do H1. Grease filtersaturated Wash the grease filter and reset H2 Motor overheated Switch off for 30 minutes H3_ Light fault Replace the lamp, then switch on again Hold the reset ",
+            "similarity": 0.6236,
+            "line_start": 17,
+            "line_end": 25
+          },
+          {
+            "document_id": "bdb0d48c-b10f-4530-8566-0ee029bedfd2",
+            "document_title": "Vantor WD8-1400 washer-dryer user manual",
+            "chunk_text": "User manual: Vantor WD8-1400 washer-dryer (synthetic example)",
+            "similarity": 0.6151,
+            "line_start": 3,
+            "line_end": 3
+          }
+        ],
+        "action": {
+          "kind": "answer",
+          "meta": {
+            "selector": "rules",
+            "model": null,
+            "fallback_reason": null
+          },
+          "document_id": null,
+          "document_title": null,
+          "facts": null,
+          "preview": null,
+          "proposal": null,
+          "draft": null,
+          "topic": null,
+          "evidence": null,
+          "missing": null,
+          "options": null,
+          "option_ids": null,
+          "pending": null,
+          "reason": null
+        },
+        "created_at": "2026-12-10T16:30:57.326030"
       }
     }
   },
   {
     "name": "decline",
     "question": "What is the warranty on the microwave?",
-    "url": "http://127.0.0.1:3140/app/ask/f0a71084-9cc2-4e4c-9bcb-0a6c6ad0fa55",
+    "url": "http://127.0.0.1:3140/app/ask/e0198c33-0bf2-4757-95e0-49d2213dc2b8",
     "status": 200,
     "body": {
       "user_message": {
-        "id": "34af921c-0873-4a37-a8f4-a32dac37ef83",
+        "id": "02f14545-d867-413e-ae23-5fc33beaacfb",
         "role": "user",
         "content": "What is the warranty on the microwave?",
         "sources": null,
         "action": null,
-        "created_at": "2026-12-10T16:21:05.217415"
+        "created_at": "2026-12-10T16:31:10.942146"
       },
       "assistant_message": {
-        "id": "05084403-4835-4a2d-96bd-5b99e5ae8e90",
+        "id": "6778eae6-3243-4de2-8e76-4ac3fa3ff56b",
         "role": "assistant",
         "content": "I couldn't find this in your documents.",
         "sources": [
@@ -250,7 +335,7 @@
           "pending": null,
           "reason": null
         },
-        "created_at": "2026-12-10T16:21:05.217415"
+        "created_at": "2026-12-10T16:31:10.942146"
       }
     }
   }
