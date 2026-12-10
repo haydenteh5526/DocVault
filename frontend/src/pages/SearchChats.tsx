@@ -3,11 +3,17 @@ import { Link } from 'react-router-dom'
 import { Search, MessageSquare, MoreHorizontal } from 'lucide-react'
 import { listConversations, deleteConversation, renameConversation, togglePinConversation, type Conversation } from '@/lib/api'
 import { CONFIRM_DELETE_CONVERSATION } from '@/lib/assistant'
+import { useConfirm } from '@/components/ConfirmDialog'
+import { Skeleton } from '@/components/ui/skeleton'
+import { useEntrance } from '@/lib/useEntrance'
 import { useToast } from '@/components/Toast'
 import { Button } from '@/components/ui/button'
+import { usePhone } from '@/lib/useMediaQuery'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 
 export default function SearchChats() {
+  // On a phone, focusing the field on arrival would open the keyboard (design review round 3).
+  const phone = usePhone()
   const [conversations, setConversations] = useState<Conversation[]>([])
   const [filtered, setFiltered] = useState<Conversation[]>([])
   const [query, setQuery] = useState('')
@@ -15,6 +21,8 @@ export default function SearchChats() {
   const [editing, setEditing] = useState('')
   const [name, setName] = useState('')
   const { toast } = useToast()
+  const [confirm, confirmDialog] = useConfirm()
+  const enter = useEntrance(loading ? undefined : filtered.map(c => c.id))
   // Rename moves focus into the title field, and the menu would take it back to its button while it closes.
   const renaming = useRef<string | null>(null)
 
@@ -45,7 +53,7 @@ export default function SearchChats() {
       if (action === 'rename') await renameConversation(chat.id, name.trim())
       else if (action === 'pin') await togglePinConversation(chat.id, !chat.is_pinned)
       else {
-        if (!window.confirm(CONFIRM_DELETE_CONVERSATION)) return
+        if (!(await confirm(CONFIRM_DELETE_CONVERSATION, 'Delete'))) return
         await deleteConversation(chat.id)
       }
       await load()
@@ -68,8 +76,9 @@ export default function SearchChats() {
 
   return (
     <div className="flex flex-col h-full overflow-y-auto">
-      <div className="max-w-2xl mx-auto w-full px-6 pt-10 pb-6">
-        <h1 className="mb-4 text-3xl font-semibold tracking-tight">Recent chats</h1>
+      <div className="max-w-2xl mx-auto w-full px-6 pt-10 pb-6 max-lg:px-4 max-lg:pt-4">
+        {/* On a phone the top bar shows the title (plan PR 7, Task 5). */}
+        <h1 className="mb-4 text-3xl font-semibold tracking-tight max-lg:sr-only">Recent chats</h1>
         <div className="relative">
           <Search size={20} className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" />
           <input
@@ -78,7 +87,7 @@ export default function SearchChats() {
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search chats"
             aria-label="Search chats"
-            autoFocus
+            autoFocus={!phone}
             className="w-full h-12 pl-12 pr-4 text-base bg-muted/30 border border-border rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-ring placeholder:text-muted-foreground"
           />
         </div>
@@ -86,12 +95,19 @@ export default function SearchChats() {
 
       {/* Conversations list */}
       <div className="flex-1 overflow-auto">
-        <div className="max-w-2xl mx-auto w-full px-6 pb-8">
+        <div className="max-w-2xl mx-auto w-full px-6 pb-8 max-lg:px-4">
           {loading ? (
-            <div className="space-y-4 animate-pulse">
-              {[...Array(5)].map((_, i) => (
-                <div key={i} className="h-12 bg-muted/30 rounded-lg" />
-              ))}
+            <div role="status">
+              <span className="sr-only">Loading chats…</span>
+              {/* Holds the "Recent" label's height, so the list does not drop when it loads (design review round 4). */}
+              <Skeleton data-skeleton="label" className="mb-3 h-4 w-16" />
+              <div className="divide-y border-y">
+                {[...Array(5)].map((_, i) => (
+                  <div key={i} className="flex min-h-12 items-center justify-between gap-3 px-2 py-1 max-lg:px-0">
+                    <Skeleton className="h-4 w-2/3" /><Skeleton className="h-3 w-12" />
+                  </div>
+                ))}
+              </div>
             </div>
           ) : filtered.length === 0 ? (
             <div className="text-center py-16 text-muted-foreground">
@@ -105,8 +121,10 @@ export default function SearchChats() {
                 {query ? `${filtered.length} result${filtered.length !== 1 ? 's' : ''}` : 'Recent'}
               </p>
               <ul className="divide-y border-y">
-                {filtered.map(conv => (
-                  <li key={conv.id} className="flex min-h-12 items-center justify-between gap-3 px-2 py-1 transition-colors hover:bg-accent/50">
+                {filtered.map(conv => {
+                  const entering = enter(conv.id)
+                  return (
+                  <li key={conv.id} style={entering.style} className={'flex min-h-12 items-center justify-between gap-3 px-2 py-1 max-lg:px-0 transition-colors hover:bg-accent/50 ' + (entering.className ?? '')}>
                     {editing === conv.id ? (
                       <form className="flex-1" onSubmit={e => { e.preventDefault(); if (name.trim()) void change(conv, 'rename') }}>
                         <input
@@ -149,12 +167,13 @@ export default function SearchChats() {
                       </DropdownMenu>
                     </div>
                   </li>
-                ))}
+                )})}
               </ul>
             </>
           )}
         </div>
       </div>
+      {confirmDialog}
     </div>
   )
 }

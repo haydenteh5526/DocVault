@@ -54,7 +54,8 @@ describe('UploadPage', () => {
     const { container } = renderUpload()
     await uploadOneFile(container)
     await userEvent.click(screen.getByRole('button', { name: /View Documents/ }))
-    expect(screen.getByTestId('where')).toHaveTextContent('/app/documents')
+    // The navigation waits a tick for any closing sheet to give back its history entry (review M1).
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/app/documents'))
   })
 
   it('a finished upload refreshes the cached list', async () => {

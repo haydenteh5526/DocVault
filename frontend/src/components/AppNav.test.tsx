@@ -273,6 +273,31 @@ describe('the phone account menu (L5, M2)', () => {
     expect(screen.queryByRole('button', { name: 'Back to Documents' })).toBeNull()
   })
 
+  it('gives Warranties, Search, Recent chats and Profile a back button on a phone, and none on desktop (plan PR 7, Task 5)', async () => {
+    for (const [path, page, title] of [['/app/warranties', 'Warranties page', 'Warranties'], ['/app/search', 'Search page', 'Search'], ['/app/chats', 'Chats page', 'Recent chats'], ['/app/profile', 'Profile page', 'Profile']]) {
+      mediaAt(390)
+      renderShell(path)
+      await screen.findByText(page)
+      expect(screen.getByRole('button', { name: 'Back' }).closest('header')).toHaveClass('phone-navbar')
+      expect(document.querySelector('.phone-navbar-title')).toHaveTextContent(title)
+      cleanup()
+      mediaAt(1366)
+      renderShell(path)
+      await screen.findByText(page)
+      expect(screen.queryByRole('button', { name: 'Back' })).toBeNull()
+      cleanup()
+    }
+  })
+
+  it("goes back in the app's history from those screens, or to DocBot when opened directly", async () => {
+    mediaAt(390)
+    const user = userEvent.setup()
+    renderShell('/app/warranties')
+    await screen.findByText('Warranties page')
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    expect(await screen.findByText('Ask page')).toBeVisible()
+  })
+
   it('closes when you tap the dim behind the sheet', async () => {
     mediaAt(390)
     const user = userEvent.setup()
@@ -328,7 +353,8 @@ describe('the desktop design on phones (plan PR 7, Revision 2)', () => {
     await within(bar).findByText('All caught up')
     act(() => setDocBotWorking(true))
     expect(within(bar).getByText('Working')).toBeInTheDocument()
-    expect(bar.querySelector('.phone-navbar-title svg circle')).toHaveAttribute('fill', 'var(--vault-led-blue)')
+    // The current light is the top layer; the old colour may sit underneath while it fades in.
+    expect(bar.querySelector('.phone-navbar-title svg g circle')).toHaveAttribute('fill', 'var(--vault-led-blue)')
     act(() => setDocBotWorking(false))
     expect(within(bar).getByText('All caught up')).toBeInTheDocument()
   })

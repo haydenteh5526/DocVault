@@ -95,6 +95,41 @@ describe('Dashboard rows', () => {
   })
 })
 
+describe('Documents motion (plan PR 7, Revision 2)', () => {
+  const media = window.matchMedia
+  beforeEach(() => {
+    window.matchMedia = vi.fn((query: string) => ({ matches: query.includes('min-width: 1024px') && !query.startsWith('not'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as unknown as typeof window.matchMedia
+  })
+  afterEach(() => { window.matchMedia = media })
+
+  it('keeps the attention card in place and hides the count while the list loads, so nothing jumps (design review M4)', async () => {
+    vi.mocked(getDocuments).mockImplementation(() => new Promise(() => {}))
+    renderDashboard()
+    expect(screen.getByRole('heading', { name: 'Needs attention' })).toBeInTheDocument()
+    expect(screen.queryByText(/0 documents/)).toBeNull()
+    expect(await screen.findByText('Nothing needs your attention.')).toBeInTheDocument()
+  })
+
+  it('shows row-shaped skeletons while the list loads, keeping the status for screen readers', () => {
+    vi.mocked(getDocuments).mockImplementation(() => new Promise(() => {}))
+    renderDashboard()
+    expect(screen.getByRole('status')).toHaveTextContent('Loading your files...')
+    expect(document.querySelectorAll('.skeleton').length).toBeGreaterThanOrEqual(3)
+  })
+
+  it('fades the rows up on the first load and not when a background refetch adds one', async () => {
+    localStorage.setItem('docvault-view', 'list')
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    clientRender(client)
+    const first = (await screen.findByText('October electricity bill')).closest('tr, li')!
+    expect(first).toHaveClass('list-enter')
+    vi.mocked(getDocuments).mockResolvedValue({ documents: [doc({ id: 'd2', title: 'November gas bill' }), doc()], total: 2 })
+    await client.invalidateQueries({ queryKey: ['documents'] })
+    const added = (await screen.findByText('November gas bill')).closest('tr, li')!
+    expect(added).not.toHaveClass('list-enter')
+  })
+})
+
 describe('renaming a document', () => {
   it('shows the API message when the title is rejected', async () => {
     localStorage.setItem('docvault-view', 'grid')

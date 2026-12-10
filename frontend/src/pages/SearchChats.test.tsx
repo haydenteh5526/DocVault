@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import '@testing-library/jest-dom/vitest'
-import { render, screen, cleanup, waitFor } from '@testing-library/react'
+import { render, screen, cleanup, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -52,9 +52,22 @@ afterEach(() => {
 })
 
 describe('Recent chats', () => {
-  it('is headed "Recent chats"', async () => {
+  it('is headed "Recent chats", shown on desktop and read out but not shown on a phone, where the top bar has it (plan PR 7, Task 5)', async () => {
     renderPage()
-    expect(await screen.findByRole('heading', { level: 1, name: 'Recent chats' })).toBeVisible()
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Recent chats' })
+    expect(heading).toHaveClass('max-lg:sr-only')
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+  })
+
+  it('shows content-shaped skeletons while loading, then fades the list up once', async () => {
+    let finish: (value: Conversation[]) => void = () => {}
+    vi.mocked(listConversations).mockImplementation(() => new Promise(resolve => { finish = resolve }))
+    window.matchMedia = vi.fn((query: string) => ({ matches: false, media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as unknown as typeof window.matchMedia
+    renderPage()
+    expect(document.querySelectorAll('.skeleton').length).toBeGreaterThan(0)
+    expect(document.querySelector('.animate-pulse')).toBeNull()
+    finish([chat('c1', 'When is my bill due')])
+    expect((await screen.findByText('When is my bill due')).closest('li')).toHaveClass('list-enter')
   })
 
   it('pins a conversation', async () => {
@@ -85,27 +98,27 @@ describe('Recent chats', () => {
     await waitFor(() => expect(renameConversation).toHaveBeenCalledWith('c1', 'Electricity due date'))
   })
 
-  it('deletes a conversation once the owner confirms (plan PR 7, Revision 5)', async () => {
+  it("deletes a conversation once the owner confirms in the app's own dialog (plan PR 7, Revision 5)", async () => {
     const user = userEvent.setup()
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
     renderPage()
     await openMenu(user, 'When is my bill due')
     await user.click(await screen.findByRole('menuitem', { name: 'Delete' }))
-    expect(confirm).toHaveBeenCalledWith("Delete this conversation? This can't be undone.")
+    const ask = await screen.findByRole('alertdialog', { name: "Delete this conversation? This can't be undone." })
+    expect(deleteConversation).not.toHaveBeenCalled()
+    await user.click(within(ask).getByRole('button', { name: 'Delete' }))
     await waitFor(() => expect(deleteConversation).toHaveBeenCalledWith('c1'))
-    confirm.mockRestore()
   })
 
   it('keeps the conversation and sends no delete when the owner cancels', async () => {
     const user = userEvent.setup()
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
     renderPage()
     await openMenu(user, 'When is my bill due')
     await user.click(await screen.findByRole('menuitem', { name: 'Delete' }))
-    expect(confirm).toHaveBeenCalledWith("Delete this conversation? This can't be undone.")
+    const ask = await screen.findByRole('alertdialog', { name: "Delete this conversation? This can't be undone." })
+    await user.click(within(ask).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
     expect(deleteConversation).not.toHaveBeenCalled()
     expect(screen.getByText('When is my bill due')).toBeInTheDocument()
-    confirm.mockRestore()
   })
 
   it('says so when an update fails', async () => {
@@ -115,5 +128,41 @@ describe('Recent chats', () => {
     await openMenu(user, 'When is my bill due')
     await user.click(await screen.findByRole('menuitem', { name: 'Pin conversation' }))
     expect(await screen.findByText('Could not update the conversation.')).toBeVisible()
+  })
+})
+
+describe('Recent chats on a phone (PR 7b design review round 3)', () => {
+  const media = window.matchMedia
+  afterEach(() => { window.matchMedia = media })
+  function width(phone: boolean) {
+    window.matchMedia = vi.fn((query: string) => ({ matches: query.startsWith('not all and (min-width: 1024px)') ? phone : false, media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as unknown as typeof window.matchMedia
+  }
+
+  it('lines the rows up with the 16 px edge, as the label and hairlines are', async () => {
+    renderPage()
+    const row = (await screen.findByText('When is my bill due')).closest('li')!
+    expect(row).toHaveClass('px-2', 'max-lg:px-0')
+  })
+
+  it('does not focus the search field on arrival on a phone, but does on desktop', async () => {
+    width(true)
+    renderPage()
+    await screen.findByText('When is my bill due')
+    expect(screen.getByPlaceholderText('Search chats')).not.toHaveFocus()
+    cleanup()
+    width(false)
+    renderPage()
+    await screen.findByText('When is my bill due')
+    expect(screen.getByPlaceholderText('Search chats')).toHaveFocus()
+  })
+})
+
+describe('Recent chats loading (PR 7b design review round 4)', () => {
+  it('holds the "Recent" label open while loading, so the list does not drop when it loads', () => {
+    vi.mocked(listConversations).mockImplementation(() => new Promise(() => {}))
+    renderPage()
+    const status = screen.getByRole('status')
+    expect(status.querySelector('[data-skeleton="label"]')).toHaveClass('mb-3', 'h-4')
+    expect(status.querySelector('.divide-y')).not.toBeNull()
   })
 })

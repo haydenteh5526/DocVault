@@ -137,11 +137,53 @@ for (const scheme of ['light', 'dark'] as const) {
       await page.keyboard.press('Tab');
       const send = page.getByRole('button', { name: 'Send message' });
       await expect(send).toBeFocused();
-      const outline = await send.evaluate(element => {
-        const style = getComputedStyle(element);
-        return { style: style.outlineStyle, width: style.outlineWidth };
+      // The ring is drawn on ::after and fades in, looking like the 2 px outline at a 3 px offset (plan PR 7, Revision 7).
+      await page.waitForTimeout(300);
+      const ring = await send.evaluate(element => {
+        const own = getComputedStyle(element);
+        const style = own.outlineStyle === 'none' ? getComputedStyle(element, '::after') : own;
+        return { style: style.outlineStyle, width: style.outlineWidth, offset: style.outlineOffset, opacity: style.opacity };
       });
-      expect(outline).toEqual({ style: 'solid', width: '2px' });
+      expect(ring).toEqual({ style: 'solid', width: '2px', offset: '3px', opacity: '1' });
+    });
+
+    test('a document title link keeps a visible focus ring, truncated or not (PR 7b code review round 2)', async ({ page, request }) => {
+      const email = process.env.E2E_EMAIL;
+      const password = process.env.E2E_PASSWORD;
+      test.skip(!email || !password, 'CI seed credentials are required for this integration test');
+      await page.addInitScript(() => localStorage.setItem('docvault-onboarding-done', '1'));
+      await page.goto('/login');
+      await page.getByPlaceholder('name@example.com').fill(email!);
+      await page.getByRole('button', { name: /Continue with Email/i }).click();
+      await page.getByPlaceholder('Password').fill(password!);
+      await submitSignIn(page);
+      await expect(page.getByRole('heading', { name: 'DocBot', exact: true })).toBeVisible({ timeout: 10_000 });
+      // One document of its own, so the list has a title link whatever the other specs left. It uses the page's own
+      // session rather than a second sign-in, which the API's 10-a-minute limit would refuse in a full run.
+      const headers = { Authorization: `Bearer ${await page.evaluate(() => localStorage.getItem('token'))}` };
+      const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
+      const created = await request.post('/api/v1/documents', { headers, multipart: { file: { name: `focus-ring-${scheme}.png`, mimeType: 'image/png', buffer: png } } });
+      expect(created.status()).toBe(201);
+      const id = (await created.json()).id;
+      try {
+        await page.goto('/app/documents');
+        const link = page.locator(`a[href="/app/documents/${id}"]`).filter({ visible: true }).first();
+        await expect(link).toBeVisible();
+        await page.keyboard.press('Tab');
+        await link.focus();
+        await expect(link).toBeFocused();
+        await page.waitForTimeout(300);
+        // Either the instant outline, or the faded ring on ::after of a link that does not clip it.
+        const ring = await link.evaluate(element => {
+          const own = getComputedStyle(element);
+          const style = own.outlineStyle === 'none' ? getComputedStyle(element, '::after') : own;
+          const clipped = own.outlineStyle === 'none' && own.overflowX !== 'visible';
+          return { style: style.outlineStyle, width: style.outlineWidth, offset: style.outlineOffset, clipped };
+        });
+        expect(ring).toEqual({ style: 'solid', width: '2px', offset: '3px', clipped: false });
+      } finally {
+        await request.delete(`/api/v1/documents/${id}`, { headers });
+      }
     });
   });
 }

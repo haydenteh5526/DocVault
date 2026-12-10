@@ -71,8 +71,9 @@ overview.statuses.b2 = statusFixture('Reminder awaiting approval', 'attention')
 function mediaAt(width: number) {
   window.matchMedia = vi.fn((query: string) => {
     const min = /min-width:\s*(\d+)px/.exec(query)
+    const wide = min ? width >= Number(min[1]) : false
     return {
-      matches: min ? width >= Number(min[1]) : false, media: query,
+      matches: query.startsWith('not all and') ? !wide : wide, media: query,
       addEventListener: vi.fn(), removeEventListener: vi.fn(), addListener: vi.fn(), removeListener: vi.fn(),
       onchange: null, dispatchEvent: vi.fn(),
     }

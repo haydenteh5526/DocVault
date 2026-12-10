@@ -30,9 +30,11 @@ const more = [
   { label: 'Search', path: '/app/search', icon: FileSearch },
   { label: 'Warranties', path: '/app/warranties', icon: ShieldCheck },
 ]
-/** Pushed screens on a phone, with the parent the bar's back button returns to. */
+/** Pushed screens on a phone, with the parent the bar's back button returns to when there is no in-app history. */
 function backFor(pathname: string) {
   if (/^\/app\/documents\/[^/]+/.test(pathname)) return { label: 'Documents', parent: '/app/documents' }
+  // Reached from the account sheet or DocBot's More sheet, so they go back to wherever that was (plan PR 7, Task 5).
+  if (/^\/app\/(warranties|search|chats|profile)(\/|$)/.test(pathname)) return { parent: '/app' }
   return undefined
 }
 const titles: [RegExp, string][] = [

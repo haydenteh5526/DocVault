@@ -17,6 +17,8 @@ import { useToast } from '@/components/Toast'
 import { ASSISTANT_NAME } from '@/lib/assistant'
 const AnalyticsWidgets = lazy(() => import('@/components/AnalyticsWidgets').then(({ AnalyticsWidgets }) => ({ default: AnalyticsWidgets })))
 import { DocumentPreviewModal } from '@/components/DocumentPreviewModal'
+import { Skeleton } from '@/components/ui/skeleton'
+import { useEntrance } from '@/lib/useEntrance'
 
 type SortKey = 'name' | 'date' | 'size' | 'type'
 type SortDir = 'asc' | 'desc'
@@ -405,19 +407,24 @@ export default function Dashboard() {
   const dateOf = (doc: Document) => new Date(doc.created_at).toLocaleDateString('en-IE',{day:'numeric',month:'short',year:'numeric'})
   const rowDrag = (doc: Document) => ({ draggable: true, onDragStart: () => handleDragStart(doc.id), onDragEnd: () => {setDragDocId(null);setDragOverFolder(null)} })
 
+  // The rows fade up once, on this visit's first load (plan PR 7, Revision 2).
+  const enter = useEntrance(loading || error ? undefined : docsInFolder.map(doc => doc.id))
+
   const filtered = query !== '' || statusFacet.size > 0 || typeFacet.size > 0 || fileFilter !== 'all'
 
   return <div className="mx-auto h-full max-w-6xl overflow-y-auto px-4 py-6 sm:px-8 sm:py-9">
     <header className="mb-6 flex flex-wrap items-end justify-between gap-3">
       <div><h1 className="text-2xl font-semibold tracking-tight max-lg:sr-only lg:text-3xl">{currentCategoryName || 'Documents'}</h1>
-        <p className="mt-1 text-sm text-muted-foreground">{totalDocs} {totalDocs === 1 ? 'document' : 'documents'} · {categories.length} {categories.length === 1 ? 'folder' : 'folders'}</p>
+        {/* The count waits for the list, in a placeholder of its height, rather than reading "0 documents" (design review M4). */}
+        {loading ? <Skeleton className="mt-1 h-5 w-40"/> : <p className="mt-1 text-sm text-muted-foreground">{totalDocs} {totalDocs === 1 ? 'document' : 'documents'} · {categories.length} {categories.length === 1 ? 'folder' : 'folders'}</p>}
       </div>
       <div className="flex items-center gap-2">
         <Button onClick={() => navigate('/app/upload')}><Upload size={16}/> Upload</Button>
       </div>
     </header>
     <p className="sr-only" aria-live="polite">{announcement}</p>
-    {!loading && !error && <section className="mb-6 rounded-lg border bg-card p-4" aria-labelledby="attention-title">
+    {/* It reads the overview, not the list, so it shows while the list loads and the search row never jumps down (design review M4). */}
+    {!error && <section className="mb-6 rounded-lg border bg-card p-4" aria-labelledby="attention-title">
       <div className="flex items-center justify-between gap-3">
         <h2 id="attention-title" className="font-semibold">Needs attention</h2>
         <Button variant="ghost" size="sm" onClick={() => void checkNow()} disabled={checking}>Check now</Button>
@@ -458,7 +465,13 @@ export default function Dashboard() {
       <Input aria-label="Folder name" placeholder="Folder name..." value={newFolderName} onChange={e => setNewFolderName(e.target.value)} autoFocus/>
       <Button disabled={!newFolderName.trim()}>Create</Button><Button type="button" variant="ghost" onClick={() => setCreatingFolder(false)}>Cancel</Button>
     </form>}
-    {loading && <p role="status">Loading your files...</p>}
+    {loading && <div role="status" className="divide-y border-y">
+      <span className="sr-only">Loading your files...</span>
+      {[0, 1, 2, 3, 4].map(i => <div key={i} className="flex items-center gap-3 px-2 py-3">
+        <Skeleton className="size-4 shrink-0 rounded-sm"/>
+        <div className="flex-1 space-y-2"><Skeleton className="h-4 w-1/2"/><Skeleton className="h-3 w-1/4"/></div>
+      </div>)}
+    </div>}
     {error && <div role="alert"><p>Could not load your documents. Check that DocVault is running, then try again.</p><Button variant="outline" onClick={() => docsQuery.refetch()}>Try again</Button></div>}
     {query && docsInFolder.length > 0 && <p className="mb-3 text-sm text-muted-foreground">{docsInFolder.length} {docsInFolder.length === 1 ? 'document matches' : 'documents match'} "{query}"</p>}
     {!loading && !error && !docsInFolder.length && <div className="rounded-lg border border-dashed p-6">
@@ -471,7 +484,7 @@ export default function Dashboard() {
         <TableHead>Document</TableHead><TableHead>Type</TableHead><TableHead>Added</TableHead><TableHead>Status</TableHead>
         <TableHead className="w-12"><span className="sr-only">Actions</span></TableHead>
       </TableRow></TableHeader>
-      <TableBody>{docsInFolder.map(doc => <TableRow key={doc.id} {...rowDrag(doc)} className="transition-colors duration-150 hover:bg-accent/50">
+      <TableBody>{docsInFolder.map(doc => <TableRow key={doc.id} {...rowDrag(doc)} style={enter(doc.id).style} className={'transition-colors duration-150 hover:bg-accent/50 ' + (enter(doc.id).className ?? '')}>
         <TableCell><input type="checkbox" aria-label={'Select ' + doc.title} checked={selected.has(doc.id)} onChange={() => toggleSelect(doc.id)} /></TableCell>
         <TableCell className="max-w-0 w-full"><div className="flex min-w-0 items-center gap-2">
           {doc.is_favourite && <><Star size={14} className="shrink-0 fill-current text-muted-foreground" aria-hidden="true"/><span className="sr-only">Starred</span></>}
@@ -483,8 +496,8 @@ export default function Dashboard() {
         <TableCell className="text-right">{rowMenu(doc)}</TableCell>
       </TableRow>)}</TableBody>
     </Table>) : <ul className={viewMode === 'grid' ? 'grid gap-3 sm:grid-cols-2 xl:grid-cols-3' : 'divide-y border-y'}>
-      {docsInFolder.map(doc => <li key={doc.id} {...rowDrag(doc)}
-        className={(viewMode === 'grid' ? 'rounded-lg border bg-card p-4' : 'px-2 py-1') + ' flex min-h-11 items-start gap-2 transition-colors duration-150 hover:bg-accent/50'}>
+      {docsInFolder.map(doc => <li key={doc.id} {...rowDrag(doc)} style={enter(doc.id).style}
+        className={(viewMode === 'grid' ? 'rounded-lg border bg-card p-4' : 'px-2 py-1') + ' flex min-h-11 items-start gap-2 transition-colors duration-150 hover:bg-accent/50 ' + (enter(doc.id).className ?? '')}>
         {/* On a phone an invisible area gives the box a 44 px target without moving the row. */}
         <label className="relative mt-3.5 flex shrink-0 max-lg:before:absolute max-lg:before:-inset-y-4 max-lg:before:-left-6 max-lg:before:-right-2 max-lg:before:content-['']"><input type="checkbox" aria-label={'Select ' + doc.title} checked={selected.has(doc.id)} onChange={() => toggleSelect(doc.id)} /></label>
         <div className="min-w-0 flex-1">
@@ -502,7 +515,8 @@ export default function Dashboard() {
       <button className="rounded-md px-2 py-2 text-sm text-muted-foreground underline underline-offset-4" aria-expanded={showAnalytics} onClick={() => {const next=!showAnalytics;setShowAnalytics(next);localStorage.setItem('docvault-analytics',next?'shown':'hidden')}}>Storage and activity</button>
       {showAnalytics && <Suspense fallback={<p role="status">Loading activity…</p>}><AnalyticsWidgets docs={allDocs} categories={categories}/></Suspense>}
     </div>}
-    {previewDoc && <DocumentPreviewModal doc={previewDoc} onClose={() => setPreviewDoc(null)} />}
+    {/* Kept mounted, so on a phone its sheet slides away rather than vanishing. */}
+    <DocumentPreviewModal doc={previewDoc} onClose={() => setPreviewDoc(null)} />
   </div>
 }
 

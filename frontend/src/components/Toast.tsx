@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, createContext, useContext, type ReactNode } from 'react'
 import { CheckCircle, AlertCircle, Info, X } from 'lucide-react'
+import { useReducedMotion } from '@/lib/useReducedMotion'
 
 type ToastType = 'success' | 'error' | 'info'
 
@@ -35,8 +36,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={{ toast: addToast }}>
       {children}
-      {/* Toast container */}
-      <div className="fixed bottom-6 right-6 z-[100] flex flex-col gap-2 pointer-events-none">
+      {/* Above the phone's bottom menu, or clear of DocBot's composer on desktop (index.css, plan PR 7 Revision 6). */}
+      <div className="toast-stack">
         {toasts.map(t => (
           <ToastItem key={t.id} toast={t} onDismiss={removeToast} />
         ))}
@@ -50,6 +51,7 @@ function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: (id: string)
     const timer = setTimeout(() => onDismiss(toast.id), toast.action ? 6000 : 4000)
     return () => clearTimeout(timer)
   }, [toast.id, toast.action, onDismiss])
+  const still = useReducedMotion()
 
   const icons = {
     success: <CheckCircle size={16} className="text-green-600 shrink-0" />,
@@ -58,15 +60,16 @@ function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: (id: string)
   }
 
   return (
-    <div className="pointer-events-auto flex items-center gap-3 bg-background border border-border/60 shadow-lg rounded-xl px-4 py-3 min-w-[280px] max-w-sm">
+    <div className={'pointer-events-auto flex items-center gap-3 bg-background border border-border/60 shadow-lg rounded-xl px-4 py-3 lg:min-w-[280px] max-w-sm' + (still ? '' : ' toast-enter')}>
       {icons[toast.type]}
       <p className="text-sm flex-1">{toast.message}</p>
       {toast.action && (
-        <button onClick={() => { toast.action!.onClick(); onDismiss(toast.id) }} className="text-xs font-medium text-primary hover:underline shrink-0">
+        <button onClick={() => { toast.action!.onClick(); onDismiss(toast.id) }} className="-my-3 min-h-11 shrink-0 rounded-lg px-3 text-xs font-medium text-primary hover:underline">
           {toast.action.label}
         </button>
       )}
-      <button onClick={() => onDismiss(toast.id)} className="text-muted-foreground hover:text-foreground transition-colors">
+      {/* 44 px targets that keep the toast's height: the negative margins take back the extra (design review M3). */}
+      <button onClick={() => onDismiss(toast.id)} aria-label="Dismiss" className="-my-3 -mr-3 flex size-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground transition-colors">
         <X size={14} />
       </button>
     </div>

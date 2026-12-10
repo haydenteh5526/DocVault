@@ -140,3 +140,80 @@ describe('motion tokens and the phone layout (plan PR 7, Revisions 2 and 3)', ()
     expect(phone).toMatch(/prefers-reduced-motion: reduce\)\s*\{[^}]*\.press[^}]*\.phone-tab-marker[^}]*\.phone-sheet[^}]*animation: none !important; transition: none !important;/)
   })
 })
+
+describe('the 7b motion (plan PR 7, Revision 2 table)', () => {
+  // Everything from the 7b block of index.css on.
+  const motion = index.slice(index.indexOf('/* 7b motion'))
+  const guarded = /@media \(prefers-reduced-motion: no-preference\) \{([\s\S]*?)\n\}/.exec(motion)?.[1] ?? ''
+
+  it('sits in its own block, every animation inside the reduced-motion guard', () => {
+    expect(motion.length).toBeGreaterThan(0)
+    const outside = motion.replace(guarded, '')
+    expect(outside).not.toMatch(/animation:\s*[a-z]/)
+    expect(outside).not.toMatch(/transition:\s*[a-z]/)
+  })
+
+  it('animates only transform and opacity, from the motion tokens', () => {
+    for (const [, name, body] of motion.matchAll(/@keyframes ([\w-]+) \{([\s\S]*?\})\s*\}/g)) {
+      for (const [, prop] of body.matchAll(/([a-z-]+):/g)) expect(['transform', 'opacity'], name).toContain(prop)
+    }
+    for (const [, timing] of guarded.matchAll(/animation: [\w-]+ ([^;]+);/g)) {
+      expect(timing, timing).toMatch(/var\(--dur-(fast|base|slow)\)/)
+      expect(timing, timing).toMatch(/var\(--ease-(out-soft|spring)\)/)
+    }
+  })
+
+  it('fades lists up 12 px, 30 ms apart', () => {
+    expect(guarded).toMatch(/\.list-enter \{ animation: list-rise var\(--dur-slow\) var\(--ease-out-soft\) backwards; animation-delay: calc\(var\(--i, 0\) \* 30ms\); \}/)
+    expect(motion).toMatch(/@keyframes list-rise \{ from \{ opacity: 0; transform: translateY\(12px\); \} \}/)
+  })
+
+  it('pulses skeletons softly in opacity', () => {
+    expect(guarded).toMatch(/\.skeleton \{ animation: skeleton-pulse calc\(var\(--dur-slow\) \* 4\) var\(--ease-out-soft\) infinite alternate; \}/)
+    expect(motion).toMatch(/@keyframes skeleton-pulse \{ to \{ opacity: \.5; \} \}/)
+  })
+
+  it("brings DocBot's messages in, pulses its writing dots, fades its light and pops the bell badge", () => {
+    expect(guarded).toMatch(/\.docbot-message-enter \{ animation: message-in var\(--dur-base\) var\(--ease-out-soft\) backwards; \}/)
+    expect(guarded).toMatch(/\.docbot-dot \{ animation: skeleton-pulse var\(--dur-slow\) var\(--ease-out-soft\) infinite alternate; \}/)
+    expect(guarded).toMatch(/\.vault-led-fade \{ animation: led-fade var\(--dur-base\) var\(--ease-out-soft\) backwards; \}/)
+    expect(guarded).toMatch(/\.bell-badge-pop \{ animation: badge-pop var\(--dur-slow\) var\(--ease-spring\) backwards; \}/)
+    expect(motion).toMatch(/@keyframes badge-pop \{ from \{ transform: scale\(\.6\); \} \}/)
+  })
+})
+
+describe('phone fields (PR 7b, design review M7)', () => {
+  it('sets text fields to 16 px below 1024 px, outside any layer, so iOS does not zoom on focus', () => {
+    expect(index).toMatch(/@media not all and \(min-width: 1024px\) \{\s*input:not\(\[type='checkbox'\]\):not\(\[type='radio'\]\):not\(\.text-lg\), textarea, select \{ font-size: 16px; \}\s*\}/)
+  })
+  it('leaves a field that is already larger, the Profile name at text-lg, at its own size (code review round 2)', () => {
+    expect(index).toContain(":not(.text-lg), textarea, select { font-size: 16px; }")
+  })
+})
+
+describe('the focus ring fades in (plan PR 7, Revision 7)', () => {
+  const block = /\/\* Focus fade[\s\S]*?\n@media \(prefers-reduced-motion: no-preference\) \{([\s\S]*?)\n\}/.exec(index)?.[1] ?? ''
+  it('draws the ring on ::after, exactly as today: 2 px foreground at a 3 px offset, fading in over --dur-fast', () => {
+    expect(block).toMatch(/:focus-visible::after \{[^}]*outline: 2px solid var\(--foreground\); outline-offset: 3px;[^}]*animation: focus-ring-in var\(--dur-fast\) var\(--ease-out-soft\) both;/)
+    expect(block).toMatch(/:focus-visible \{[^}]*outline: none;/)
+  })
+  it('animates opacity only, and only inside the reduced-motion query', () => {
+    expect(index).toMatch(/@keyframes focus-ring-in \{ from \{ opacity: 0; \} \}/)
+    expect(index.replace(block, '')).not.toMatch(/focus-ring-in var/)
+  })
+  it('leaves fields, positioned controls, phone links and the landing page on the instant outline', () => {
+    for (const kept of ['.absolute', '.fixed', '.sticky', '.skip-link', '.phone-sheet-close', '.phone a[href]', '.poster *']) expect(block).toContain(kept)
+    expect(block).not.toMatch(/:where\([^)]*\b(input|select|textarea)\b[^)]*\)\s*:not/)
+  })
+  it('leaves controls that clip their own ::after, and the phone bars, on the instant outline in all three rules (code review round 2)', () => {
+    const lists = [...block.matchAll(/:not\((\[data-focus-ring\][^)]*)\)/g)].map(m => m[1])
+    expect(lists).toHaveLength(3)
+    for (const list of lists) for (const kept of ['.truncate', '.overflow-hidden', '.overflow-auto', '.overflow-x-auto', '.phone-navbar *', '.phone-tabbar *']) expect(list).toContain(kept)
+  })
+  it('draws the ring inside the phone bars, so it stays clear of the screen edge and the bar hairlines (design review round 2)', () => {
+    expect(index).toMatch(/\.phone \.phone-navbar :focus-visible, \.phone \.phone-tabbar :focus-visible \{ outline-offset: -2px; \}/)
+  })
+  it('rounds the ring on a bottom-menu tab, like every other ring follows its control (design review round 3)', () => {
+    expect(index).toMatch(/\.phone \.phone-tabbar \.phone-tab:focus-visible \{ border-radius: 16px; \}/)
+  })
+})

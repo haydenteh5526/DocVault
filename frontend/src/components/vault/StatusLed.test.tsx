@@ -43,4 +43,22 @@ describe('StatusLed', () => {
     expect([fill('attention'), fill('processing'), fill('clear'), fill('empty')])
       .toEqual(['var(--vault-led-amber)', 'var(--vault-led-blue)', 'var(--vault-led-emerald)', 'var(--vault-led-idle)'])
   })
+
+  it('fades the light between colours when its state changes (opacity only), and not under reduced motion', () => {
+    reducedMotion(false)
+    const { container, rerender } = render(<StatusLed state="clear" />)
+    expect(container.querySelector('.vault-led-fade')).toBeNull()
+    rerender(<StatusLed state="attention" />)
+    const fade = container.querySelector('.vault-led-fade')!
+    expect(fade.querySelector('circle')).toHaveAttribute('fill', 'var(--vault-led-amber)')
+    // The old colour stays underneath while the new one fades in; it carries no tick, so the cue is never mixed.
+    expect(container.querySelector('[data-part="led-prev"]')).toHaveAttribute('fill', 'var(--vault-led-emerald)')
+    expect(container.querySelector('[data-part="led-tick"]')).toBeNull()
+    cleanup()
+    reducedMotion(true)
+    const still = render(<StatusLed state="clear" />)
+    still.rerender(<StatusLed state="attention" />)
+    expect(still.container.querySelector('.vault-led-fade')).toBeNull()
+    expect(still.container.querySelector('[data-part="led-prev"]')).toBeNull()
+  })
 })

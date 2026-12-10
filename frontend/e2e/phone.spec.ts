@@ -206,19 +206,22 @@ for (const phone of phones) {
       const headers = { Authorization: `Bearer ${token}` };
       const created = await (await page.request.post('/api/v1/conversations', { headers, data: { title: 'Phone delete check' } })).json();
       expect((await page.request.post(`/api/v1/conversations/${created.id}/messages`, { headers, data: { question: 'Hello DocBot' } })).ok()).toBe(true);
-      const asked: string[] = [];
-      page.on('dialog', dialog => { asked.push(dialog.message()); void dialog.accept(); });
+      // The app's own question, not the browser's (plan PR 7, Revision 5).
+      // Dismissed and recorded, so a browser dialog fails the test at the end rather than hanging it (review L5).
+      const dialogs: string[] = [];
+      page.on('dialog', dialog => { dialogs.push(dialog.message()); void dialog.dismiss(); });
       await open(page, '/app/documents');
       await page.goto(`/app/ask/${created.id}`);
       await page.getByText('Hello DocBot').first().waitFor();
       await page.locator('header.phone-navbar').getByRole('button', { name: 'More' }).click();
       await page.getByRole('dialog', { name: 'More' }).getByRole('button', { name: 'Delete' }).click();
+      await page.getByRole('dialog', { name: "Delete this conversation? This can't be undone." }).getByRole('button', { name: 'Delete' }).click();
       await expect(page).toHaveURL(/\/app\/ask$/);
-      expect(asked).toEqual(["Delete this conversation? This can't be undone."]);
       await expect(page.getByText('Ask anything about your documents')).toBeVisible();
       await page.goBack();
       await expect(page).not.toHaveURL(new RegExp(created.id));
       await expect(page.getByText('Could not load this conversation')).toHaveCount(0);
+      expect(dialogs).toEqual([]);
     });
 
     test("a 'fit' sheet is as tall as its content, and an overfull one stops at the medium height and scrolls", async ({ page }) => {
@@ -311,6 +314,139 @@ for (const phone of phones) {
       await expect(back).toBeVisible();
       await back.click();
       await expect(page).toHaveURL(/\/app\/documents$/);
+    });
+
+    test("a row's actions open as a sheet, and Cancel closes it", async ({ page }) => {
+      await open(page, '/app/documents');
+      await page.getByRole('button', { name: /^Actions for phone-/ }).first().click();
+      const sheet = page.getByRole('dialog', { name: /^phone-/ });
+      for (const name of ['Open', 'Preview', 'Rename', 'Delete', 'Cancel']) await expect(sheet.getByRole('button', { name, exact: true })).toBeVisible();
+      await sheet.getByRole('button', { name: 'Cancel' }).click();
+      await expect(sheet).toBeHidden();
+      await expect(page).toHaveURL(/\/app\/documents$/);
+    });
+
+    test("Open from a row's sheet lands on the document, and Back returns to Documents", async ({ page }) => {
+      await open(page, '/app/documents');
+      await page.getByRole('button', { name: /^Actions for phone-/ }).first().click();
+      await page.getByRole('dialog', { name: /^phone-/ }).getByRole('button', { name: 'Open', exact: true }).click();
+      await expect(page).toHaveURL(/\/app\/documents\/[^/]+$/);
+      // The sheet gave back its history entry before the page changed, so one Back is enough.
+      await page.goBack();
+      await expect(page).toHaveURL(/\/app\/documents$/);
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+    });
+
+    test('quick preview, notifications, the command palette and Settings open as sheets', async ({ page }) => {
+      await open(page, '/app/documents');
+      await page.getByRole('button', { name: /^Actions for phone-/ }).first().click();
+      await page.getByRole('dialog', { name: /^phone-/ }).getByRole('button', { name: 'Preview', exact: true }).click();
+      const preview = page.getByRole('dialog', { name: /^Preview of phone-/ });
+      await expect(preview).toBeVisible();
+      // Its own close button is the 44 px target, as the sheet's would be (design review round 2).
+      const close = await preview.getByRole('button', { name: 'Close preview' }).boundingBox();
+      expect(Math.min(close!.width, close!.height)).toBeGreaterThanOrEqual(44);
+      await page.goBack();
+      await expect(preview).toBeHidden();
+      await expect(page).toHaveURL(/\/app\/documents$/);
+      const bar = page.locator('header.phone-navbar');
+      await bar.getByRole('button', { name: /^Notifications/ }).click();
+      await expect(page.getByRole('dialog', { name: 'Notifications' })).toBeVisible();
+      await page.waitForTimeout(600);
+      // The sheet opened from the top bar still covers the bottom menu.
+      expect(await page.evaluate(() => document.elementFromPoint(innerWidth / 2, innerHeight - 20)?.closest('nav.phone-tabbar') === null)).toBe(true);
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog', { name: 'Notifications' })).toBeHidden();
+      await bar.getByRole('button', { name: 'Search commands' }).click();
+      await expect(page.getByRole('dialog', { name: 'Command palette' })).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog', { name: 'Command palette' })).toBeHidden();
+      await bar.getByRole('button', { name: /^Account/ }).click();
+      await page.getByRole('dialog', { name: 'Account' }).getByRole('button', { name: 'Settings' }).click();
+      await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible();
+      await expect(page.getByRole('dialog', { name: 'Account' })).toBeHidden();
+      await page.goBack();
+      await expect(page.getByRole('dialog', { name: 'Settings' })).toBeHidden();
+      await expect(page).toHaveURL(/\/app\/documents$/);
+    });
+
+    test('Warranties, Search, Recent chats and Profile each have a back button and one title', async ({ page }) => {
+      for (const [path, title] of [['/app/warranties', 'Warranties'], ['/app/search', 'Search'], ['/app/chats', 'Recent chats'], ['/app/profile', 'Profile']]) {
+        // Opened directly, so Back has nothing in-app to return to and goes to the screen's parent.
+        await open(page, path);
+        const bar = page.locator('header.phone-navbar');
+        await expect(bar.locator('.phone-navbar-title')).toContainText(title);
+        await expect(page.locator('h1')).toHaveCount(1);
+        await expect(page.locator('h1')).toHaveCSS('width', '1px');
+        await bar.getByRole('button', { name: /^Back/ }).click();
+        await expect(page, `${path} goes back to the home screen`).toHaveURL(/\/app$/);
+      }
+    });
+
+    test('Settings is a three-tab row over one column, with nothing wider than the phone (Revision 7)', async ({ page }) => {
+      await open(page, '/app/documents');
+      await page.locator('header.phone-navbar').getByRole('button', { name: /^Account/ }).click();
+      await page.getByRole('dialog', { name: 'Account' }).getByRole('button', { name: 'Settings', exact: true }).click();
+      const sheet = page.getByRole('dialog', { name: 'Settings' });
+      const tabs = sheet.getByRole('tablist', { name: 'Settings sections' }).getByRole('tab');
+      await expect(tabs).toHaveText(['General', 'Household', 'Account']);
+      // The sheet shows its title, as Notifications does; the repeated section heading is read out only (design review round 2).
+      await expect(sheet.getByText('Settings', { exact: true })).toBeVisible();
+      await expect(sheet.getByRole('heading', { name: 'General' })).toHaveCSS('width', '1px');
+      await page.waitForTimeout(500);
+      const overflow = await sheet.evaluate(el => [...el.querySelectorAll('*')].filter(child => child.getBoundingClientRect().right > window.innerWidth + 1).map(child => child.outerHTML.slice(0, 80)));
+      expect(overflow).toEqual([]);
+      await tabs.nth(1).click();
+      await expect(sheet.getByRole('heading', { name: 'Household' })).toBeAttached();
+      await tabs.nth(2).click();
+      await expect(sheet.getByRole('tabpanel', { name: 'Account' })).toBeVisible();
+    });
+
+    test("Profile's avatar keeps its 80 px circle (Revision 7)", async ({ page }) => {
+      await open(page, '/app/profile');
+      const avatar = page.locator('.profile-avatar');
+      await expect(avatar).toBeVisible();
+      const box = (await avatar.boundingBox())!;
+      expect(Math.round(box.width)).toBe(80);
+      expect(Math.round(box.height)).toBe(80);
+    });
+
+    test("on DocBot a toast sits 12 px above the composer, which is higher than the bottom menu (Revision 7)", async ({ page }) => {
+      const headers = { Authorization: `Bearer ${token}` };
+      const created = await (await page.request.post('/api/v1/conversations', { headers, data: { title: 'Phone toast check' } })).json();
+      // A conversation with a message, so the More sheet offers Pin.
+      expect((await page.request.post(`/api/v1/conversations/${created.id}/messages`, { headers, data: { question: 'Hello DocBot' } })).ok()).toBe(true);
+      await open(page, '/app/documents');
+      await page.goto(`/app/ask/${created.id}`);
+      await page.getByText('Hello DocBot').first().waitFor();
+      // A pin that cannot reach the server raises the toast.
+      await page.route(/\/api\/v1\/conversations\/[^/]+$/, route => route.request().method() === 'PATCH' ? route.abort() : route.continue());
+      await page.locator('header.phone-navbar').getByRole('button', { name: 'More' }).click();
+      await page.getByRole('dialog', { name: 'More' }).getByRole('button', { name: 'Pin conversation' }).click();
+      await expect(page.locator('.toast-stack > *').first()).toContainText('Could not update the conversation.');
+      await page.waitForTimeout(500);
+      const gap = await page.evaluate(() => document.querySelector('.docbot-composer-bar')!.getBoundingClientRect().top - document.querySelector('.toast-stack > *')!.getBoundingClientRect().bottom);
+      expect(gap).toBeGreaterThanOrEqual(11);
+      expect(gap).toBeLessThan(13.5);
+      await page.request.delete(`/api/v1/conversations/${created.id}`, { headers });
+    });
+
+    test('a toast sits 12 px above the bottom menu and spans the phone width', async ({ page }) => {
+      await open(page, '/app/documents');
+      await page.getByRole('button', { name: /^Actions for phone-/ }).first().click();
+      await page.getByRole('dialog', { name: /^phone-/ }).getByRole('button', { name: 'Rename', exact: true }).click();
+      const field = page.locator('main input[id^="rename-"]');
+      await expect(field).toBeFocused();
+      await field.fill('');
+      await field.press('Enter');
+      const toast = page.locator('.toast-stack > *').first();
+      await expect(toast).toContainText('Title cannot be blank.');
+      await page.waitForTimeout(500);
+      const gap = await page.evaluate(() => document.querySelector('nav.phone-tabbar')!.getBoundingClientRect().top - document.querySelector('.toast-stack > *')!.getBoundingClientRect().bottom);
+      expect(Math.abs(gap - 12)).toBeLessThan(1.5);
+      const box = (await toast.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(15);
+      expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width - 15);
     });
   });
 }

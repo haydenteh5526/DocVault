@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import '@testing-library/jest-dom/vitest'
-import { render, screen, cleanup, waitFor } from '@testing-library/react'
+import { render, screen, cleanup, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Routes, Route } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -35,7 +35,6 @@ afterEach(() => {
 
 describe('deleting a document (L7)', () => {
   it('refreshes the documents list straight away, so the deleted one does not linger', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
     vi.mocked(getDocument).mockResolvedValue({
       id: 'd1', title: 'Old receipt', brand: null, model: null, document_type: null, category_id: null,
       raw_text: 'text', summary: null, file_size: null, image_url: null, processing_status: 'complete', tags: [],
@@ -62,6 +61,8 @@ describe('deleting a document (L7)', () => {
     await screen.findAllByText('Old receipt')
     const remove = document.querySelector('button svg.lucide-trash-2')!.closest('button') as HTMLButtonElement
     await userEvent.click(remove)
+    // The app's own confirmation (Revision 7).
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
     await waitFor(() => expect(deleteDocument).toHaveBeenCalledWith('d1'))
     await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ['documents'] }))
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['overview'] })

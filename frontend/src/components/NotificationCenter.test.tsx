@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import '@testing-library/jest-dom/vitest'
-import { act, render, screen, cleanup, within } from '@testing-library/react'
+import { act, render, screen, cleanup, within, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -35,11 +35,13 @@ const recent: Overview['recent'] = [
   { id: 'bad', title: 'Broken file', kind: 'Other', processing_status: 'failed', created_at: new Date(Date.now() - 2 * 60 * 60_000).toISOString(), outcome: 'failed', outcome_label: 'Could not read' },
 ]
 
+let reducedMotion = false
 function mediaAt(width: number) {
   window.matchMedia = vi.fn((query: string) => {
     const min = /min-width:\s*(\d+)px/.exec(query)
+    const wide = min ? width >= Number(min[1]) : false
     return {
-      matches: min ? width >= Number(min[1]) : false, media: query,
+      matches: query.startsWith('not all and') ? !wide : query.includes('reduced-motion') ? reducedMotion : wide, media: query,
       addEventListener: vi.fn(), removeEventListener: vi.fn(), addListener: vi.fn(), removeListener: vi.fn(),
       onchange: null, dispatchEvent: vi.fn(),
     }
@@ -158,5 +160,68 @@ describe('the bell', () => {
     expect(sessionStorage.getItem('docvault-warranty-checked')).toBeNull()
     expect(interval).not.toHaveBeenCalled()
     expect(getDocuments).not.toHaveBeenCalled()
+  })
+})
+
+describe('the bell on a phone (plan PR 7, Task 4)', () => {
+  beforeEach(() => {
+    mediaAt(390)
+    Object.defineProperty(HTMLElement.prototype, 'offsetParent', { configurable: true, get() { return this.parentNode } })
+  })
+  afterEach(() => window.history.replaceState(null, ''))
+
+  it('opens a large sheet labelled Notifications, with the panel sections as grouped lists', async () => {
+    vi.mocked(getOverview).mockResolvedValue(overviewFixture({ attention: [gas, broadband], recent }))
+    renderBell()
+    await userEvent.click(await screen.findByRole('button', { name: 'Notifications, 2 need your yes' }))
+    const sheet = screen.getByRole('dialog', { name: 'Notifications' })
+    expect(sheet).toHaveClass('phone-sheet', 'phone-sheet-large')
+    const headers = [...sheet.querySelectorAll('section.phone-section h2')].map(h => h.textContent)
+    expect(headers).toEqual(['Needs you', 'Recent'])
+    await userEvent.click(within(sheet).getByRole('button', { name: /November gas bill/ }))
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toMatch(/gas/))
+  })
+
+  it('says all caught up in the sheet when nothing needs you', async () => {
+    vi.mocked(getOverview).mockResolvedValue(overviewFixture())
+    renderBell()
+    await userEvent.click(await screen.findByRole('button', { name: 'Notifications' }))
+    expect(within(screen.getByRole('dialog', { name: 'Notifications' })).getByText('All caught up')).toBeInTheDocument()
+  })
+})
+
+describe('the bell badge pop (plan PR 7, Revision 2 motion)', () => {
+  afterEach(() => { reducedMotion = false })
+
+  async function countRises() {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    vi.mocked(getOverview).mockResolvedValue(overviewFixture({ attention: [gas] }))
+    render(<QueryClientProvider client={client}><MemoryRouter><NotificationCenter /></MemoryRouter></QueryClientProvider>)
+    const first = await screen.findByRole('button', { name: /^Notifications, 1 / })
+    const before = first.querySelector('[data-badge]')
+    vi.mocked(getOverview).mockResolvedValue(overviewFixture({ attention: [gas, broadband] }))
+    await act(() => client.invalidateQueries({ queryKey: ['overview'] }))
+    const after = (await screen.findByRole('button', { name: /^Notifications, 2 / })).querySelector('[data-badge]')
+    return { before, after, client }
+  }
+
+  it('does not pop on the first load, and pops when the count rises', async () => {
+    const { before, after } = await countRises()
+    expect(before).not.toHaveClass('bell-badge-pop')
+    expect(after).toHaveClass('bell-badge-pop')
+  })
+
+  it('does not pop when the count falls', async () => {
+    const { client } = await countRises()
+    vi.mocked(getOverview).mockResolvedValue(overviewFixture({ attention: [gas] }))
+    await act(() => client.invalidateQueries({ queryKey: ['overview'] }))
+    const badge = (await screen.findByRole('button', { name: /^Notifications, 1 / })).querySelector('[data-badge]')
+    expect(badge).not.toHaveClass('bell-badge-pop')
+  })
+
+  it('never pops under reduced motion', async () => {
+    reducedMotion = true
+    const { after } = await countRises()
+    expect(after).not.toHaveClass('bell-badge-pop')
   })
 })

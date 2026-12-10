@@ -5,6 +5,9 @@ import { render, screen, cleanup, fireEvent, act, waitFor } from '@testing-libra
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { Sheet } from './Sheet'
+import { afterSheetCloses, closeSheet, openSheet as pushSheet, sheetHistorySettled } from './sheetStack'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
+import { useTransitionNavigate } from '@/lib/useTransitionNavigate'
 
 let reduced = false
 beforeEach(() => {
@@ -52,6 +55,24 @@ describe('Sheet', () => {
     await user.keyboard('{Escape}')
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(opener).toHaveFocus()
+  })
+
+  it('gives a large sheet a 44 px Close button, and a smaller one none (design review M1)', async () => {
+    const onClose = vi.fn()
+    const { rerender } = render(<Sheet open onClose={onClose} label="Notifications" detent="large"><p>Body</p></Sheet>)
+    const close = screen.getByRole('button', { name: 'Close' })
+    expect(close).toHaveClass('phone-sheet-close')
+    fireEvent.click(close)
+    expect(onClose).toHaveBeenCalledTimes(1)
+    rerender(<Sheet open onClose={onClose} label="Notifications" detent="fit"><p>Body</p></Sheet>)
+    expect(screen.queryByRole('button', { name: 'Close' })).toBeNull()
+    rerender(<Sheet open onClose={onClose} label="Preview" detent="large" closeButton={false}><p>Body</p></Sheet>)
+    expect(screen.queryByRole('button', { name: 'Close' })).toBeNull()
+  })
+
+  it("puts the Close button after the content, so a large sheet still focuses its own first control (design review M1)", async () => {
+    render(<Sheet open onClose={() => {}} label="Command palette" detent="large"><input aria-label="Search"/></Sheet>)
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Search' })).toHaveFocus())
   })
 
   it('closes on a tap on the dim', async () => {
@@ -122,7 +143,7 @@ describe('Sheet', () => {
 
   it("closes on the browser's back (Android's back button), which pops the entry the sheet pushed", async () => {
     await openSheet()
-    expect(window.history.state).toMatchObject({ sheet: true })
+    await waitFor(() => expect(window.history.state?.sheet).toBeTruthy())
     act(() => { window.history.replaceState(null, ''); window.dispatchEvent(new PopStateEvent('popstate')) })
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
@@ -144,5 +165,142 @@ describe('Sheet', () => {
     const { dialog } = await openSheet()
     expect(dialog).toHaveAttribute('data-motion', 'spring')
     expect(dialog).toHaveClass('bg-popover', 'text-popover-foreground', 'border-t')
+  })
+})
+
+// Two sheets at once, and a navigation made while a sheet gives back its history entry (plan PR 7, 7b notes on Revisions 3 and 4).
+describe('the shared sheet stack', () => {
+  function Two() {
+    const [lower, setLower] = useState(false)
+    const [upper, setUpper] = useState(false)
+    return <>
+      <button onClick={() => setLower(true)}>Open lower</button>
+      <Sheet open={lower} onClose={() => setLower(false)} label="Lower">
+        <button onClick={() => setUpper(true)}>Open upper</button>
+      </Sheet>
+      <Sheet open={upper} onClose={() => setUpper(false)} label="Upper"><button>Inside upper</button></Sheet>
+    </>
+  }
+  async function openBoth() {
+    const user = userEvent.setup()
+    render(<Two/>)
+    await user.click(screen.getByRole('button', { name: 'Open lower' }))
+    await user.click(screen.getByRole('button', { name: 'Open upper' }))
+    await waitFor(() => expect(window.history.length).toBeGreaterThan(2))
+    return user
+  }
+
+  it('closes only the top sheet on Escape', async () => {
+    const user = await openBoth()
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Upper' })).toBeNull())
+    expect(screen.getByRole('dialog', { name: 'Lower' })).toBeInTheDocument()
+    await new Promise(r => setTimeout(r, 50))
+    expect(screen.getByRole('dialog', { name: 'Lower' })).toBeInTheDocument()
+  })
+
+  it("closes only the top sheet on the browser's back, and the entry it gives back closes nothing else", async () => {
+    await openBoth()
+    act(() => { window.history.replaceState(null, ''); window.dispatchEvent(new PopStateEvent('popstate')) })
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Upper' })).toBeNull())
+    expect(screen.getByRole('dialog', { name: 'Lower' })).toBeInTheDocument()
+  })
+
+  it('lets a waiting action run once the closing sheet has given back its entry', async () => {
+    const user = userEvent.setup()
+    render(<Harness/>)
+    await user.click(screen.getByRole('button', { name: 'Open account' }))
+    await waitFor(() => expect(window.history.state?.sheet).toBeTruthy())
+    const after = vi.fn()
+    void afterSheetCloses().then(after)
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(after).toHaveBeenCalled())
+    expect(window.history.state?.sheet).toBeFalsy()
+  })
+
+  it('waits for a closing sheet to give back its entry before a page transition navigates (review L6)', async () => {
+    // The browser has been asked to go back but has not traversed yet: a navigation now would be undone by that traversal.
+    const back = vi.spyOn(window.history, 'back').mockImplementation(() => {})
+    // As in the browser, the update runs a frame after the call.
+    const start = vi.fn((update: () => void) => { setTimeout(update, 16) })
+    ;(document as unknown as { startViewTransition: typeof start }).startViewTransition = start
+    function Page() {
+      const [open, setOpen] = useState(false)
+      const goTo = useTransitionNavigate()
+      const { pathname } = useLocation()
+      return <>
+        <p>At {pathname}</p>
+        <button onClick={() => setOpen(true)}>Open</button>
+        <Sheet open={open} onClose={() => setOpen(false)} label="Menu">
+          <button onClick={() => { setOpen(false); goTo('/next') }}>Go</button>
+        </Sheet>
+      </>
+    }
+    const user = userEvent.setup()
+    render(<MemoryRouter initialEntries={['/start']}><Routes><Route path="*" element={<Page/>}/></Routes></MemoryRouter>)
+    await user.click(screen.getByRole('button', { name: 'Open' }))
+    await waitFor(() => expect(window.history.state?.sheet).toBeTruthy())
+    await user.click(screen.getByRole('button', { name: 'Go' }))
+    await new Promise(r => setTimeout(r, 30))
+    expect(back).toHaveBeenCalledTimes(1)
+    expect(screen.getByText('At /start')).toBeInTheDocument()
+    act(() => { window.history.replaceState(null, ''); window.dispatchEvent(new PopStateEvent('popstate')) })
+    await waitFor(() => expect(screen.getByText('At /next')).toBeInTheDocument())
+    back.mockRestore()
+    delete (document as unknown as { startViewTransition?: unknown }).startViewTransition
+  })
+
+  it('waits for a closing sheet to give back its entry before navigating without a page transition (review M1)', async () => {
+    // Reduced motion, or a browser without View Transitions: the plain navigate must wait too.
+    reduced = true
+    const back = vi.spyOn(window.history, 'back').mockImplementation(() => {})
+    function Page() {
+      const [open, setOpen] = useState(false)
+      const goTo = useTransitionNavigate()
+      const { pathname } = useLocation()
+      return <>
+        <p>At {pathname}</p>
+        <button onClick={() => setOpen(true)}>Open</button>
+        <Sheet open={open} onClose={() => setOpen(false)} label="Menu">
+          <button onClick={() => { setOpen(false); goTo('/next') }}>Go</button>
+        </Sheet>
+      </>
+    }
+    const user = userEvent.setup()
+    render(<MemoryRouter initialEntries={['/start']}><Routes><Route path="*" element={<Page/>}/></Routes></MemoryRouter>)
+    await user.click(screen.getByRole('button', { name: 'Open' }))
+    await waitFor(() => expect(window.history.state?.sheet).toBeTruthy())
+    await user.click(screen.getByRole('button', { name: 'Go' }))
+    await new Promise(r => setTimeout(r, 30))
+    expect(back).toHaveBeenCalledTimes(1)
+    expect(screen.getByText('At /start')).toBeInTheDocument()
+    act(() => { window.history.replaceState(null, ''); window.dispatchEvent(new PopStateEvent('popstate')) })
+    await waitFor(() => expect(screen.getByText('At /next')).toBeInTheDocument())
+    back.mockRestore()
+  })
+
+  it('settles every waiter only once all of its own backs have landed (review L1)', async () => {
+    const back = vi.spyOn(window.history, 'back').mockImplementation(() => {})
+    const lower = pushSheet(() => {})
+    await waitFor(() => expect(window.history.state?.sheet).toBe(lower.id))
+    const upper = pushSheet(() => {})
+    await waitFor(() => expect(window.history.state?.sheet).toBe(upper.id))
+    closeSheet(upper)
+    const first = vi.fn()
+    void sheetHistorySettled().then(first)
+    // The first traversal has landed in the address bar but its popstate has not arrived yet.
+    window.history.replaceState({ sheet: lower.id }, '')
+    closeSheet(lower)
+    const second = vi.fn()
+    void sheetHistorySettled().then(second)
+    expect(back).toHaveBeenCalledTimes(2)
+    act(() => { window.dispatchEvent(new PopStateEvent('popstate')) })
+    await new Promise(r => setTimeout(r, 0))
+    expect(first).not.toHaveBeenCalled()
+    expect(second).not.toHaveBeenCalled()
+    act(() => { window.dispatchEvent(new PopStateEvent('popstate')) })
+    await waitFor(() => expect(first).toHaveBeenCalled())
+    expect(second).toHaveBeenCalled()
+    back.mockRestore()
   })
 })
