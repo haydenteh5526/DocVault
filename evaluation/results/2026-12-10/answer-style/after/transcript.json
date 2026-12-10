@@ -2,21 +2,21 @@
   {
     "name": "bill",
     "question": "Which was higher, the September or the October electricity bill?",
-    "url": "http://127.0.0.1:3140/app/ask/8aeb186f-4255-4721-a821-e93c87911976",
+    "url": "http://127.0.0.1:3140/app/ask/5edaf2f6-0948-49a3-9130-d5cd9aec9d0c",
     "status": 200,
     "body": {
       "user_message": {
-        "id": "8b9d134a-27de-496c-8843-41cbaa6677af",
+        "id": "e3c65224-f4b8-44fa-859e-5c4205a95d22",
         "role": "user",
         "content": "Which was higher, the September or the October electricity bill?",
         "sources": null,
         "action": null,
-        "created_at": "2026-12-10T16:30:31.230069"
+        "created_at": "2026-12-10T16:37:17.144344"
       },
       "assistant_message": {
-        "id": "e64a8a71-efaf-4b68-83dd-90b8738bce8d",
+        "id": "f6152051-38f3-4ecd-969a-af07bb8f257c",
         "role": "assistant",
-        "content": "**Brightwell Energy electricity bill September 2026** had a total charge of **EUR 90.63**, while **October 2026** had a total charge of **EUR 90.63**. Both bills had the same total charge.",
+        "content": "**72.33** was the September electricity bill.  \n**I couldn't find this in your documents.**",
         "sources": [
           {
             "document_id": "13134a9a-6368-41a4-942b-9390cc85bbd6",
@@ -80,28 +80,28 @@
           "pending": null,
           "reason": null
         },
-        "created_at": "2026-12-10T16:30:31.230069"
+        "created_at": "2026-12-10T16:37:17.144344"
       }
     }
   },
   {
     "name": "manual",
     "question": "Where do I find the filter to clear a blocked pump in the washer-dryer?",
-    "url": "http://127.0.0.1:3140/app/ask/849febdc-b7c4-403a-ae61-03b1fa2b8442",
+    "url": "http://127.0.0.1:3140/app/ask/0e0baf20-25fe-4c2a-a10e-31dd9bcdaaac",
     "status": 200,
     "body": {
       "user_message": {
-        "id": "3fe8dddf-2d38-48e1-b980-30dd2068c1d2",
+        "id": "bb801858-216e-4d0f-9eae-cb623f45d28b",
         "role": "user",
         "content": "Where do I find the filter to clear a blocked pump in the washer-dryer?",
         "sources": null,
         "action": null,
-        "created_at": "2026-12-10T16:30:44.393402"
+        "created_at": "2026-12-10T16:37:29.136002"
       },
       "assistant_message": {
-        "id": "e87d4f79-7cda-4ce3-bf11-92f9002476c7",
+        "id": "af90a784-6533-4cfc-9f67-e22463b74f79",
         "role": "assistant",
-        "content": "The **drain filter** is behind the **lower right panel** in the washer-dryer. Clean it once a month.",
+        "content": "1. **Lower right panel**  \n2. **Drain filter**  \n3. **Clean it once a month**  \n4. **Vantor WD8-1400 washer-dryer manual**",
         "sources": [
           {
             "document_id": "bdb0d48c-b10f-4530-8566-0ee029bedfd2",
@@ -165,28 +165,28 @@
           "pending": null,
           "reason": null
         },
-        "created_at": "2026-12-10T16:30:44.393402"
+        "created_at": "2026-12-10T16:37:29.136002"
       }
     }
   },
   {
     "name": "steps",
     "question": "How do I clear error E21 on the washer-dryer?",
-    "url": "http://127.0.0.1:3140/app/ask/b13b6ee8-27a2-42e8-b382-54f76b4a4ee2",
+    "url": "http://127.0.0.1:3140/app/ask/f96f1891-91f3-41a8-88c5-3b5b763ad0d4",
     "status": 200,
     "body": {
       "user_message": {
-        "id": "ad43eb75-39e5-46d1-a4c7-27a515f88d5e",
+        "id": "8aa5644c-3057-4724-9d77-fadf20370d23",
         "role": "user",
         "content": "How do I clear error E21 on the washer-dryer?",
         "sources": null,
         "action": null,
-        "created_at": "2026-12-10T16:30:57.326030"
+        "created_at": "2026-12-10T16:37:41.983136"
       },
       "assistant_message": {
-        "id": "b6fd5120-28c9-4678-a519-acc45e1ed869",
+        "id": "7165ee43-bbf9-4641-9dfc-301de25120a7",
         "role": "assistant",
-        "content": "1. **Close the door firmly and restart** the washer-dryer.  \n2. If the error remains, **switch off at the wall and call the Vantor helpline on 0000 000 0005**.",
+        "content": "1. **Clean the drain filter**.  \n2. **Check the drain hose** for blockages.  \n3. If the code remains, **switch off at the wall and call the Vantor helpline on 0000 000 0005**.",
         "sources": [
           {
             "document_id": "bdb0d48c-b10f-4530-8566-0ee029bedfd2",
@@ -250,26 +250,26 @@
           "pending": null,
           "reason": null
         },
-        "created_at": "2026-12-10T16:30:57.326030"
+        "created_at": "2026-12-10T16:37:41.983136"
       }
     }
   },
   {
     "name": "decline",
     "question": "What is the warranty on the microwave?",
-    "url": "http://127.0.0.1:3140/app/ask/e0198c33-0bf2-4757-95e0-49d2213dc2b8",
+    "url": "http://127.0.0.1:3140/app/ask/f0a7c619-20db-4c91-9c31-0cca4a6ec3b0",
     "status": 200,
     "body": {
       "user_message": {
-        "id": "02f14545-d867-413e-ae23-5fc33beaacfb",
+        "id": "224f0c23-85b0-4220-bbaf-a8aeecfb9d50",
         "role": "user",
         "content": "What is the warranty on the microwave?",
         "sources": null,
         "action": null,
-        "created_at": "2026-12-10T16:31:10.942146"
+        "created_at": "2026-12-10T16:37:55.259361"
       },
       "assistant_message": {
-        "id": "6778eae6-3243-4de2-8e76-4ac3fa3ff56b",
+        "id": "ebeae157-0843-4e0f-a587-8b5b7a764129",
         "role": "assistant",
         "content": "I couldn't find this in your documents.",
         "sources": [
@@ -335,7 +335,7 @@
           "pending": null,
           "reason": null
         },
-        "created_at": "2026-12-10T16:31:10.942146"
+        "created_at": "2026-12-10T16:37:55.259361"
       }
     }
   }
