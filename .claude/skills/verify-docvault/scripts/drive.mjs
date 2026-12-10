@@ -10,10 +10,8 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { REPO, SKILL_DIR, checkRun, fail, projectName, statePath as stateFile, valueAfter } from './common.mjs';
 
-const SKILL_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const REPO = path.resolve(SKILL_DIR, '..', '..', '..');
 const FRONTEND = path.join(REPO, 'frontend');
 
 const args = process.argv.slice(2);
@@ -21,17 +19,18 @@ let run = 'main';
 const projects = [];
 const journeys = [];
 for (let i = 0; i < args.length; i++) {
-  if (args[i] === '--run') run = args[++i];
-  else if (args[i] === '--project') projects.push(args[++i]);
+  if (args[i] === '--run') run = checkRun(valueAfter(args, i++));
+  else if (args[i] === '--project') {
+    const name = valueAfter(args, i++);
+    if (!['desktop', 'phone'].includes(name)) fail('--project must be desktop or phone');
+    projects.push(name);
+  } else if (args[i].startsWith('--')) fail(`Unknown option ${args[i]}`);
   else journeys.push(args[i]);
 }
 
-const project = `dvverify-${run}`;
-const statePath = path.join(REPO, 'evaluation', 'visual-proof', '.stacks', `${project}.json`);
-if (!existsSync(statePath)) {
-  console.error(`FAIL no stack ${project}: run stack.mjs up${run === 'main' ? '' : ` --run ${run}`} first`);
-  process.exit(1);
-}
+const project = projectName(run);
+const statePath = stateFile(project);
+if (!existsSync(statePath)) fail(`no stack ${project}: run stack.mjs up${run === 'main' ? '' : ` --run ${run}`} first`);
 for (const name of journeys) {
   if (!existsSync(path.join(SKILL_DIR, 'journeys', `${name}.journey.ts`))) {
     console.error(`FAIL unknown journey ${name}`);

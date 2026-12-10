@@ -6,8 +6,9 @@
 //   node .claude/skills/verify-docvault/scripts/stack.mjs down   [--run <id>]
 //   node .claude/skills/verify-docvault/scripts/stack.mjs env    [--run <id>]   # print the E2E_* variables for this stack
 //
-// The Compose project is always "dvverify-<run>" (default run id: "main"). The script refuses to touch any
-// other project, and `down` only removes a project that `up` recorded in its state file.
+// The Compose project is always "dvverify-<run>-<checkout>" (default run id "main"; <checkout> is six hex
+// characters of this checkout's path). The script refuses to touch any other project, and `doctor` and `down`
+// act only on a project that `up` recorded in this checkout's state file and whose containers were started from it.
 // State (ports, seeded disposable accounts, git revision) lives in evaluation/visual-proof/.stacks/, which Git ignores.
 
 import { spawnSync } from 'node:child_process';
@@ -15,11 +16,8 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { REPO, SKILL_DIR, STATE_DIR, checkRun, fail, projectName, statePath, valueAfter } from './common.mjs';
 
-const SKILL_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const REPO = path.resolve(SKILL_DIR, '..', '..', '..');
-const STATE_DIR = path.join(REPO, 'evaluation', 'visual-proof', '.stacks');
 // Stacks this script must never touch, whatever the run id says.
 const PROTECTED = ['dvdemo', 'dvfriday', 'docvault'];
 // Outside-service settings that must be blank inside api and worker.
@@ -34,19 +32,27 @@ function parseArgs(argv) {
   const opts = { run: 'main', webPort: 3981, apiPort: 8981, mailPort: 8982, s3Port: 8983 };
   for (let i = 0; i < rest.length; i += 2) {
     const key = rest[i].replace(/^--/, '').replace(/-(\w)/g, (_, c) => c.toUpperCase());
-    if (!(key in opts)) fail(`Unknown option ${rest[i]}`);
-    opts[key] = key === 'run' ? rest[i + 1] : Number(rest[i + 1]);
+    if (!rest[i].startsWith('--') || !(key in opts)) fail(`Unknown option ${rest[i]}`);
+    const value = valueAfter(rest, i);
+    if (key === 'run') opts.run = checkRun(value);
+    else {
+      const port = Number(value);
+      if (!Number.isInteger(port) || port < 1024 || port > 65535) fail(`${rest[i]} must be a port from 1024 to 65535`);
+      opts[key] = port;
+    }
   }
-  if (!/^[a-z0-9][a-z0-9-]{0,30}$/.test(opts.run)) fail('--run must be lower-case letters, digits and dashes');
-  return { command, opts, project: `dvverify-${opts.run}` };
+  return { command, opts, project: projectName(opts.run) };
 }
 
-function fail(message) {
-  console.error(`FAIL ${message}`);
-  process.exit(1);
+/** Fails unless every container of the project was started from this checkout. */
+function ownedHere(project) {
+  const dirs = spawnSync('docker', ['ps', '-a', '--filter', `label=com.docker.compose.project=${project}`,
+    '--format', '{{.Label "com.docker.compose.project.working_dir"}}'], { encoding: 'utf8' }).stdout.split('\n').map(s => s.trim()).filter(Boolean);
+  const other = dirs.find(dir => path.resolve(dir).toLowerCase() !== REPO.toLowerCase());
+  if (other) fail(`${project} has containers started from ${other}, not this checkout; nothing done`);
+  return dirs.length;
 }
 
-const statePath = project => path.join(STATE_DIR, `${project}.json`);
 const readState = project => (existsSync(statePath(project)) ? JSON.parse(readFileSync(statePath(project), 'utf8')) : null);
 
 function guard(project) {
@@ -166,6 +172,7 @@ async function doctor({ project }) {
   guard(project);
   const state = readState(project);
   if (!state) fail(`${project} was not started by stack.mjs (no state file)`);
+  ownedHere(project);
   const results = [];
   const check = async (name, fn) => {
     try {
@@ -212,6 +219,7 @@ function down({ project }) {
   guard(project);
   const state = readState(project);
   if (!state) fail(`${project} has no state file, so this script did not start it; nothing removed`);
+  ownedHere(project);
   // Containers, the project's own volumes and networks, and the images built for it. Evidence is never touched.
   compose(project, state.ports, ['down', '--volumes', '--remove-orphans', '--rmi', 'local']);
   rmSync(statePath(project));

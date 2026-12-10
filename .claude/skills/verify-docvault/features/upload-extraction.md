@@ -35,7 +35,7 @@ Preconditions:
 ## Gotchas
 
 - Keyless means keyword categorisation and Tesseract only. A real photo of a bill may read worse than the synthetic image; the synthetic image is the baseline.
-- With Redis up, reading happens in the worker. If `processing_status` sticks at `processing`, check `docker compose -p dvverify-main logs worker` before blaming the UI.
+- With Redis up, reading happens in the worker. If `processing_status` sticks at `processing`, check `docker compose -p <project> logs worker` (`up` prints the project name) before blaming the UI.
 - `Upload Complete!` means stored, not read. Wait for `processing_status` before asserting extracted fields.
 - The sidebar may still say `Reading 1 document` for a moment after the document is complete; it refreshes on its own poll.
 - The file name becomes the title without its extension and with dashes as spaces (`verify-upload-…` shows as `Verify upload …`).

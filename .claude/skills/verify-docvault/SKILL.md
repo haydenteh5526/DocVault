@@ -12,14 +12,14 @@ This skill gives every session the same safe way to start, check, drive and tear
 ## Safety rules
 
 - **Keyless, always.** Never start a verification stack with plain `docker compose up`. The repo's `.env` can hold real Resend, Mistral, Gemini and Groq keys, and an earlier run leaked them into a test stack. `stack.mjs` launches with [compose.verify.yml](compose.verify.yml), which resets `env_file` (so `.env` never reaches a container), passes `--env-file verify.env` (so `.env` is not read for interpolation either) and sets every outside-service setting to blank. `up` and `doctor` both fail if any of those settings is set inside `api` or `worker`.
-- **Only drive what you started.** The project is always `dvverify-<run>`. The script refuses any other name and never touches `dvdemo` (3100), `dvfriday` (3700), `docvault`, or another session's `i48…` stack. `down` removes only a project that `up` recorded.
+- **Only drive what you started.** The project is always `dvverify-<run>-<checkout>`, where `<checkout>` is six hex characters of this checkout's path, so two worktrees never share a project, volume or image name. The script refuses any other name and never touches `dvdemo` (3100), `dvfriday` (3700), `docvault`, or another session's `i48…` stack. `doctor` and `down` act only on a project that `up` recorded in this checkout and whose containers were started from it.
 - **Disposable data only.** `up` seeds two synthetic accounts (`verify-<run>-1@example.com`, `verify-<run>-2@example.com`) with random passwords, stored in the Git-ignored state file. Never sign in with the owner's demo account here, and never upload private documents.
 - **Headless Playwright only**, through `chromium` from `@playwright/test` with `headless: true`. Never the Playwright MCP plugin, `channel: 'chrome'`, `headless: false` or the owner's Chrome.
 - **€0.** No AI keys, no local model downloads (`OLLAMA_URL` is blank, as in CI). OCR is local Tesseract, email goes to the stack's own Mailpit, DocBot uses its keyword router and no-key reply.
 
 ## Launch
 
-Prerequisites, once per checkout: Docker running, Node 22, and `npm ci` plus `npx playwright install chromium` in `frontend/`.
+Prerequisites, once per checkout: Docker running with Compose 2.24 or newer (the override uses `!reset` and `!override`), Node 22, and `npm ci` plus `npx playwright install chromium` in `frontend/`.
 
 ```
 node .claude/skills/verify-docvault/scripts/stack.mjs up
@@ -28,7 +28,7 @@ node .claude/skills/verify-docvault/scripts/stack.mjs up
 It builds the images, starts `api worker web db storage redis mailpit ollama` from empty project volumes, waits for `/health/ready` (database and storage ok), runs `alembic upgrade head`, seeds the two accounts with `backend/scripts/seed_e2e_user.py`, then waits until the web app serves `/login` and account 1 can sign in through the web proxy. It is ready only when it prints:
 
 ```
-READY dvverify-main: web http://127.0.0.1:3981  api http://127.0.0.1:8981  mailpit http://127.0.0.1:8982
+READY dvverify-main-<checkout>: web http://127.0.0.1:3981  api http://127.0.0.1:8981  mailpit http://127.0.0.1:8982
 ```
 
 A first build takes a few minutes; later ones reuse the Docker build cache. The default ports are web 3981, API 8981, Mailpit 8982 and storage 8983, all bound to 127.0.0.1; db, redis and ollama publish nothing. For a second stack beside the first, pick a run id and free ports:
@@ -49,7 +49,7 @@ Read-only, except one sign-in that adds a session row to the disposable account.
 node .claude/skills/verify-docvault/scripts/stack.mjs doctor
 ```
 
-It checks that every service is running, that the web port belongs to this project, `/health/ready`, migrations at head (`alembic current`), that every outside-service key is blank in `api` and `worker`, that account 1 signs in, and that `HEAD` matches the revision the stack was launched at. It ends with `DOCTOR ok dvverify-main`, or lists each failed check and exits 1.
+It checks that every service is running, that the web port belongs to this project, `/health/ready`, migrations at head (`alembic current`), that every outside-service key is blank in `api` and `worker`, that account 1 signs in, and that `HEAD` matches the revision the stack was launched at. It ends with `DOCTOR ok dvverify-main-<checkout>`, or lists each failed check and exits 1.
 
 ## Drive
 
@@ -85,7 +85,7 @@ Proof standards:
 - Capture the action and the result: a screenshot before and after the step that matters, not only the final screen.
 - Check the side effect as well as the screen: every journey reads stored state back through the API and records it.
 - No mocks. Nothing in the stack talks to an outside service, so there is nothing to mock.
-- Screenshots are of the viewport. The app scrolls inside its own panes, so `fullPage` does not show more; journeys scroll the element under test into view before each shot.
+- Screenshots show the viewport. `shot()` asks for a full-page image, but the app scrolls inside its own panes, so the page is never taller than the window. Journeys scroll the element under test into view before each shot.
 
 For a UI change, the [AGENTS.md visual-proof rules](../../../AGENTS.md#uiux-visual-proof) still apply: the screenshots go in the PR's proof table and `design-reviewer` sees them before the owner does.
 
@@ -97,13 +97,14 @@ node .claude/skills/verify-docvault/scripts/stack.mjs down
 
 It removes this project's containers, its volumes (database, storage, models), its network and the images built for it (`--rmi local`), then deletes the state file. Nothing else is touched: no other project, no shared image, and never `evaluation/visual-proof/`, so the evidence survives. Journeys delete the documents, conversations and reminders they create in `finally` blocks, so a stack can be reused between runs.
 
-Run `down` after every run, including a failed launch or a failed journey. If the state file is gone but containers remain, `docker compose ls` shows them. Remove them only if their name is `dvverify-…` and you started them in this session.
+Run `down` after every run, including a failed launch or a failed journey. If the state file is gone but containers remain, `docker compose ls` shows them. Remove them only if their name ends in this checkout's `-<checkout>` suffix and you started them in this session.
 
 ## Helpers
 
 | File | What it does |
 | --- | --- |
-| [scripts/stack.mjs](scripts/stack.mjs) | `up`, `doctor`, `down`, `env` for one `dvverify-<run>` stack |
+| [scripts/stack.mjs](scripts/stack.mjs) | `up`, `doctor`, `down`, `env` for one `dvverify-<run>-<checkout>` stack |
+| [scripts/common.mjs](scripts/common.mjs) | Paths, the project name and argument checks shared by both scripts |
 | [scripts/drive.mjs](scripts/drive.mjs) | Runs journeys headless at both viewports and prints the evidence folder |
 | [compose.verify.yml](compose.verify.yml) | The keyless override: no `.env`, blank keys, local-only ports |
 | [verify.env](verify.env) | Port defaults for interpolation, used instead of `.env` |
