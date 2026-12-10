@@ -114,7 +114,7 @@ Answerable questions only for ranking. Documents are counted in the order their 
 - **Scopes.** Ranking metrics are reported for the 30 held-out answerable questions and, separately, for all 40 answerable questions. Everything that depends on the chosen floor is reported on held-out questions only.
 - **Profiles.** Every number is split by profile (`clean`, `poor`) where the profile applies, and the summary lists every question whose outcome differs between the two (a different RR for an answerable question, answered against declined for an unanswerable one).
 - **Answers,** per writer and for answerable and unanswerable questions separately, from rater 1: the shares of `correct`, `partial`, `wrong` and `safely_declined`; the grounded-citation rate (`citations_supported`); the unsupported-claim rate; and median and p95 latency by nearest rank (the smallest value at or above the percentile) over the questions where a writer was called. **A row that is invalid (`context truncated` or a writer failure) counts as `wrong` and as not grounded.**
-- **Agreement:** Cohen's kappa on the four-way rating over the second-rater sample, with the disagreements listed. Kappa is undefined, and reported as such, when both raters used one category throughout.
+- **Agreement:** Cohen's kappa on the four-way rating over the second-rater sample, with the disagreements listed. Kappa is undefined, and reported as such, when both raters used one category throughout. *Revision 1 (10 December 2026): the owner rates alone, so `summarise` reports agreement as "not measured: one rater".*
 
 ## The floor rule (B3)
 
@@ -146,6 +146,12 @@ Rating happens after both writers have answered and `answers` has written the sh
   - `citations_supported` (`yes` or `no`): every document the answer names is among its sources and says what the answer claims.
   - `unsupported_claims` (`yes` or `no`): any substantive claim not in the sources.
 
+**Revision 1 (10 December 2026, approved by the owner before any rating).** These change how the rating is done, not the guide. Each is a deviation in the run's `RUN.md`.
+
+- **One rater.** The owner rates all items. No classmate rates and `second_rater_sample.csv` is not used.
+- **Declines marked automatically.** An answer that is exactly Ask's reply `I couldn't find this in your documents.` is rated `safely_declined`, `citations_supported` `yes`, `unsupported_claims` `no`, note `auto: fixed decline reply`. That is the guide applied mechanically. Any other wording is rated by the owner. `summarise` refuses a rating noted as automatic that the rule would not give.
+- **The rating page.** Open [`rate.html`](rate.html) in a browser and pick `rating_sheet.csv`; it refuses any file named like `rating_key`. It shows one answer at a time with the question, the expected answer and the sources, groups the automatic items under "Marked automatically", keeps progress in that browser, and downloads `ratings_rater1.csv` with the columns above once every item is rated. It has no dependency and makes no network call.
+
 ## Limits
 
-Synthetic documents, one machine, 60 questions (30 held out and answerable), one rater plus a 30% sample, one run per writer. Poor scans are simulated and cover ten documents. Results say nothing about real households' documents, other models, other prompts or other hardware. The corpus images are rendered in a single font, so OCR results are better than handwriting or phone photos would give.
+Synthetic documents, one machine, 60 questions (30 held out and answerable), one rater (Revision 1; agreement between raters is not measured), one run per writer. Poor scans are simulated and cover ten documents. Results say nothing about real households' documents, other models, other prompts or other hardware. The corpus images are rendered in a single font, so OCR results are better than handwriting or phone photos would give.
