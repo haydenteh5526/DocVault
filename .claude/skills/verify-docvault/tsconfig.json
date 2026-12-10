@@ -1,0 +1,16 @@
+{
+  "//": "Type-checks the journeys against frontend/node_modules. From the repo root: frontend/node_modules/.bin/tsc -p .claude/skills/verify-docvault",
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "allowImportingTsExtensions": false,
+    "types": ["node"],
+    "typeRoots": ["../../../frontend/node_modules/@types"],
+    "paths": { "@playwright/test": ["../../../frontend/node_modules/@playwright/test"] }
+  },
+  "include": ["journeys", "playwright.verify.config.ts"]
+}
