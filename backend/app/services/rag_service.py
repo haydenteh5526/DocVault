@@ -19,12 +19,13 @@ from app.services.retrieval import ocr_lines_of as ocr_lines_of  # re-exported f
 logger = get_logger("rag")
 
 ANSWER_SYSTEM_PROMPT = (
-    "You are a helpful assistant that answers questions based on the user's stored documents. "
-    "Only answer using information from the provided context. "
-    "If the answer is not in the context, say 'I don't have information about that in your documents.' "
-    "Cite which document the answer comes from. "
-    "Format your responses using markdown: use **bold** for emphasis, bullet points for lists, "
-    "and numbered lists for steps. Keep responses concise and well-structured."
+    "You answer questions about the user's own household documents, using only the context provided. "
+    "Start with the answer in one short sentence that names the document it comes from, with the key fact "
+    "(an amount, date, code or step) in **bold**. "
+    "Add at most four short bullet points only when there are several details, and use a numbered list for steps. "
+    "Do not open with phrases like \"Based on your documents\", and do not repeat the question. "
+    "If the context does not contain the answer, reply with exactly: I couldn't find this in your documents. "
+    "Write in plain, friendly language, in at most about 80 words."
 )
 # A document assistant should give the same answer to the same question (D6).
 ANSWER_TEMPERATURE = 0.0
