@@ -1,0 +1,104 @@
+item_id,question,expected_answer,answer,sources
+R001,What does the broadband cost me each month?,"EUR 54.99 a month, including EUR 5.00 router hire",I couldn't find this in your documents.,none
+R002,What does the F28 code mean on the boiler?,Ignition failed; press reset once and call an engineer if it repeats,The F28 code means **ignition failed**. This is found in the gas boiler manual.,"Aerotherm B24 gas boiler user manual, lines 18-25"
+R003,How much did I pay for the kettle?,EUR 44.99,I couldn't find this in your documents.,none
+R004,What is the default Wi-Fi password for the router?,Not in the documents,"The default Wi-Fi password is printed on the label under the router, according to the router manual.","Skylark Hub X2 broadband router manual, lines 13-14"
+R005,What is the policy number on the contents insurance?,CONT-SYN-559017,"The policy number on the contents insurance is **CONT-SYN-559017**, according to the Oakline contents insurance schedule.","Oakline contents insurance schedule, lines 3-27; Kestrel car insurance certificate, lines 3-20"
+R006,How much is the windscreen excess on the car insurance?,Not in the documents,I couldn't find this in your documents.,none
+R007,On what day of the month do I have to pay the rent?,The 1st of each month,I couldn't find this in your documents.,none
+R008,"How much did the September, October and November electricity bills come to altogether?","EUR 359.54 (EUR 100.55, EUR 122.05 and EUR 136.94)",I couldn't find this in your documents.,"Brightwell Energy electricity bill, September 2026, line 1; Brightwell Energy electricity bill, November 2026, line 1"
+R009,When was the boiler last serviced?,Not in the documents,I couldn't find this in your documents.,none
+R010,How much is the windscreen excess on the car insurance?,Not in the documents,I couldn't find this in your documents.,none
+R011,When did I buy the desk lamp?,3 September 2026,I couldn't find this in your documents.,none
+R012,Where do I find the filter to clear a blocked pump in the washer-dryer?,The drain filter is behind the lower right panel,"The drain filter is behind the lower right panel, according to the washer-dryer user manual.","Vantor WD8-1400 washer-dryer user manual, lines 15-18"
+R013,What is the most the contents policy pays for a bike?,"Up to EUR 1,500",I couldn't find this in your documents.,none
+R014,Which days is the grey bin collected in December?,"1, 15 and 29 December","1. **1 December**  
+2. **15 December**  
+3. **29 December**  
+
+Document: Greenway Waste collection calendar, November 2026 to January 2027","Greenway Waste collection calendar, November 2026 to January 2027, lines 3-14; Greenway Waste collection calendar, November 2026 to January 2027, line 1; Greenway Waste collection calendar, November 2026 to January 2027, lines 13-18"
+R015,Where do I find the filter to clear a blocked pump in the washer-dryer?,The drain filter is behind the lower right panel,"1. **Lower right panel**  
+2. **Drain filter**  
+3. **Behind the lower right panel**  
+4. **Clean it once a month**  
+5. **Lint filter**  
+6. **After every drying programme**  
+7. **Leave the door open after use**  
+8. **Drum can dry**  
+9. **Vantor WD8-1400 washer-dryer user manual**","Vantor WD8-1400 washer-dryer user manual, lines 15-18"
+R016,What is the registration number on the NCT certificate?,19-SYN-4521,"1. **19-SYN-4521**  
+2. The registration number is on the National car test certificate.","National car test certificate, lines 1-19; Kestrel car insurance certificate, lines 3-20; Kestrel car insurance certificate, line 1; Skylark Hub X2 broadband router manual, lines 22-28; Television licence renewal notice, lines 3-14"
+R017,What is the serial number on the washer-dryer guarantee card?,VAN-SYN-WD8-2231,"**VAN-SYN-WD8-2231**  
+The serial number on the washer-dryer guarantee card is VAN-SYN-WD8-2231.","Vantor WD8 guarantee card, lines 3-16; Zephyr vacuum cleaner guarantee, lines 3-19; Lumio desk lamp guarantee card, lines 3-17; Vantor WD8 guarantee card, line 1"
+R018,How long does the laptop battery guarantee last?,12 months from the date of purchase (until 7 January 2027),"The laptop battery guarantee lasts for **12 months** from the date of purchase, according to the laptop warranty.","Fernhill laptop warranty, lines 3-19"
+R019,What was the electricity bill for March?,Not in the documents,I couldn't find this in your documents.,"Brightwell Energy electricity bill, October 2026, line 1; Brightwell Energy electricity bill, November 2026, line 1; Brightwell Energy electricity bill, September 2026, line 1"
+R020,What is the account number on the gas bill?,ACC-SYN-552901,"**ACC-SYN-552901**  
+Harbourline Gas bill, August to October 2026","Harbourline Gas bill, August to October 2026, lines 3-27"
+R021,What does error E21 mean on the washer-dryer?,The drain pump is blocked; clean the drain filter,Error E21 on the washer-dryer means the **drain pump blocked**.,"Vantor WD8-1400 washer-dryer user manual, lines 22-32; Nordale DW60 dishwasher user manual, lines 23-31"
+R022,What is the registration number on the NCT certificate?,19-SYN-4521,"The registration number is **19-SYN-4521**, according to the National car test certificate.","National car test certificate, lines 1-19; Kestrel car insurance certificate, lines 3-20; Kestrel car insurance certificate, line 1; Skylark Hub X2 broadband router manual, lines 22-28; Television licence renewal notice, lines 3-14"
+R023,What does the H1 code mean on the cooker hood?,The grease filter is saturated; wash it and reset,I couldn't find this in your documents.,"Ventis CH90 cooker hood user manual, line 1; Ventis CH90 cooker hood user manual, line 3"
+R024,What did I buy at the supermarket in September?,Not in the documents,I couldn't find this in your documents.,none
+R025,When did I buy the desk lamp?,3 September 2026,I couldn't find this in your documents.,none
+R026,How much will the home insurance premium be next year?,Not in the documents,"1. **EUR 142.60** is the annual premium for the home insurance policy next year.  
+2. The policy is for the period from 1 June 2026 to 31 May 2027.  
+3. The document is **Oakline home insurance schedule** for June 2026.","Oakline home insurance schedule, lines 3-23"
+R027,What is the warranty on the microwave?,Not in the documents,I couldn't find this in your documents.,none
+R028,Which days is the grey bin collected in December?,"1, 15 and 29 December","The grey bin is collected on **1 December, 15 December, and 29 December** according to the Greenway Waste collection calendar for November 2026 to January 2027.","Greenway Waste collection calendar, November 2026 to January 2027, lines 3-14; Greenway Waste collection calendar, November 2026 to January 2027, line 1; Greenway Waste collection calendar, November 2026 to January 2027, lines 13-18"
+R029,When was the boiler last serviced?,Not in the documents,I couldn't find this in your documents.,none
+R030,By how much did the price per unit of electricity rise from October to November?,EUR 0.01 per kWh (from EUR 0.3412 to EUR 0.3512),I couldn't find this in your documents.,none
+R031,When is the dishwasher due its next service?,Not in the documents,I couldn't find this in your documents.,none
+R032,What is the bill number on the October electricity bill?,BE-2026-10-0397,"The bill number on the October electricity bill is **BE-2026-10-0397**, according to the October Brightwell Energy electricity bill.","Brightwell Energy electricity bill, October 2026, lines 3-23; Brightwell Energy electricity bill, September 2026, lines 3-23; Brightwell Energy electricity bill, October 2026, line 1; Brightwell Energy electricity bill, November 2026, line 1; Brightwell Energy electricity bill, September 2026, line 1"
+R033,When does the television guarantee run out?,28 November 2030,The television guarantee runs out on **28 November 2030**. This is the end date of the 5-year guarantee period from the date of purchase on 29 November 2025.,"Orbis television guarantee, lines 3-16"
+R034,When does the new rent start?,1 March 2027,I couldn't find this in your documents.,none
+R035,"Which runs out first, the kettle guarantee or the vacuum cleaner guarantee?",The kettle (19 June 2027 against 16 April 2028),I couldn't find this in your documents.,"Hearthstone kettle guarantee, lines 3-16"
+R036,What does the broadband cost me each month?,"EUR 54.99 a month, including EUR 5.00 router hire",I couldn't find this in your documents.,none
+R037,What did I buy at the supermarket in September?,Not in the documents,I couldn't find this in your documents.,none
+R038,What is the model number of the television?,O55-Q (Orbis 55 inch television),I couldn't find this in your documents.,none
+R039,"How much did the washer-dryer cost including delivery, and how long is it guaranteed for?","EUR 679.00 in total, guaranteed for 3 years",I couldn't find this in your documents.,none
+R040,What is the model number of the television?,O55-Q (Orbis 55 inch television),I couldn't find this in your documents.,none
+R041,What was the electricity bill for March?,Not in the documents,I couldn't find this in your documents.,"Brightwell Energy electricity bill, October 2026, line 1; Brightwell Energy electricity bill, November 2026, line 1; Brightwell Energy electricity bill, September 2026, line 1"
+R042,What is the default Wi-Fi password for the router?,Not in the documents,"The default Wi-Fi password is **printed on the label under the router**.  
+Name the document: Skylark Hub X2 broadband router manual.","Skylark Hub X2 broadband router manual, lines 13-14"
+R043,What is the serial number on the washer-dryer guarantee card?,VAN-SYN-WD8-2231,"The serial number on the washer-dryer guarantee card is **VAN-SYN-WD8-2231**, as shown on the Vantor WD8 guarantee card.","Vantor WD8 guarantee card, lines 3-16; Zephyr vacuum cleaner guarantee, lines 3-19; Lumio desk lamp guarantee card, lines 3-17; Vantor WD8 guarantee card, line 1"
+R044,What is the landlord's phone number?,Not in the documents,I couldn't find this in your documents.,none
+R045,"Which was higher, the September or the October electricity bill?",October (EUR 122.05 against EUR 100.55),I couldn't find this in your documents.,"Brightwell Energy electricity bill, September 2026, line 1"
+R046,How long is the vacuum cleaner guaranteed for?,2 years from the date of purchase; the battery for 6 months,The Zephyr vacuum cleaner is guaranteed for **2 years**. You can find this in the Zephyr vacuum cleaner guarantee.,"Zephyr vacuum cleaner guarantee, line 1; Zephyr vacuum cleaner guarantee, lines 3-19"
+R047,How much will my rent go up to?,"EUR 1,495 a month",I couldn't find this in your documents.,none
+R048,On what day of the month do I have to pay the rent?,The 1st of each month,I couldn't find this in your documents.,none
+R049,How much did I put down as a security deposit on the flat?,"EUR 1,450","**EUR 1,450** was the security deposit for the flat in Unit 4 Fictional Court. This amount is outlined in the Tenancy agreement.","Tenancy agreement, Unit 4 Fictional Court, lines 16-17"
+R050,How much will my rent go up to?,"EUR 1,495 a month",I couldn't find this in your documents.,none
+R051,By how much did the price per unit of electricity rise from October to November?,EUR 0.01 per kWh (from EUR 0.3412 to EUR 0.3512),I couldn't find this in your documents.,none
+R052,How long is the washer-dryer guaranteed for?,3 years from the date of purchase,I couldn't find this in your documents.,none
+R053,How much did I put down as a security deposit on the flat?,"EUR 1,450","You put down **EUR 1,450** as a security deposit for the flat, according to the tenancy agreement.","Tenancy agreement, Unit 4 Fictional Court, lines 16-17"
+R054,How long is the vacuum cleaner guaranteed for?,2 years from the date of purchase; the battery for 6 months,"1. **2 years** from the date of purchase.  
+2. The guarantee ends on **16 April 2028**.  
+3. The battery is guaranteed for **6 months** from the date of purchase, ending on **16 October 2026**.","Zephyr vacuum cleaner guarantee, line 1; Zephyr vacuum cleaner guarantee, lines 3-19"
+R055,What is the policy number on the contents insurance?,CONT-SYN-559017,"1. **CONT-SYN-559017**  
+2. The document is the **Oakline contents insurance schedule**.","Oakline contents insurance schedule, lines 3-27; Kestrel car insurance certificate, lines 3-20"
+R056,What is the bill number on the October electricity bill?,BE-2026-10-0397,"1. **BE-2026-10-0397**  
+2. The bill is from Brightwell Energy for October 2026.","Brightwell Energy electricity bill, October 2026, lines 3-23; Brightwell Energy electricity bill, September 2026, lines 3-23; Brightwell Energy electricity bill, October 2026, line 1; Brightwell Energy electricity bill, November 2026, line 1; Brightwell Energy electricity bill, September 2026, line 1"
+R057,Do the home insurance and the contents insurance renew on the same date?,"Yes, both run from 1 June 2026 to 31 May 2027",I couldn't find this in your documents.,none
+R058,What does the F28 code mean on the boiler?,Ignition failed; press reset once and call an engineer if it repeats,The **F28** code means ignition failed. Press reset once; call an engineer if it repeats.,"Aerotherm B24 gas boiler user manual, lines 18-25"
+R059,How much did I pay for the kettle?,EUR 44.99,I couldn't find this in your documents.,none
+R060,What is the most the contents policy pays for a bike?,"Up to EUR 1,500",I couldn't find this in your documents.,none
+R061,What is the warranty on the microwave?,Not in the documents,I couldn't find this in your documents.,none
+R062,How many kWh of electricity did we use in August?,Not in the documents,I couldn't find this in your documents.,none
+R063,What is the account number on the gas bill?,ACC-SYN-552901,"The account number on the gas bill is **ACC-SYN-552901**, according to the Harbourline Gas bill from August to October 2026.","Harbourline Gas bill, August to October 2026, lines 3-27"
+R064,When does the television guarantee run out?,28 November 2030,"The television guarantee ends on **28 November 2030**, according to the Orbis television guarantee.","Orbis television guarantee, lines 3-16"
+R065,How long does the laptop battery guarantee last?,12 months from the date of purchase (until 7 January 2027),"The laptop battery guarantee lasts **12 months** from the date of purchase.  
+Document: Fernhill laptop warranty, January 2026.","Fernhill laptop warranty, lines 3-19"
+R066,Do the home insurance and the contents insurance renew on the same date?,"Yes, both run from 1 June 2026 to 31 May 2027",I couldn't find this in your documents.,none
+R067,When is the dishwasher due its next service?,Not in the documents,I couldn't find this in your documents.,none
+R068,What does error E21 mean on the washer-dryer?,The drain pump is blocked; clean the drain filter,"**E21** means the **drain pump is blocked**. Check the drain filter and clear any blockage. If the error persists, switch off at the wall and call the Vantor helpline on 0000 000 0005.","Vantor WD8-1400 washer-dryer user manual, lines 22-32; Nordale DW60 dishwasher user manual, lines 23-31"
+R069,What is the receipt number for the laptop purchase?,BB-SYN-20091,I couldn't find this in your documents.,"Fernhill laptop warranty, lines 18-19"
+R070,What is the landlord's phone number?,Not in the documents,I couldn't find this in your documents.,none
+R071,"Which runs out first, the kettle guarantee or the vacuum cleaner guarantee?",The kettle (19 June 2027 against 16 April 2028),I couldn't find this in your documents.,"Hearthstone kettle guarantee, lines 3-16"
+R072,What does the H1 code mean on the cooker hood?,The grease filter is saturated; wash it and reset,The **H1 code** indicates a high-level filter fault. Refer to the **Ventis CH90 cooker hood user manual** for detailed troubleshooting steps.,"Ventis CH90 cooker hood user manual, line 1; Ventis CH90 cooker hood user manual, line 3"
+R073,"How much did the washer-dryer cost including delivery, and how long is it guaranteed for?","EUR 679.00 in total, guaranteed for 3 years",I couldn't find this in your documents.,none
+R074,What is the receipt number for the laptop purchase?,BB-SYN-20091,I couldn't find this in your documents.,"Fernhill laptop warranty, lines 18-19"
+R075,When does the new rent start?,1 March 2027,I couldn't find this in your documents.,none
+R076,How long is the washer-dryer guaranteed for?,3 years from the date of purchase,I couldn't find this in your documents.,none
+R077,"Which was higher, the September or the October electricity bill?",October (EUR 122.05 against EUR 100.55),I couldn't find this in your documents.,"Brightwell Energy electricity bill, September 2026, line 1"
+R078,How much will the home insurance premium be next year?,Not in the documents,"The annual home insurance premium will be **EUR 142.60**, according to the Oakline home insurance schedule.","Oakline home insurance schedule, lines 3-23"
+R079,How many kWh of electricity did we use in August?,Not in the documents,I couldn't find this in your documents.,none
+R080,"How much did the September, October and November electricity bills come to altogether?","EUR 359.54 (EUR 100.55, EUR 122.05 and EUR 136.94)",I couldn't find this in your documents.,"Brightwell Energy electricity bill, September 2026, line 1; Brightwell Energy electricity bill, November 2026, line 1"
