@@ -1,32 +1,123 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef, startTransition } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Loader2, Mail, CheckCircle, ShieldCheck, Eye, EyeOff } from 'lucide-react'
+import { Loader2, Mail, ShieldCheck, Eye, EyeOff } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { ExampleBill } from '@/components/ExampleBill'
-import { Wordmark } from '@/components/Wordmark'
 import './landing.css'
 import { PasswordStrength } from '@/components/PasswordStrength'
+import { PasswordRules } from '@/components/PasswordRules'
 import { PinInput } from '@/components/PinInput'
+import { ResendVerification } from '@/components/ResendVerification'
+import { SafeDoor } from '@/components/SafeDoor'
+import type { VaultState } from '@/components/VaultDoor'
 import { useAuth } from '@/lib/auth'
-import { getAuthProviders, loginUser, registerUser, verify2FA } from '@/lib/api'
+import { noteLinkSent } from '@/lib/useCooldown'
+import { useReducedMotion } from '@/lib/useReducedMotion'
+import { AuthError, getAuthProviders, loginUser, registerUser, verify2FA } from '@/lib/api'
+
+/** The open phase: beat 1 (0-180 ms) the handle turns and the bolts pull out; beat 2 (180-700 ms) the door swings and the room scales forward. Any key or click skips it. */
+const DOOR_OPEN_MS = 700
+/** How long the shake shows before the door settles again. */
+const DOOR_ERROR_MS = 400
 
 export default function AuthPage({ mode = 'login' }: { mode?: 'login' | 'register' }) {
   const isRegister = mode === 'register'
-  const [step, setStep] = useState<'email' | 'credentials' | 'verify-sent' | '2fa'>('email')
+  const [step, setStep] = useState<'email' | 'credentials' | '2fa'>('email')
+  // Registration worked: the confirmation shows in the interior behind the open door.
+  const [confirmed, setConfirmed] = useState(false)
+  // The open door has finished (or was skipped) and is taken away.
+  const [settled, setSettled] = useState(false)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [name, setName] = useState('')
   const [totpCode, setTotpCode] = useState('')
   const [error, setError] = useState('')
+  // The server refused sign-in because the email is not verified yet (403): offer a new link.
+  const [unverified, setUnverified] = useState(false)
   const [loading, setLoading] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
   const [rememberMe, setRememberMe] = useState(true)
   // Google sign-in is offered only when the server is configured for it.
   // While loading, or if the call fails, no Google button is drawn.
   const [googleEnabled, setGoogleEnabled] = useState(false)
+  const [door, setDoor] = useState<VaultState>('closed')
+  const [announcement, setAnnouncement] = useState('')
   const { login } = useAuth()
   const navigate = useNavigate()
+  const reducedMotion = useReducedMotion()
+  const cancelWait = useRef<(() => void) | null>(null)
+  // Bumped on every switch between /login and /register. A response that arrives after a switch
+  // belongs to the other page, so it is ignored (L-pre-1).
+  const requestId = useRef(0)
+
+  // Leaving the page cancels any door timer or skip listener.
+  useEffect(() => () => cancelWait.current?.(), [])
+
+  // At most one door wait (the open door's timer and skip listeners, or a shake's timer) is live at a time.
+  // Starting a new one, submitting again, switching page or leaving cancels the old one first.
+  function cancelDoorWait() {
+    cancelWait.current?.()
+  }
+
+  // Run the action once the door has been open for DOOR_OPEN_MS, at once on a key or click,
+  // and at once under reduced motion.
+  function afterDoorOpens(action: () => void) {
+    cancelDoorWait()
+    if (reducedMotion) { action(); return }
+    let done = false
+    const cleanup = () => {
+      done = true
+      window.clearTimeout(timer)
+      window.removeEventListener('keydown', run)
+      window.removeEventListener('pointerdown', run)
+      if (cancelWait.current === cleanup) cancelWait.current = null
+    }
+    const run = () => {
+      if (done) return
+      // Its own cleanup, never whatever the ref holds now.
+      cleanup()
+      action()
+    }
+    const timer = window.setTimeout(run, DOOR_OPEN_MS)
+    window.addEventListener('keydown', run)
+    window.addEventListener('pointerdown', run)
+    cancelWait.current = cleanup
+  }
+
+  // Shake after the server says no, then settle on `rest`.
+  function shake(rest: VaultState) {
+    cancelDoorWait()
+    setDoor('error')
+    if (reducedMotion) { setDoor(rest); return }
+    const cleanup = () => {
+      window.clearTimeout(timer)
+      if (cancelWait.current === cleanup) cancelWait.current = null
+    }
+    const timer = window.setTimeout(() => { cleanup(); setDoor(rest) }, DOOR_ERROR_MS)
+    cancelWait.current = cleanup
+  }
+
+  // The server accepted the sign-in: open the door, then store the session and go to the app.
+  // The session is stored when the door finishes or is skipped, because App redirects /login
+  // to /app as soon as a session exists.
+  function enterApp(accessToken: string, refreshToken?: string | null) {
+    setDoor('open')
+    setAnnouncement('Signed in')
+    afterDoorOpens(() => {
+      // One transition, so the session and the move to /app commit together. React Router applies
+      // navigation in a transition; a plain login() would render first, and App's /login guard would
+      // redirect to /app without the state that tells the app shell to play its entrance.
+      startTransition(() => {
+        login(accessToken, refreshToken)
+        navigate('/app', { state: { fromVault: true } })
+      })
+    })
+  }
+
+  function changePassword(value: string) {
+    setPassword(value)
+    if (door === 'closed' || door === 'entering') setDoor(value ? 'entering' : 'closed')
+  }
 
   useEffect(() => {
     let active = true
@@ -36,12 +127,20 @@ export default function AuthPage({ mode = 'login' }: { mode?: 'login' | 'registe
     return () => { active = false }
   }, [])
 
-  // Reset state when switching between login/register
+  // Reset state when switching between login/register. /login and /register share this component,
+  // so a registration's open door, its timers and its loading state must not carry over.
   useEffect(() => {
+    requestId.current += 1
+    cancelWait.current?.()
+    setLoading(false)
     setStep('email')
     setError('')
+    setUnverified(false)
     setPassword('')
     setName('')
+    setDoor('closed')
+    setConfirmed(false)
+    setSettled(false)
   }, [mode])
 
   async function handleEmailContinue(e: React.FormEvent) {
@@ -53,66 +152,73 @@ export default function AuthPage({ mode = 'login' }: { mode?: 'login' | 'registe
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
+    const id = requestId.current
+    const current = () => id === requestId.current
+    cancelDoorWait()
     setError('')
+    setUnverified(false)
     setLoading(true)
+    // The request starts now; the door only starts turning and learns nothing until the server answers.
+    setDoor('unlocking')
+    // While the door is opening the button stays disabled, so a second click cannot send a second request.
+    let opening = false
     try {
       if (isRegister) {
         await registerUser(email, password, name || undefined)
-        setStep('verify-sent')
+        // Registration sent a link, so any resend for this address waits out the server's minute.
+        noteLinkSent('verify', email)
+        if (!current()) return
+        opening = true
+        setDoor('open')
+        setConfirmed(true)
+        afterDoorOpens(() => { setSettled(true); setLoading(false) })
       } else {
         const data = await loginUser(email, password, rememberMe)
+        if (!current()) return
         if (data.requires_2fa) {
           setStep('2fa')
         } else if (data.access_token) {
-          login(data.access_token, data.refresh_token)
-          navigate('/app')
+          opening = true
+          enterApp(data.access_token, data.refresh_token)
         }
       }
     } catch (err) {
+      if (!current()) return
       setError(err instanceof Error ? err.message : 'Something went wrong')
+      setUnverified(err instanceof AuthError && err.status === 403)
+      shake('closed')
     } finally {
-      setLoading(false)
+      if (!opening && current()) setLoading(false)
     }
   }
 
   return (
-    <div className="min-h-screen flex">
-      <aside className="hidden w-1/2 flex-col justify-between border-r bg-muted p-12 lg:flex">
-        <Link to="/" className="self-start"><Wordmark /></Link>
-        <ExampleBill />
-        <p className="text-sm text-muted-foreground">Synthetic Example Energy bill</p>
-      </aside>
-      {/* Right pane */}
-      <main id="account-form" tabIndex={-1} className="flex-1 flex flex-col justify-center px-6 sm:px-12 lg:px-16 py-12 relative bg-background">
-        <Link to="/" className="lg:hidden absolute top-6 left-6 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors duration-200">
-          <Wordmark />
-        </Link>
-        <Link to={isRegister ? '/login' : '/register'} className="absolute top-6 right-6 text-sm text-muted-foreground hover:text-foreground transition-colors duration-200">
-          {isRegister ? 'Sign in' : 'Create account'}
-        </Link>
-
-        <div className="w-full max-w-sm mx-auto">
-
-          {/* Verification sent screen */}
-          {step === 'verify-sent' ? (
-            <div className="text-center">
-              <div className="w-14 h-14 rounded-2xl bg-green-50 flex items-center justify-center mx-auto mb-5">
-                <CheckCircle className="h-7 w-7 text-success" />
-              </div>
-              <h1 className="text-2xl font-bold tracking-tight">Check your email</h1>
-              <p className="text-sm text-muted-foreground mt-2 max-w-xs mx-auto">
-                We sent a verification link to <span className="font-medium text-foreground">{email}</span>. Click the link to activate your account.
-              </p>
-              <div className="mt-8 space-y-3">
-                <Button variant="outline" className="w-full h-10" asChild>
-                  <Link to="/login">Go to sign in</Link>
-                </Button>
-                <p className="text-xs text-muted-foreground">
-                  Didn't receive it? Check your spam folder.
-                </p>
-              </div>
-            </div>
-          ) : step === '2fa' ? (
+    <SafeDoor
+      state={door}
+      progress={password.length}
+      badge={step === '2fa' ? 'second-ring' : undefined}
+      settled={settled}
+      announcement={announcement}
+      topRight={<Link to={isRegister ? '/login' : '/register'}>{isRegister ? 'Sign in' : 'Create account'}</Link>}
+      interior={confirmed ? (
+        <div className="text-center">
+          <h1 className="text-2xl font-bold tracking-tight">Check your email</h1>
+          <p className="text-sm text-muted-foreground mt-2 max-w-xs mx-auto">
+            We sent a verification link to <span className="font-medium text-foreground">{email}</span>. Click the link to activate your account.
+          </p>
+          <div className="mt-8 space-y-3">
+            <Button className="safe-primary w-full h-11" asChild>
+              <Link to="/login">Go to sign in</Link>
+            </Button>
+            <p className="text-xs text-muted-foreground">
+              Didn't receive it? Check your spam folder.
+            </p>
+            <ResendVerification email={email} label="Resend email" />
+          </div>
+        </div>
+      ) : undefined}
+    >
+          {step === '2fa' ? (
             <div className="text-center">
               <div className="w-14 h-14 rounded-2xl bg-primary/[0.07] flex items-center justify-center mx-auto mb-5">
                 <ShieldCheck className="h-7 w-7 text-primary" />
@@ -121,15 +227,23 @@ export default function AuthPage({ mode = 'login' }: { mode?: 'login' | 'registe
               <p className="text-sm text-muted-foreground mt-2">Enter the 6-digit code from your authenticator app.</p>
               <form onSubmit={async (e) => {
                 e.preventDefault()
+                const id = requestId.current
+                cancelDoorWait()
+                // Back to VERIFYING at once, so a quick second code is never checked under a stale INVALID.
+                setDoor('unlocking')
                 setError('')
                 setLoading(true)
+                let opening = false
                 try {
                   const data = await verify2FA(email, password, totpCode, rememberMe)
-                  login(data.access_token, data.refresh_token)
-                  navigate('/app')
+                  if (id !== requestId.current) return
+                  opening = true
+                  enterApp(data.access_token, data.refresh_token)
                 } catch (err) {
+                  if (id !== requestId.current) return
                   setError(err instanceof Error ? err.message : 'Invalid code')
-                } finally { setLoading(false) }
+                  shake('unlocking')
+                } finally { if (!opening && id === requestId.current) setLoading(false) }
               }} className="mt-6 space-y-4">
                 <PinInput value={totpCode} onChange={setTotpCode} autoFocus />
                 {error && <p className="text-sm text-destructive">{error}</p>}
@@ -171,6 +285,11 @@ export default function AuthPage({ mode = 'login' }: { mode?: 'login' | 'registe
                       </Button>
                     </>
                   )}
+                  {!isRegister && (
+                    <p className="text-center text-xs text-muted-foreground">
+                      <Link to="/forgot-password" className="link-draw text-primary">Forgot password?</Link>
+                    </p>
+                  )}
                 </form>
               ) : (
                 <form onSubmit={handleSubmit} className="space-y-4">
@@ -187,7 +306,7 @@ export default function AuthPage({ mode = 'login' }: { mode?: 'login' | 'registe
                   <div>
                     <label htmlFor="auth-password" className="mb-1 block text-sm font-medium">Password</label>
                     <div className="relative">
-                      <Input id="auth-password" autoComplete={isRegister ? "new-password" : "current-password"} type={showPassword ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Password" required minLength={8} autoFocus className="h-11 pr-10" />
+                      <Input id="auth-password" autoComplete={isRegister ? "new-password" : "current-password"} type={showPassword ? 'text' : 'password'} value={password} onChange={(e) => changePassword(e.target.value)} placeholder="Password" required minLength={8} maxLength={isRegister ? 128 : undefined} autoFocus className="h-11 pr-10" />
                       <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors" aria-label={showPassword ? 'Hide password' : 'Show password'}>
                         {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                       </button>
@@ -195,18 +314,13 @@ export default function AuthPage({ mode = 'login' }: { mode?: 'login' | 'registe
                     {isRegister && (
                       <>
                         <div className="mt-2"><PasswordStrength password={password} /></div>
-                        <ul className="mt-2 space-y-0.5 text-[11px]">
-                          <PasswordReq met={password.length >= 8}>Minimum 8 characters</PasswordReq>
-                          <PasswordReq met={/[A-Z]/.test(password)}>One uppercase letter</PasswordReq>
-                          <PasswordReq met={/[a-z]/.test(password)}>One lowercase letter</PasswordReq>
-                          <PasswordReq met={/\d/.test(password)}>One number</PasswordReq>
-                          <PasswordReq met={/[^A-Za-z0-9]/.test(password)}>One special character</PasswordReq>
-                        </ul>
+                        <PasswordRules password={password} />
                       </>
                     )}
                   </div>
 
                   {error && <p className="text-sm text-destructive">{error}</p>}
+                  {unverified && <ResendVerification email={email} />}
 
                   {!isRegister && (
                     <label className="flex items-center gap-2 text-sm text-muted-foreground cursor-pointer select-none">
@@ -237,20 +351,6 @@ export default function AuthPage({ mode = 'login' }: { mode?: 'login' | 'registe
               </p>
             </>
           )}
-        </div>
-      </main>
-    </div>
-  )
-}
-
-/** Password requirement line with animated check transition */
-function PasswordReq({ met, children }: { met: boolean; children: React.ReactNode }) {
-  return (
-    <li className={`flex items-center gap-1.5 transition-all duration-300 ${met ? 'text-success' : 'text-muted-foreground'}`}>
-      <span className={`inline-flex items-center justify-center w-3.5 h-3.5 rounded-full transition-all duration-300 ${met ? 'bg-success scale-100' : 'bg-transparent scale-90 border border-border'}`}>
-        {met && <svg width="8" height="8" viewBox="0 0 12 12" fill="none"><path d="M2 6l3 3 5-5" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>}
-      </span>
-      {children}
-    </li>
+    </SafeDoor>
   )
 }

@@ -7,6 +7,9 @@ import {
 import { useNavigate } from 'react-router-dom'
 import { searchDocuments } from '@/lib/api'
 import { useTheme } from '@/lib/theme'
+import { usePhone } from '@/lib/useMediaQuery'
+import { Sheet } from './phone/Sheet'
+import { afterSheetCloses } from './phone/sheetStack'
 
 interface Props {
   open: boolean
@@ -14,10 +17,10 @@ interface Props {
 }
 
 const NAV_ITEMS = [
-  { label: 'Documents', icon: <Home size={15} />, to: '/app' },
+  { label: 'Documents', icon: <Home size={15} />, to: '/app/documents' },
   { label: 'Upload a document', icon: <Upload size={15} />, to: '/app/upload' },
   { label: 'Search documents', icon: <Search size={15} />, to: '/app/search' },
-  { label: 'Ask AI', icon: <MessageSquare size={15} />, to: '/app/ask' },
+  { label: 'DocBot', icon: <MessageSquare size={15} />, to: '/app/ask' },
   { label: 'Warranties', icon: <ShieldCheck size={15} />, to: '/app/warranties' },
   { label: 'Settings', icon: <Settings size={15} />, to: '/app/settings' },
 ]
@@ -28,6 +31,7 @@ export function CommandPalette({ open, onClose }: Props) {
   const [searching, setSearching] = useState(false)
   const navigate = useNavigate()
   const { theme, toggle } = useTheme()
+  const phone = usePhone()
 
   // Debounced document search
   useEffect(() => {
@@ -46,9 +50,17 @@ export function CommandPalette({ open, onClose }: Props) {
   useEffect(() => { if (!open) { setQuery(''); setDocResults([]) } }, [open])
 
   const go = useCallback((path: string) => {
+    // From the phone's sheet, the page opens once the sheet has given back its history entry, so Back returns here.
+    if (phone) void afterSheetCloses().then(() => navigate(path))
     onClose()
-    navigate(path)
-  }, [navigate, onClose])
+    if (!phone) navigate(path)
+  }, [navigate, onClose, phone])
+
+  // On a phone the palette is a large sheet with the same field and results (plan PR 7, Task 4).
+  if (phone) return <Sheet open={open} onClose={onClose} label="Command palette" detent="large">
+    {/* Kept while the sheet slides away, so the exit does not show an empty panel (review L3). */}
+    {palette(false)}
+  </Sheet>
 
   if (!open) return null
 
@@ -58,26 +70,34 @@ export function CommandPalette({ open, onClose }: Props) {
       <div className="absolute inset-0 bg-black/50" onClick={onClose} />
 
       {/* Palette */}
-      <div className="relative w-full max-w-lg">
+      <div role="dialog" aria-modal="true" aria-label="Command palette" className="relative w-full max-w-lg">
+        {palette(true)}
+      </div>
+    </div>
+  )
+
+  function palette(desktop: boolean) {
+    return (
         <Command
-          className="rounded-2xl border border-border/50 bg-card shadow-2xl shadow-black/20 overflow-hidden"
+          className={desktop ? 'rounded-2xl border border-border/50 bg-card shadow-2xl shadow-black/20 overflow-hidden' : 'bg-transparent'}
           shouldFilter={false}
         >
           {/* Input */}
-          <div className="flex items-center gap-3 px-4 py-3.5 border-b border-border/40">
+          <div className="flex items-center gap-3 px-4 py-3.5 border-b border-border/40 focus-within:border-b-muted-foreground">
             <Search size={16} className="text-muted-foreground shrink-0" />
             <Command.Input
               value={query}
               onValueChange={setQuery}
               placeholder="Search documents or type a command…"
+              data-focus-ring="container"
               className="flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
               autoFocus
             />
             {searching && <Loader2 size={14} className="animate-spin text-muted-foreground shrink-0" />}
-            <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded border border-border/50 text-[10px] text-muted-foreground font-medium bg-muted/60 shrink-0">ESC</kbd>
+            {desktop && <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded border border-border/50 text-[10px] text-muted-foreground font-medium bg-muted/60 shrink-0">ESC</kbd>}
           </div>
 
-          <Command.List className="max-h-[380px] overflow-auto py-2 px-1">
+          <Command.List className={desktop ? 'max-h-[380px] overflow-auto py-2 px-1' : 'py-2 px-1'}>
             <Command.Empty className="py-10 text-center text-sm text-muted-foreground">
               No results found
             </Command.Empty>
@@ -139,16 +159,15 @@ export function CommandPalette({ open, onClose }: Props) {
             </Command.Group>
           </Command.List>
 
-          {/* Footer */}
-          <div className="border-t border-border/40 px-4 py-2 flex items-center gap-4 text-[10px] text-muted-foreground">
+          {/* Footer: keyboard hints, which mean nothing to a finger. */}
+          {desktop && <div className="border-t border-border/40 px-4 py-2 flex items-center gap-4 text-[10px] text-muted-foreground">
             <span><kbd className="px-1 py-0.5 rounded bg-muted border border-border/50 text-[10px]">↑↓</kbd> navigate</span>
             <span><kbd className="px-1 py-0.5 rounded bg-muted border border-border/50 text-[10px]">↵</kbd> select</span>
             <span><kbd className="px-1 py-0.5 rounded bg-muted border border-border/50 text-[10px]">ESC</kbd> close</span>
-          </div>
+          </div>}
         </Command>
-      </div>
-    </div>
-  )
+    )
+  }
 }
 
 function GroupLabel({ children }: { children: React.ReactNode }) {

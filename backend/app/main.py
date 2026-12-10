@@ -15,8 +15,11 @@ from app.routers import (
     categories,
     conversations,
     documents,
+    household,
     housemates,
     notifications,
+    overview,
+    routines,
     search,
     tags,
     warranties,
@@ -122,6 +125,9 @@ app.include_router(notifications.router, prefix="/api/v1/notifications", tags=["
 app.include_router(ai.router, prefix="/api/v1/ai", tags=["ai"])
 app.include_router(conversations.router, prefix="/api/v1/conversations", tags=["conversations"])
 app.include_router(housemates.router, prefix="/api/v1/housemates", tags=["housemates"])
+app.include_router(household.router, prefix="/api/v1/household", tags=["household"])
+app.include_router(routines.router, prefix="/api/v1/routines", tags=["routines"])
+app.include_router(overview.router, prefix="/api/v1/overview", tags=["overview"])
 
 
 @app.get("/health")

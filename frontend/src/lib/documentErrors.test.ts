@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, afterEach, vi } from 'vitest'
-import { detailMessage, forgotPassword, loginUser, renameDocument, resetPassword, verify2FA } from './api'
+import { deleteConversation, shareDocument, detailMessage, forgotPassword, loginUser, renameDocument, resetPassword, verify2FA } from './api'
 
 function reply(status: number, body: unknown) {
   return vi.fn().mockResolvedValue(
@@ -21,6 +21,35 @@ describe('renameDocument', () => {
   it('returns the updated document on success', async () => {
     vi.stubGlobal('fetch', reply(200, { id: 'd1', title: 'October bill' }))
     await expect(renameDocument('d1', 'October bill')).resolves.toMatchObject({ title: 'October bill' })
+  })
+})
+
+describe('deleteConversation', () => {
+  it('throws when the server does not delete it, so the page never acts as if it had (PR 7a review)', async () => {
+    vi.stubGlobal('fetch', reply(500, {}))
+    await expect(deleteConversation('c1')).rejects.toThrow()
+  })
+
+  it('treats a conversation that is already gone (404) as deleted', async () => {
+    vi.stubGlobal('fetch', reply(404, { detail: 'Conversation not found' }))
+    await expect(deleteConversation('c1')).resolves.toBeUndefined()
+  })
+
+  it('resolves when the server deletes it', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 204 })))
+    await expect(deleteConversation('c1')).resolves.toBeUndefined()
+  })
+})
+
+describe('shareDocument', () => {
+  it('throws when the server will not create the link, so nothing is copied and the page says so', async () => {
+    vi.stubGlobal('fetch', reply(500, {}))
+    await expect(shareDocument('d1')).rejects.toThrow()
+  })
+
+  it('returns the link when the server creates it', async () => {
+    vi.stubGlobal('fetch', reply(200, { share_url: 'https://example.test/s/abc', expires_in_hours: 24 }))
+    await expect(shareDocument('d1')).resolves.toMatchObject({ share_url: 'https://example.test/s/abc' })
   })
 })
 

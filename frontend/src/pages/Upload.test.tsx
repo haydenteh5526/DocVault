@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { uploadDocument, type Document } from '@/lib/api'
+import { ToastProvider } from '@/components/Toast'
 import UploadPage from './Upload'
 
 vi.mock('@/lib/api', async importOriginal => {
@@ -20,22 +21,24 @@ function Where() {
 function renderUpload(queryClient = new QueryClient()) {
   const view = render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={['/app/upload']}>
-        <Where />
-        <Routes>
-          <Route path="/app/upload" element={<UploadPage />} />
-          <Route path="*" element={null} />
-        </Routes>
-      </MemoryRouter>
+      <ToastProvider>
+        <MemoryRouter initialEntries={['/app/upload']}>
+          <Where />
+          <Routes>
+            <Route path="/app/upload" element={<UploadPage />} />
+            <Route path="*" element={null} />
+          </Routes>
+        </MemoryRouter>
+      </ToastProvider>
     </QueryClientProvider>,
   )
   return { ...view, queryClient }
 }
 
-async function uploadOneFile(container: HTMLElement) {
+async function uploadOneFile(container: HTMLElement, file = new File(['x'], 'bill.pdf', { type: 'application/pdf' })) {
   vi.mocked(uploadDocument).mockResolvedValue({ id: 'doc-1' } as Document)
   const input = container.querySelector('input[type="file"]') as HTMLInputElement
-  await userEvent.upload(input, new File(['x'], 'bill.pdf', { type: 'application/pdf' }))
+  await userEvent.upload(input, file)
   await userEvent.click(screen.getByRole('button', { name: /^Upload/ }))
   await screen.findByText('Upload Complete!')
 }
@@ -51,7 +54,8 @@ describe('UploadPage', () => {
     const { container } = renderUpload()
     await uploadOneFile(container)
     await userEvent.click(screen.getByRole('button', { name: /View Documents/ }))
-    expect(screen.getByTestId('where')).toHaveTextContent('/app/documents')
+    // The navigation waits a tick for any closing sheet to give back its history entry (review M1).
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/app/documents'))
   })
 
   it('a finished upload refreshes the cached list', async () => {
@@ -65,6 +69,7 @@ describe('UploadPage', () => {
 
     await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ['documents'] }))
     expect(queryClient.getQueryState(['documents'])?.isInvalidated).toBe(true)
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['overview'] })
   })
 })
 
@@ -76,4 +81,90 @@ it('keeps the file available to retry after a failed upload', async () => {
   expect(await screen.findByText('Could not read this file')).toBeVisible()
   await userEvent.click(screen.getByRole('button',{name:'Try again'}))
   expect(await screen.findByRole('heading',{name:'Upload Complete!'})).toBeVisible()
+})
+
+describe('queue dedupe', () => {
+  const pdf = (name: string, body = 'x', lastModified = 1000) => new File([body], name, { type: 'application/pdf', lastModified })
+  const four = () => ['a', 'b', 'c', 'd'].map(n => pdf(n + '.pdf'))
+  const input = (c: HTMLElement) => c.querySelector('input[type=file]') as HTMLInputElement
+
+  it('choosing the same four files twice queues four and says so', async () => {
+    const { container } = renderUpload()
+    await userEvent.upload(input(container), four())
+    await userEvent.upload(input(container), four())
+    expect(screen.getByRole('heading', { name: 'Files (4)' })).toBeVisible()
+    expect(screen.getByText('4 files are already in the queue.')).toBeVisible()
+  })
+
+  it('names the file when one repeat is skipped', async () => {
+    const { container } = renderUpload()
+    await userEvent.upload(input(container), pdf('bill.pdf'))
+    await userEvent.upload(input(container), pdf('bill.pdf'))
+    expect(screen.getByRole('heading', { name: 'Files (1)' })).toBeVisible()
+    expect(screen.getByText('bill.pdf is already in the queue.')).toBeVisible()
+  })
+
+  it('queues a file once when a selection repeats it', async () => {
+    const { container } = renderUpload()
+    await userEvent.upload(input(container), [pdf('bill.pdf'), pdf('bill.pdf'), pdf('other.pdf')])
+    expect(screen.getByRole('heading', { name: 'Files (2)' })).toBeVisible()
+    expect(screen.getByText('bill.pdf is already in the queue.')).toBeVisible()
+  })
+
+  it('still queues a file with the same name but a different size', async () => {
+    const { container } = renderUpload()
+    await userEvent.upload(input(container), pdf('bill.pdf', 'x'))
+    await userEvent.upload(input(container), pdf('bill.pdf', 'xy'))
+    expect(screen.getByRole('heading', { name: 'Files (2)' })).toBeVisible()
+    expect(screen.queryByText(/already in the queue/)).toBeNull()
+  })
+
+  it('allows the same file again after Upload More', async () => {
+    const { container } = renderUpload()
+    await uploadOneFile(container, pdf('bill.pdf'))
+    await userEvent.click(screen.getByRole('button', { name: 'Upload More' }))
+    await userEvent.upload(input(container), pdf('bill.pdf'))
+    expect(screen.getByRole('heading', { name: 'Files (1)' })).toBeVisible()
+    expect(screen.queryByText(/already in the queue/)).toBeNull()
+  })
+
+  it('uploads each of the four files once', async () => {
+    vi.mocked(uploadDocument).mockResolvedValue({ id: 'doc-1' } as Document)
+    const { container } = renderUpload()
+    await userEvent.upload(input(container), four())
+    await userEvent.upload(input(container), four())
+    await userEvent.click(screen.getByRole('button', { name: 'Upload All (4)' }))
+    await screen.findByText('Upload Complete!')
+    expect(uploadDocument).toHaveBeenCalledTimes(4)
+  })
+})
+
+describe('files handed over from the Overview', () => {
+  it('queues each handed file once and clears the hand-off', async () => {
+    const files = [new File(['a'], 'bill.pdf', { type: 'application/pdf' }), new File(['b'], 'receipt.png', { type: 'image/png' })]
+    function State() { return <p data-testid="handed">{useLocation().state === null ? 'cleared' : 'held'}</p> }
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ToastProvider>
+          <MemoryRouter initialEntries={[{ pathname: '/app/upload', state: { files } }]}>
+            <State />
+            <Routes><Route path="/app/upload" element={<UploadPage />} /></Routes>
+          </MemoryRouter>
+        </ToastProvider>
+      </QueryClientProvider>,
+    )
+    const queue = await screen.findByRole('region', { name: 'Upload queue' })
+    expect(queue).toHaveTextContent('Files (2)')
+    expect(screen.getAllByText('bill.pdf')).toHaveLength(1)
+    expect(screen.getAllByText('receipt.png')).toHaveLength(1)
+    await waitFor(() => expect(screen.getByTestId('handed')).toHaveTextContent('cleared'))
+  })
+})
+
+describe('the heading on phones (plan PR 7)', () => {
+  it('keeps "Upload Documents" as its one h1, sr-only on phones where the top bar shows Upload (Revision 3)', () => {
+    renderUpload()
+    expect(document.querySelectorAll('h1')).toHaveLength(1)
+    expect(screen.getByRole('heading', { level: 1, name: 'Upload Documents' })).toHaveClass('max-lg:sr-only', 'lg:text-3xl')
+  })
 })

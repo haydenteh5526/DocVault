@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useState, useRef } from 'react'
+import { ASSISTANT_NAME } from '@/lib/assistant'
+import { useConfirm } from '@/components/ConfirmDialog'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useParams, useNavigate } from 'react-router-dom'
+import { useParams, useNavigate, useLocation } from 'react-router-dom'
 import { ArrowLeft, FileText, Info, Eye, MessageSquare, Send, Bot, Check, Share2, X, Plus, Tag as TagIcon, Loader2, FolderOpen, Download, Star, Trash2, User, Sparkles, AlertTriangle, BookOpen, Zap, Hash, ChevronLeft, ChevronRight } from 'lucide-react'
 import Markdown from 'react-markdown'
 import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent } from '@/components/ui/card'
 import { getDocument, askQuestion, shareDocument, findSimilarDocuments, getTags, createTag, addTagToDocument, removeTagFromDocument, deleteDocument, toggleFavourite, listConversations, createConversation, getConversation, sendMessage as sendConversationMessage, type Document, type Tag, type SimilarDocument } from '@/lib/api'
@@ -18,6 +21,7 @@ import { refreshBillData, storeHousemates, storeSavedSplit } from '@/lib/billSpl
 import { useAuth } from '@/lib/auth'
 import { isGeneratedSummary } from '@/lib/summary'
 import { useHousemates } from '@/lib/housemates'
+import { useHouseholdPreferences } from '@/lib/householdPreferences'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 
 /**
@@ -41,6 +45,8 @@ export default function DocumentDetail() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  // Every delete in the app asks with the app's own confirmation (Revision 7).
+  const [confirm, confirmDialog] = useConfirm()
   const docQuery = useQuery({
     queryKey: ['document', id],
     enabled: !!id,
@@ -56,8 +62,19 @@ export default function DocumentDetail() {
     },
   })
   const doc = docQuery.data ?? null
+  const { hash, state } = useLocation()
+  // Opened from the Overview: the breadcrumb and back button lead back there.
+  const fromOverview = (state as { from?: unknown } | null)?.from === 'overview'
+  useEffect(() => {
+    if (docQuery.data?.id && ['#bill-review-heading', '#bill-reminder-heading', '#bill-split-heading'].includes(hash)) {
+      const heading = document.getElementById(hash.slice(1))
+      heading?.scrollIntoView({ block: 'start' })
+      heading?.focus({ preventScroll: true })
+    }
+  }, [docQuery.data?.id, hash])
   const { accountId } = useAuth()
   const housemates = useHousemates(!!(doc?.bill_review || doc?.confirmed_bill))
+  const preferences = useHouseholdPreferences(!!(doc?.bill_review || doc?.confirmed_bill))
   // A failed reload keeps the document already loaded; only a document that never loaded is "not found".
   const notFound = docQuery.isError && !docQuery.data
   // Cache-backed setter so existing optimistic `setDoc({...doc, ...})` calls
@@ -100,10 +117,11 @@ export default function DocumentDetail() {
 
   if (!doc) {
     return (
-      <div className="p-8 max-w-5xl mx-auto">
-        <div className="h-8 w-64 bg-muted rounded animate-pulse mb-6" />
-        <div className="h-10 w-80 bg-muted rounded animate-pulse mb-6" />
-        <div className="h-[70vh] bg-muted rounded-xl animate-pulse" />
+      <div role="status" className="p-8 max-w-5xl mx-auto">
+        <span className="sr-only">Loading the document…</span>
+        <Skeleton className="h-8 w-64 max-w-full mb-6" />
+        <Skeleton className="h-10 w-80 max-w-full mb-6" />
+        <Skeleton className="h-[70vh] rounded-xl" />
       </div>
     )
   }
@@ -129,12 +147,12 @@ export default function DocumentDetail() {
   }
 
   async function handleDelete() {
-    if (!doc || !window.confirm('Are you sure you want to delete this document?')) return
+    if (!doc || !(await confirm('Are you sure you want to delete this document?', 'Delete'))) return
     try {
       await deleteDocument(doc.id)
       toast('Document deleted', 'success')
       void queryClient.invalidateQueries({ queryKey: ['documents'] })
-      void queryClient.invalidateQueries({ queryKey: ['document-list-status'] })
+      void queryClient.invalidateQueries({ queryKey: ['overview'] })
       navigate('/app')
     } catch {
       toast('Failed to delete document', 'error')
@@ -158,21 +176,24 @@ export default function DocumentDetail() {
       {/* Hero Section */}
       <div className="relative border-b border-border/40 bg-background  overflow-hidden shrink-0 z-10">
                 <div className="relative px-4 sm:px-8 pt-6 pb-4">
-          <div className="flex items-start gap-5">
-            <Button variant="ghost" size="icon" onClick={() => navigate(-1)} className="shrink-0 rounded-full hover:bg-accent" aria-label="Go back">
+          {/* On a phone the title takes the full width and the actions wrap below it. */}
+          <div className="flex items-start gap-5 max-lg:flex-wrap max-lg:gap-y-3">
+            <Button variant="ghost" size="icon" onClick={() => fromOverview ? navigate('/app') : navigate(-1)} className="shrink-0 rounded-full hover:bg-accent max-lg:hidden" aria-label={fromOverview ? 'Back to Overview' : 'Go back'}>
               <ArrowLeft size={18} className="text-muted-foreground" />
             </Button>
             
-            <div className="flex-1 min-w-0 pt-0.5">
+            <div className="flex-1 min-w-0 pt-0.5 max-lg:basis-full">
               {/* Breadcrumbs */}
-              <div className="flex items-center gap-1.5 text-xs text-muted-foreground mb-1">
-                <button onClick={() => navigate('/app/documents')} className="hover:text-foreground transition-colors">All Documents</button>
+              <div className="flex items-center gap-1.5 text-xs text-muted-foreground mb-1 max-lg:hidden">
+                {fromOverview
+                  ? <button onClick={() => navigate('/app')} className="hover:text-foreground transition-colors">Overview</button>
+                  : <button onClick={() => navigate('/app/documents')} className="hover:text-foreground transition-colors">All Documents</button>}
                 <span>/</span>
                 {doc.document_type && <><button onClick={() => navigate(`/app/documents?type=${encodeURIComponent(doc.document_type!)}`)} className="hover:text-foreground transition-colors">{doc.document_type}</button><span>/</span></>}
                 <span className="text-foreground/70 truncate">{doc.title}</span>
               </div>
               <div className="flex items-center gap-3">
-                <h2 className="text-2xl font-semibold tracking-tight truncate text-foreground/90">{doc.title}</h2>
+                <h1 className="text-2xl font-semibold tracking-tight text-foreground/90 max-lg:line-clamp-2 lg:truncate">{doc.title}</h1>
                 {doc.is_favourite && <Star className="h-5 w-5 text-amber-500 fill-amber-500 shrink-0" />}
               </div>
               
@@ -186,20 +207,22 @@ export default function DocumentDetail() {
               </div>
             </div>
 
-            {/* Top right actions */}
-            <div className="flex items-center gap-2 shrink-0">
+            {/* Top right actions; on a phone they wrap rather than run off the edge. */}
+            <div className="flex items-center gap-2 shrink-0 max-lg:flex-wrap max-lg:shrink">
               <Button variant="ghost" size="icon" className="h-9 w-9 rounded-full hover:bg-amber-500/10" onClick={handleToggleFavourite} aria-label={doc.is_favourite ? 'Remove from favourites' : 'Add to favourites'}>
                 <Star size={16} className={doc.is_favourite ? 'fill-amber-500 text-amber-500' : 'text-muted-foreground'} />
               </Button>
               {originalUrl && (
-                <Button variant="outline" size="sm" className="h-9 rounded-full" asChild>
+                // On the smallest phones Download and Share are the same 44 px circle.
+                <Button variant="outline" size="sm" className="h-9 rounded-full max-sm:size-11 max-sm:p-0" asChild>
                   <a href={originalUrl} download={doc.title} target="_blank" rel="noopener noreferrer">
-                    <Download size={14} className="mr-1.5" /> Download
+                    {/* Icon-only on the smallest phones, so the actions keep one line; the label is still read out. */}
+                    <Download size={14} className="sm:mr-1.5" /> <span className="max-sm:sr-only">Download</span>
                   </a>
                 </Button>
               )}
               <ShareButton documentId={doc.id} />
-              <Button variant="ghost" size="icon" className="h-9 w-9 rounded-full hover:bg-destructive/10" onClick={handleDelete}>
+              <Button variant="ghost" size="icon" aria-label="Delete document" className="h-9 w-9 rounded-full hover:bg-destructive/10" onClick={handleDelete}>
                 <Trash2 size={16} className="text-muted-foreground hover:text-destructive" />
               </Button>
             </div>
@@ -222,12 +245,12 @@ export default function DocumentDetail() {
 
           {/* Folder suggestion inline */}
           {!isProcessing && doc.document_type && !doc.category_id && (
-            <div className="mt-5 flex items-center gap-3 rounded-xl border border-amber-500/20 bg-amber-500/5 px-4 py-3">
+            <div className="mt-5 flex items-center gap-3 rounded-xl border border-amber-500/20 bg-amber-500/5 px-4 py-3 max-sm:flex-wrap">
               <div className="w-8 h-8 rounded-lg bg-amber-500/10 flex items-center justify-center shrink-0">
                 <FolderOpen size={16} className="text-amber-600" />
               </div>
-              <p className="text-sm flex-1 text-amber-900/80 dark:text-amber-200/80">AI suggests moving this to <span className="font-semibold text-amber-900 dark:text-amber-200">{doc.document_type}</span></p>
-              <Button size="sm" className="shrink-0 h-8 text-xs bg-amber-500 hover:bg-amber-600 text-white border-0 shadow-sm" onClick={async () => {
+              <p className="text-sm flex-1 text-amber-900/80 dark:text-amber-200/80 max-sm:min-w-[calc(100%-3rem)]">AI suggests moving this to <span className="font-semibold text-amber-900 dark:text-amber-200">{doc.document_type}</span></p>
+              <Button size="sm" className="shrink-0 h-8 text-xs bg-amber-500 hover:bg-amber-400 text-amber-950 border-0 shadow-sm" onClick={async () => {
                 const { createCategory, moveToCategory, getCategories } = await import('@/lib/api')
                 const cats = await getCategories()
                 let cat = cats.find((c: { name: string }) => c.name === doc.document_type)
@@ -235,7 +258,7 @@ export default function DocumentDetail() {
                 await moveToCategory(doc.id, cat.id)
                 setDoc({ ...doc, category_id: cat.id })
               }}>Move</Button>
-              <Button size="sm" variant="ghost" className="shrink-0 h-8 text-xs text-amber-700/60 hover:text-amber-700 hover:bg-amber-500/10" onClick={() => setDoc({ ...doc, document_type: null })}>Dismiss</Button>
+              <Button size="sm" variant="ghost" className="shrink-0 h-8 text-xs text-amber-800 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-200 hover:bg-amber-500/10" onClick={() => setDoc({ ...doc, document_type: null })}>Dismiss</Button>
             </div>
           )}
 
@@ -297,6 +320,7 @@ export default function DocumentDetail() {
               split={doc.bill_split ?? null}
               housemates={housemates.data}
               housematesFailed={housemates.isError}
+              preferences={preferences.data}
               onAddHousemate={async label => {
                 const created = await addHousemate(label)
                 storeHousemates(queryClient, accountId, list => [...list, created])
@@ -371,24 +395,24 @@ export default function DocumentDetail() {
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                     {doc.document_type && (
                       <div className="rounded-lg bg-muted/30 p-3">
-                        <p className="text-[10px] uppercase tracking-wider text-muted-foreground/60 mb-1">Type</p>
+                        <p className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1">Type</p>
                         <p className="text-sm font-semibold">{doc.document_type}</p>
                       </div>
                     )}
                     {doc.brand && (
                       <div className="rounded-lg bg-muted/30 p-3">
-                        <p className="text-[10px] uppercase tracking-wider text-muted-foreground/60 mb-1">Brand</p>
+                        <p className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1">Brand</p>
                         <p className="text-sm font-semibold">{doc.brand}</p>
                       </div>
                     )}
                     {doc.model && (
                       <div className="rounded-lg bg-muted/30 p-3">
-                        <p className="text-[10px] uppercase tracking-wider text-muted-foreground/60 mb-1">Model</p>
+                        <p className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1">Model</p>
                         <p className="text-sm font-semibold">{doc.model}</p>
                       </div>
                     )}
                     <div className="rounded-lg bg-muted/30 p-3">
-                      <p className="text-[10px] uppercase tracking-wider text-muted-foreground/60 mb-1">File size</p>
+                      <p className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1">File size</p>
                       <p className="text-sm font-semibold">{formatFileSize(doc.file_size)}</p>
                     </div>
                   </div>
@@ -433,6 +457,7 @@ export default function DocumentDetail() {
         </div>
       </div>
 
+      {confirmDialog}
     </div>
   )
 }
@@ -454,7 +479,7 @@ function formatFileSize(bytes: number | null): string {
 
 function TabButton({ active, onClick, icon, label }: { active: boolean; onClick: () => void; icon: React.ReactNode; label: string }) {
   return (
-    <button onClick={onClick} className="relative px-5 py-2.5 text-sm font-semibold transition-colors duration-200 group flex items-center gap-2">
+    <button onClick={onClick} className="relative px-5 py-2.5 text-sm font-semibold transition-colors duration-200 group flex items-center gap-2 whitespace-nowrap max-sm:px-3">
       <span className={`relative z-10 flex items-center gap-2 ${active ? 'text-foreground' : 'text-muted-foreground group-hover:text-foreground/80'}`}>
         <span className={active ? 'text-primary' : ''}>{icon}</span>
         {label}
@@ -554,25 +579,34 @@ function TagEditor({ doc, onChange }: { doc: Document; onChange: (d: Document) =
 
 function ShareButton({ documentId }: { documentId: string }) {
   const [copied, setCopied] = useState(false)
+  const [failed, setFailed] = useState(false)
   const [loading, setLoading] = useState(false)
+  const { toast } = useToast()
 
   async function handleShare() {
     setLoading(true)
+    setFailed(false)
     try {
       const { share_url } = await shareDocument(documentId, 24)
       await navigator.clipboard.writeText(share_url)
       setCopied(true)
       setTimeout(() => setCopied(false), 2500)
+    } catch {
+      // Seen in a toast, heard through the status region.
+      setFailed(true)
+      toast('Could not copy the link.', 'error')
     } finally {
       setLoading(false)
     }
   }
 
-  return (
-    <Button variant="outline" size="sm" onClick={handleShare} disabled={loading} className="h-9 rounded-full bg-background/50 hover:bg-background shadow-sm hover:shadow transition-all w-24">
-      {copied ? <><Check size={14} className="mr-1.5 text-green-600" /> Copied</> : <><Share2 size={14} className="mr-1.5" /> Share</>}
+  return (<>
+    <Button variant="outline" size="sm" onClick={handleShare} disabled={loading} className="h-9 rounded-full bg-background/50 hover:bg-background shadow-sm hover:shadow transition-all sm:w-24 max-sm:size-11 max-sm:p-0 max-sm:bg-background">
+      {copied ? <><Check size={14} className="sm:mr-1.5 text-green-600" /> <span className="max-sm:sr-only">Copied</span></> : <><Share2 size={14} className="sm:mr-1.5" /> <span className="max-sm:sr-only">Share</span></>}
     </Button>
-  )
+    {/* Said aloud too, since on a phone the button only swaps its icon. */}
+    <span role="status" aria-label="Share link" className="sr-only">{copied ? 'Link copied' : failed ? 'Could not copy the link.' : ''}</span>
+  </>)
 }
 
 function RelatedDocuments({ documentId }: { documentId: string }) {
@@ -590,8 +624,9 @@ function RelatedDocuments({ documentId }: { documentId: string }) {
   if (loading) return (
     <Card className="mt-4">
       <CardContent className="p-5">
-        <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Loader2 size={14} className="animate-spin" /> Finding related documents...
+        <div role="status" className="space-y-2">
+          <span className="sr-only">Finding related documents...</span>
+          <Skeleton className="h-4 w-1/2" /><Skeleton className="h-4 w-2/5" />
         </div>
       </CardContent>
     </Card>
@@ -924,12 +959,9 @@ function DocumentChat({ documentId, documentTitle, initialQuestion }: { document
               <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center">
                 <Bot size={14} className="text-primary-foreground" />
               </div>
-              <div className="bg-card border border-border rounded-2xl rounded-bl-md px-5 py-3.5 shadow-sm">
-                <div className="flex gap-1.5 items-center">
-                  <div className="w-2 h-2 bg-primary/40 rounded-full animate-bounce" />
-                  <div className="w-2 h-2 bg-primary/40 rounded-full animate-bounce [animation-delay:0.15s]" />
-                  <div className="w-2 h-2 bg-primary/40 rounded-full animate-bounce [animation-delay:0.3s]" />
-                </div>
+              <div role="status" aria-label={`${ASSISTANT_NAME} is writing`} className="flex items-center gap-1.5 bg-card border border-border rounded-2xl rounded-bl-md px-5 py-4 shadow-sm">
+                <span className="sr-only">{ASSISTANT_NAME} is writing</span>
+                <span className="docbot-dot" /><span className="docbot-dot" /><span className="docbot-dot" />
               </div>
             </div>
           )}

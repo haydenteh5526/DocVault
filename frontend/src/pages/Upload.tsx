@@ -1,5 +1,6 @@
 import { useTransitionNavigate } from '@/lib/useTransitionNavigate'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { ArrowRight, Camera, CheckCircle, FileText, Upload as UploadIcon, X } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
@@ -13,6 +14,8 @@ interface UploadItem {
   docId?: string
 }
 
+const fileKey = (f: File) => f.name + '|' + f.size + '|' + f.lastModified
+
 export default function UploadPage() {
   const [dragging, setDragging] = useState(false)
   const [queue, setQueue] = useState<UploadItem[]>([])
@@ -23,14 +26,38 @@ export default function UploadPage() {
   const goTo = useTransitionNavigate()
   const client = useQueryClient()
   const { toast } = useToast()
+  const location = useLocation()
+  const navigate = useNavigate()
+  const handedOff = useRef(false)
   const pending = queue.filter(item => item.status === 'pending')
   const completed = queue.filter(item => item.status === 'done')
   const finished = completed.length > 0 && completed.length === queue.length
 
-  function choose(files: FileList | null) {
-    const items = Array.from(files ?? []).filter(f => f.type.startsWith('image/') || f.type === 'application/pdf' || /\.pdf$/i.test(f.name))
-      .map(file => ({file, id:crypto.randomUUID(), status:'pending' as const}))
-    if (!items.length) { toast('Only images and PDFs are supported', 'error'); return }
+  // Files handed over from the Overview's drop zone: queued once through choose(), then cleared from history.
+  useEffect(() => {
+    const files = (location.state as { files?: unknown } | null)?.files
+    if (handedOff.current || !Array.isArray(files)) return
+    handedOff.current = true
+    navigate(location.pathname, { replace: true, state: null })
+    choose(files.filter((file): file is File => file instanceof File))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  function choose(files: FileList | File[] | null) {
+    const supported = Array.from(files ?? []).filter(f => f.type.startsWith('image/') || f.type === 'application/pdf' || /\.pdf$/i.test(f.name))
+    if (!supported.length) { toast('Only images and PDFs are supported', 'error'); return }
+    const seen = new Set(queue.map(item => fileKey(item.file)))
+    const fresh: File[] = []
+    const skipped: File[] = []
+    for (const file of supported) {
+      const key = fileKey(file)
+      if (seen.has(key)) { skipped.push(file); continue }
+      seen.add(key)
+      fresh.push(file)
+    }
+    if (skipped.length) toast(skipped.length === 1 ? skipped[0].name + ' is already in the queue.' : skipped.length + ' files are already in the queue.', 'info')
+    if (!fresh.length) return
+    const items = fresh.map(file => ({file, id:crypto.randomUUID(), status:'pending' as const}))
     setQueue(prev => [...prev,...items])
   }
 
@@ -44,7 +71,7 @@ export default function UploadPage() {
         try {
           const doc = await uploadDocument(item.file)
           setQueue(prev => prev.map(row => row.id === item.id ? {...row,status:'done',docId:doc.id} : row))
-          await client.invalidateQueries({queryKey:['documents']})
+          await Promise.all([client.invalidateQueries({queryKey:['documents']}), client.invalidateQueries({queryKey:['overview']})])
         } catch {
           setQueue(prev => prev.map(row => row.id === item.id ? {...row,status:'error'} : row))
         }
@@ -53,7 +80,7 @@ export default function UploadPage() {
   }
 
   return <div className="mx-auto h-full max-w-3xl overflow-y-auto px-4 py-6 sm:px-8 sm:py-9">
-    <h1 className="text-3xl font-semibold tracking-tight">Upload Documents</h1>
+    <h1 className="text-2xl font-semibold tracking-tight max-lg:sr-only lg:text-3xl">Upload Documents</h1>
     <p className="mt-2 text-sm text-muted-foreground">Drag multiple files or choose from your device</p>
     {!finished && <section className={'mt-6 rounded-lg border-2 border-dashed px-4 py-10 text-center ' + (dragging ? 'border-primary bg-muted' : 'border-input')}
       onDragOver={e => {e.preventDefault();setDragging(true)}} onDragLeave={() => setDragging(false)}

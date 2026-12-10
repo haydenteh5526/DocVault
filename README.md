@@ -19,6 +19,8 @@
 - **Bill review** — Compare the amount due, due date and billing period with their source lines and the original bill.
 - **Bill split** — Save housemate names in your account, then split the confirmed amount equally in whole cents. Everyone pays the same, and leftover cents go one each to the first people in the order shown (€123.47 among four is €30.87, €30.87, €30.87 and €30.86). You can also enter the days each person was at home during the confirmed billing period. Each share follows that proportion, with leftover cents assigned by largest fractional remainder and ties resolved in the order shown. You review the exact shares and total before saving, and a saved split is marked out of date, not recalculated, when a newer bill revision is confirmed.
 - **Bill reminder** — Choose how many days before the due date to be reminded and review the exact proposal: the bill, the amount, the reminder date and the saved split. Nothing is saved until you approve it, and approving twice saves it once. A bill or split that changes after the proposal leaves it unsaved. A saved reminder is a record in your account shown in the document's Reminder panel, with a history of what was proposed, approved and saved. Nothing is sent outside the app: no push, email, calendar file or payment.
+- **DocBot's daily check and household settings** — DocBot is the assistant's name. Each morning at 07:30 (on the worker's clock, which is UTC, so 08:30 Irish time in summer) it looks at your confirmed bills due in the next 14 days (Irish time) and proposes a reminder for each one that has no proposal yet for its current confirmed revision. A proposal you cancelled is not proposed again for the same revision. The lead time is your saved setting (3 days if you have not saved one), never more than the days left. Press **Check now** under Needs attention to run it for your account only (up to 10 checks an hour on this server). Warranties ending within 30 days appear there too. DocBot only proposes: nothing is saved until you press **Approve and save** on the exact proposal in the bill's panel, where its history reads "Proposed by DocBot's daily check". Settings > Household keeps your housemates, the days before a bill is due, how you usually split bills and a switch for the daily check, one row per account.
+- **DocBot's home and the landing page** — Signing in opens DocBot's thread, which is the home: DocBot shows its status in the side menu, reminder proposals appear as "Requires approval" cards, and a "keeping track" panel lists what needs a decision from 1280 px wide. DocBot is drawn as an original paper-and-folder mascot, the logo is a vector mark, a white-to-silver folded-corner page with a keyhole on an obsidian rounded tile with a metallic top rim (the same in the tab icon, the navigation and the logo above, so it shows on light and dark tabs and in GitHub's dark mode), and public pages (the landing page and sign-in) are always dark; the app is dark unless you choose Light or System in Settings. The landing page follows the t3.codes structure with DocVault's own content and no testimonials.
 - **Private accounts** — Sign in to your own vault and use the local inbox for account verification and password recovery.
 
 Demo 1 covers read-only bill review. Owner-confirmed bill revisions, the equal bill split and one approved internal reminder are
@@ -165,6 +167,9 @@ Use [`.env.example`](.env.example) for the full local configuration.
 | `GROQ_API_KEY` or `GEMINI_API_KEY` | Optional. Enable generated Q&A. Without a key, development mode returns retrieved excerpts. |
 | `GEMINI_MODEL` | `gemini-2.5-flash`. The Gemini model used for answers and for document categorisation. Every call turns thinking off, so the model must allow that (2.5 Flash or Flash-Lite; 2.5 Pro cannot). |
 | `FRONTEND_URL` | `http://localhost:3000`. Used in verification and recovery links. |
+| `RESEND_API_KEY` or `SMTP_*` | Optional real email delivery. Without either, Docker Compose sends account email to Mailpit at `http://localhost:8025`. |
+| `VERIFICATION_EXPIRY_HOURS` | `24`. How long a verification link works. |
+| `VERIFICATION_RESEND_COOLDOWN_S` | `60`. How often one account may be sent a new verification link. |
 | `EXPO_PUBLIC_API_URL` | Optional API base URL for the mobile client. Set it in the shell that starts Expo. |
 
 ---
@@ -212,6 +217,9 @@ DocVault/
 | POST | `/api/v1/documents/{document_id}/reminder-proposals` | Propose a reminder a number of days before the confirmed due date (nothing is saved yet) |
 | POST | `/api/v1/documents/{document_id}/reminder-proposals/{proposal_id}/approve` | Save the reminder you reviewed, once (201 the first time, 200 with the same outcome after that) |
 | POST | `/api/v1/documents/{document_id}/reminder-proposals/{proposal_id}/cancel` | Cancel a pending proposal |
+| GET | `/api/v1/household/preferences` | Get your household preferences, or the defaults with `saved: false` |
+| PUT | `/api/v1/household/preferences` | Save your reminder lead days (0 to 60), usual split rule and daily-check switch |
+| POST | `/api/v1/routines/check` | Run DocBot's bill check for your account now (10 an hour; 409 when switched off); it only proposes |
 | GET | `/api/v1/search?q=...` | Search your documents |
 | POST | `/api/v1/ai/ask` | Ask a question and retrieve source excerpts |
 

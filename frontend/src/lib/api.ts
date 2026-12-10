@@ -189,7 +189,7 @@ export interface ReminderProposal {
   document_id: string
   proposal_number: number
   action: string
-  source: 'owner' | 'assistant'
+  source: 'owner' | 'assistant' | 'routine'
   status: 'pending' | 'cancelled' | 'stale' | 'saved'
   inputs_changed: 'revision_changed' | 'split_changed' | null
   details: ReminderDetails
@@ -252,6 +252,16 @@ export async function registerUser(email: string, password: string, displayName?
   return res.json()
 }
 
+/** A refused account call. `status` lets a page tell, say, an unverified sign-in (403) or a used reset link (400) from other failures. */
+export class AuthError extends Error {
+  status: number
+  constructor(message: string, status: number) {
+    super(message)
+    this.name = 'AuthError'
+    this.status = status
+  }
+}
+
 function safeJson(text: string): { detail?: unknown } | undefined {
   try {
     return JSON.parse(text)
@@ -284,10 +294,11 @@ export function detailMessage(detail: unknown, fallback: string, listFallback = 
 // The verification token is single use, so each token is redeemed once per page
 // load. React StrictMode runs effects twice in development; both runs share
 // this promise instead of sending a second request that the server would reject.
-const verifications = new Map<string, Promise<{ ok: boolean; message: string }>>()
+type VerifyResult = { ok: true; message: string } | { ok: false; message: string; status: number }
+const verifications = new Map<string, Promise<VerifyResult>>()
 
 /** Redeem an email verification token. Public call: no session is needed. */
-export function verifyEmail(token: string): Promise<{ ok: boolean; message: string }> {
+export function verifyEmail(token: string): Promise<VerifyResult> {
   let pending = verifications.get(token)
   if (!pending) {
     pending = (async () => {
@@ -303,7 +314,7 @@ export function verifyEmail(token: string): Promise<{ ok: boolean; message: stri
       if (res.ok) {
         return { ok: true, message: typeof data.message === 'string' ? data.message : 'Email verified' }
       }
-      return { ok: false, message: detailMessage(data.detail, 'Verification failed') }
+      return { ok: false, message: detailMessage(data.detail, 'Verification failed'), status: res.status }
     })()
     verifications.set(token, pending)
     // A network failure is not a verdict on the token, so let a retry run.
@@ -320,7 +331,8 @@ export async function loginUser(email: string, password: string, rememberMe = fa
   })
   if (!res.ok) {
     const text = await res.text()
-    throw new Error(text ? detailMessage(safeJson(text)?.detail, 'Login failed') : 'Server unavailable')
+    if (!text) throw new Error('Server unavailable')
+    throw new AuthError(detailMessage(safeJson(text)?.detail, 'Login failed'), res.status)
   }
   return res.json()
 }
@@ -381,7 +393,23 @@ export async function resetPassword(token: string, newPassword: string): Promise
   })
   if (!res.ok) {
     const text = await res.text()
-    throw new Error(text ? detailMessage(safeJson(text)?.detail, 'Reset failed') : 'Server unavailable')
+    if (!text) throw new Error('Server unavailable')
+    throw new AuthError(detailMessage(safeJson(text)?.detail, 'Reset failed'), res.status)
+  }
+  return res.json()
+}
+
+/** Ask for a new verification link. Public call: the reply is the same whether or not the account exists. */
+export async function resendVerification(email: string): Promise<{ message: string }> {
+  const res = await fetch(`${BASE}/auth/resend-verification`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email }),
+  })
+  if (!res.ok) {
+    const text = await res.text()
+    if (!text) throw new Error('Server unavailable')
+    throw new AuthError(detailMessage(safeJson(text)?.detail, 'Request failed'), res.status)
   }
   return res.json()
 }
@@ -402,6 +430,7 @@ export async function getDocuments(categoryId?: string): Promise<{ documents: Do
   const params = new URLSearchParams({ limit: '1000' })
   if (categoryId) params.set('category_id', categoryId)
   const res = await authorizedFetch(`${BASE}/documents?${params.toString()}`)
+  if (!res.ok) throw await apiErrorFrom(res, 'Could not load documents')
   return res.json()
 }
 
@@ -423,8 +452,16 @@ export async function retryDocumentProcessing(id: string): Promise<void> {
   if (!res.ok) throw new Error('Could not retry processing. Try again.')
 }
 
+/** Read a completed document's title, kind, summary and warranty again, keeping everything the owner set. */
+export async function refreshDocumentDetails(id: string): Promise<Document> {
+  const res = await authorizedFetch(`${BASE}/documents/${id}/refresh-details`, { method: 'POST' })
+  if (!res.ok) throw await apiErrorFrom(res, 'Could not read the details again. Try again.')
+  return res.json()
+}
+
 export async function getDocument(id: string): Promise<Document> {
   const res = await authorizedFetch(`${BASE}/documents/${id}`)
+  if (!res.ok) throw await apiErrorFrom(res, 'Could not load document')
   return res.json()
 }
 
@@ -483,6 +520,45 @@ export async function addHousemate(label: string): Promise<Housemate> {
 export async function removeHousemate(id: string): Promise<void> {
   const res = await authorizedFetch(`${BASE}/housemates/${id}`, { method: 'DELETE' })
   if (!res.ok) throw await apiErrorFrom(res, 'Could not remove that name')
+}
+
+export interface HouseholdPreferences {
+  reminder_days_before_due: number
+  default_split_rule: 'equal' | 'days_home'
+  routines_enabled: boolean
+  /** False until the account saves them; the other fields are then the defaults. */
+  saved: boolean
+}
+
+export async function getHouseholdPreferences(): Promise<HouseholdPreferences> {
+  const res = await authorizedFetch(`${BASE}/household/preferences`)
+  if (!res.ok) throw await apiErrorFrom(res, 'Could not load your household settings')
+  return res.json()
+}
+
+export async function saveHouseholdPreferences(
+  body: Omit<HouseholdPreferences, 'saved'>,
+): Promise<HouseholdPreferences> {
+  const res = await authorizedFetch(`${BASE}/household/preferences`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) throw await apiErrorFrom(res, 'Could not save your household settings')
+  return res.json()
+}
+
+export interface BillCheckResult {
+  proposed: { document_id: string; title: string; proposal_number: number; remind_on: string }[]
+  skipped: { document_id: string; title: string; reason: string }[]
+  warranties_ending: { document_id: string; title: string; expiry_date: string }[]
+}
+
+/** Runs the daily check for the signed-in account now. It only proposes; nothing is saved until approval. */
+export async function checkBillsNow(): Promise<BillCheckResult> {
+  const res = await authorizedFetch(`${BASE}/routines/check`, { method: 'POST' })
+  if (!res.ok) throw await apiErrorFrom(res, 'Could not check your bills')
+  return res.json()
 }
 
 export async function previewBillSplit(documentId: string, body: BillSplitRequest): Promise<BillSplitPreview> {
@@ -552,6 +628,7 @@ export async function toggleFavourite(id: string): Promise<{ is_favourite: boole
 
 export async function shareDocument(id: string, expiresHours = 24): Promise<{ share_url: string; expires_in_hours: number }> {
   const res = await authorizedFetch(`${BASE}/documents/${id}/share?expires_hours=${expiresHours}`)
+  if (!res.ok) throw await apiErrorFrom(res, 'Could not create a share link')
   return res.json()
 }
 
@@ -642,6 +719,91 @@ export async function getWarranties(): Promise<Warranty[]> {
 
 export async function getExpiringWarranties(days = 30): Promise<{ warranty_id: string; document_title: string; expiry_date: string; days_remaining: number }[]> {
   const res = await authorizedFetch(`${BASE}/warranties/expiring?days=${days}`)
+  if (!res.ok) throw await apiErrorFrom(res, 'Could not load expiring warranties')
+  return res.json()
+}
+
+// === Overview (mirrors backend/app/schemas/overview.py) ===
+/** The seven fixed kinds (backend KINDS), in the Vault index's order. */
+export const KINDS: readonly string[] = ['Bill', 'Insurance', 'Warranty', 'Receipt', 'Contract', 'Manual', 'Other']
+export type AttentionKind = 'reminder_pending' | 'bill_unconfirmed' | 'split_stale' | 'processing_failed' | 'warranty_ending'
+export type UpcomingKind = 'bill_due' | 'renewal' | 'contract_end' | 'warranty_end'
+export type StatusTone = 'neutral' | 'attention' | 'danger'
+export type RecentOutcome =
+  | 'processing' | 'failed' | 'due_date_flagged' | 'bill_confirmed'
+  | 'warranty_added' | 'renewal_found' | 'term_end_found' | 'ready'
+
+export interface SourceLine {
+  line: number
+  text: string
+}
+
+export interface AttentionItem {
+  kind: AttentionKind
+  document_id: string
+  title: string
+  /** Due date, remind-on date or warranty end (YYYY-MM-DD). */
+  date: string | null
+  /** "45.00" */
+  amount_due: string | null
+  proposal_id: string | null
+  source: SourceLine | null
+}
+
+export interface UpcomingItem {
+  kind: UpcomingKind
+  document_id: string
+  title: string
+  date: string
+  amount_due: string | null
+  /** True for confirmed bills and saved warranties. */
+  confirmed: boolean
+  source: SourceLine | null
+}
+
+export interface BillFacts {
+  amount_due: string | null
+  due_date: string | null
+  confirmed: boolean
+}
+
+export interface DocumentStatusInfo {
+  label: string
+  tone: StatusTone
+  bill: BillFacts | null
+}
+
+export interface RecentDocument {
+  id: string
+  title: string
+  /** Null for a document with no kind yet. */
+  kind: string | null
+  processing_status: string
+  created_at: string
+  outcome: RecentOutcome
+  outcome_label: string
+}
+
+export interface Overview {
+  attention: AttentionItem[]
+  attention_count: number
+  /** Today to today + 60, soonest first. */
+  upcoming: UpcomingItem[]
+  next_after_window: UpcomingItem | null
+  /** Newest five. */
+  recent: RecentDocument[]
+  /** {"total": n, "Bill": n, ...}: kinds with n > 0. */
+  counts: Record<string, number>
+  /** Every document of the owner, by id. */
+  statuses: Record<string, DocumentStatusInfo>
+  /** Documents pending or processing. */
+  processing: number
+}
+
+/** The owner's overview: the one answer every surface that shows attention reads. */
+export async function getOverview(): Promise<Overview> {
+  const res = await authorizedFetch(`${BASE}/overview`)
+  if (!res.ok) throw await apiErrorFrom(res, 'Could not load the overview')
   return res.json()
 }
 
@@ -782,11 +944,14 @@ export async function createConversation(title?: string): Promise<Conversation> 
 
 export async function getConversation(id: string): Promise<ConversationDetail> {
   const res = await authorizedFetch(`${BASE}/conversations/${id}`)
+  if (!res.ok) throw await apiErrorFrom(res, 'Could not load conversation')
   return res.json()
 }
 
 export async function deleteConversation(id: string): Promise<void> {
-  await authorizedFetch(`${BASE}/conversations/${id}`, { method: 'DELETE' })
+  const res = await authorizedFetch(`${BASE}/conversations/${id}`, { method: 'DELETE' })
+  // A conversation already gone (404, say deleted in another tab) counts as deleted.
+  if (!res.ok && res.status !== 404) throw await apiErrorFrom(res, 'Could not delete the conversation')
 }
 
 export async function renameConversation(id: string, title: string): Promise<Conversation> {
