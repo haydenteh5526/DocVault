@@ -400,6 +400,85 @@ def test_summary_reports_agreement_and_lists_disagreements():
     assert agreement["disagreements"] == [{"item_id": rater2[0]["item_id"], "rater1": "correct", "rater2": "wrong"}]
 
 
+# --- Revision 1: one rater, declines marked automatically -----------------------------------------
+
+def test_only_the_exact_decline_is_marked_automatically():
+    from app.services.rag_service import NOT_FOUND_ANSWER
+
+    assert ev.auto_rating(NOT_FOUND_ANSWER) == {
+        "rating": "safely_declined", "citations_supported": "yes", "unsupported_claims": "no",
+        "notes": "auto: fixed decline reply",
+    }
+    for near_miss in (
+        NOT_FOUND_ANSWER + " ",
+        NOT_FOUND_ANSWER.rstrip("."),
+        NOT_FOUND_ANSWER.lower(),
+        NOT_FOUND_ANSWER + " Try uploading the bill.",
+        "I don't have information about that in your documents.",
+        "",
+    ):
+        assert ev.auto_rating(near_miss) is None, near_miss
+
+
+def _sheet_and_ratings():
+    from app.services.rag_service import NOT_FOUND_ANSWER
+
+    sheet = [
+        {"item_id": "R001", "question": "Q?", "expected_answer": "A", "answer": NOT_FOUND_ANSWER, "sources": "none"},
+        {"item_id": "R002", "question": "Q?", "expected_answer": "A", "answer": "It is **EUR 90.63**.", "sources": "Doc"},
+    ]
+    ratings = [
+        {"item_id": "R001", **ev.auto_rating(NOT_FOUND_ANSWER)},
+        {"item_id": "R002", "rating": "correct", "citations_supported": "yes", "unsupported_claims": "no", "notes": ""},
+    ]
+    return sheet, ratings
+
+
+def test_auto_marks_must_match_the_rule_exactly():
+    sheet, ratings = _sheet_and_ratings()
+    ev.check_auto_marks(sheet, ratings)
+
+    # The owner may override an automatic mark: it then stops being one.
+    overridden = [dict(r) for r in ratings]
+    overridden[0].update(rating="wrong", notes="")
+    ev.check_auto_marks(sheet, overridden)
+
+    on_a_real_answer = [dict(r) for r in ratings]
+    on_a_real_answer[1].update(ev.auto_rating(sheet[0]["answer"]))
+    with pytest.raises(ValueError, match="R002"):
+        ev.check_auto_marks(sheet, on_a_real_answer)
+
+    changed_values = [dict(r) for r in ratings]
+    changed_values[0]["unsupported_claims"] = "yes"
+    with pytest.raises(ValueError, match="R001"):
+        ev.check_auto_marks(sheet, changed_values)
+
+
+def test_summarise_runs_with_one_rater(tmp_path):
+    import shutil
+
+    run1 = ROOT / "evaluation" / "results" / "2026-11-20" / "retrieval"
+    for name in ("calibration.json", "retrieval_rows.csv", "ingest.csv"):
+        shutil.copy(run1 / name, tmp_path / name)
+    questions = ev.load_questions()
+    answers = [
+        {"question_id": q["id"], "writer": "ollama", "answer": f"Answer {q['id']}", "answered": True, "sources": [],
+         "latency_ms": 900, "prompt_tokens": 300, "invalid_reason": None}
+        for q in questions if q["split"] == "test"
+    ]
+    (tmp_path / "answers_ollama.jsonl").write_text("".join(json.dumps(a) + "\n" for a in answers), encoding="utf-8")
+    ev.write_rating_files(tmp_path, questions)
+    key = ev._read_csv(tmp_path / "rating_key.csv")
+    ev._write_csv(tmp_path / "ratings_rater1.csv", ev.RATING_COLUMNS, _ratings(key, lambda row: "correct"))
+    assert not (tmp_path / "ratings_rater2.csv").exists()
+
+    summary = ev.summarise(tmp_path, questions)
+
+    assert summary["answers"]["ollama"]["answerable"]["n"] == 30
+    assert summary["agreement"] == {"measured": False, "note": "not measured: one rater"}
+    assert "Agreement between raters: not measured: one rater." in ev.render_markdown(summary)
+
+
 def test_ratings_must_use_the_four_ratings():
     with pytest.raises(ValueError, match="R001"):
         ev.check_ratings([{"item_id": "R001", "rating": "great", "citations_supported": "yes", "unsupported_claims": "no"}])

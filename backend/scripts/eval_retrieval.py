@@ -39,6 +39,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SEED = 20261120
 MODES = ("keyword", "semantic", "hybrid", "hybrid_strict")
 RATINGS = ("correct", "partial", "wrong", "safely_declined")
+RATING_COLUMNS = ["item_id", "rating", "citations_supported", "unsupported_claims", "notes"]
+AUTO_NOTE = "auto: fixed decline reply"  # Revision 1, R1-d
+ONE_RATER = "not measured: one rater"  # Revision 1, R1-c
 CANDIDATE_DEPTH = 20
 PASSAGE_LIMIT = 5
 OCR_HIT_RATIO = 0.8
@@ -303,6 +306,27 @@ def check_ratings(ratings: list[dict]) -> None:
             raise ValueError(f"{row['item_id']}: rating {row['rating']!r} is not one of {', '.join(RATINGS)}")
         _flag(row.get("citations_supported", ""))
         _flag(row.get("unsupported_claims", ""))
+
+
+def auto_rating(answer: str) -> dict | None:
+    """R1-d: Ask's fixed decline reply, and only that exact text, is rated safely_declined without the rater."""
+    from app.services.rag_service import NOT_FOUND_ANSWER
+
+    if answer != NOT_FOUND_ANSWER:
+        return None
+    return {"rating": "safely_declined", "citations_supported": "yes", "unsupported_claims": "no", "notes": AUTO_NOTE}
+
+
+def check_auto_marks(sheet: list[dict], ratings: list[dict]) -> None:
+    """Every rating noted as automatic must be exactly what R1-d gives for that item's answer."""
+    answer_of = {row["item_id"]: row["answer"] for row in sheet}
+    for row in ratings:
+        if row.get("notes", "").strip() != AUTO_NOTE:
+            continue
+        expected = auto_rating(answer_of.get(row["item_id"], ""))
+        actual = {name: row.get(name, "").strip() for name in ("rating", "citations_supported", "unsupported_claims", "notes")}
+        if expected != actual:
+            raise ValueError(f"{row['item_id']}: marked automatically, but R1-d does not give that rating for its answer")
 
 
 def _sources_text(sources: list[dict]) -> str:
@@ -812,10 +836,13 @@ def summarise(output: Path, questions: list[dict]) -> dict:
     if (output / "ratings_rater1.csv").exists():
         key = _read_csv(output / "rating_key.csv")
         ratings = _read_csv(output / "ratings_rater1.csv")
+        check_auto_marks(_read_csv(output / "rating_sheet.csv"), ratings)
         summary["answers"] = summarise_answers(load_answers(output), key, ratings, questions)
         if (output / "ratings_rater2.csv").exists():
             sample = [r["item_id"] for r in _read_csv(output / "second_rater_sample.csv")]
             summary["agreement"] = agreement(ratings, _read_csv(output / "ratings_rater2.csv"), sample)
+        else:
+            summary["agreement"] = {"measured": False, "note": ONE_RATER}
     return summary
 
 
@@ -866,7 +893,9 @@ def render_markdown(summary: dict) -> str:
             d = entry["d9"]
             lines.append(f"\nD9 bar: correct {_pct(d['correct_answerable'])} (needs 80%), unsupported {_pct(d['unsupported_answerable'])} (at most 10%), declined {_pct(d['declined_unanswerable'])} (needs 90%): **{'pass' if d['pass'] else 'fail'}**.")
         lines.append("")
-    if "agreement" in summary:
+    if summary.get("agreement", {}).get("measured") is False:
+        lines += [f"Agreement between raters: {summary['agreement']['note']}.", ""]
+    elif "agreement" in summary:
         a = summary["agreement"]
         kappa = "undefined" if a["kappa"] is None else f"{a['kappa']:.3f}"
         lines += ["## Agreement between raters", "", f"{a['n']} items rated by both; Cohen's kappa {kappa}.", ""]
