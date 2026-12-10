@@ -42,6 +42,11 @@ Nothing was run against `dvdemo` (3100), `dvfriday` (3700) or the owner's accoun
 | Answers, local | `docker compose -p dvbench exec -T -e ANSWER_MODEL=qwen3:8b api python scripts/eval_retrieval.py answers --writer ollama --floor 0.68 --output $out` | 2026-11-20T21:07:15Z | 21:08:46Z | 0 (40 rows, 0 invalid) |
 | Test call, hosted | the one-question call in the Deviations section, `gemini-3.5-flash-lite` | 2026-11-21T13:57:15Z | 13:57:17Z | 0 |
 | Answers, hosted | `docker compose -p dvbench exec -T -e GEMINI_API_KEY -e GEMINI_MODEL=gemini-3.5-flash-lite api python scripts/eval_retrieval.py answers --writer gemini --floor 0.68 --pace-seconds 5 --output $out` | 2026-11-21T13:57:17Z | 13:59:13Z | 0 (40 rows, 21 writer calls, 0 invalid, no 429) |
+| **Revision 1** (deviations 4 to 7), from `12352a5` | | | | |
+| Migrate | `alembic upgrade head` (018 to 020: household preferences, auth token version; neither touches documents or chunks) | 2026-12-10 about 16:03Z | | 0 |
+| Retrieve re-check, clean and poor | `… retrieve --profile clean --output /tmp/recheck`, then `--profile poor` | 2026-12-10T16:04:06Z | 16:05:03Z | 0 (3624 rows, identical to `retrieval_rows.csv` once sorted; both second passes matched) |
+| Answers, local, run 2 | `docker compose -p dvbench exec -T -e ANSWER_MODEL=qwen3:8b api python scripts/eval_retrieval.py answers --writer ollama --floor 0.68 --output $out` | 2026-12-10T16:38:43Z | 16:39:09Z | 0 (40 rows, 21 writer calls, 0 invalid) |
+| Answers, hosted, run 2 | `docker compose -p dvbench exec -T -e GEMINI_API_KEY -e GEMINI_MODEL=gemini-3.5-flash-lite api python scripts/eval_retrieval.py answers --writer gemini --floor 0.68 --pace-seconds 5 --output $out` | 2026-12-10T16:40:28Z | 16:44:54Z | 0 (40 rows, 21 writer calls, 0 invalid; some calls retried after HTTP 503, see deviation 5) |
 
 Word error rate against the source text (`ingest.csv`): clean pages median 0.0%, maximum 8.1%; the poor profile (20 clean and 10 poor-scan pages) median 2.4%, maximum 46.2%.
 
@@ -76,8 +81,32 @@ I ran the steps from a Git Bash script, and Git Bash rewrote the container paths
 ### 3. Product default not changed
 The product's `GEMINI_MODEL` default is still `gemini-2.5-flash`, which is deprecated. The benchmark used `gemini-3.5-flash-lite` through the `GEMINI_MODEL` environment variable for the one command. Moving the product default is a separate change.
 
+### 4. Revision 1, R1-a: a friendlier answer wording, so both writers answered again
+The owner decided on 10 December 2026, before any rating existed, that DocBot's answers should read like a good consumer assistant: the answer first, the key fact in bold, no preamble, no filler. The ratings should judge what users will see, so the wording changed before rating (plan, "Revision 1"). This is a product change to `ANSWER_SYSTEM_PROMPT`, made test first.
+- **Three wordings, each approved by the owner.** The first (plan `1ddcd8a`) led `qwen3:8b` to pad answers with up to four filler bullets and to open with the full document title (design review round 1). The second (plan `2c45fd5`) removed the filler but the bill answer still opened with the title (round 2). The third (plan `d909426`) adds "Start with the direct answer … never the document name". It is the wording both writers used in run 2 (`a853b10`).
+- **Left by the owner's decision.** On the final wording the design re-check found the bill reply no longer leads with the title, but `qwen3:8b` gave a partial answer and then appended the decline sentence in bold. The owner had ruled that no further wording changes would be made, so it is left as a model limitation for the rating to measure.
+- **Visual proof:** before and after screenshots of four DocBot replies (a bill, a manual, a how-to and a decline), at 1366 × 768 and 390 × 844, light and dark, in `evaluation/results/2026-12-10/answer-style/`. They were taken on `dvbench` only, with a temporary Compose override (web on 127.0.0.1:3140, `ANSWER_MODEL=qwen3:8b` in the api) that was removed before run 2. The account `docbot-proof@example.com` exists only in `dvbench`'s database and holds a copy of the clean profile's 30 documents and 94 chunks; the benchmark users and their rows were not changed.
+- The writer's decline is now word for word Ask's floor reply, `I couldn't find this in your documents.`
+
+### 5. Revision 1, R1-b: the second run of both writers
+- **Same database, checked.** `dvbench_pgdata` still held both profiles. After migrating it to `main`'s head (018 to 020) a `retrieve` re-check of both profiles gave rows identical to `retrieval_rows.csv`, so ingest, retrieval and calibration were not repeated and the floor stays 0.68. Only the two `answers` commands ran again, from `12352a5`, with the same models (`qwen3:8b` digest `500a1f06…`, `nomic-embed-text` digest `0a109f42…`, Ollama 0.34.0) and the same settings as Task 6.
+- **Run 1 kept.** Run 1's `answers_*.jsonl`, `rating_sheet.csv`, `rating_key.csv` and `second_rater_sample.csv` moved to `superseded-prompt-v1/`. They stay in the record, unscored.
+- **Both runs reached the writer on the same 21 questions** as run 1; the other 19 were declined at the floor.
+- **Hosted writer under load.** Gemini answered some calls with HTTP 503 `UNAVAILABLE` ("high demand"); the client's own retry (up to 3 attempts) succeeded each time, so no row is invalid. Median writer latency was 8651 ms (maximum 22156 ms), against 588 ms in run 1. The service was under heavy load that day, so hosted latency from run 2 is not comparable with run 1 or with the local writer.
+- **No test call this time.** The model had been checked on 21 November (deviation 2) and the run itself shows `gemini-3.5-flash-lite` on every row.
+- **How the key was given.** The owner pasted his Gemini key into the session chat and asked for the run to be started, instead of typing it at a hidden prompt. It was passed to this one command through the environment and is in no file in the repository. The owner was asked to rotate it.
+- Local writer: median 1162 ms, maximum 2479 ms, maximum prompt 734 tokens (far below 8192). `/api/ps`: `qwen3:8b` 100% on the GPU.
+
+### 6. Revision 1, R1-c: one rater
+The owner rates every item alone; no classmate rates. `answers` still writes `second_rater_sample.csv`, but it is not used. `summarise` reports agreement as "not measured: one rater", and the protocol's "Limits" say so.
+
+### 7. Revision 1, R1-d and R1-e: declines marked automatically, and a rating page
+- **R1-d.** An answer that is exactly `I couldn't find this in your documents.` is rated `safely_declined`, `citations_supported` `yes`, `unsupported_claims` `no`, note `auto: fixed decline reply`. In run 2 that is **49 of the 80 items** (24 local, 25 hosted), so the owner rates **31**. `summarise` refuses any automatic mark the rule would not give.
+- **R1-e.** `evaluation/retrieval/rate.html` loads `rating_sheet.csv`, refuses the key file, lists the automatic items separately so they can be overridden, and downloads `ratings_rater1.csv`.
+- **Rating files.** `rating_sheet.csv`, `rating_key.csv` and `second_rater_sample.csv` were written by run 2's `answers` commands (seed 20261120), and no rating existed before them.
+
 ## Not done in this run
 
-- No ratings exist yet; both rating files are filled in Task 7.
-- The summary (`summarise`), the floor in the product, the README and the current-state record are Task 8, which starts only when both rating files exist.
+- No ratings exist yet. The owner fills `ratings_rater1.csv` with the rating page (Revision 1).
+- The summary (`summarise`), the floor in the product, the README and the current-state record are Task 8, which starts once `ratings_rater1.csv` exists.
 - Groq was not run.
