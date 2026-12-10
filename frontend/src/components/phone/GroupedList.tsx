@@ -17,10 +17,11 @@ type RowProps = {
   detail?: ReactNode
   accessory?: 'chevron' | ReactNode
   destructive?: boolean
+  disabled?: boolean
 } & ({ onSelect: () => void; to?: never } | { to: string; onSelect?: never })
 
 /** A row at least 44 px tall, in the desktop menu style. */
-export function Row({ icon: Icon, title, detail, accessory, destructive, onSelect, to }: RowProps) {
+export function Row({ icon: Icon, title, detail, accessory, destructive, disabled, onSelect, to }: RowProps) {
   const body = <>
     {Icon && <Icon size={17} strokeWidth={1.75} aria-hidden className={destructive ? undefined : 'text-muted-foreground'}/>}
     <span className="flex min-w-0 flex-1 flex-col">
@@ -31,6 +32,6 @@ export function Row({ icon: Icon, title, detail, accessory, destructive, onSelec
   </>
   const className = 'phone-row press ' + (destructive ? 'text-destructive' : 'text-foreground')
   return <li>
-    {to ? <Link to={to} className={className}>{body}</Link> : <button type="button" className={className} onClick={onSelect}>{body}</button>}
+    {to ? <Link to={to} className={className}>{body}</Link> : <button type="button" className={className + (disabled ? ' opacity-50' : '')} disabled={disabled} onClick={onSelect}>{body}</button>}
   </li>
 }

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
+import { describe, it, expect, vi, afterEach, beforeEach, onTestFinished } from 'vitest'
 import '@testing-library/jest-dom/vitest'
-import { render, screen, cleanup, waitFor, within } from '@testing-library/react'
+import { render, screen, cleanup, waitFor, within, act } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Routes, Route, Link, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -23,6 +23,11 @@ afterEach(() => {
   cleanup()
   vi.clearAllMocks()
 })
+
+const QUESTION = "Delete this conversation? This can't be undone."
+/** The app's own confirmation (Revision 5): a small dialog on desktop, an action sheet on a phone. */
+const confirmBox = () => screen.findByRole('alertdialog', { name: QUESTION })
+const confirmSheet = () => screen.findByRole('dialog', { name: QUESTION })
 
 const DRAFT = 'Subject: Question about October electricity bill\n\nHello, I have a question about the amount due.'
 
@@ -335,12 +340,10 @@ describe("the session's thread at /app/ask (review M1, L5)", () => {
     } as never)
     at('/app/ask')
     await screen.findByLabelText('Draft to edit')
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
     await user.click(screen.getByRole('button', { name: 'Conversation options' }))
     await user.click(screen.getByRole('button', { name: 'Delete' }))
-    expect(confirm).toHaveBeenCalledWith("Delete this conversation? This can't be undone.")
-    confirm.mockRestore()
-    expect(deleteConversation).toHaveBeenCalledWith('saved-thread')
+    await user.click(within(await confirmBox()).getByRole('button', { name: 'Delete' }))
+    await waitFor(() => expect(deleteConversation).toHaveBeenCalledWith('saved-thread'))
     expect(await screen.findByText('Ask anything about your documents')).toBeInTheDocument()
     expect(screen.queryByLabelText('Draft to edit')).not.toBeInTheDocument()
     expect(sessionStorage.getItem('docbot-thread:owner-a')).toBeNull()
@@ -398,21 +401,30 @@ describe("the session's thread at /app/ask (review M1, L5)", () => {
       await user.click(within(sheet).getByRole('button', { name: 'Pin conversation' }))
       expect(togglePinConversation).toHaveBeenCalledWith('b', true)
       await user.click(within(slot).getByRole('button', { name: 'More' }))
-      vi.spyOn(window, 'prompt').mockReturnValue('Bills this month')
       await user.click(within(screen.getByRole('dialog', { name: 'More' })).getByRole('button', { name: 'Rename' }))
-      expect(renameConversation).toHaveBeenCalledWith('b', 'Bills this month')
+      // Rename is a sheet with a text field now, not window.prompt (Revision 5).
+      const rename = await screen.findByRole('dialog', { name: 'Rename conversation' })
+      expect(rename).toHaveClass('phone-sheet')
+      const field = within(rename).getByRole('textbox', { name: 'Conversation title' })
+      await user.clear(field)
+      await user.type(field, 'Bills this month')
+      await user.click(within(rename).getByRole('button', { name: 'Save' }))
+      await waitFor(() => expect(renameConversation).toHaveBeenCalledWith('b', 'Bills this month'))
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Rename conversation' })).toBeNull())
       await user.click(within(slot).getByRole('button', { name: 'More' }))
-      const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
       await user.click(within(screen.getByRole('dialog', { name: 'More' })).getByRole('button', { name: 'Delete' }))
-      expect(confirm).toHaveBeenLastCalledWith("Delete this conversation? This can't be undone.")
       // Cancel: nothing sent, the conversation stays.
-      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'More' })).toBeNull())
+      const ask = await confirmSheet()
+      expect(within(ask).getByRole('button', { name: 'Delete' })).toHaveClass('text-destructive')
+      await user.click(within(ask).getByRole('button', { name: 'Cancel' }))
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: QUESTION })).toBeNull())
+      expect(screen.queryByRole('dialog', { name: 'More' })).toBeNull()
       expect(deleteConversation).not.toHaveBeenCalled()
       expect(screen.getByLabelText('Draft to edit')).toBeInTheDocument()
       await user.click(within(slot).getByRole('button', { name: 'More' }))
       await user.click(within(screen.getByRole('dialog', { name: 'More' })).getByRole('button', { name: 'Delete' }))
+      await user.click(within(await confirmSheet()).getByRole('button', { name: 'Delete' }))
       await waitFor(() => expect(deleteConversation).toHaveBeenCalledWith('b'))
-      confirm.mockRestore()
       expect(await screen.findByText('Ask anything about your documents')).toBeInTheDocument()
     })
 
@@ -438,7 +450,6 @@ describe("the session's thread at /app/ask (review M1, L5)", () => {
       const user = userEvent.setup()
       vi.mocked(getConversation).mockImplementation(async id => conversation(id))
       vi.mocked(deleteConversation).mockRejectedValueOnce(new Error('offline'))
-      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
       localStorage.setItem('token', 'h.' + btoa(JSON.stringify({ sub: 'owner-a' })) + '.s')
       render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <ToastProvider><AuthProvider><MemoryRouter initialEntries={['/app/ask/b']}>
@@ -450,17 +461,18 @@ describe("the session's thread at /app/ask (review M1, L5)", () => {
       const remove = within(screen.getByRole('dialog', { name: 'More' })).getByRole('button', { name: 'Delete' })
       await user.click(remove)
       await user.click(remove)
+      const ask = await confirmSheet()
+      await new Promise(r => setTimeout(r, 50))
+      expect(screen.getAllByRole('dialog', { name: QUESTION })).toHaveLength(1)
+      await user.click(within(ask).getByRole('button', { name: 'Delete' }))
       expect(await screen.findByText('Could not delete the conversation.')).toBeInTheDocument()
       expect(deleteConversation).toHaveBeenCalledTimes(1)
-      expect(confirm).toHaveBeenCalledTimes(1)
-      confirm.mockRestore()
     })
 
     it('says so when Rename from the sheet fails, and closes the sheet', async () => {
       const user = userEvent.setup()
       vi.mocked(getConversation).mockImplementation(async id => conversation(id))
       vi.mocked(renameConversation).mockRejectedValueOnce(new Error('offline'))
-      const ask = vi.spyOn(window, 'prompt').mockReturnValue('Bills this month')
       localStorage.setItem('token', 'h.' + btoa(JSON.stringify({ sub: 'owner-a' })) + '.s')
       render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <ToastProvider><AuthProvider><MemoryRouter initialEntries={['/app/ask/b']}>
@@ -471,8 +483,8 @@ describe("the session's thread at /app/ask (review M1, L5)", () => {
       await user.click(within(slot).getByRole('button', { name: 'More' }))
       await user.click(within(screen.getByRole('dialog', { name: 'More' })).getByRole('button', { name: 'Rename' }))
       await waitFor(() => expect(screen.queryByRole('dialog', { name: 'More' })).toBeNull())
+      await user.click(within(await screen.findByRole('dialog', { name: 'Rename conversation' })).getByRole('button', { name: 'Save' }))
       expect(await screen.findByText('Could not update the conversation.')).toBeInTheDocument()
-      ask.mockRestore()
     })
 
     it('opens Activity from the sheet, as the desktop button does', async () => {
@@ -481,7 +493,8 @@ describe("the session's thread at /app/ask (review M1, L5)", () => {
       await screen.findByText('Ask anything about your documents')
       await user.click(within(slot).getByRole('button', { name: 'More' }))
       await user.click(within(screen.getByRole('dialog', { name: 'More' })).getByRole('button', { name: 'Activity' }))
-      expect(await screen.findByRole('dialog', { name: 'Activity' })).toBeInTheDocument()
+      // A sheet on a phone, not the centred desktop dialog (design review L4).
+      expect(await screen.findByRole('dialog', { name: 'Activity' })).toHaveClass('phone-sheet', 'phone-sheet-fit')
     })
   })
 
@@ -489,15 +502,14 @@ describe("the session's thread at /app/ask (review M1, L5)", () => {
     const user = userEvent.setup()
     sessionStorage.setItem('docbot-thread:owner-a', 'saved-thread')
     vi.mocked(getConversation).mockImplementation(async id => conversation(id))
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
     at('/app/ask')
     await screen.findByLabelText('Draft to edit')
     await user.click(screen.getByRole('button', { name: 'Conversation options' }))
     await user.click(screen.getByRole('button', { name: 'Delete' }))
-    expect(confirm).toHaveBeenCalledWith("Delete this conversation? This can't be undone.")
+    await user.click(within(await confirmBox()).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
     expect(deleteConversation).not.toHaveBeenCalled()
     expect(screen.getByLabelText('Draft to edit')).toBeInTheDocument()
-    confirm.mockRestore()
   })
 
   it('says so when the desktop Pin fails, leaving nothing unhandled', async () => {
@@ -521,7 +533,6 @@ describe("the session's thread at /app/ask (review M1, L5)", () => {
     const user = userEvent.setup()
     vi.mocked(getConversation).mockImplementation(async id => conversation(id))
     vi.mocked(renameConversation).mockRejectedValueOnce(new Error('offline'))
-    const ask = vi.spyOn(window, 'prompt').mockReturnValue('Bills this month')
     localStorage.setItem('token', token)
     render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <ToastProvider><AuthProvider><MemoryRouter initialEntries={['/app/ask/b']}>
@@ -531,16 +542,17 @@ describe("the session's thread at /app/ask (review M1, L5)", () => {
     await screen.findByLabelText('Draft to edit')
     await user.click(screen.getByRole('button', { name: 'Conversation options' }))
     await user.click(screen.getByRole('button', { name: 'Rename' }))
+    const rename = await screen.findByRole('dialog', { name: 'Rename conversation' })
+    expect(within(rename).getByRole('textbox', { name: 'Conversation title' })).toHaveValue('Conversation b')
+    await user.click(within(rename).getByRole('button', { name: 'Save' }))
     expect(await screen.findByText('Could not update the conversation.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Rename' })).toBeNull()
-    ask.mockRestore()
   })
 
   it('says so when the desktop Delete fails, as the phone sheet does', async () => {
     const user = userEvent.setup()
     vi.mocked(getConversation).mockImplementation(async id => conversation(id))
     vi.mocked(deleteConversation).mockRejectedValueOnce(new Error('offline'))
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
     localStorage.setItem('token', token)
     render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <ToastProvider><AuthProvider><MemoryRouter initialEntries={['/app/ask/b']}>
@@ -550,12 +562,12 @@ describe("the session's thread at /app/ask (review M1, L5)", () => {
     await screen.findByLabelText('Draft to edit')
     await user.click(screen.getByRole('button', { name: 'Conversation options' }))
     await user.click(screen.getByRole('button', { name: 'Delete' }))
+    await user.click(within(await confirmBox()).getByRole('button', { name: 'Delete' }))
     expect(await screen.findByText('Could not delete the conversation.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Pin conversation' })).toBeNull()
     // The server kept it, so the page keeps it too.
     expect(screen.getByLabelText('Draft to edit')).toBeInTheDocument()
     expect(screen.queryByText('Ask anything about your documents')).toBeNull()
-    confirm.mockRestore()
   })
 
   it('a thread opened at /app/ask/{id} becomes the one the DocBot menu reopens', async () => {
@@ -564,5 +576,133 @@ describe("the session's thread at /app/ask (review M1, L5)", () => {
     at('/app/ask/b')
     await screen.findByLabelText('Draft to edit')
     expect(sessionStorage.getItem('docbot-thread:owner-a')).toBe('b')
+  })
+})
+
+describe("DocBot's motion (plan PR 7, Revision 2)", () => {
+  const media = window.matchMedia
+  let reduce = false
+  beforeEach(() => {
+    reduce = false
+    window.matchMedia = vi.fn((query: string) => ({ matches: query.includes('reduced-motion') ? reduce : query.includes('min-width: 1024px') && !query.startsWith('not'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as unknown as typeof window.matchMedia
+  })
+  afterEach(() => { window.matchMedia = media })
+  function page(path = '/app/ask') {
+    return render(<QueryClientProvider client={new QueryClient()}>
+      <ToastProvider><AuthProvider><MemoryRouter initialEntries={[path]}><Routes>
+        <Route path="/app/ask" element={<AskAI />} />
+        <Route path="/app/ask/:conversationId" element={<AskAI />} />
+      </Routes></MemoryRouter></AuthProvider></ToastProvider>
+    </QueryClientProvider>)
+  }
+  function replyLater() {
+    let answer: (value: unknown) => void = () => {}
+    vi.mocked(createConversation).mockResolvedValue({ id: 'c-new', title: '', is_pinned: false, created_at: '2026-12-01T10:00:00', updated_at: '2026-12-01T10:00:00' })
+    vi.mocked(sendMessage).mockImplementation(() => new Promise(resolve => { answer = resolve }) as never)
+    return (content: string) => answer({ user_message: {}, assistant_message: { id: 'm1', conversation_id: 'c-new', role: 'assistant', content, sources: null, action: null, created_at: '2026-12-01T10:00:01' } })
+  }
+
+  it('slides and fades new messages in, shows three writing dots meanwhile, and leaves loaded history still', async () => {
+    const user = userEvent.setup()
+    vi.mocked(getConversation).mockImplementation(async id => conversation(id))
+    page('/app/ask/b')
+    const history = await screen.findByText('Draft a question about the amount due.')
+    expect(history.closest('.docbot-message-enter')).toBeNull()
+    const reply = replyLater()
+    vi.mocked(sendMessage).mockClear()
+    await user.type(screen.getByPlaceholderText('Message DocBot'), 'And the gas bill?{Enter}')
+    expect((await screen.findByText('And the gas bill?')).closest('.docbot-message-enter')).not.toBeNull()
+    const writing = screen.getByRole('status', { name: 'DocBot is writing' })
+    expect(writing.querySelectorAll('.docbot-dot')).toHaveLength(3)
+    expect(writing.querySelector('.animate-bounce')).toBeNull()
+    reply('The gas bill is due on Friday.')
+    expect((await screen.findByText('The gas bill is due on Friday.')).closest('.docbot-message-enter')).not.toBeNull()
+    expect(screen.queryByRole('status', { name: 'DocBot is writing' })).toBeNull()
+  })
+
+  it('puts the mascot before the writing dots, as before the reply, and says in text that DocBot is writing (design M5, review L4)', async () => {
+    const user = userEvent.setup()
+    replyLater()
+    page()
+    await user.type(await screen.findByPlaceholderText('Message DocBot'), 'Hello{Enter}')
+    const writing = await screen.findByRole('status', { name: 'DocBot is writing' })
+    expect(writing).toHaveTextContent('DocBot is writing')
+    expect(writing.parentElement!.querySelector('svg[aria-hidden="true"]')).not.toBeNull()
+  })
+
+  it("does not replay a new chat's first message when the address takes the conversation's id (review L6)", async () => {
+    const user = userEvent.setup()
+    // Signed out of the saved-thread path, so the page moves to /app/ask/{id} after the first message.
+    localStorage.removeItem('token')
+    const reply = replyLater()
+    function Where() { return <p data-testid="where">{useLocation().pathname}</p> }
+    render(<QueryClientProvider client={new QueryClient()}>
+      <ToastProvider><AuthProvider><MemoryRouter initialEntries={['/app/ask']}><Where/><Routes>
+        <Route path="/app/ask" element={<AskAI />} />
+        <Route path="/app/ask/:conversationId" element={<AskAI />} />
+      </Routes></MemoryRouter></AuthProvider></ToastProvider>
+    </QueryClientProvider>)
+    await user.type(await screen.findByPlaceholderText('Message DocBot'), 'Hello{Enter}')
+    const first = await screen.findByText('Hello')
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/app/ask/c-new'))
+    await waitFor(() => expect(sendMessage).toHaveBeenCalled())
+    reply('Hi.')
+    await screen.findByText('Hi.')
+    expect(screen.getByText('Hello')).toBe(first)
+  })
+
+  it('brings new messages in without motion under reduced motion', async () => {
+    reduce = true
+    const user = userEvent.setup()
+    const reply = replyLater()
+    page()
+    await user.type(await screen.findByPlaceholderText('Message DocBot'), 'Hello{Enter}')
+    expect((await screen.findByText('Hello')).closest('.docbot-message-enter')).toBeNull()
+    reply('Hi.')
+    expect((await screen.findByText('Hi.')).closest('.docbot-message-enter')).toBeNull()
+  })
+
+  it("keeps toasts clear of the desktop composer: --toast-bottom is the composer's height plus 16 px, removed on leaving (Revision 6)", async () => {
+    const original = globalThis.ResizeObserver
+    onTestFinished(() => { globalThis.ResizeObserver = original })
+    let report: () => void = () => {}
+    const observed: Element[] = []
+    globalThis.ResizeObserver = class {
+      constructor(callback: () => void) { report = callback }
+      observe(el: Element) { observed.push(el) }
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver
+    const { unmount } = page()
+    await screen.findByPlaceholderText('Message DocBot')
+    const bar = observed.find(el => el.classList.contains('docbot-composer-bar'))!
+    expect(bar).toBeTruthy()
+    // The distance from the viewport's bottom to the composer's top (Revision 7), 88 px here.
+    vi.spyOn(bar, 'getBoundingClientRect').mockReturnValue({ top: window.innerHeight - 88, height: 88 } as DOMRect)
+    act(() => report())
+    expect(document.documentElement.style.getPropertyValue('--toast-bottom')).toBe('104px')
+    unmount()
+    expect(document.documentElement.style.getPropertyValue('--toast-bottom')).toBe('')
+  })
+
+  it("on a phone sets --toast-bottom to the composer's top plus 12 px, above the bottom menu (Revision 7)", async () => {
+    const original = globalThis.ResizeObserver
+    onTestFinished(() => { globalThis.ResizeObserver = original })
+    let report: () => void = () => {}
+    const observed: Element[] = []
+    globalThis.ResizeObserver = class {
+      constructor(callback: () => void) { report = callback }
+      observe(el: Element) { observed.push(el) }
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver
+    window.matchMedia = vi.fn((query: string) => ({ matches: query.startsWith('not all and (min-width: 1024px)'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as unknown as typeof window.matchMedia
+    page()
+    await screen.findByPlaceholderText('Message DocBot')
+    const bar = observed.find(el => el.classList.contains('docbot-composer-bar'))!
+    // The composer sits on the 64 px bottom menu: its top is 64 + 80 px from the viewport's bottom.
+    vi.spyOn(bar, 'getBoundingClientRect').mockReturnValue({ top: window.innerHeight - 144, height: 80 } as DOMRect)
+    act(() => report())
+    expect(document.documentElement.style.getPropertyValue('--toast-bottom')).toBe('156px')
   })
 })

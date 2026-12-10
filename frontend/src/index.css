@@ -148,3 +148,58 @@
 /* Arriving in the app through the vault door: a 250 ms rise out of the chamber. backwards fill only, so no transform is left on the shell afterwards (it would trap fixed-position children). Reduced motion never gets the class. */
 .vault-entrance { animation: vaultEntrance 250ms cubic-bezier(.2, 0, 0, 1) backwards; }
 @keyframes vaultEntrance { from { opacity: 0; transform: scale(.97); } }
+
+/* Toasts (plan PR 7, Revisions 6 and 7): clear of DocBot's composer, and 12 px above the bottom menu on phones. */
+.toast-stack { position: fixed; z-index: 100; right: 24px; bottom: var(--toast-bottom, 24px); display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+@media not all and (min-width: 1024px) {
+  /* Above whichever is higher: the bottom menu, or DocBot's composer when its page sets --toast-bottom (Revision 7). */
+  .toast-stack { left: 16px; right: 16px; bottom: max(calc(var(--phone-tabbar-height, 0px) + 12px), var(--toast-bottom, 0px)); }
+  .toast-stack > * { width: 100%; max-width: 24rem; margin-inline: auto; min-width: 0; }
+}
+
+/* Phone fields at 16 px, so iOS Safari does not zoom in when one takes focus. Unlayered, so it wins over text-sm; fields
+   already larger (text-lg) keep their size. */
+@media not all and (min-width: 1024px) {
+  input:not([type='checkbox']):not([type='radio']):not(.text-lg), textarea, select { font-size: 16px; }
+}
+
+/* Focus fade (plan PR 7, Revision 7): the ring is drawn on ::after and fades in by opacity. Its outline follows the
+   control's corners at the same 2 px and 3 px offset, so it looks exactly like the instant outline it replaces.
+   Kept on the instant outline: fields (no ::after), controls that are already positioned (position: relative would
+   move them), phone links (their ::after is the 44 px touch area), controls that clip their own ::after (truncate and
+   overflow), the phone bars (their ring sits inside, below), and the landing page (its own focus styles). */
+@media (prefers-reduced-motion: no-preference) {
+  :where(a, button, summary, [role="button"], [role="tab"]):not([data-focus-ring], .absolute, .fixed, .sticky, .skip-link, .phone-sheet-close, .phone a[href], .phone-navbar *, .phone-tabbar *, .truncate, .overflow-hidden, .overflow-auto, .overflow-x-auto, .poster *):focus-visible { outline: none; position: relative; }
+  :where(a, button, summary, [role="button"], [role="tab"]):not([data-focus-ring], .absolute, .fixed, .sticky, .skip-link, .phone-sheet-close, .phone a[href], .phone-navbar *, .phone-tabbar *, .truncate, .overflow-hidden, .overflow-auto, .overflow-x-auto, .poster *):focus-visible::after {
+    content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+    outline: 2px solid var(--foreground); outline-offset: 3px;
+    animation: focus-ring-in var(--dur-fast) var(--ease-out-soft) both;
+  }
+  /* A 1 px border sits outside the padding box ::after fills, so the ring moves out by it. */
+  :where(a, button, summary, [role="button"], [role="tab"]).border:not([data-focus-ring], .absolute, .fixed, .sticky, .skip-link, .phone-sheet-close, .phone a[href], .phone-navbar *, .phone-tabbar *, .truncate, .overflow-hidden, .overflow-auto, .overflow-x-auto, .poster *):focus-visible::after { inset: -1px; }
+}
+@keyframes focus-ring-in { from { opacity: 0; } }
+/* Inside the phone bars the ring is drawn inside the control, clear of the screen edge and the bars' hairlines. */
+.phone .phone-navbar :focus-visible, .phone .phone-tabbar :focus-visible { outline-offset: -2px; }
+.phone .phone-tabbar .phone-tab:focus-visible { border-radius: 16px; }
+
+/* 7b motion (plan PR 7, Revision 2 table), on desktop too: transform and opacity only, from the motion tokens, and only
+   when the visitor has not asked for less motion (the global reduced-motion rule above stays the safety net). */
+.docbot-dot { width: 8px; height: 8px; border-radius: 9999px; background: var(--muted-foreground); }
+@media (prefers-reduced-motion: no-preference) {
+  .list-enter { animation: list-rise var(--dur-slow) var(--ease-out-soft) backwards; animation-delay: calc(var(--i, 0) * 30ms); }
+  .skeleton { animation: skeleton-pulse calc(var(--dur-slow) * 4) var(--ease-out-soft) infinite alternate; }
+  .docbot-message-enter { animation: message-in var(--dur-base) var(--ease-out-soft) backwards; }
+  .docbot-dot { animation: skeleton-pulse var(--dur-slow) var(--ease-out-soft) infinite alternate; }
+  .docbot-dot:nth-child(2) { animation-delay: var(--dur-fast); }
+  .docbot-dot:nth-child(3) { animation-delay: calc(var(--dur-fast) * 2); }
+  .vault-led-fade { animation: led-fade var(--dur-base) var(--ease-out-soft) backwards; }
+  .bell-badge-pop { animation: badge-pop var(--dur-slow) var(--ease-spring) backwards; }
+  .toast-enter { animation: toast-in var(--dur-slow) var(--ease-spring) backwards; }
+}
+@keyframes list-rise { from { opacity: 0; transform: translateY(12px); } }
+@keyframes skeleton-pulse { to { opacity: .5; } }
+@keyframes message-in { from { opacity: 0; transform: translateY(8px); } }
+@keyframes led-fade { from { opacity: 0; } }
+@keyframes badge-pop { from { transform: scale(.6); } }
+@keyframes toast-in { from { opacity: 0; transform: translateY(16px); } }

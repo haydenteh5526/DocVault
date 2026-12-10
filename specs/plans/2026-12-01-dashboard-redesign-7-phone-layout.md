@@ -1,6 +1,6 @@
 # Dashboard Redesign, PR 7: A Phone Layout That Keeps the Desktop Design
 
-**Status:** approved by the owner on 1 December 2026, with decisions M1–M6 as recommended. **Revision 1 (1 December):** light-mode tint, destructive and secondary colours that pass 4.5:1, and the tint on plain buttons only. **Revision 2 (1 December, owner-approved):** the phone keeps the desktop design and only its layout adapts, to a premium look, feel and motion standard. It replaces M3–M5, Revision 1 and every iOS-specific look in this plan; see "Revision 2" below, which governs where it and the original text differ. Split into PR 7a (Tasks 1–3) and PR 7b (Tasks 4–5) on 1 December. **Revision 3 (2 December, owner-approved):** the default status bar, and one visible title per phone screen; see "Revision 3" below. **Revision 4 (2 December, owner-approved):** one More button on DocBot's phone bar; see "Revision 4" below. **Revision 5 (2 December, owner-approved):** a confirmation before deleting a conversation, on phone and desktop, and sheets that fit their content; see "Revision 5" below. PR 7a is being built on `feature/dashboard-redesign-7a-phone-layout`. Shared diagnosis, decisions D1–D7 and global constraints: see `2026-11-22-dashboard-redesign-1-extraction.md`, section "Programme".
+**Status:** approved by the owner on 1 December 2026, with decisions M1–M6 as recommended. **Revision 1 (1 December):** light-mode tint, destructive and secondary colours that pass 4.5:1, and the tint on plain buttons only. **Revision 2 (1 December, owner-approved):** the phone keeps the desktop design and only its layout adapts, to a premium look, feel and motion standard. It replaces M3–M5, Revision 1 and every iOS-specific look in this plan; see "Revision 2" below, which governs where it and the original text differ. Split into PR 7a (Tasks 1–3) and PR 7b (Tasks 4–5) on 1 December. **Revision 3 (2 December, owner-approved):** the default status bar, and one visible title per phone screen; see "Revision 3" below. **Revision 4 (2 December, owner-approved):** one More button on DocBot's phone bar; see "Revision 4" below. **Revision 5 (2 December, owner-approved):** a confirmation before deleting a conversation, on phone and desktop, and sheets that fit their content; see "Revision 5" below. **Revision 6 (3 December, owner-approved):** where toasts sit on phones and beside DocBot's composer; see "Revision 6" below. **Revision 7 (5 December, owner-approved):** Settings and Profile fitted to phones, toasts above DocBot's phone composer, the focus fade built as a ring that fades in, and the document page's delete on the app's confirmation; see "Revision 7" below. PR 7a merged on 3 December as `7bb7acd` (PR #56, reviewed head `6cf6dc9`); PR 7b (Tasks 4–5, the 7b motion and Revisions 5–7) is being built. Shared diagnosis, decisions D1–D7 and global constraints: see `2026-11-22-dashboard-redesign-1-extraction.md`, section "Programme".
 
 **Issue:** `Part of #48`.
 
@@ -84,6 +84,35 @@ Motion rules:
   - Check 4 reads "the desktop colour tokens on phones in light and dark; reduced motion, reduced transparency and more contrast honoured".
   - Check 6 reads "desktop layout and look unchanged; desktop gains only the 7b motion".
   - New check 8: "motion follows the Revision 2 table, animates only transform and opacity, and stops under reduced motion (tests; recordings; Reviewer)".
+
+## Revision 7 (5 December): Settings and Profile on phones, toasts on DocBot's phone page, the focus fade
+
+From PR 7b's first review round (design H1, M6 and M8; code M2). It belongs to 7b. This section governs where it and the text above differ.
+
+**Files:** `pages/Settings.tsx`, `pages/Profile.tsx`, `components/Toast.tsx`, `pages/AskAI.tsx`, `pages/DocumentDetail.tsx`, their tests.
+
+- **Settings (below 1024 px).** Today the 224 px sidebar sits beside the content inside the 390 px sheet, so fields and the email run off the edge.
+  - The sidebar is replaced by a segmented row of the same three sections ("General", "Household", "Account") at the top of the sheet: full width, 44 px tall, each item `role="tab"` inside `role="tablist"`, with the active one on the desktop's active-nav fill. The "Settings" eyebrow label goes; the sheet's own title says it.
+  - The content is one column with 16 px edges (`p-4`), and labels sit above their fields. No content changes.
+  - From 1024 px the sidebar layout stays exactly as today.
+- **Profile (below 640 px).** The avatar and stat-icon chips get `shrink-0`. The header stacks: the avatar above the name and email, left-aligned. The three stats stay in three columns, without their icons, with the label under the number. The rest is unchanged.
+- **Toasts on DocBot's phone page (amends Revision 6).** DocBot's page sets `--toast-bottom` at every width, to the distance from the viewport's bottom to the composer's top, plus 12 px on phones and 16 px on desktop. On phones the stack's bottom becomes `max(calc(var(--phone-tabbar-height) + 12px), var(--toast-bottom, 0px))`, so a toast sits above whichever is higher, the bottom menu or the composer. Desktop reads `var(--toast-bottom, 24px)` as before.
+- **Focus outlines fade in (owner's choice, 5 December).** The "Focus" row of the Revision 2 motion table stands. Under `prefers-reduced-motion: no-preference`, the focus ring is drawn on a `::after` of the focused control and fades in by opacity over `--dur-fast` on `--ease-out-soft`. It looks exactly like today's ring: 2 px, `var(--foreground)`, 3 px offset. Controls that already use `::after`, or whose parent clips with `overflow: hidden`, keep today's instant outline; the PR lists them. Under reduced motion, and wherever the pseudo-element can't apply, today's outline shows at once. Focus moves exactly as it does today, so only the ring's look changes.
+- **Deleting from a document's page** uses the app's own confirmation (the `useConfirm` 7b adds) instead of `window.confirm`, with the existing copy "Are you sure you want to delete this document?" and a destructive "Delete". This puts every delete in the app on one pattern. Recent chats' row menu staying a dropdown on phones is left as is.
+- [ ] **Tests first:** at 390 px Settings shows a three-item tablist and no element wider than the viewport, and switching tabs shows each section; at 1366 px the sidebar is unchanged. Profile's avatar is 80 × 80 at 390 px. On DocBot's page at 390 px the toast stack's bottom is at least the composer's top edge plus 12 px from the viewport's bottom. Deleting from a document's page opens the app's confirmation, and cancelling keeps the document. The focus ring's fade animates only opacity, sits inside the reduced-motion query, and has a recording with a frame strip of Tab moving through the bottom menu and a form.
+- [ ] Commit: `Fit Settings and Profile to phones and keep toasts above DocBot's composer`
+
+## Revision 6 (3 December): where toasts sit
+
+From PR 7a's design review. It belongs to 7b and lands with the toast motion in the Revision 2 table ("Bell and toasts"). This section governs where it and the text above differ.
+
+**Files:** `components/Toast.tsx`, `pages/AskAI.tsx`, `Toast.test.tsx`.
+
+- Today the stack is `fixed bottom-6 right-6` with `min-w-[280px]` at every width. On phones it covers the bottom menu, and on DocBot's desktop page it overlaps the composer by about 6 px near Send.
+- **Phones (below 1024 px):** the stack sits 12 px above the bottom menu (`bottom: calc(var(--phone-tabbar-height) + 12px)`), centred, with 16 px side margins (`left: 16px; right: 16px`, items `max-width: 24rem; margin-inline: auto`). `min-w-[280px]` goes.
+- **Desktop:** the stack keeps `right: 24px` and reads `bottom: var(--toast-bottom, 24px)`. DocBot's page sets `--toast-bottom` on `document.documentElement` to the composer's height plus 16 px (a `ResizeObserver` on the composer, removed on unmount), so a toast never covers the composer or Send.
+- [ ] **Tests first:** at 390 px the stack's bottom is the tab bar height plus 12 px and it has no `min-width`; on DocBot's page at 1366 px, `--toast-bottom` equals the composer's height plus 16 px and is removed after leaving the page.
+- [ ] Commit: `Keep toasts clear of the bottom menu and DocBot's composer`
 
 ## Revision 5 (2 December): confirm before deleting a conversation, and sheets that fit their content
 

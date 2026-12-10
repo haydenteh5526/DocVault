@@ -14,3 +14,11 @@ export function useMediaQuery(query: string): boolean {
   }, [query, supported])
   return matches
 }
+
+/** Below 1024 px: the phone layout, chosen by width only (plan PR 7, M6). */
+export const PHONE = 'not all and (min-width: 1024px)'
+
+/** True on the phone layout. */
+export function usePhone(): boolean {
+  return useMediaQuery(PHONE)
+}

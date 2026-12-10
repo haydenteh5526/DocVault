@@ -3,7 +3,8 @@
  * AppShell sets .phone on its root. Colours, type and surfaces are the app's own tokens; only fit and motion live here.
  * Reduced transparency needs no rule: every phone surface is opaque and nothing is blurred; the sheet's dim is a plain scrim.
  */
-.phone {
+/* Also on the root while the phone shell shows, so the toasts (outside the shell) can sit above the bottom menu. */
+:root:has(.phone), .phone {
   --phone-navbar-height: calc(48px + env(safe-area-inset-top));
   --phone-tabbar-height: calc(56px + env(safe-area-inset-bottom));
 }
@@ -22,9 +23,9 @@
 .phone .press { transition: transform var(--dur-fast) var(--ease-spring); }
 .phone .press:active { transform: scale(.98); transition-timing-function: var(--ease-out-soft); }
 
-/* The compact top bar. */
+/* The compact top bar. Above the tab bar (30), so a sheet opened from it, such as notifications, covers the bottom menu. */
 .phone .phone-navbar {
-  position: relative; z-index: 20; flex-shrink: 0; display: flex; align-items: center; gap: 4px;
+  position: relative; z-index: 40; flex-shrink: 0; display: flex; align-items: center; gap: 4px;
   height: var(--phone-navbar-height);
   padding: env(safe-area-inset-top) max(8px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
 }
@@ -99,6 +100,13 @@
 /* A closing sheet takes no more taps. */
 .phone .phone-sheet[data-leaving], .phone .phone-sheet-dim[data-leaving] { pointer-events: none; }
 .phone .phone-grabber-zone { display: flex; flex-shrink: 0; justify-content: center; padding: 8px 0 12px; touch-action: none; cursor: grab; }
+/* In the Activity sheet, section headers are the small muted labels the notifications sheet uses, below the title (design review L4). */
+.phone .phone-sheet .docbot-activity h2 { font-size: .75rem; font-weight: 600; color: var(--muted-foreground); margin-bottom: .5rem; }
+.phone .phone-grabber-zone-tall { height: 48px; padding-bottom: 0; }
+.phone .phone-sheet-close {
+  position: absolute; top: 2px; right: 6px; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center;
+  border-radius: 9999px; color: var(--muted-foreground);
+}
 .phone .phone-grabber { width: 36px; height: 5px; border-radius: 3px; background: var(--muted-foreground); opacity: .4; }
 .phone .phone-sheet-body {
   flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 28px;

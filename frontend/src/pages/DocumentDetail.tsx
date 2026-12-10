@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useState, useRef } from 'react'
+import { ASSISTANT_NAME } from '@/lib/assistant'
+import { useConfirm } from '@/components/ConfirmDialog'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useParams, useNavigate, useLocation } from 'react-router-dom'
 import { ArrowLeft, FileText, Info, Eye, MessageSquare, Send, Bot, Check, Share2, X, Plus, Tag as TagIcon, Loader2, FolderOpen, Download, Star, Trash2, User, Sparkles, AlertTriangle, BookOpen, Zap, Hash, ChevronLeft, ChevronRight } from 'lucide-react'
 import Markdown from 'react-markdown'
 import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent } from '@/components/ui/card'
 import { getDocument, askQuestion, shareDocument, findSimilarDocuments, getTags, createTag, addTagToDocument, removeTagFromDocument, deleteDocument, toggleFavourite, listConversations, createConversation, getConversation, sendMessage as sendConversationMessage, type Document, type Tag, type SimilarDocument } from '@/lib/api'
@@ -42,6 +45,8 @@ export default function DocumentDetail() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  // Every delete in the app asks with the app's own confirmation (Revision 7).
+  const [confirm, confirmDialog] = useConfirm()
   const docQuery = useQuery({
     queryKey: ['document', id],
     enabled: !!id,
@@ -112,10 +117,11 @@ export default function DocumentDetail() {
 
   if (!doc) {
     return (
-      <div className="p-8 max-w-5xl mx-auto">
-        <div className="h-8 w-64 bg-muted rounded animate-pulse mb-6" />
-        <div className="h-10 w-80 bg-muted rounded animate-pulse mb-6" />
-        <div className="h-[70vh] bg-muted rounded-xl animate-pulse" />
+      <div role="status" className="p-8 max-w-5xl mx-auto">
+        <span className="sr-only">Loading the document…</span>
+        <Skeleton className="h-8 w-64 max-w-full mb-6" />
+        <Skeleton className="h-10 w-80 max-w-full mb-6" />
+        <Skeleton className="h-[70vh] rounded-xl" />
       </div>
     )
   }
@@ -141,7 +147,7 @@ export default function DocumentDetail() {
   }
 
   async function handleDelete() {
-    if (!doc || !window.confirm('Are you sure you want to delete this document?')) return
+    if (!doc || !(await confirm('Are you sure you want to delete this document?', 'Delete'))) return
     try {
       await deleteDocument(doc.id)
       toast('Document deleted', 'success')
@@ -451,6 +457,7 @@ export default function DocumentDetail() {
         </div>
       </div>
 
+      {confirmDialog}
     </div>
   )
 }
@@ -617,8 +624,9 @@ function RelatedDocuments({ documentId }: { documentId: string }) {
   if (loading) return (
     <Card className="mt-4">
       <CardContent className="p-5">
-        <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Loader2 size={14} className="animate-spin" /> Finding related documents...
+        <div role="status" className="space-y-2">
+          <span className="sr-only">Finding related documents...</span>
+          <Skeleton className="h-4 w-1/2" /><Skeleton className="h-4 w-2/5" />
         </div>
       </CardContent>
     </Card>
@@ -951,12 +959,9 @@ function DocumentChat({ documentId, documentTitle, initialQuestion }: { document
               <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center">
                 <Bot size={14} className="text-primary-foreground" />
               </div>
-              <div className="bg-card border border-border rounded-2xl rounded-bl-md px-5 py-3.5 shadow-sm">
-                <div className="flex gap-1.5 items-center">
-                  <div className="w-2 h-2 bg-primary/40 rounded-full animate-bounce" />
-                  <div className="w-2 h-2 bg-primary/40 rounded-full animate-bounce [animation-delay:0.15s]" />
-                  <div className="w-2 h-2 bg-primary/40 rounded-full animate-bounce [animation-delay:0.3s]" />
-                </div>
+              <div role="status" aria-label={`${ASSISTANT_NAME} is writing`} className="flex items-center gap-1.5 bg-card border border-border rounded-2xl rounded-bl-md px-5 py-4 shadow-sm">
+                <span className="sr-only">{ASSISTANT_NAME} is writing</span>
+                <span className="docbot-dot" /><span className="docbot-dot" /><span className="docbot-dot" />
               </div>
             </div>
           )}

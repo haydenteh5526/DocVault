@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode, type PointerEvent } from 'react'
+import { X } from 'lucide-react'
 import { useFocusTrap } from '@/lib/useFocusTrap'
 import { useReducedMotion } from '@/lib/useReducedMotion'
+import { closeSheet, openSheet } from './sheetStack'
 
 /** Matches --dur-base, the exit. */
 const EXIT_MS = 200
@@ -16,14 +18,17 @@ function resist(dy: number) { return dy >= 0 ? dy : -24 * (1 - 1 / (1 - dy / 80)
 /**
  * A bottom sheet on the desktop's popover surface. Closes on the dim, Escape, a drag past a quarter of its
  * height or a downward flick, or the browser's back: opening pushes a history entry, so Android's back
- * button closes the sheet first (M6). Keep it mounted and drive `open`, so the entry is pushed once.
+ * button closes the sheet first (M6). Escape and back reach only the top sheet (`sheetStack`).
+ * Keep it mounted and drive `open`, so the entry is pushed once.
  */
-export function Sheet({ open, onClose, label, detent = 'medium', className = '', children }: {
+export function Sheet({ open, onClose, label, detent = 'medium', closeButton = detent === 'large', className = '', children }: {
   open: boolean
   onClose: () => void
   label: string
   /** 'fit' sizes to its content, capped at the medium height, and scrolls past it (Revision 5). */
   detent?: 'fit' | 'medium' | 'large'
+  /** A 44 px Close button at the top right; on by default for large sheets, which leave little dim to tap (design review M1). */
+  closeButton?: boolean
   className?: string
   children: ReactNode
 }) {
@@ -46,18 +51,9 @@ export function Sheet({ open, onClose, label, detent = 'medium', className = '',
 
   useEffect(() => {
     if (!open) return
-    window.history.pushState({ ...window.history.state, sheet: true }, '')
-    let popped = false
-    const onPop = () => { popped = true; close.current() }
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); close.current() } }
-    window.addEventListener('popstate', onPop)
-    document.addEventListener('keydown', onKey)
-    return () => {
-      window.removeEventListener('popstate', onPop)
-      document.removeEventListener('keydown', onKey)
-      // Closed some other way: take back the entry, unless a navigation from the sheet already replaced it.
-      if (!popped && window.history.state?.sheet) window.history.back()
-    }
+    // The shared stack owns Escape and the history entry, so only the top sheet closes (7b notes on Revisions 3 and 4).
+    const entry = openSheet(() => close.current())
+    return () => closeSheet(entry)
   }, [open])
 
   if (!open && !leaving) return null
@@ -94,11 +90,13 @@ export function Sheet({ open, onClose, label, detent = 'medium', className = '',
       data-dragging={offset !== null && !leaving ? true : undefined}
       className={`phone-sheet phone-sheet-${detent} border-t bg-popover text-popover-foreground ${className}`}
       style={offset !== null ? { transform: `translateY(${offset}px)` } : undefined}>
-      <div className="phone-grabber-zone" onPointerDown={down} onPointerMove={move} onPointerUp={up}
+      <div className={'phone-grabber-zone' + (closeButton ? ' phone-grabber-zone-tall' : '')} onPointerDown={down} onPointerMove={move} onPointerUp={up}
         onPointerCancel={() => { drag.current = null; setOffset(null) }}>
         <span className="phone-grabber"/>
       </div>
       <div className="phone-sheet-body">{children}</div>
+      {/* After the content, so the focus trap starts on the sheet's own first control; it sits at the top right by position. */}
+      {closeButton && <button type="button" className="phone-sheet-close press" aria-label="Close" onClick={onClose}><X size={18}/></button>}
     </div>
   </div>
 }

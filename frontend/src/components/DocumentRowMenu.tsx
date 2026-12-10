@@ -12,6 +12,8 @@ import {
 import { useTransitionNavigate } from '@/lib/useTransitionNavigate'
 import { refreshDocumentDetails, type Document } from '@/lib/api'
 import { useToast } from '@/components/Toast'
+import { usePhone } from '@/lib/useMediaQuery'
+import { ActionSheet, type SheetAction } from '@/components/phone/ActionSheet'
 
 /** The one menu on a document row or card: Open, Preview, Rename, Star, Read details again and Delete. */
 export function DocumentRowMenu({ doc, onPreview, onRename, onToggleFavourite, onDelete }: {
@@ -51,13 +53,28 @@ export function DocumentRowMenu({ doc, onPreview, onRename, onToggleFavourite, o
     renaming.current = true
     onRename()
   }
+  const phone = usePhone()
+  const [sheetOpen, setSheetOpen] = useState(false)
+  const trigger = <Button variant="ghost" size="icon" className="pointer-coarse:size-11" aria-label={'Actions for ' + doc.title}
+    aria-haspopup={phone ? 'dialog' : undefined} onClick={phone ? () => setSheetOpen(true) : undefined}>
+    <MoreHorizontal size={18} aria-hidden="true" />
+  </Button>
+  // On a phone the same actions, in the same order, as an action sheet (plan PR 7, Task 4). Each runs once the
+  // sheet has closed, so Rename's field takes focus after the sheet has handed it back to this button.
+  if (phone) {
+    const actions: SheetAction[] = [
+      { label: 'Open', onSelect: () => goTo('/app/documents/' + doc.id) },
+      { label: 'Preview', onSelect: onPreview },
+      { label: 'Rename', onSelect: () => { onRename(); requestAnimationFrame(() => document.getElementById('rename-' + doc.id)?.focus()) } },
+      { label: doc.is_favourite ? 'Remove star' : 'Star', onSelect: onToggleFavourite },
+      ...(doc.processing_status === 'complete' ? [{ label: reading ? 'Reading details…' : 'Read details again', disabled: reading, onSelect: () => void readAgain() }] : []),
+      { label: 'Delete', destructive: true, onSelect: onDelete },
+    ]
+    return <>{trigger}<ActionSheet open={sheetOpen} onClose={() => setSheetOpen(false)} title={doc.title} actions={actions}/></>
+  }
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" className="pointer-coarse:size-11" aria-label={'Actions for ' + doc.title}>
-          <MoreHorizontal size={18} aria-hidden="true" />
-        </Button>
-      </DropdownMenuTrigger>
+      <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
       <DropdownMenuContent
         align="end"
         onCloseAutoFocus={event => {

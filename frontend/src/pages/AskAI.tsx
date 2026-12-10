@@ -17,6 +17,9 @@ import { setDocBotWorking } from '@/lib/docbotWorking'
 import { Sheet } from '@/components/phone/Sheet'
 import { useToast } from '@/components/Toast'
 import { Row, Section } from '@/components/phone/GroupedList'
+import { afterSheetCloses } from '@/components/phone/sheetStack'
+import { useConfirm, useTextPrompt } from '@/components/ConfirmDialog'
+import { useReducedMotion } from '@/lib/useReducedMotion'
 import Markdown from 'react-markdown'
 import { Button } from '@/components/ui/button'
 import { AssistantActionCard } from '@/components/AssistantAction'
@@ -60,6 +63,12 @@ export default function AskAI() {
     conversationId || (homeKey && !skipRestore.current && sessionStorage.getItem(homeKey)) ? 'loading' : 'ready')
   const [input, setInput] = useState('')
   const [messages, setMessages] = useState<Message[]>([])
+  // Messages from this index on arrived while the page was open, so they slide in; loaded history stays still.
+  const [liveFrom, setLiveFrom] = useState(0)
+  // Names the thread in the message keys. It changes only when another thread is shown, not when a new chat takes its
+  // id from the server, so the first message does not remount and replay its entrance (review L6).
+  const [thread, setThread] = useState(conversationId ?? 'new')
+  const still = useReducedMotion()
   const [loading, setLoading] = useState(false)
   // The phone top bar says "Working" while a reply is written, as the header does on desktop.
   useEffect(() => { setDocBotWorking(loading) }, [loading])
@@ -96,6 +105,8 @@ export default function AskAI() {
           setHistoryStatus('ready')
           setIsPinned(data.is_pinned)
           setConversationTitle(data.title || '')
+          setLiveFrom(data.messages.length)
+          setThread(id)
           setMessages(
             data.messages.map(m => ({
               role: m.role as 'user' | 'assistant',
@@ -119,6 +130,8 @@ export default function AskAI() {
       setHistoryStatus('ready')
       // New chat — reset state
       setActiveConversationId(null)
+      setLiveFrom(0)
+      setThread('new')
       setMessages([])
     }
     return () => { current = false }
@@ -221,21 +234,26 @@ export default function AskAI() {
     await togglePinConversation(activeConversationId, newPinned)
     setIsPinned(newPinned)
   }
+  // The app's own dialogs in place of window.prompt and window.confirm (Revision 5).
+  const [askText, renameDialog] = useTextPrompt()
+  const [confirm, confirmDialog] = useConfirm()
   async function renameCurrent() {
     if (!activeConversationId) return
-    const newTitle = prompt('Rename conversation:', conversationTitle)
-    if (newTitle && newTitle.trim()) {
-      await renameConversation(activeConversationId, newTitle.trim())
-      setConversationTitle(newTitle.trim())
+    const newTitle = await askText({ title: 'Rename conversation', label: 'Conversation title', value: conversationTitle, submitLabel: 'Save' })
+    if (newTitle) {
+      await renameConversation(activeConversationId, newTitle)
+      setConversationTitle(newTitle)
     }
   }
   async function deleteCurrent() {
     if (!activeConversationId) return
-    if (!window.confirm(CONFIRM_DELETE_CONVERSATION)) return
+    if (!(await confirm(CONFIRM_DELETE_CONVERSATION, 'Delete'))) return
     await deleteConversation(activeConversationId)
     if (homeKey) sessionStorage.removeItem(homeKey)
     // /app and /app/ask keep their URL, so reset the page here rather than relying on a navigation (review M1).
     setActiveConversationId(null)
+    setLiveFrom(0)
+    setThread('new')
     setMessages([])
     setConversationTitle('')
     setIsPinned(false)
@@ -247,27 +265,33 @@ export default function AskAI() {
   const fromSheet = (run: () => Promise<void>) => async () => {
     try { await run() } catch { toast('Could not update the conversation.', 'error') } finally { setMoreOpen(false) }
   }
-  // Delete closes the sheet first and waits for it to take back its history entry, so the navigation that follows
-  // replaces the deleted conversation's own entry and Back can never land on it.
-  const deleting = useRef(false)
-  const deleteFromSheet = () => new Promise<void>(resolve => {
-    // A second tap while the sheet closes does nothing, so the owner is asked once and one delete is sent.
-    if (deleting.current) { resolve(); return }
-    deleting.current = true
-    let done = false
-    const go = () => {
-      if (done) return
-      done = true
-      window.removeEventListener('popstate', go)
-      clearTimeout(timer)
-      deleteCurrent()
-        .catch(() => toast('Could not delete the conversation.', 'error'))
-        .finally(() => { deleting.current = false; resolve() })
-    }
-    window.addEventListener('popstate', go)
-    const timer = setTimeout(go, 400)
+  // A row that opens something else (a question, Activity) closes the sheet first and waits for it to give back its
+  // history entry, so the next sheet's entry, or the navigation after a delete, is never undone by it.
+  const thenFromSheet = (run: () => Promise<void> | void, failure = 'Could not update the conversation.') => () => {
+    void afterSheetCloses().then(run).catch(() => toast(failure, 'error'))
     setMoreOpen(false)
-  })
+  }
+  // A second tap while the sheet closes does nothing, so the owner is asked once and one delete is sent.
+  const deleting = useRef(false)
+  const deleteFromSheet = () => {
+    if (deleting.current) return
+    deleting.current = true
+    thenFromSheet(() => deleteCurrent().finally(() => { deleting.current = false }), 'Could not delete the conversation.')()
+  }
+  // Toasts on desktop sit above the composer, never over it or Send (Revision 6).
+  const composerBar = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const bar = composerBar.current
+    if (!bar || typeof ResizeObserver === 'undefined') return
+    const root = document.documentElement
+    // From the viewport's bottom to the composer's top, plus 12 px on phones and 16 px on desktop (Revisions 6 and 7).
+    const place = () => root.style.setProperty('--toast-bottom', `${Math.round(window.innerHeight - bar.getBoundingClientRect().top) + (phone ? 12 : 16)}px`)
+    const observer = new ResizeObserver(place)
+    observer.observe(bar)
+    window.addEventListener('resize', place)
+    place()
+    return () => { observer.disconnect(); window.removeEventListener('resize', place); root.style.removeProperty('--toast-bottom') }
+  }, [phone])
   const hasConversation = !!activeConversationId && messages.length > 0
   const activityExpanded = wide && hasActivity ? !hideRail : activityOpen
   const toggleActivity = () => wide && hasActivity ? setHideRail(!hideRail) : setActivityOpen(true)
@@ -311,8 +335,10 @@ export default function AskAI() {
                   {isPinned ? 'Unpin' : 'Pin conversation'}
                 </button>
                 <button
-                  onClick={async () => {
-                    try { await renameCurrent() } catch { toast('Could not update the conversation.', 'error') } finally { setChatMenuOpen(false) }
+                  onClick={() => {
+                    // The menu closes first; the rename dialog then asks (Revision 5).
+                    setChatMenuOpen(false)
+                    renameCurrent().catch(() => toast('Could not update the conversation.', 'error'))
                   }}
                   className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-foreground/80 hover:bg-accent/50 transition-colors"
                 >
@@ -321,8 +347,9 @@ export default function AskAI() {
                 </button>
                 <div className="border-t border-border/30" />
                 <button
-                  onClick={async () => {
-                    try { await deleteCurrent() } catch { toast('Could not delete the conversation.', 'error') } finally { setChatMenuOpen(false) }
+                  onClick={() => {
+                    setChatMenuOpen(false)
+                    deleteCurrent().catch(() => toast('Could not delete the conversation.', 'error'))
                   }}
                   className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-destructive hover:bg-destructive/10 transition-colors"
                 >
@@ -357,7 +384,7 @@ export default function AskAI() {
         {/* Message bubbles */}
         {messages.map((msg, i) => (
           // Keyed by conversation as well as position, so a card's edits never carry into another conversation.
-          <div key={`${conversationId ?? 'new'}:${i}`} className={`flex gap-3 ${msg.role === 'user' ? 'justify-end' : ''}`}>
+          <div key={`${thread}:${i}`} className={`flex gap-3 ${msg.role === 'user' ? 'justify-end' : ''}${i >= liveFrom && !still ? ' docbot-message-enter' : ''}`}>
             {msg.role === 'assistant' && <span className="max-lg:hidden"><DocBotMark size={20}/></span>}
             {/* On a phone DocBot's replies use the full width between the 16 px edges. */}
             <div className={`min-w-0 break-words ${msg.role === 'assistant' ? 'max-w-[85%] max-lg:max-w-full max-lg:flex-1' : 'max-w-[85%]'}`}>
@@ -395,15 +422,14 @@ export default function AskAI() {
           </div>
         ))}
 
-        {/* Typing indicator */}
+        {/* Writing: three dots that pulse in turn (still under reduced motion), announced once by the hidden text. The mascot
+            sits where the reply's will, so the reply does not shift sideways when it replaces the dots (design review M5). */}
         {loading && (
-          <div className="flex gap-3">
-            <div className="bg-card border border-border rounded-lg px-5 py-3.5">
-              <div className="flex gap-1.5 items-center">
-                <div className="w-2 h-2 bg-primary/40 rounded-full animate-bounce" />
-                <div className="w-2 h-2 bg-primary/40 rounded-full animate-bounce [animation-delay:0.15s]" />
-                <div className="w-2 h-2 bg-primary/40 rounded-full animate-bounce [animation-delay:0.3s]" />
-              </div>
+          <div className={`flex gap-3${still ? '' : ' docbot-message-enter'}`}>
+            <span className="max-lg:hidden"><DocBotMark size={20}/></span>
+            <div role="status" aria-label={`${ASSISTANT_NAME} is writing`} className="flex items-center gap-1.5 rounded-lg border border-border bg-card px-5 py-4">
+              <span className="sr-only">{ASSISTANT_NAME} is writing</span>
+              <span className="docbot-dot"/><span className="docbot-dot"/><span className="docbot-dot"/>
             </div>
           </div>
         )}
@@ -412,7 +438,7 @@ export default function AskAI() {
       </div>
 
       {/* Floating input bar */}
-      <div className="shrink-0 px-4 sm:px-8 py-4">
+      <div ref={composerBar} className="docbot-composer-bar shrink-0 px-4 sm:px-8 py-4">
         <form onSubmit={handleSubmit} className="max-w-3xl mx-auto">
           {/* Chat first on a phone: ideas above the composer while the thread is empty. They only fill the field. */}
           {messages.length === 0 && historyStatus === 'ready' && <div className="-mx-4 mb-3 flex gap-2 overflow-x-auto px-4 lg:hidden" aria-label="Suggestions" role="group">
@@ -452,19 +478,25 @@ export default function AskAI() {
     {phone && <Sheet open={moreOpen} onClose={() => setMoreOpen(false)} label="More" detent="fit">
       {hasConversation && <Section header="This conversation">
         <Row icon={Pin} title={isPinned ? 'Unpin' : 'Pin conversation'} onSelect={fromSheet(pinCurrent)}/>
-        <Row icon={Pencil} title="Rename" onSelect={fromSheet(renameCurrent)}/>
+        <Row icon={Pencil} title="Rename" onSelect={thenFromSheet(renameCurrent)}/>
         <Row icon={Trash2} title="Delete" destructive onSelect={deleteFromSheet}/>
       </Section>}
       <Section header={ASSISTANT_NAME}>
-        <Row icon={ActivityIcon} title="Activity" onSelect={() => { setMoreOpen(false); toggleActivity() }}/>
+        <Row icon={ActivityIcon} title="Activity" onSelect={thenFromSheet(toggleActivity)}/>
         {/* The new page replaces the sheet's history entry, so back returns to DocBot. */}
         <Row icon={History} title="Recent chats" accessory="chevron" onSelect={() => { navigate('/app/chats', { replace: true }); setMoreOpen(false) }}/>
       </Section>
     </Sheet>}
-    <Dialog open={activityOpen} onOpenChange={setActivityOpen}><DialogPortal><DialogOverlay className="fixed inset-0 z-40 bg-black/60"/><DialogContent aria-describedby={undefined} className="fixed inset-x-3 top-[12%] z-50 mx-auto max-h-[75dvh] max-w-md overflow-auto rounded-2xl border bg-card p-5">
+    {/* On a phone Activity is a sheet like the rest of the bar's menus (design review L4); desktop keeps its dialog. */}
+    {phone ? <Sheet open={activityOpen} onClose={() => setActivityOpen(false)} label="Activity" detent="fit">
+      <div className="px-4"><p className="mb-4 font-semibold tracking-tight">Activity</p>
+        {hasActivity ? <DocBotActivity activity={activity}/> : <p className="text-sm text-muted-foreground">{activity.status}</p>}</div>
+    </Sheet>
+    : <Dialog open={activityOpen} onOpenChange={setActivityOpen}><DialogPortal><DialogOverlay className="fixed inset-0 z-40 bg-black/60"/><DialogContent aria-describedby={undefined} className="fixed inset-x-3 top-[12%] z-50 mx-auto max-h-[75dvh] max-w-md overflow-auto rounded-2xl border bg-card p-5">
       <div className="mb-4 flex justify-between"><DialogTitle>Activity</DialogTitle><DialogClose>Close</DialogClose></div>
       {hasActivity ? <DocBotActivity activity={activity}/> : <p>{activity.status}</p>}
-    </DialogContent></DialogPortal></Dialog>
+    </DialogContent></DialogPortal></Dialog>}
+    {renameDialog}{confirmDialog}
     </div>
   )
 }

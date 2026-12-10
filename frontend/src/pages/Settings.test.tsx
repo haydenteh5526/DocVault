@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import '@testing-library/jest-dom/vitest'
-import { render, screen, cleanup, waitFor } from '@testing-library/react'
+import { render, screen, cleanup, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -11,6 +11,7 @@ import {
   confirm2FA,
   getHouseholdPreferences,
   getHousemates,
+  getProfile,
   removeHousemate,
   saveHouseholdPreferences,
   setup2FA,
@@ -293,5 +294,91 @@ describe('household settings', () => {
 
     expect(await screen.findByText('Could not load your household settings.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
+  })
+})
+
+describe('Settings on a phone (plan PR 7, Revision 7)', () => {
+  const media = window.matchMedia
+  function width(phone: boolean) {
+    window.matchMedia = vi.fn((query: string) => ({ matches: query.startsWith('not all and (min-width: 1024px)') ? phone : false, media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as unknown as typeof window.matchMedia
+  }
+  beforeEach(() => {
+    vi.mocked(getProfile).mockResolvedValue({ email: 'owner@example.com', display_name: 'Owner', created_at: '2026-01-01T00:00:00' } as never)
+    vi.mocked(getHouseholdPreferences).mockResolvedValue({ reminder_days_before: 3, default_split_rule: 'equal', home_label: null } as never)
+    vi.mocked(getHousemates).mockResolvedValue([])
+  })
+  afterEach(() => { cleanup(); vi.clearAllMocks(); window.matchMedia = media })
+
+  function renderSettings() {
+    return render(<QueryClientProvider client={new QueryClient()}><ToastProvider><MemoryRouter><Settings /></MemoryRouter></ToastProvider></QueryClientProvider>)
+  }
+
+  it('shows the three sections as a tab row over one column, and each tab shows its section', async () => {
+    width(true)
+    renderSettings()
+    const tabs = within(screen.getByRole('tablist', { name: 'Settings sections' })).getAllByRole('tab')
+    expect(tabs.map(t => t.textContent)).toEqual(['General', 'Household', 'Account'])
+    expect(tabs[0]).toHaveAttribute('aria-selected', 'true')
+    // The sheet shows its title, as Notifications does; the section heading stays for screen readers only (PR 7b design review round 2).
+    expect(screen.getByText('Settings', { selector: 'p' })).toBeVisible()
+    expect(screen.getByRole('heading', { name: 'General' })).toHaveClass('max-lg:sr-only')
+    await userEvent.click(tabs[1])
+    expect(tabs[1]).toHaveAttribute('aria-selected', 'true')
+    expect(await screen.findByRole('heading', { name: 'Household' })).toBeInTheDocument()
+    await userEvent.click(tabs[2])
+    expect(screen.getByRole('tabpanel')).toHaveAccessibleName('Account')
+  })
+
+  it('moves between tabs with the arrow keys, Home and End, with one tab in the Tab order', async () => {
+    width(true)
+    renderSettings()
+    const tabs = within(screen.getByRole('tablist', { name: 'Settings sections' })).getAllByRole('tab')
+    expect(tabs.map(t => t.tabIndex)).toEqual([0, -1, -1])
+    // The selected tab stands out from the track by fill and edge, not by text colour alone (design review round 3).
+    expect(tabs[0]).toHaveClass('bg-background', 'shadow-sm', 'ring-1', 'ring-border')
+    expect(tabs[1]).not.toHaveClass('bg-background')
+    tabs[0].focus()
+    await userEvent.keyboard('{ArrowRight}')
+    expect(tabs[1]).toHaveFocus()
+    expect(tabs[1]).toHaveAttribute('aria-selected', 'true')
+    expect(tabs.map(t => t.tabIndex)).toEqual([-1, 0, -1])
+    await userEvent.keyboard('{End}')
+    expect(tabs[2]).toHaveFocus()
+    await userEvent.keyboard('{ArrowRight}')
+    expect(tabs[0]).toHaveFocus()
+    await userEvent.keyboard('{ArrowLeft}')
+    expect(tabs[2]).toHaveFocus()
+    await userEvent.keyboard('{Home}')
+    expect(tabs[0]).toHaveFocus()
+    expect(tabs[0]).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('matches Save to the 40 px name field on phones (PR 7b proof, round 3)', async () => {
+    width(true)
+    renderSettings()
+    await userEvent.type(await screen.findByLabelText('Full name'), ' Jr')
+    expect(screen.getByRole('button', { name: 'Save' })).toHaveClass('max-lg:h-10')
+  })
+
+  it('keeps "days" beside its field, shows section lines in dark mode, and makes the delete confirm a filled button (design review round 4)', async () => {
+    width(true)
+    renderSettings()
+    for (const hr of document.querySelectorAll('hr')) expect(hr).toHaveClass('dark:border-border')
+    const tabs = within(screen.getByRole('tablist', { name: 'Settings sections' })).getAllByRole('tab')
+    await userEvent.click(tabs[1])
+    const field = await screen.findByRole('spinbutton', { name: 'Remind me before a bill is due' })
+    expect(field.parentElement).toHaveClass('whitespace-nowrap')
+    expect(field.parentElement).toHaveTextContent('days')
+    await userEvent.click(tabs[2])
+    await userEvent.click(await screen.findByRole('button', { name: /Delete account/ }))
+    expect(screen.getByRole('button', { name: 'Yes, delete everything' })).toHaveClass('bg-destructive', 'text-white', 'dark:text-background')
+  })
+
+  it('keeps the desktop sidebar from 1024 px', () => {
+    width(false)
+    renderSettings()
+    expect(screen.queryByRole('tablist')).toBeNull()
+    expect(screen.getByText('Settings', { selector: 'p' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Household' })).toBeInTheDocument()
   })
 })

@@ -3,9 +3,10 @@ import { useState, useEffect, Suspense, lazy } from 'react'
 import { Search } from 'lucide-react'
 import { AppNav } from './components/AppNav'
 import { AuthProvider, useAuth } from './lib/auth'
-import { useFocusTrap } from './lib/useFocusTrap'
 import { ToastProvider } from './components/Toast'
 import { CommandPalette } from './components/CommandPalette'
+import { SettingsOverlay } from './components/SettingsOverlay'
+import { Skeleton } from './components/ui/skeleton'
 import { useVaultEntrance } from './lib/vaultEntrance'
 import { useMediaQuery } from './lib/useMediaQuery'
 import './components/phone/phone.css'
@@ -27,11 +28,14 @@ const Warranties = lazy(() => import('./pages/Warranties'))
 const Settings = lazy(() => import('./pages/Settings'))
 const ProfilePage = lazy(() => import('./pages/Profile'))
 
-/** Fallback shown while a lazily-loaded route chunk is being fetched. */
+/** Fallback shown while a lazily-loaded route chunk is being fetched: a page-shaped skeleton, no spinner (plan PR 7, Revision 2). */
 function PageLoader() {
   return (
-    <div className="flex items-center justify-center h-full min-h-[40vh] w-full" role="status" aria-label="Loading">
-      <div className="h-6 w-6 animate-spin rounded-full border-2 border-muted border-t-primary" />
+    <div className="mx-auto w-full max-w-6xl space-y-4 px-4 py-6 sm:px-8 sm:py-9" role="status" aria-label="Loading">
+      <Skeleton className="h-8 w-48" />
+      <Skeleton className="h-4 w-72 max-w-full" />
+      <Skeleton className="h-24" />
+      <Skeleton className="h-24" />
     </div>
   )
 }
@@ -84,7 +88,6 @@ function AppRoutes() {
 function AppShell() {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [paletteOpen, setPaletteOpen] = useState(false)
-  const settingsTrapRef = useFocusTrap<HTMLDivElement>(settingsOpen)
   const entrance = useVaultEntrance()
   // One phone layout for every phone, chosen by width only (plan PR 7, M6): exactly the widths desktop's (min-width: 1024px) leaves.
   const phone = useMediaQuery('not all and (min-width: 1024px)')
@@ -126,24 +129,8 @@ function AppShell() {
       {/* Global overlays */}
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
 
-      {/* Settings modal */}
-      {settingsOpen && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center">
-          <div className="absolute inset-0 bg-black/50" onClick={() => setSettingsOpen(false)} />
-          <div ref={settingsTrapRef} role="dialog" aria-modal="true" aria-label="Settings" className="relative w-full max-w-4xl h-[85vh] bg-card border border-border/50 rounded-2xl shadow-2xl overflow-hidden">
-            <button
-              onClick={() => setSettingsOpen(false)}
-              className="absolute top-4 right-4 p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-accent/50 transition-colors z-10"
-              aria-label="Close settings"
-            >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 6L6 18"/><path d="M6 6l12 12"/></svg>
-            </button>
-            <Suspense fallback={<PageLoader />}>
-              <Settings />
-            </Suspense>
-          </div>
-        </div>
-      )}
+      {/* Settings: the centred dialog on desktop, a large sheet on a phone */}
+      <SettingsOverlay open={settingsOpen} phone={phone} onClose={() => setSettingsOpen(false)} />
     </div>
   )
 }
