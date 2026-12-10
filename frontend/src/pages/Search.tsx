@@ -4,6 +4,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent } from '@/components/ui/card'
 import { searchDocuments, type SearchResult } from '@/lib/api'
+import { usePhone } from '@/lib/useMediaQuery'
 
 export default function SearchPage() {
   const [searchParams] = useSearchParams()
@@ -13,6 +14,8 @@ export default function SearchPage() {
   const [loading, setLoading] = useState(false)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const inputRef = useRef<HTMLInputElement>(null)
+  // At a phone's 16 px the full wording is cut off mid-phrase, so phones get the short one (design review round 2).
+  const phone = usePhone()
 
   // Recent searches from localStorage
   const [recentSearches, setRecentSearches] = useState<string[]>(() => {
@@ -56,7 +59,8 @@ export default function SearchPage() {
     <div className="p-4 sm:p-8 max-w-3xl mx-auto h-full overflow-y-auto">
       {/* Header */}
       <div className="mb-8">
-        <h2 className="text-2xl font-semibold tracking-tight text-foreground/90">Search</h2>
+        {/* The one h1; on a phone the top bar shows the title (plan PR 7, Task 5). */}
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground/90 max-lg:sr-only">Search</h1>
         <p className="text-muted-foreground text-sm mt-1.5 font-medium">Find information across all your documents with AI-powered semantic search</p>
       </div>
 
@@ -71,9 +75,9 @@ export default function SearchPage() {
               ref={inputRef}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search by keyword, meaning, or ask a question..."
+              placeholder={phone ? 'Search or ask a question' : 'Search by keyword, meaning, or ask a question...'}
               className="pl-12 pr-12 h-13 bg-transparent border-0 shadow-none text-base focus-visible:ring-0 placeholder:text-muted-foreground"
-              autoFocus
+              autoFocus={!phone}
             />
             {loading && <div className="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 border-2 border-primary border-t-transparent rounded-full animate-spin" />}
             {!loading && query && (
@@ -94,7 +98,8 @@ export default function SearchPage() {
               Search by meaning, not just keywords. AI understands the context of your documents and finds the most relevant results.
             </p>
 
-            <div className="flex items-center gap-2 mt-5 text-[11px] text-muted-foreground">
+            {/* A keyboard hint means nothing to a finger, so phones leave it out (design review L2). */}
+            <div className="flex items-center gap-2 mt-5 text-[11px] text-muted-foreground max-lg:hidden">
               <kbd className="px-2 py-1 rounded-md bg-muted/40 border border-border/50 text-[13px] font-medium">⌘K</kbd>
               <span>to search from anywhere</span>
             </div>

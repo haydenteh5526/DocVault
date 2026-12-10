@@ -53,7 +53,7 @@ test.describe('DocVault auth flow', () => {
     await page.getByPlaceholder('Password').fill(password!);
     await submitSignIn(page);
 
-    await expect(page.getByRole('heading', { name: 'Documents', exact: true })).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole('heading', { name: 'DocBot', exact: true })).toBeVisible({ timeout: 10000 });
     await page.getByRole('button', { name: 'Documents', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Documents', exact: true })).toBeVisible({ timeout: 10000 });
   });
@@ -65,7 +65,7 @@ async function signIn(page: Page, email: string, password: string) {
   await page.getByRole('button', { name: /Continue with Email/i }).click();
   await page.getByPlaceholder('Password').fill(password);
   await submitSignIn(page);
-  await expect(page.getByRole('heading', { name: 'Documents', exact: true })).toBeVisible({ timeout: 10000 });
+  await expect(page.getByRole('heading', { name: 'DocBot', exact: true })).toBeVisible({ timeout: 10000 });
 }
 
 /** Navigate inside the single-page app without reloading it. */
@@ -258,7 +258,7 @@ test.describe('Bill review and split', () => {
       // Without it a worker that stores API responses would never see this page's requests.
       await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
       await page.reload();
-      await expect(page.getByRole('heading', { name: 'Documents', exact: true })).toBeVisible({ timeout: 10000 });
+      await expect(page.getByRole('heading', { name: 'DocBot', exact: true })).toBeVisible({ timeout: 10000 });
       documentA = await uploadBillImage(page, image);
       await confirmUnchanged();
       const aUrl = new URL(page.url()).pathname;
@@ -292,7 +292,7 @@ test.describe('Bill review and split', () => {
       await page.getByRole('button', { name: /Continue with Email/i }).click();
       await page.getByPlaceholder('Password').fill(passwordB!);
       await submitSignIn(page);
-      await expect(page.getByRole('heading', { name: 'Documents', exact: true })).toBeVisible({ timeout: 10000 });
+      await expect(page.getByRole('heading', { name: 'DocBot', exact: true })).toBeVisible({ timeout: 10000 });
       expect(await page.evaluate(() => (window as unknown as { __sameSession?: boolean }).__sameSession)).toBe(true);
 
       // 6. B uploads and opens a bill; while B's list is held nothing of A's is shown.
@@ -482,12 +482,13 @@ test.describe('Bill review and split', () => {
     await clearHousemates(page);
 
     const say = async (text: string) => {
-      await page.getByPlaceholder(/Ask a question/).fill(text);
+      await page.getByPlaceholder('Message DocBot').fill(text);
       await page.getByRole('button', { name: 'Send message' }).click();
     };
 
     // A name no other run or scenario uses, so a bill left behind by a crashed run cannot match the title too.
-    const fileName = `playwright-assistant-${Date.now()}.png`;
+    const stamp = Date.now();
+    const fileName = `playwright-assistant-${stamp}.png`;
     let documentId: string | undefined;
     let conversationId: string | undefined;
     try {
@@ -499,13 +500,19 @@ test.describe('Bill review and split', () => {
       await expect(review).toContainText('Confirmed · revision 1');
 
       // Name the bill by its title, which is unique to this run, so the request holds when the account has other bills.
-      const title = ((await page.getByRole('heading', { name: fileName }).first().textContent()) ?? '').trim();
+      // Processing turns the file name into a title without its extension, e.g. "Playwright assistant 1763...".
+      const title = ((await page.getByRole('heading', { name: new RegExp(`playwright[- ]assistant[- ]${stamp}`, 'i') }).first().textContent()) ?? '').trim();
       expect(title).not.toBe('');
 
       await goInApp(page, '/app/ask');
       await say(`How much is ${title} and when is it due?`);
-      await page.waitForURL(/\/app\/ask\/[0-9a-f-]{36}$/);
-      conversationId = page.url().split('/').pop();
+      // /app/ask keeps this session's thread in sessionStorage instead of moving to /app/ask/{id}.
+      await expect.poll(() => page.evaluate(() => Object.keys(sessionStorage).find(key => key.startsWith('docbot-thread:')) ?? null)).not.toBeNull();
+      conversationId = await page.evaluate(() => {
+        const key = Object.keys(sessionStorage).find(name => name.startsWith('docbot-thread:'))!;
+        return sessionStorage.getItem(key)!;
+      });
+      expect(conversationId).toMatch(/^[0-9a-f-]{36}$/);
       const facts = page.getByRole('region', { name: 'Bill facts' });
       await expect(facts).toContainText('Confirmed · revision 1', { timeout: 30_000 });
       await expect(facts).toContainText('€123.47');
@@ -531,7 +538,7 @@ test.describe('Bill review and split', () => {
       await proposal.getByRole('button', { name: 'Open bill to see its status' }).click();
       const reminder = page.getByRole('region', { name: 'Reminder' });
       await expect(reminder.getByText('Approve this reminder', { exact: true })).toBeVisible({ timeout: 30_000 });
-      await expect(reminder.getByRole('group', { name: 'History' })).toContainText('Proposed by the assistant');
+      await expect(reminder.getByRole('group', { name: 'History' })).toContainText('Proposed by DocBot');
       await reminder.getByRole('button', { name: 'Approve and save' }).click();
       await expect(reminder.getByText('Saved · reminder for 21 November 2026', { exact: true })).toBeVisible();
     } finally {

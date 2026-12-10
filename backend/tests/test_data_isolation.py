@@ -23,9 +23,10 @@ async def test_document_endpoints_are_isolated_between_users():
                 await client.get(f"/api/v1/documents/{document_id}", headers=headers),
                 await client.patch(f"/api/v1/documents/{document_id}", headers=headers, json={"title": "stolen"}),
                 await client.get(f"/api/v1/documents/{document_id}/share", headers=headers),
+                await client.post(f"/api/v1/documents/{document_id}/refresh-details", headers=headers),
                 await client.delete(f"/api/v1/documents/{document_id}", headers=headers),
             ]
-        assert [response.status_code for response in responses] == [404, 404, 404, 404]
+        assert [response.status_code for response in responses] == [404, 404, 404, 404, 404]
 
         async with async_session() as db:
             document = (
@@ -52,6 +53,40 @@ async def test_similar_documents_requires_ownership_of_the_source_document():
         assert owner_response.status_code == 200
         assert owner_response.json() == {"similar": []}
         assert other_response.status_code == 404
+    finally:
+        await delete_users(owner_id, other_id)
+
+
+@pytest.mark.asyncio
+async def test_overview_shows_another_account_nothing():
+    bill = "Electricity bill\nTotal amount due: EUR 123.47\nPayment due date: 23 November 2026"
+    owner_id, other_id, bill_id = await create_users_and_document(raw_text=bill)
+    async with async_session() as db:
+        failed = Document(user_id=owner_id, title="Owner failed", s3_key_original=f"users/{owner_id}/f.pdf",
+                          processing_status="failed", document_type="Receipt")
+        mine = Document(user_id=other_id, title="Other's manual", s3_key_original=f"users/{other_id}/m.pdf",
+                        processing_status="complete", document_type="Manual")
+        db.add_all([failed, mine])
+        await db.commit()
+        failed_id, mine_id = failed.id, mine.id
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url=BASE) as client:
+            owner = await client.get(
+                "/api/v1/overview", headers={"Authorization": f"Bearer {create_access_token(owner_id)}"}
+            )
+            other = await client.get(
+                "/api/v1/overview", headers={"Authorization": f"Bearer {create_access_token(other_id)}"}
+            )
+        assert owner.status_code == other.status_code == 200
+        assert owner.json()["attention_count"] == 2
+        body = other.json()
+        assert set(body["statuses"]) == {str(mine_id)}
+        assert body["attention"] == [] and body["attention_count"] == 0
+        assert body["upcoming"] == [] and body["next_after_window"] is None
+        assert [doc["id"] for doc in body["recent"]] == [str(mine_id)]
+        assert body["counts"] == {"total": 1, "Manual": 1}
+        assert body["processing"] == 0
+        assert str(bill_id) not in other.text and str(failed_id) not in other.text
     finally:
         await delete_users(owner_id, other_id)
 

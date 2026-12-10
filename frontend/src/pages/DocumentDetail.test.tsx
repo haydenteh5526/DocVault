@@ -7,6 +7,7 @@ import { MemoryRouter, Link, Routes, Route } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AuthProvider } from '@/lib/auth'
 import {
+  deleteDocument,
   ApiError,
   getDocument,
   getHousemates,
@@ -25,6 +26,8 @@ vi.mock('@/lib/api', async importOriginal => {
   return {
     ...actual,
     getDocument: vi.fn(),
+    deleteDocument: vi.fn(async () => undefined),
+    shareDocument: vi.fn(async () => ({ share_url: 'https://example.test/s/abc' })),
     getHousemates: vi.fn(),
     previewBillSplit: vi.fn(),
     saveBillSplit: vi.fn(),
@@ -333,5 +336,96 @@ describe('DocumentDetail original beside the bill', () => {
     renderPage('/app/documents/x')
     await screen.findByRole('heading', { name: 'Bill x' })
     expect(original()).toBeNull()
+  })
+})
+
+describe('DocumentDetail page head', () => {
+  it('names the icon-only delete button for a screen reader', async () => {
+    vi.mocked(getDocument).mockResolvedValue(bill('x', '123.47') as Document)
+    renderPage('/app/documents/x')
+    expect(await screen.findByRole('button', { name: 'Delete document' })).toBeInTheDocument()
+  })
+  it("asks with the app's own confirmation before deleting, and Cancel keeps the document (Revision 7)", async () => {
+    const user = userEvent.setup()
+    const browserConfirm = vi.spyOn(window, 'confirm')
+    vi.mocked(getDocument).mockResolvedValue(bill('x', '123.47') as Document)
+    renderPage('/app/documents/x')
+    await user.click(await screen.findByRole('button', { name: 'Delete document' }))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Are you sure you want to delete this document?' })
+    expect(browserConfirm).not.toHaveBeenCalled()
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    expect(vi.mocked(deleteDocument)).not.toHaveBeenCalled()
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Delete document' }))
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
+    expect(vi.mocked(deleteDocument)).toHaveBeenCalledWith('x')
+    browserConfirm.mockRestore()
+  })
+  it('gives Download and Share the same 44 px circle on the smallest phones, and announces a copied link', async () => {
+    const user = userEvent.setup()
+    vi.mocked(getDocument).mockResolvedValue({ ...bill('x', '123.47'), image_url: 'http://example.test/bill.png' } as Document)
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: vi.fn(async () => undefined) } })
+    renderPage('/app/documents/x')
+    const share = await screen.findByRole('button', { name: 'Share' })
+    expect(share).toHaveClass('max-sm:size-11', 'max-sm:p-0')
+    expect(screen.getByRole('link', { name: 'Download' })).toHaveClass('max-sm:size-11', 'max-sm:p-0')
+    await user.click(share)
+    await waitFor(() => expect(screen.getByRole('status', { name: 'Share link' })).toHaveTextContent('Link copied'))
+  })
+
+  it('says so when the link cannot be copied', async () => {
+    const user = userEvent.setup()
+    vi.mocked(getDocument).mockResolvedValue(bill('x', '123.47') as Document)
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: vi.fn(async () => { throw new Error('denied') }) } })
+    renderPage('/app/documents/x')
+    await user.click(await screen.findByRole('button', { name: 'Share' }))
+    await waitFor(() => expect(screen.getByRole('status', { name: 'Share link' })).toHaveTextContent('Could not copy the link.'))
+    expect(screen.getByRole('button', { name: 'Share' })).toBeInTheDocument()
+  })
+
+  it("has one h1, the document's title, which wraps to two lines on phones and truncates on desktop (plan PR 7)", async () => {
+    vi.mocked(getDocument).mockResolvedValue(bill('x', '123.47') as Document)
+    renderPage('/app/documents/x')
+    await screen.findByRole('button', { name: 'Delete document' })
+    expect(document.querySelectorAll('h1')).toHaveLength(1)
+    expect(document.querySelector('h1')).toHaveClass('max-lg:line-clamp-2', 'lg:truncate')
+  })
+})
+
+describe('the return path to the Overview', () => {
+  function openFrom(state: unknown, hash = '#bill-review-heading') {
+    Element.prototype.scrollIntoView = vi.fn()
+    localStorage.setItem('token', token)
+    vi.mocked(getDocument).mockResolvedValue(bill('x', '45.00'))
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <AuthProvider>
+          <MemoryRouter initialEntries={[{ pathname: '/app/documents/x', search: '?tab=info', hash, state }]}>
+            <Routes>
+              <Route path="/app/documents/:id" element={<DocumentDetail />} />
+              <Route path="/app" element={<p>Overview home</p>} />
+            </Routes>
+          </MemoryRouter>
+        </AuthProvider>
+      </QueryClientProvider>,
+    )
+  }
+
+  it('focuses Bill review and offers an Overview breadcrumb that goes back to /app', async () => {
+    const user = userEvent.setup()
+    openFrom({ from: 'overview' })
+    const heading = await screen.findByRole('heading', { name: 'Bill review' })
+    await waitFor(() => expect(heading).toHaveFocus())
+    expect(screen.getByRole('button', { name: 'Back to Overview' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'All Documents' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Overview' }))
+    expect(await screen.findByText('Overview home')).toBeInTheDocument()
+  })
+
+  it('keeps All Documents and Go back when opened from anywhere else', async () => {
+    openFrom(null, '')
+    await screen.findByRole('heading', { name: 'Bill review' })
+    expect(screen.getByRole('button', { name: 'All Documents' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Go back' })).toBeInTheDocument()
   })
 })

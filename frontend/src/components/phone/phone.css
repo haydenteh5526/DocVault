@@ -1,0 +1,138 @@
+/*
+ * The phone layout (below 1024 px, plan PR 7 Revision 2): the desktop design, fitted to phones.
+ * AppShell sets .phone on its root. Colours, type and surfaces are the app's own tokens; only fit and motion live here.
+ * Reduced transparency needs no rule: every phone surface is opaque and nothing is blurred; the sheet's dim is a plain scrim.
+ */
+/* Also on the root while the phone shell shows, so the toasts (outside the shell) can sit above the bottom menu. */
+:root:has(.phone), .phone {
+  --phone-navbar-height: calc(48px + env(safe-area-inset-top));
+  --phone-tabbar-height: calc(56px + env(safe-area-inset-bottom));
+}
+
+/* Every control a finger can reach is at least 44 px. */
+.phone :is(button, [role="button"], select, textarea, input:not([type="hidden"], [type="checkbox"], [type="radio"])) { min-height: 44px; }
+.phone :is(button, [role="button"]):not(.phone-tab) { min-width: 44px; }
+/* Links keep their layout: an invisible area makes each one at least 44 px to a finger. Zero specificity, so utilities win. */
+:where(.phone a[href]) { position: relative; }
+:where(.phone a[href])::after {
+  content: ''; position: absolute;
+  inset: min(0px, calc((100% - 44px) / 2)) min(0px, calc((100% - 44px) / 2));
+}
+
+/* Press: buttons, rows and tabs ease in to 0.98 and spring back. */
+.phone .press { transition: transform var(--dur-fast) var(--ease-spring); }
+.phone .press:active { transform: scale(.98); transition-timing-function: var(--ease-out-soft); }
+
+/* The compact top bar. Above the tab bar (30), so a sheet opened from it, such as notifications, covers the bottom menu. */
+.phone .phone-navbar {
+  position: relative; z-index: 40; flex-shrink: 0; display: flex; align-items: center; gap: 4px;
+  height: var(--phone-navbar-height);
+  padding: env(safe-area-inset-top) max(8px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
+}
+.phone .phone-navbar:has(> button:first-child) { padding-left: max(8px, env(safe-area-inset-left)); }
+/* From 640 px the pages use 32 px edges, so the bar's title lines up with them. */
+@media (min-width: 640px) {
+  .phone .phone-navbar { padding-left: max(32px, env(safe-area-inset-left)); padding-right: max(24px, env(safe-area-inset-right)); }
+  .phone .phone-navbar:has(> button:first-child) { padding-left: max(24px, env(safe-area-inset-left)); }
+}
+.phone .phone-navbar-title { display: flex; flex: 1; min-width: 0; flex-direction: column; justify-content: center; overflow: hidden; white-space: nowrap; font-size: 1rem; line-height: 1.25rem; font-weight: 600; letter-spacing: -.01em; }
+.phone .phone-navbar-trailing { display: flex; flex-shrink: 0; align-items: center; }
+.phone .phone-icon-button { display: inline-flex; min-width: 44px; min-height: 44px; align-items: center; justify-content: center; border-radius: 9999px; }
+/* DocBot's composer: one line of text sits centred in the 44 px field. */
+.phone .docbot-composer textarea { padding-top: 11px; padding-bottom: 10px; }
+.phone .phone-avatar { display: flex; width: 28px; height: 28px; align-items: center; justify-content: center; border-radius: 9999px; background: var(--muted); color: var(--foreground); }
+
+/* The bottom menu. */
+.phone .phone-tabbar {
+  position: fixed; inset-inline: 0; bottom: 0; z-index: 30; display: flex;
+  height: var(--phone-tabbar-height); padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background: var(--background); border-top: 1px solid var(--border);
+}
+.phone .phone-tab {
+  position: relative; z-index: 1; display: flex; flex: 1; min-height: 56px; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  font-size: .6875rem; line-height: 1rem; font-weight: 500;
+}
+.phone .phone-tab-marker {
+  /* Sized against the tabs' own box, which excludes the side safe areas, so it stays on its tab in landscape. */
+  position: absolute; top: 6px; left: env(safe-area-inset-left); height: 32px; display: flex; justify-content: center; pointer-events: none;
+  width: calc((100% - env(safe-area-inset-left) - env(safe-area-inset-right)) / var(--tabs, 3));
+  transition: transform var(--dur-slow) var(--ease-spring), opacity var(--dur-base) var(--ease-out-soft);
+}
+.phone .phone-tab-marker > span { width: 56px; height: 100%; border-radius: 9999px; background: var(--border); }
+.dark .phone .phone-tab-marker > span { background: var(--accent); }
+/* The selected label and icon cross-fade from muted to foreground as the marker arrives. */
+.phone .phone-tab-layer { display: grid; }
+.phone .phone-tab-layer > * { grid-area: 1 / 1; display: flex; justify-content: center; }
+.phone .phone-tab-on { color: var(--foreground); opacity: 0; transition: opacity var(--dur-base) var(--ease-out-soft); }
+.phone .phone-tab[aria-current] .phone-tab-on { opacity: 1; }
+.phone .phone-tab[aria-current] .phone-tab-off { opacity: 0; transition: opacity var(--dur-base) var(--ease-out-soft); }
+.phone .phone-tab-marker[data-motion="none"] { transition: none; }
+.phone .phone-main { padding-bottom: var(--phone-tabbar-height); }
+/* The menu sits out of the page cross-fade, so its live marker slides instead of ghosting. */
+.phone .phone-tabbar { view-transition-name: phone-tabbar; }
+::view-transition-old(phone-tabbar) { display: none; }
+::view-transition-new(phone-tabbar) { animation: none; }
+/* The top bar stays still too: its title swaps while only the page content moves. */
+.phone .phone-navbar { view-transition-name: phone-navbar; }
+::view-transition-old(phone-navbar) { display: none; }
+::view-transition-new(phone-navbar) { animation: none; }
+
+/* Sheets: rise on the spring, the dim fades, the exit eases out. */
+.phone .phone-sheet-root { position: fixed; inset: 0; z-index: 100; }
+.phone .phone-sheet-dim { position: absolute; inset: 0; background: rgba(0, 0, 0, .5); }
+.phone .phone-sheet {
+  /* It runs 40 px past the bottom edge, so the spring's settle never shows a gap beneath it; on wide phones it stays a readable width. */
+  position: absolute; inset-inline: 0; bottom: -40px; max-width: 560px; margin-inline: auto; display: flex; flex-direction: column; overflow: hidden;
+  border-radius: 16px 16px 0 0; padding-bottom: calc(env(safe-area-inset-bottom) + 40px);
+  box-shadow: 0 -8px 32px rgba(0, 0, 0, .25);
+  transition: transform var(--dur-slow) var(--ease-spring);
+}
+.phone .phone-sheet-medium { height: calc(40px + max(50dvh, min(480px, calc(100dvh - env(safe-area-inset-top) - 10px)))); }
+/* Fit: as tall as its content, never taller than medium, scrolling past that (Revision 5). */
+.phone .phone-sheet-fit { height: auto; max-height: calc(40px + max(50dvh, min(480px, calc(100dvh - env(safe-area-inset-top) - 10px)))); }
+.phone .phone-sheet-large { height: calc(40px + 100dvh - env(safe-area-inset-top) - 10px); }
+.phone .phone-sheet[data-dragging] { transition: none; }
+.phone .phone-sheet[data-motion="spring"] { animation: phone-sheet-in var(--dur-slow) var(--ease-spring); }
+.phone .phone-sheet-dim[data-motion="spring"] { animation: phone-fade-in var(--dur-base) var(--ease-out-soft); }
+.phone .phone-sheet[data-motion="spring"][data-leaving] { animation: phone-sheet-out var(--dur-base) var(--ease-out-soft) forwards; }
+.phone .phone-sheet-dim[data-motion="spring"][data-leaving] { animation: phone-fade-out var(--dur-base) var(--ease-out-soft) forwards; }
+.phone [data-motion="none"] { animation: none; transition: none; }
+/* A closing sheet takes no more taps. */
+.phone .phone-sheet[data-leaving], .phone .phone-sheet-dim[data-leaving] { pointer-events: none; }
+.phone .phone-grabber-zone { display: flex; flex-shrink: 0; justify-content: center; padding: 8px 0 12px; touch-action: none; cursor: grab; }
+/* In the Activity sheet, section headers are the small muted labels the notifications sheet uses, below the title (design review L4). */
+.phone .phone-sheet .docbot-activity h2 { font-size: .75rem; font-weight: 600; color: var(--muted-foreground); margin-bottom: .5rem; }
+.phone .phone-grabber-zone-tall { height: 48px; padding-bottom: 0; }
+.phone .phone-sheet-close {
+  position: absolute; top: 2px; right: 6px; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center;
+  border-radius: 9999px; color: var(--muted-foreground);
+}
+.phone .phone-grabber { width: 36px; height: 5px; border-radius: 3px; background: var(--muted-foreground); opacity: .4; }
+.phone .phone-sheet-body {
+  flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 28px;
+  /* The last 24 px fade, so a list that runs on shows there is more below; the padding keeps the last row clear of it at rest. */
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
+}
+@keyframes phone-sheet-in { from { transform: translateY(100%); } }
+@keyframes phone-sheet-out { to { transform: translateY(100%); } }
+@keyframes phone-fade-in { from { opacity: 0; } }
+@keyframes phone-fade-out { to { opacity: 0; } }
+
+/* Lists inside sheets: 16 px edges, 24 px between groups, 44 px rows. */
+.phone .phone-section { margin-bottom: 24px; }
+/* On a short screen (landscape) sheet groups sit closer, so a capped sheet cuts through a row and its fade shows there is more. */
+@media (max-height: 500px) { .phone .phone-sheet .phone-section { margin-bottom: 8px; } }
+.phone .phone-row { display: flex; width: 100%; min-height: 44px; align-items: center; gap: 12px; padding: 10px 16px; text-align: left; font-size: .9375rem; }
+.phone .phone-row:active { background: var(--accent); }
+
+/* More contrast: stronger hairlines and a solid grabber. */
+@media (prefers-contrast: more) {
+  .phone { --border: color-mix(in oklab, var(--foreground) 45%, var(--background)); }
+  .phone .phone-grabber { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .phone .press, .phone .phone-tab-marker, .phone .phone-tab-on, .phone .phone-tab-off, .phone .phone-sheet, .phone .phone-sheet-dim { animation: none !important; transition: none !important; }
+  .phone .press:active { transform: none; }
+}

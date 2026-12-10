@@ -1,18 +1,38 @@
 import { X, FileText, ExternalLink, Loader2 } from 'lucide-react'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import type { Document } from '@/lib/api'
 import { isGeneratedSummary, summaryOverview } from '@/lib/summary'
+import { usePhone } from '@/lib/useMediaQuery'
+import { Sheet } from './phone/Sheet'
+import { afterSheetCloses } from './phone/sheetStack'
 
 interface Props {
   doc: Document | null
   onClose: () => void
 }
 
+/** Quick preview: a centred dialog on desktop, a large sheet on a phone (plan PR 7, Task 4). Keep it mounted and drive `doc`. */
 export function DocumentPreviewModal({ doc, onClose }: Props) {
+  const phone = usePhone()
   const navigate = useNavigate()
+  // The last document stays in the sheet while it slides away.
+  const last = useRef(doc)
+  if (doc) last.current = doc
+  if (phone) {
+    const shown = last.current
+    return <Sheet open={doc !== null} onClose={onClose} label={shown ? 'Preview of ' + shown.title : 'Preview'} detent="large" closeButton={false}>
+      {/* The sheet gives back its history entry first, so Back from the document returns to the list. */}
+      {shown && <PreviewBody key={shown.id} doc={shown} onClose={onClose} onOpen={path => { void afterSheetCloses().then(() => navigate(path)); onClose() }}/>}
+    </Sheet>
+  }
+  return doc ? <CentredPreview doc={doc} onClose={onClose}/> : null
+}
+
+function CentredPreview({ doc, onClose }: { doc: Document; onClose: () => void }) {
   const overlayRef = useRef<HTMLDivElement>(null)
+  const navigate = useNavigate()
 
   // Close on Escape
   useEffect(() => {
@@ -23,16 +43,11 @@ export function DocumentPreviewModal({ doc, onClose }: Props) {
     return () => document.removeEventListener('keydown', onKey)
   }, [onClose])
 
-  // Lock scroll
+  // Lock scroll while it shows
   useEffect(() => {
     document.body.style.overflow = 'hidden'
     return () => { document.body.style.overflow = '' }
   }, [])
-
-  if (!doc) return null
-
-  const isPdf = doc.image_url?.toLowerCase().includes('.pdf')
-  const isProcessing = doc.processing_status && doc.processing_status !== 'complete' && doc.processing_status !== 'failed'
 
   return (
     <div
@@ -44,7 +59,26 @@ export function DocumentPreviewModal({ doc, onClose }: Props) {
       <div className="absolute inset-0 bg-black/60" />
 
       {/* Modal */}
-      <div className="relative w-full sm:max-w-2xl bg-card rounded-t-3xl sm:rounded-2xl shadow-2xl border border-border/40 overflow-hidden sm:max-h-[90vh] flex flex-col">
+      <div role="dialog" aria-modal="true" aria-label={'Preview of ' + doc.title} className="relative w-full sm:max-w-2xl bg-card rounded-t-3xl sm:rounded-2xl shadow-2xl border border-border/40 overflow-hidden sm:max-h-[90vh] flex flex-col">
+        <PreviewBody key={doc.id} doc={doc} onClose={onClose} onOpen={path => { onClose(); navigate(path) }}/>
+      </div>
+    </div>
+  )
+}
+
+function PreviewBody({ doc, onClose, onOpen }: { doc: Document; onClose: () => void; onOpen: (path: string) => void }) {
+  const isPdf = doc.image_url?.toLowerCase().includes('.pdf')
+  const isProcessing = doc.processing_status && doc.processing_status !== 'complete' && doc.processing_status !== 'failed'
+  // An image's pane shows only once the image has loaded, and one that cannot load takes its pane with it, so no empty
+  // band ever shows (design review L1 and round 2). The hidden pane still loads the image.
+  const [image, setImage] = useState<'loading' | 'loaded' | 'broken'>('loading')
+  const isImage = Boolean(doc.image_url) && !isPdf
+  const paneHidden = isImage && image !== 'loaded'
+  const showPane = !(isImage && image === 'broken')
+  const subtitle = [doc.brand, doc.document_type].filter(Boolean).join(' · ')
+
+  return (
+    <>
         {/* Header */}
         <div className="flex items-center gap-3 px-5 py-4 border-b border-border/40 shrink-0">
           <div className="w-9 h-9 rounded-xl bg-red-500/10 flex items-center justify-center shrink-0">
@@ -52,14 +86,11 @@ export function DocumentPreviewModal({ doc, onClose }: Props) {
           </div>
           <div className="flex-1 min-w-0">
             <h3 className="text-sm font-semibold truncate">{doc.title}</h3>
-            <div className="flex gap-2 mt-0.5">
-              {doc.brand && <span className="text-[11px] text-primary/70 font-medium">{doc.brand}</span>}
-              {doc.document_type && <span className="text-[11px] text-muted-foreground">· {doc.document_type}</span>}
-            </div>
+            {subtitle && <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{subtitle}</p>}
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
+            className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-accent transition-colors max-lg:-my-2 max-lg:-mr-3 max-lg:flex max-lg:size-11 max-lg:items-center max-lg:justify-center"
             aria-label="Close preview"
           >
             <X size={18} />
@@ -75,9 +106,9 @@ export function DocumentPreviewModal({ doc, onClose }: Props) {
               <p className="text-xs text-muted-foreground mt-1">AI is extracting text. Check back shortly.</p>
             </div>
           ) : (
-            <div className="grid sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-border/40">
+            <div className={'grid divide-y divide-border/40' + (showPane && !paneHidden ? ' sm:grid-cols-2 sm:divide-y-0 sm:divide-x' : '')}>
               {/* Preview pane */}
-              <div className="p-4">
+              {showPane && <div className="p-4" hidden={paneHidden}>
                 {doc.image_url ? (
                   isPdf ? (
                     <div className="h-56 rounded-lg bg-muted/50 flex items-center justify-center text-sm text-muted-foreground">
@@ -89,7 +120,8 @@ export function DocumentPreviewModal({ doc, onClose }: Props) {
                       src={doc.image_url}
                       alt={doc.title}
                       className="w-full rounded-lg object-contain max-h-56 bg-muted/30"
-                      loading="lazy"
+                      onLoad={() => setImage('loaded')}
+                      onError={() => setImage('broken')}
                     />
                   )
                 ) : (
@@ -97,11 +129,11 @@ export function DocumentPreviewModal({ doc, onClose }: Props) {
                     <FileText size={32} className="text-muted-foreground" />
                   </div>
                 )}
-              </div>
+              </div>}
 
               {/* Text/metadata pane */}
               <div className="p-4 space-y-4">
-                <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+                <dl className="grid grid-cols-[6rem_1fr] gap-x-4 gap-y-2 text-sm">
                   {doc.brand && (
                     <>
                       <dt className="text-muted-foreground text-xs">Brand</dt>
@@ -144,12 +176,11 @@ export function DocumentPreviewModal({ doc, onClose }: Props) {
           <Button
             size="sm"
             className="bg-primary border-0 text-primary-foreground shadow-sm"
-            onClick={() => { onClose(); navigate(`/app/documents/${doc.id}`) }}
+            onClick={() => onOpen(`/app/documents/${doc.id}`)}
           >
             <ExternalLink size={13} className="mr-1.5" /> Open full view
           </Button>
         </div>
-      </div>
-    </div>
+    </>
   )
 }

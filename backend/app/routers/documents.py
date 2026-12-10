@@ -1,6 +1,6 @@
 import uuid
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Query, Response, UploadFile
+from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request, Response, UploadFile
 from pydantic import BaseModel
 from sqlalchemy import delete as sa_delete
 from sqlalchemy import func, select
@@ -9,6 +9,7 @@ from sqlalchemy.orm import selectinload
 
 from app.dependencies import get_current_user_id, get_db
 from app.models.base import Document, DocumentVersion
+from app.rate_limit import limiter
 from app.schemas.bill_split import BillSplitOut, BillSplitPreview, BillSplitRequest, BillSplitSave
 from app.schemas.document import (
     BillConfirmation,
@@ -27,6 +28,7 @@ from app.services import (
 from app.services.bill_review import extract_bill_review
 from app.services.bill_revisions import BillReviewConflict, latest_revision, save_revision
 from app.services.bill_split import BillSplitConflict, BillSplitInputError, latest_split, preview_split, save_split
+from app.services.key_dates import reviews_bills
 from app.services.reminders import (
     ReminderConflict,
     ReminderNotFound,
@@ -242,8 +244,11 @@ async def get_document(document_id: uuid.UUID, db: AsyncSession = Depends(get_db
     from datetime import datetime
     doc.updated_at = datetime.utcnow()
     await db.commit()
-    review = extract_bill_review(doc.raw_text) if doc.processing_status == "complete" else None
+    # The same rule as the overview and DocBot, so all three agree on which documents are bills to confirm.
+    # A confirmed bill keeps its review whatever its kind became, so it stays editable.
     confirmed = await latest_revision(db, doc.id)
+    reviewed = doc.processing_status == "complete" and (reviews_bills(doc.document_type) or confirmed is not None)
+    review = extract_bill_review(doc.raw_text) if reviewed else None
     split = await latest_split(db, doc.id)
     proposals = await list_proposals(db, doc.id)
     return DocumentDetailOut(
@@ -439,6 +444,27 @@ async def reprocess_document(document_id: uuid.UUID, db: AsyncSession = Depends(
         await document_processor.process_document(doc.id)
         await db.refresh(doc)
 
+    return _to_response(doc)
+
+
+@router.post("/{document_id}/refresh-details", response_model=DocumentOut)
+@limiter.limit("30/hour")
+async def refresh_document_details(
+    request: Request,
+    document_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    user_id: uuid.UUID = Depends(get_current_user_id),
+):
+    """Read the title, kind, summary and warranty again from the stored text, keeping what the owner set."""
+    doc = await _get_doc_or_404(document_id, user_id, db)
+    if doc.processing_status != "complete":
+        raise HTTPException(409, {"code": "not_ready", "message": "This document is still being read."})
+    # End this session's read transaction so the refresh's row lock is not waiting on it.
+    await db.commit()
+    await document_processor.refresh_details(doc.id)
+    # Reload through the owner-scoped query so the response carries fresh fields and tags.
+    db.expire_all()
+    doc = await _get_doc_or_404(document_id, user_id, db)
     return _to_response(doc)
 
 
