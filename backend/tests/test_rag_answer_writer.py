@@ -14,7 +14,7 @@ from app.services import rag_service, retry
 # Today's Groq and Gemini text, frozen here so the shared constant is checked word for word.
 EXPECTED_SYSTEM_PROMPT = (
     "You answer questions about the user's own household documents, using only the context provided. "
-    "Answer in one or two short sentences, with the key fact (an amount, date, code or step) in **bold**. "
+    "Start with the direct answer, in one or two short sentences, with only the key fact (an amount, date, code or step) in **bold**, never the document name. "
     "Name the document in plain words, such as its supplier and month, not its full title. "
     "Most answers need nothing more. "
     "Use a numbered list only when the user asks how to do something, and bullet points only for extra details the user asked about. "
