@@ -193,11 +193,15 @@ export default function Dashboard() {
   async function handleCreateFolder() {
     const name = newFolderName.trim()
     if (!name) return
-    const cat = await createCategory(name)
-    setCats(cats => [...cats, cat])
-    setCreatingFolder(false)
-    setNewFolderName('')
-    toast(`Folder "${name}" created`)
+    try {
+      const cat = await createCategory(name)
+      setCats(cats => [...cats, cat])
+      setCreatingFolder(false)
+      setNewFolderName('')
+      toast(`Folder "${name}" created`)
+    } catch {
+      toast('Could not create folder. Try again.', 'error')
+    }
   }
 
   async function handleRenameFolder(id: string) {
@@ -264,16 +268,20 @@ export default function Dashboard() {
   }
 
   async function handleDropOnFolder(folderId: string) {
-    if (dragDocId) {
+    if (!dragDocId) return
+    try {
       const categoryId = folderId === '__root__' ? null : folderId
       await moveToCategory(dragDocId, categoryId)
       setDocs(docs => docs.map(d => d.id === dragDocId ? { ...d, category_id: categoryId } : d))
       void refreshOverview()
       const folderName = folderId === '__root__' ? 'All Documents' : categories.find(c => c.id === folderId)?.name || 'folder'
       toast(`Moved to ${folderName}`)
+    } catch {
+      toast('Could not move document. Try again.', 'error')
+    } finally {
+      setDragDocId(null)
+      setDragOverFolder(null)
     }
-    setDragDocId(null)
-    setDragOverFolder(null)
   }
 
   // Current view

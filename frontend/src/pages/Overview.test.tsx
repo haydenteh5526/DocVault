@@ -431,6 +431,7 @@ describe('Overview (4b-2): Needs your yes, EmptyVault and calm state', () => {
     await waitFor(() => expect(button).toBeEnabled())
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['overview'] })
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['documents'] })
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['document', 'x1'] })
     expect(live()).toHaveTextContent('Reading Blurry scan again.')
 
     vi.mocked(retryDocumentProcessing).mockRejectedValueOnce(new Error('offline'))
@@ -501,6 +502,8 @@ describe('Overview (4b-2): Needs your yes, EmptyVault and calm state', () => {
     vi.mocked(checkBillsNow).mockRejectedValueOnce(new ApiError(500, 'Server error'))
     await user.click(button)
     await waitFor(() => expect(live()).toHaveTextContent('DocBot could not check your bills. Try again.'))
+
+    expect(document.querySelectorAll('.toast-stack .text-destructive')).toHaveLength(3)
 
     // Clearing the live region before repeating an identical result, and guarding double clicks.
     vi.mocked(checkBillsNow).mockResolvedValueOnce(nothing)
@@ -586,7 +589,8 @@ describe('Overview (4b-2): Needs your yes, EmptyVault and calm state', () => {
     expect(rows).toHaveLength(2)
     for (const row of rows) {
       expect(row).toHaveClass('min-h-[72px]')
-      expect(row.querySelectorAll('.skeleton').length).toBeGreaterThanOrEqual(2)
+      expect(row.querySelectorAll('.skeleton')).toHaveLength(4)
+      expect(row.querySelector('.lg\\:hidden')).not.toBeNull()
     }
     expect(container.querySelector('.animate-spin')).toBeNull()
   })

@@ -231,6 +231,17 @@ Governs wherever it differs from Revisions 3–5 and Task 3:
 - **Calm empty line kept (owner decision):** `NeedsYourYes` keeps `"Nothing needs your yes."` with the emerald LED in the calm state.
 - **DocumentDetail DocBot filing suggestion:** replaces the legacy orange `"AI suggests moving this to …"` banner with a calm `.vault-well` DocBot strip (`DocBotMark` head 22 px — added to Revision 3's approved places inside `/app`, `state="idle"` and `"working"` while filing; copy `"I can file this under {type} for you."`, actions `"File in {type}"` and `"Not now"`, smooth in-place `"Filed under {type}."` confirmation with emerald `StatusLed` and transform/opacity fade-out, off under reduced motion; dismissing never clears `doc.document_type`).
 
+### Revision 7 (4b-2, owner-approved Round 2 fixes)
+
+These corrections govern the filing suggestion, Check now feedback, upload hand-off and skeletons. Keep the existing approval boundary and the calm-state decision in Revision 6.
+
+- In `frontend/src/lib/api.ts`, reject unsuccessful category reads, creates and moves. Handle failures in the existing callers. Show “Could not file this document. Try again.” and allow retry. Only show “Filed under {type}.” after a successful move.
+- In `DocumentDetail.tsx`, merge only `category_id` into the current matching document cache after success. Never recreate a cleared entry or overwrite newer reminder, tag or favourite data. Disable both actions and guard handlers as soon as filing or dismissal starts. Test HTTP failures, concurrent updates, account changes and dismissal.
+- Hold the suggestion's height through the one-second confirmation. Ease the tabs and content into place on dismissal and success using transform and opacity only. Preserve focus, scroll and pending bill edits. Under reduced motion keep the confirmation readable for the same second and skip movement.
+- In `NeedsYourYes.tsx`, retain the existing check messages and use the error toast for failed checks, including 409 and 429. Refresh the individual document on retry. Reserve two lines plus the source for phone placeholders. The verification guide must specify calm spacing below the bar only.
+- On Upload, announce what actually entered the queue and what was rejected or skipped. Test the hand-off from the empty vault. Never announce success before navigation.
+- Verify at 1366×768 and 390×844, in both themes. Cover filing success, dismissal, error and reduced motion, the reminder and split destinations, lower strips, busy and failure feedback, the return after confirmation, Documents and Upload. Record phone filing and dismissal and update the timestamped motion strips. Re-check only these fixes and their regression risks.
+
 **Revision 2 (1 December): what `/app` shows between 4a and 4b.** The owner chose the split. While only 4a is merged:
 
 - `/app` keeps showing the DocBot page as it does today, using the same component as `/app/ask`. `/app/ask` itself ships in 4a.

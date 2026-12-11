@@ -18,6 +18,7 @@ const fileKey = (f: File) => f.name + '|' + f.size + '|' + f.lastModified
 
 export default function UploadPage() {
   const [dragging, setDragging] = useState(false)
+  const [queueResult, setQueueResult] = useState('')
   const [queue, setQueue] = useState<UploadItem[]>([])
   const [busy, setBusy] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
@@ -44,8 +45,9 @@ export default function UploadPage() {
   }, [])
 
   function choose(files: FileList | File[] | null) {
-    const supported = Array.from(files ?? []).filter(f => f.type.startsWith('image/') || f.type === 'application/pdf' || /\.pdf$/i.test(f.name))
-    if (!supported.length) { toast('Only images and PDFs are supported', 'error'); return }
+    const selected = Array.from(files ?? [])
+    const supported = selected.filter(f => f.type.startsWith('image/') || f.type === 'application/pdf' || /\.pdf$/i.test(f.name))
+    const rejected = selected.length - supported.length
     const seen = new Set(queue.map(item => fileKey(item.file)))
     const fresh: File[] = []
     const skipped: File[] = []
@@ -55,6 +57,12 @@ export default function UploadPage() {
       seen.add(key)
       fresh.push(file)
     }
+    setQueueResult([
+      fresh.length && `${fresh.length} ${fresh.length === 1 ? 'file' : 'files'} added to the queue.`,
+      rejected && `${rejected} unsupported ${rejected === 1 ? 'file' : 'files'} skipped.`,
+      skipped.length && `${skipped.length} ${skipped.length === 1 ? 'duplicate' : 'duplicates'} skipped.`,
+    ].filter(Boolean).join(' '))
+    if (!supported.length) toast('Only images and PDFs are supported', 'error')
     if (skipped.length) toast(skipped.length === 1 ? skipped[0].name + ' is already in the queue.' : skipped.length + ' files are already in the queue.', 'info')
     if (!fresh.length) return
     const items = fresh.map(file => ({file, id:crypto.randomUUID(), status:'pending' as const}))
@@ -82,6 +90,7 @@ export default function UploadPage() {
   return <div className="mx-auto h-full max-w-3xl overflow-y-auto px-4 py-6 sm:px-8 sm:py-9">
     <h1 className="text-2xl font-semibold tracking-tight max-lg:sr-only lg:text-3xl">Upload Documents</h1>
     <p className="mt-2 text-sm text-muted-foreground">Drag multiple files or choose from your device</p>
+    <p role="status" aria-live="polite" className="sr-only">{queueResult}</p>
     {!finished && <section className={'mt-6 rounded-lg border-2 border-dashed px-4 py-10 text-center ' + (dragging ? 'border-primary bg-muted' : 'border-input')}
       onDragOver={e => {e.preventDefault();setDragging(true)}} onDragLeave={() => setDragging(false)}
       onDrop={e => {e.preventDefault();setDragging(false);choose(e.dataTransfer.files)}}>

@@ -5,7 +5,7 @@ The Overview is the signed-in home screen at `/app`. It opens with DocBot's agen
 ## Sub-features
 
 - `overview-header` `DocBotMark`, `StatusLed` pill (same words as the menu and bell), visible `h1` greeting on desktop and phone, and deterministic brief.
-- `overview-command-bar` `.vault-well` form (`Ask DocBot…`, disabled `Send to DocBot`) and three prompt chips that hand questions to `/app/ask` via router state, never the URL; gains 24 px extra space above and below in the calm state.
+- `overview-command-bar` `.vault-well` form (`Ask DocBot…`, disabled `Send to DocBot`) and three prompt chips that hand questions to `/app/ask` via router state, never the URL; gains 24 px extra space below only in the calm state.
 - `overview-needs-your-yes` `Needs your yes` section with `Check now` at the right, one `.vault-well` strip per attention item (extracted summary, verbatim `L{n}` source line, and one link/action — never approving reminders directly), or `Nothing needs your yes.` with an emerald LED when clear.
 - `overview-return-path` links from strips pass `state: { from: 'overview' }`, giving desktop an `Overview` breadcrumb and phones a `Back to Overview` top-bar button while keeping the `Documents` tab selected.
 - `overview-states` loading (`Checking…` + `aria-busy` skeletons in brief and `Needs your yes`), error (`Status unavailable` + `Try again`), calm (`All caught up` + calm spacing), and empty vault (`Vault empty` + centred `.vault-well` drop zone handing dropped or chosen files to `/app/upload`).

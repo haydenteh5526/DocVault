@@ -1,18 +1,18 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import '@testing-library/jest-dom/vitest'
-import { render, screen, cleanup, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, cleanup, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { bulkDeleteDocuments, deleteDocument, getDocuments, getDocument, getOverview, getWarranties, searchDocuments, renameDocument, type Document, type Overview } from '@/lib/api'
+import { createCategory, moveToCategory, bulkDeleteDocuments, deleteDocument, getDocuments, getDocument, getOverview, getWarranties, searchDocuments, renameDocument, type Document, type Overview } from '@/lib/api'
 import { attentionFixture, overviewFixture, statusFixture } from '@/lib/overviewFixture'
 import { ToastProvider } from '@/components/Toast'
 import Dashboard from './Dashboard'
 
 vi.mock('@/lib/api', async importOriginal => {
   const actual = await importOriginal<typeof import('@/lib/api')>()
-  return { ...actual, getDocuments: vi.fn(), getDocument: vi.fn(async () => doc()), searchDocuments: vi.fn(async () => ({results:[]})), getCategories: vi.fn(async () => []), renameDocument: vi.fn(), deleteDocument: vi.fn(async () => undefined), bulkDeleteDocuments: vi.fn(async () => undefined), getWarranties: vi.fn(async () => []), getOverview: vi.fn() }
+  return { ...actual, createCategory: vi.fn(), moveToCategory: vi.fn(), getDocuments: vi.fn(), getDocument: vi.fn(async () => doc()), searchDocuments: vi.fn(async () => ({results:[]})), getCategories: vi.fn(async () => []), renameDocument: vi.fn(), deleteDocument: vi.fn(async () => undefined), bulkDeleteDocuments: vi.fn(async () => undefined), getWarranties: vi.fn(async () => []), getOverview: vi.fn() }
 })
 vi.mock('@/lib/auth', () => ({ useAuth: () => ({ accountId: 'a1' }) }))
 
@@ -71,6 +71,24 @@ afterEach(() => {
 })
 
 describe('Dashboard rows', () => {
+  it('keeps the name on failed creation and reports failed folder drops without claiming success', async () => {
+    const user = userEvent.setup()
+    vi.mocked(createCategory).mockRejectedValueOnce(new Error('offline'))
+    vi.mocked(moveToCategory).mockRejectedValueOnce(new Error('offline'))
+    renderDashboard()
+    const row = (await screen.findByText('October electricity bill')).closest('[draggable]')!
+    await user.click(screen.getByText('Folders'))
+    await user.click(screen.getByText('New Folder'))
+    const name = screen.getByLabelText('Folder name')
+    await user.type(name, 'Bills{Enter}')
+    expect(await screen.findByText('Could not create folder. Try again.')).toBeVisible()
+    expect(name).toHaveValue('Bills')
+    fireEvent.dragStart(row)
+    fireEvent.drop(screen.getByText('All Documents'))
+    expect(await screen.findByText('Could not move document. Try again.')).toBeVisible()
+    expect(screen.queryByText(/Moved to/)).toBeNull()
+  })
+
   it.each(['grid', 'list'])('a row shows no summary text in %s view', async view => {
     localStorage.setItem('docvault-view', view)
     const { container } = renderDashboard()

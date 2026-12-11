@@ -65,12 +65,13 @@ export function NeedsYourYes({ items, statuses, isPending, isError, onAnnounce }
     let message: string
     try {
       message = checkMessage((await checkBillsNow()).proposed.length)
+      toast(message)
     } catch (failure) {
       message = failure instanceof ApiError && failure.status === 409 ? failure.message
         : failure instanceof ApiError && failure.status === 429 ? `${ASSISTANT_NAME} has checked several times this hour. Try again later.`
           : `${ASSISTANT_NAME} could not check your bills. Try again.`
+      toast(message, 'error')
     }
-    toast(message)
     onAnnounce?.(message)
     await Promise.all(['documents', 'overview', 'document'].map(k => queryClient.invalidateQueries({ queryKey: [k] })))
     setChecking(false)
@@ -82,7 +83,7 @@ export function NeedsYourYes({ items, statuses, isPending, isError, onAnnounce }
     onAnnounce?.('')
     try {
       await retryDocumentProcessing(item.document_id)
-      await Promise.all(['overview', 'documents'].map(k => queryClient.invalidateQueries({ queryKey: [k] })))
+      await Promise.all([['overview'], ['documents'], ['document', item.document_id]].map(queryKey => queryClient.invalidateQueries({ queryKey })))
       onAnnounce?.(`Reading ${item.title} again.`)
     } catch {
       toast('Could not retry processing. Try again.', 'error')
@@ -117,8 +118,9 @@ export function NeedsYourYes({ items, statuses, isPending, isError, onAnnounce }
         <div role="status" aria-busy="true" aria-label="Loading approvals" className="space-y-3">
           {[0, 1].map(i => (
             <div key={i} className="vault-well flex min-h-[72px] flex-col justify-center gap-3 px-4 py-3.5 lg:flex-row lg:items-center lg:justify-between lg:gap-4">
-              <div className="min-w-0 flex-1 space-y-2.5">
+              <div className="min-w-0 flex-1 space-y-3 lg:space-y-2.5">
                 <Skeleton className={i === 0 ? 'h-3.5 w-3/4 max-w-sm' : 'h-3.5 w-2/3 max-w-xs'} />
+                <Skeleton className="h-3.5 w-2/5 lg:hidden" />
                 <Skeleton className={i === 0 ? 'h-3 w-1/2 max-w-xs' : 'h-3 w-2/5 max-w-[14rem]'} />
               </div>
               <Skeleton className="h-11 w-full rounded-[6px] lg:w-28" />

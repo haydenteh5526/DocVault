@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useState, useRef } from 'react'
 import { ASSISTANT_NAME } from '@/lib/assistant'
 import { useConfirm } from '@/components/ConfirmDialog'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -20,7 +20,7 @@ import { ApiError, addHousemate, removeHousemate, previewBillSplit, saveBillSpli
 import { confirmBillAndRefresh, reloadDocument } from '@/lib/billConfirm'
 import { storeReminderProposal } from '@/lib/billReminder'
 import { refreshBillData, storeHousemates, storeSavedSplit } from '@/lib/billSplit'
-import { useAuth } from '@/lib/auth'
+import { accountIdFromToken, useAuth } from '@/lib/auth'
 import { isGeneratedSummary } from '@/lib/summary'
 import { useHousemates } from '@/lib/housemates'
 import { useHouseholdPreferences } from '@/lib/householdPreferences'
@@ -90,6 +90,7 @@ export default function DocumentDetail() {
   const [pendingQuestion, setPendingQuestion] = useState<string | undefined>()
   const stablePreview = useRef<{ documentId: string; url: string } | null>(null)
   const { toast } = useToast()
+  const content = useRef<HTMLDivElement>(null)
   const wide = useMediaQuery('(min-width: 1200px)')
 
   function setTab(newTab: 'preview' | 'info' | 'ask') {
@@ -177,8 +178,7 @@ export default function DocumentDetail() {
   return (
     <div className="flex flex-col h-full overflow-hidden bg-muted/10">
       {/* Hero Section */}
-      <div className="relative border-b border-border/40 bg-background  overflow-hidden shrink-0 z-10">
-                <div className="relative px-4 sm:px-8 pt-6 pb-4">
+      <div className="group/hero relative shrink-0 bg-background px-4 pt-6 sm:px-8">
           {/* On a phone the title takes the full width and the actions wrap below it. */}
           <div className="flex items-start gap-5 max-lg:flex-wrap max-lg:gap-y-3">
             <Button variant="ghost" size="icon" onClick={() => fromOverview ? navigate('/app') : navigate(-1)} className="shrink-0 rounded-full hover:bg-accent max-lg:hidden" aria-label={fromOverview ? 'Back to Overview' : 'Go back'}>
@@ -203,7 +203,7 @@ export default function DocumentDetail() {
               <div className="flex flex-wrap items-center gap-2 mt-2">
                 {doc.brand && <Badge variant="secondary">{doc.brand}</Badge>}
                 {doc.document_type && <Badge variant="outline">{doc.document_type}</Badge>}
-                {doc.category_id && <Badge variant="outline" className="bg-primary/[0.03] text-primary border-primary/20">Categorised</Badge>}
+                {doc.category_id && <Badge variant="outline" className="bg-primary/[0.03] text-primary border-primary/20 group-has-[[data-filing]]/hero:hidden">Categorised</Badge>}
                 <span className="text-xs text-muted-foreground font-medium pl-1">
                   {formatFileSize(doc.file_size)} • Uploaded {new Date(doc.created_at).toLocaleDateString()}
                 </span>
@@ -246,19 +246,18 @@ export default function DocumentDetail() {
             </div>
           )}
 
-          {/* DocBot filing suggestion (plan PR 4, Revision 6) */}
-          {!isProcessing && doc.document_type && !doc.category_id && (
-            <FilingSuggestion key={doc.id} doc={doc} onFiled={categoryId => setDoc({ ...doc, category_id: categoryId })} />
+          {!isProcessing && doc.document_type && (
+            <FilingSuggestion key={`${accountId}-${doc.id}`} doc={doc} content={content} />
           )}
+      </div>
 
+      <div ref={content} className="flex min-h-0 flex-1 flex-col">
           {/* Tabs */}
-          <div className="flex gap-1 mt-6 -mb-4">
+          <div className="flex shrink-0 gap-1 border-b border-border/40 bg-background px-4 pt-6 sm:px-8">
             <TabButton active={tab === 'info'} onClick={() => setTab('info')} icon={<FileText size={14} />} label="Summary" />
             <TabButton active={tab === 'preview'} onClick={() => setTab('preview')} icon={<Eye size={14} />} label="Preview" />
             <TabButton active={tab === 'ask'} onClick={() => setTab('ask')} icon={<MessageSquare size={14} />} label="Ask AI" />
           </div>
-        </div>
-      </div>
 
       {/* Main Content Area */}
       {tab === 'ask' && (
@@ -446,48 +445,103 @@ export default function DocumentDetail() {
         </div>
       </div>
 
+      </div>
       {confirmDialog}
     </div>
   )
 }
 
-function FilingSuggestion({ doc, onFiled }: { doc: Document; onFiled: (categoryId: string) => void }) {
+function FilingSuggestion({ doc, content }: { doc: Document; content: React.RefObject<HTMLDivElement | null> }) {
   const [phase, setPhase] = useState<'suggest' | 'filing' | 'filed' | 'hidden'>('suggest')
   const [leaving, setLeaving] = useState(false)
+  const [minHeight, setMinHeight] = useState<number>()
+  const strip = useRef<HTMLDivElement>(null)
+  const previousTop = useRef<number | undefined>(undefined)
   const still = useReducedMotion()
+  const { accountId } = useAuth()
   const queryClient = useQueryClient()
   const { toast } = useToast()
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  useEffect(() => () => clearTimeout(timer.current), [])
 
-  if (phase === 'hidden' || !doc.document_type) return null
+  // Only presentation depends on these timers. A successful move is already in the cache.
+  useEffect(() => {
+    if (phase !== 'filed') return
+    const timer = setTimeout(() => setLeaving(true), 1000)
+    return () => clearTimeout(timer)
+  }, [phase])
+
+  useLayoutEffect(() => {
+    if (!leaving) return
+    if (still) { setPhase('hidden'); return }
+    const timer = setTimeout(() => {
+      previousTop.current = content.current?.getBoundingClientRect().top
+      setPhase('hidden')
+    }, 210)
+    return () => clearTimeout(timer)
+  }, [leaving, still, content])
+
+  // Move the existing tabs and scroll container together from their pre-removal position.
+  useLayoutEffect(() => {
+    const node = content.current
+    if (phase !== 'hidden' || still || !node || previousTop.current === undefined) return
+    const dy = previousTop.current - node.getBoundingClientRect().top
+    const animation = node.animate?.([{ transform: `translateY(${dy}px)` }, { transform: 'none' }],
+      { duration: 200, easing: 'cubic-bezier(.2, 0, 0, 1)' })
+    return () => animation?.cancel()
+  }, [phase, still, content])
+
+  if (phase === 'hidden' || !doc.document_type || (doc.category_id && phase === 'suggest')) return null
   const type = doc.document_type
   const filing = phase === 'filing'
+  const disabled = phase !== 'suggest' || leaving
+
+  function preserveFocus() {
+    if (strip.current?.contains(document.activeElement)) {
+      content.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus({ preventScroll: true })
+    }
+  }
 
   async function handleFile() {
-    if (filing) return
+    if (disabled) return
+    const queryKey = ['document', doc.id]
+    const cache = queryClient.getQueryCache()
+    const original = cache.find({ queryKey })
+    // A login or logout can replace the cache between any two requests, even for the same key.
+    const current = () => accountId && accountIdFromToken(localStorage.getItem('token')) === accountId
+      && original && cache.find({ queryKey }) === original && queryClient.getQueryData<Document>(queryKey)?.id === doc.id
+    if (!current()) return
+    preserveFocus()
+    setMinHeight(strip.current?.getBoundingClientRect().height)
     setPhase('filing')
     try {
-      const cat = (await getCategories()).find(c => c.name === type) ?? await createCategory(type)
+      const existing = (await getCategories()).find(c => c.name === type)
+      if (!current()) return
+      const cat = existing ?? await createCategory(type)
+      if (!current()) return
+      if (!existing) void queryClient.invalidateQueries({ queryKey: ['categories'] })
       await moveToCategory(doc.id, cat.id)
-      void Promise.all(['documents', 'categories', 'overview'].map(k => queryClient.invalidateQueries({ queryKey: [k] })))
+      if (!current()) return
       setPhase('filed')
-      if (still) timer.current = setTimeout(() => { setPhase('hidden'); onFiled(cat.id) }, 0)
-      else timer.current = setTimeout(() => { setLeaving(true); timer.current = setTimeout(() => { setPhase('hidden'); onFiled(cat.id) }, 210) }, 1000)
+      queryClient.setQueryData<Document>(queryKey, latest =>
+        latest?.id === doc.id ? { ...latest, category_id: cat.id } : undefined)
+      void queryClient.invalidateQueries({ queryKey: ['documents'] })
+      void queryClient.invalidateQueries({ queryKey: ['overview'] })
     } catch {
+      if (!current()) return
       setPhase('suggest')
+      setMinHeight(undefined)
       toast('Could not file this document. Try again.', 'error')
     }
   }
 
   function handleDismiss() {
-    if (still) { setPhase('hidden'); return }
+    if (disabled) return
+    preserveFocus()
     setLeaving(true)
-    timer.current = setTimeout(() => setPhase('hidden'), 210)
   }
 
   return (
-    <div className={`vault-well mt-4 flex items-center gap-3 rounded-2xl px-4 py-3 max-sm:flex-wrap ${leaving ? 'vault-suggest-exit' : 'vault-suggest-enter'}`}>
+    <div ref={strip} style={{ minHeight }} data-filing={phase === 'filed' || undefined}
+      className={`vault-well mt-4 flex items-center gap-3 rounded-2xl px-4 py-3 max-sm:flex-wrap ${leaving ? 'vault-suggest-exit' : 'vault-suggest-enter'}`}>
       <DocBotMark variant="head" size={22} state={filing ? 'working' : 'idle'} />
       {phase === 'filed' ? (
         <p role="status" className="flex min-w-0 flex-1 items-center gap-2 text-sm text-[var(--vault-ink)]"><StatusLed state="clear" />Filed under {type}.</p>
@@ -497,8 +551,8 @@ function FilingSuggestion({ doc, onFiled }: { doc: Document; onFiled: (categoryI
             I can file this under <strong className="font-semibold text-[var(--vault-ink)]">{type}</strong> for you.
           </p>
           <div className="flex shrink-0 items-center gap-2 max-sm:w-full">
-            <button type="button" disabled={filing} onClick={() => void handleFile()} className="press inline-flex min-h-11 items-center justify-center rounded-full bg-[var(--vault-ink)] px-3.5 text-xs font-medium text-[var(--vault-canvas)] hover:opacity-90 disabled:opacity-50 lg:min-h-9">{filing ? 'Filing…' : `File in ${type}`}</button>
-            <button type="button" disabled={filing} onClick={handleDismiss} className="press inline-flex min-h-11 items-center justify-center rounded-full px-3 text-xs font-medium text-[var(--vault-ink-2)] hover:bg-accent/50 hover:text-[var(--vault-ink)] disabled:opacity-50 lg:min-h-9">Not now</button>
+            <button type="button" disabled={disabled} onClick={() => void handleFile()} className="press inline-flex min-h-11 items-center justify-center rounded-full bg-[var(--vault-ink)] px-3.5 text-xs font-medium text-[var(--vault-canvas)] hover:opacity-90 disabled:opacity-50 lg:min-h-9">{filing ? 'Filing…' : `File in ${type}`}</button>
+            <button type="button" disabled={disabled} onClick={handleDismiss} className="press inline-flex min-h-11 items-center justify-center rounded-full px-3 text-xs font-medium text-[var(--vault-ink-2)] hover:bg-accent/50 hover:text-[var(--vault-ink)] disabled:opacity-50 lg:min-h-9">Not now</button>
           </div>
         </>
       )}
@@ -523,7 +577,7 @@ function formatFileSize(bytes: number | null): string {
 
 function TabButton({ active, onClick, icon, label }: { active: boolean; onClick: () => void; icon: React.ReactNode; label: string }) {
   return (
-    <button onClick={onClick} className="relative px-5 py-2.5 text-sm font-semibold transition-colors duration-200 group flex items-center gap-2 whitespace-nowrap max-sm:px-3">
+    <button aria-pressed={active} onClick={onClick} className="relative px-5 py-2.5 text-sm font-semibold transition-colors duration-200 group flex items-center gap-2 whitespace-nowrap max-sm:px-3">
       <span className={`relative z-10 flex items-center gap-2 ${active ? 'text-foreground' : 'text-muted-foreground group-hover:text-foreground/80'}`}>
         <span className={active ? 'text-primary' : ''}>{icon}</span>
         {label}

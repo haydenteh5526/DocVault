@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import '@testing-library/jest-dom/vitest'
-import { render, screen, cleanup, within, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, cleanup, within, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Link, Routes, Route } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -453,7 +453,94 @@ describe('the return path to the Overview', () => {
   })
 })
 
-describe('DocBot filing suggestion (Revision 6)', () => {
+describe('DocBot filing suggestion', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  it('disables both actions throughout dismissal and leaves the bill mounted', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
+    vi.mocked(getDocument).mockResolvedValue(bill('x', '45.00'))
+    renderPage('/app/documents/x')
+    const dismiss = await screen.findByRole('button', { name: 'Not now' })
+    const file = screen.getByRole('button', { name: 'File in bill' })
+    const panel = region()
+    vi.useFakeTimers()
+    fireEvent.click(dismiss)
+    expect(dismiss).toBeDisabled()
+    expect(file).toBeDisabled()
+    fireEvent.click(file)
+    expect(getCategories).not.toHaveBeenCalled()
+    act(() => vi.advanceTimersByTime(250))
+    expect(file).not.toBeInTheDocument()
+    expect(region()).toBe(panel)
+  })
+
+  async function pendingMove() {
+    vi.mocked(getDocument).mockResolvedValue(bill('x', '45.00'))
+    vi.mocked(getCategories).mockResolvedValueOnce([{ id: 'cat-1', name: 'bill' }])
+    let finish!: () => void
+    vi.mocked(moveToCategory).mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve }))
+    const client = renderPage('/app/documents/x')
+    const file = await screen.findByRole('button', { name: 'File in bill' })
+    await act(async () => { fireEvent.click(file) })
+    expect(file).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Not now' })).toBeDisabled()
+    fireEvent.click(file)
+    expect(moveToCategory).toHaveBeenCalledTimes(1)
+    expect(client.getQueryData<Document>(['document', 'x'])?.category_id).toBeNull()
+    vi.useFakeTimers()
+    return { client, finish }
+  }
+
+  it('merges immediately into the latest bill and holds confirmation for a second under reduced motion', async () => {
+    const { client, finish } = await pendingMove()
+    const key = ['document', 'x']
+    const latest: Document = { ...bill('x', '46.00'), is_favourite: true, reminder_proposals: [{
+      id: 'p1', document_id: 'x', proposal_number: 1, action: 'bill_reminder', source: 'assistant', status: 'saved',
+      inputs_changed: null, created_at: '2026-11-12', decided_at: '2026-11-12', history: [],
+      details: { ...bill('x', '46.00').confirmed_bill!, bill_revision: 1, days_before_due: 2, remind_on: '2026-11-21', split: null },
+      reminder: { id: 'r1', proposal_id: 'p1', remind_on: '2026-11-21', created_at: '2026-11-12' },
+    }] }
+    client.setQueryData(key, latest)
+    await act(async () => finish())
+    expect(client.getQueryData(key)).toEqual({ ...latest, category_id: 'cat-1' })
+    client.setQueryData<Document>(key, current => ({ ...current!, title: 'Updated again' }))
+    act(() => vi.advanceTimersByTime(999))
+    expect(screen.getByText('Filed under bill.')).toBeVisible()
+    act(() => vi.advanceTimersByTime(1))
+    expect(screen.queryByText('Filed under bill.')).toBeNull()
+    expect(client.getQueryData<Document>(key)?.title).toBe('Updated again')
+  })
+
+  it.each(['cleared', 'switched'])('ignores a late move after the account cache is %s', async change => {
+    const { client, finish } = await pendingMove()
+    const key = ['document', 'x']
+    client.clear()
+    if (change === 'switched') {
+      localStorage.setItem('token', 'h.' + btoa(JSON.stringify({ sub: 'b2' })) + '.s')
+      client.setQueryData(key, bill('x', '72.00'))
+    }
+    const before = client.getQueryData(key)
+    await act(async () => finish())
+    act(() => vi.advanceTimersByTime(1500))
+    expect(client.getQueryData(key)).toBe(before)
+    expect(screen.queryByText('Filed under bill.')).toBeNull()
+  })
+
+  it('stops before creating a folder if the session changed during category lookup', async () => {
+    vi.mocked(getDocument).mockResolvedValue(bill('x', '45.00'))
+    vi.mocked(getCategories).mockImplementationOnce(async () => {
+      localStorage.removeItem('token')
+      return []
+    })
+    renderPage('/app/documents/x')
+    await userEvent.click(await screen.findByRole('button', { name: 'File in bill' }))
+    expect(createCategory).not.toHaveBeenCalled()
+    expect(moveToCategory).not.toHaveBeenCalled()
+  })
+
   it('renders the calm DocBot suggestion strip with File in {type} and Not now', async () => {
     vi.mocked(getDocument).mockResolvedValue(bill('x', '45.00'))
     renderPage('/app/documents/x')
