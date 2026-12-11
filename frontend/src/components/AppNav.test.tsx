@@ -24,6 +24,7 @@ vi.mock('../lib/api', async importOriginal => {
 })
 
 // The pages are not under test; each one just names itself.
+vi.mock('../pages/Overview', () => ({ default: () => <p>Overview page</p> }))
 vi.mock('../pages/AskAI', () => ({ default: () => <p>Ask page</p> }))
 vi.mock('../pages/Dashboard', () => ({ default: () => <p>Documents page</p> }))
 vi.mock('../pages/Upload', () => ({ default: () => <p>Upload page</p> }))
@@ -108,21 +109,30 @@ describe('AppShell navigation', () => {
     expect(await screen.findByRole('dialog', { name: 'Settings' })).toBeInTheDocument()
   })
 
-  it('opens DocBot at the home route and exposes the skip link first', async () => {
+  it('opens the Overview at the home route and exposes the skip link first', async () => {
     const user = userEvent.setup()
     renderShell('/app')
-    await screen.findByText('Ask page')
+    await screen.findByText('Overview page')
     await user.tab()
     expect(screen.getByRole('link', {name: 'Skip to content'})).toHaveFocus()
-    expect(screen.getByRole('button', {name: /^DocBot, /})).toHaveAttribute('aria-current','page')
+    const nav = screen.getByRole('navigation', { name: 'Main navigation' })
+    const overview = within(nav).getByRole('button', { name: 'Overview' })
+    expect(overview).toHaveAttribute('aria-current', 'page')
+    expect(overview.querySelector('svg[data-variant="head"]')).toBeNull()
+    expect(within(nav).getByRole('button', { name: /^DocBot, / })).not.toHaveAttribute('aria-current')
     expect(document.getElementById('content')).toHaveClass('vault-room')
   })
 
-  it('marks DocBot as current on /app/ask and inside a conversation', async () => {
+  it('marks Overview current on /app/ too, and DocBot current on /app/ask and inside a conversation', async () => {
+    renderShell('/app/')
+    await screen.findByText('Overview page')
+    expect(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('button', { name: 'Overview' })).toHaveAttribute('aria-current', 'page')
+    cleanup()
     renderShell('/app/ask/123')
     await screen.findByText('Ask page')
     const nav = screen.getByRole('navigation', { name: 'Main navigation' })
     expect(within(nav).getByRole('button', {name: /^DocBot, /})).toHaveAttribute('aria-current','page')
+    expect(within(nav).getByRole('button', {name: 'Overview'})).not.toHaveAttribute('aria-current')
     expect(within(nav).getByRole('button', {name: 'Documents'})).not.toHaveAttribute('aria-current')
   })
 
@@ -171,13 +181,15 @@ describe('AppShell navigation', () => {
     expect(desktop.container.querySelector('.phone-tabbar')).toBeNull()
   })
 
-  it('puts the three labelled destinations in the phone tab bar', async () => {
+  it('puts the four labelled destinations in order in the phone tab bar, with the mascot only on DocBot', async () => {
     mediaAt(390)
     const user = userEvent.setup()
     renderShell('/app/ask')
     await screen.findByText('Ask page')
     const nav = screen.getByRole('navigation', {name:'Main navigation'})
-    expect(within(nav).getAllByRole('button').map(b => b.getAttribute('aria-label')?.replace(/, .*/, ''))).toEqual(['DocBot','Documents','Upload'])
+    expect(within(nav).getAllByRole('button').map(b => b.getAttribute('aria-label')?.replace(/, .*/, ''))).toEqual(['Overview','Documents','Upload','DocBot'])
+    expect(within(nav).getByRole('button', { name: 'Overview' }).querySelector('svg[data-variant="head"]')).toBeNull()
+    expect(within(nav).getByRole('button', { name: /^DocBot, / }).querySelector('svg[data-variant="head"]')).toBeInTheDocument()
     await user.click(within(nav).getByRole('button', {name:'Upload'}))
     expect(await screen.findByText('Upload page')).toBeVisible()
     expect(screen.queryByRole('button', {name:'Open menu'})).not.toBeInTheDocument()
@@ -207,11 +219,11 @@ describe('AppShell navigation', () => {
       await screen.findByText('Documents page')
       const nav = screen.getByRole('navigation', { name: 'Main navigation' })
       await within(nav).findByRole('button', { name: 'DocBot, All caught up' })
-      expect(within(nav).getAllByRole('button').map(b => b.getAttribute('aria-label'))).toEqual(['DocBot, All caught up', 'Documents', 'Upload'])
+      expect(within(nav).getAllByRole('button').map(b => b.getAttribute('aria-label'))).toEqual(['Overview', 'Documents', 'Upload', 'DocBot, All caught up'])
       await user.click(within(nav).getByRole('button', { name: /^DocBot, / }))
       expect(await screen.findByText('Ask page')).toBeVisible()
       expect(start).toHaveBeenCalled()
-      expect(window.location.pathname).toBe('/app')
+      expect(window.location.pathname).toBe('/app/ask')
       const presence = within(nav).getByRole('button', { name: /^DocBot, / })
       expect(presence).toBeVisible()
       expect(presence).not.toHaveAccessibleDescription(/\S/)
@@ -289,13 +301,19 @@ describe('the phone account menu (L5, M2)', () => {
     }
   })
 
-  it("goes back in the app's history from those screens, or to DocBot when opened directly", async () => {
+  it("goes back in the app's history from those screens, or to the Overview when opened directly, and to DocBot from Recent chats", async () => {
     mediaAt(390)
     const user = userEvent.setup()
     renderShell('/app/warranties')
     await screen.findByText('Warranties page')
     await user.click(screen.getByRole('button', { name: 'Back' }))
+    expect(await screen.findByText('Overview page')).toBeVisible()
+    cleanup()
+    renderShell('/app/chats')
+    await screen.findByText('Chats page')
+    await user.click(screen.getByRole('button', { name: 'Back' }))
     expect(await screen.findByText('Ask page')).toBeVisible()
+    expect(window.location.pathname).toBe('/app/ask')
   })
 
   it('closes when you tap the dim behind the sheet', async () => {
@@ -357,6 +375,18 @@ describe('the desktop design on phones (plan PR 7, Revision 2)', () => {
     expect(bar.querySelector('.phone-navbar-title svg g circle')).toHaveAttribute('fill', 'var(--vault-led-blue)')
     act(() => setDocBotWorking(false))
     expect(within(bar).getByText('All caught up')).toBeInTheDocument()
+  })
+
+  it('shows Overview in the phone top bar on /app with Search, bell and account, and no DocBot LED', async () => {
+    mediaAt(390)
+    renderShell('/app')
+    await screen.findByText('Overview page')
+    const bar = document.querySelector('header.phone-navbar') as HTMLElement
+    expect(bar.querySelector('.phone-navbar-title')).toHaveTextContent('Overview')
+    expect(bar.querySelector('[data-part="led-tick"]')).toBeNull()
+    expect(within(bar).getByRole('button', { name: 'Search commands' })).toBeInTheDocument()
+    expect(within(bar).getByRole('button', { name: /^Notifications/ })).toBeInTheDocument()
+    expect(within(bar).getByRole('button', { name: /^Account/ })).toBeInTheDocument()
   })
 
   it('keeps search in the top bar on every other screen', async () => {

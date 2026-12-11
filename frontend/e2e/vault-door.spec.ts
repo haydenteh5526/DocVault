@@ -187,7 +187,7 @@ test.describe('signing in with the vault door', () => {
     await expect(page.locator('.safe-stage')).toHaveClass(/safe-open/);
     await page.waitForTimeout(350);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
-    await expect(page.getByRole('heading', { name: 'DocBot', exact: true })).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole('heading', { level: 1, name: /^Good (morning|afternoon|evening)/ })).toBeVisible({ timeout: 10_000 });
     await expect(page).toHaveURL(/\/app$/);
     // The workspace rises out of the chamber, and the flag is gone from history so a reload does not replay it.
     await expect(page.locator('.vault-entrance')).toHaveCount(1);
@@ -207,7 +207,7 @@ test.describe('signing in with the vault door', () => {
     const response = await submitSignIn(page);
     expect(response.status()).toBe(200);
     await expect(page).toHaveURL(/\/app$/, { timeout: 2_000 });
-    await expect(page.getByRole('heading', { name: 'DocBot', exact: true })).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole('heading', { level: 1, name: /^Good (morning|afternoon|evening)/ })).toBeVisible({ timeout: 10_000 });
     await expect(page.locator('.vault-entrance')).toHaveCount(0);
   });
 });

@@ -7,12 +7,12 @@ import { Row, Section } from './phone/GroupedList'
 import { useDocBotWorking } from '@/lib/docbotWorking'
 import { useTheme } from '@/lib/theme'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { ChevronsUpDown, FileSearch, FileText, LogOut, Search, Settings, ShieldCheck, SunMoon, Upload, UserRound } from 'lucide-react'
+import { ChevronsUpDown, FileSearch, FileText, House, LogOut, Search, Settings, ShieldCheck, SunMoon, Upload, UserRound } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { useTransitionNavigate } from '@/lib/useTransitionNavigate'
 import { getProfile } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
-import { ASSISTANT_NAME } from '@/lib/assistant'
+import { ASSISTANT_NAME, DOCBOT_PATH } from '@/lib/assistant'
 import { useDocBotActivity } from '@/lib/useDocBotActivity'
 import { markState } from '@/lib/attention'
 import { DocBotMark } from './DocBotMark'
@@ -21,10 +21,12 @@ import './vault/vault.css'
 import { Wordmark } from './Wordmark'
 import { NotificationCenter } from './NotificationCenter'
 
+export { DOCBOT_PATH }
 export const primary = [
-  { label: ASSISTANT_NAME, path: '/app', icon: null },
+  { label: 'Overview', path: '/app', icon: House },
   { label: 'Documents', path: '/app/documents', icon: FileText },
   { label: 'Upload', path: '/app/upload', icon: Upload },
+  { label: ASSISTANT_NAME, path: DOCBOT_PATH, icon: null },
 ]
 const more = [
   { label: 'Search', path: '/app/search', icon: FileSearch },
@@ -33,12 +35,14 @@ const more = [
 /** Pushed screens on a phone, with the parent the bar's back button returns to when there is no in-app history. */
 function backFor(pathname: string) {
   if (/^\/app\/documents\/[^/]+/.test(pathname)) return { label: 'Documents', parent: '/app/documents' }
-  // Reached from the account sheet or DocBot's More sheet, so they go back to wherever that was (plan PR 7, Task 5).
-  if (/^\/app\/(warranties|search|chats|profile)(\/|$)/.test(pathname)) return { parent: '/app' }
+  if (/^\/app\/chats(\/|$)/.test(pathname)) return { parent: DOCBOT_PATH }
+  // Reached from the account sheet, so they go back to wherever that was (plan PR 7, Task 5).
+  if (/^\/app\/(warranties|search|profile)(\/|$)/.test(pathname)) return { parent: '/app' }
   return undefined
 }
 const titles: [RegExp, string][] = [
-  [/^\/app\/?$|^\/app\/ask(\/|$)/, ASSISTANT_NAME],
+  [/^\/app\/?$/, 'Overview'],
+  [/^\/app\/ask(\/|$)/, ASSISTANT_NAME],
   [/^\/app\/documents\/[^/]+/, 'Document'],
   [/^\/app\/documents\/?$/, 'Documents'],
   [/^\/app\/upload/, 'Upload'],
@@ -100,7 +104,7 @@ export function AppNav({ openSettings, openSearch }: {openSettings: () => void; 
   </div>
   const navItems = (items: typeof primary) => items.map(({label, path, icon: Icon}) => {
     const current = isCurrent(path)
-    const docBot = path === '/app'
+    const docBot = path === DOCBOT_PATH
     return <button key={path} aria-label={docBot ? `${ASSISTANT_NAME}, ${activity.status}` : label} aria-current={current ? 'page' : undefined} onClick={() => go(path)}
       className={'flex min-h-9 w-full items-center gap-3 rounded-md px-3 text-sm' + (current ? ' bg-accent font-semibold text-foreground' : ' text-muted-foreground hover:bg-accent hover:text-foreground')}>
       {docBot
@@ -109,11 +113,10 @@ export function AppNav({ openSettings, openSearch }: {openSettings: () => void; 
       {docBot ? <span className="text-left">{ASSISTANT_NAME}<small className="flex items-center gap-1.5 font-normal text-muted-foreground"><StatusLed state={activity.led}/>{activity.status}</small></span> : label}
     </button>
   })
-  // DocBot's page is /app until the Overview takes it (PR 4b), and /app/ask is the same chat.
   const isCurrent = (path: string) => path === '/app'
-    ? pathname === '/app' || pathname === '/app/' || pathname === '/app/ask' || pathname.startsWith('/app/ask/')
+    ? pathname === '/app' || pathname === '/app/'
     : pathname === path || pathname.startsWith(path + '/')
-  const docBotPage = isCurrent('/app')
+  const docBotPage = isCurrent(DOCBOT_PATH)
   const brand = <button aria-label="DocVault" onClick={() => go('/app')}><Wordmark /></button>
   const bell = <NotificationCenter/>
   if (!desktop) return <>

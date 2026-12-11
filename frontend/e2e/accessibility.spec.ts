@@ -54,7 +54,7 @@ test.describe('WCAG regression checks', () => {
     await page.getByRole('button', { name: /Continue with Email/i }).click();
     await page.getByPlaceholder('Password').fill(password!);
     await submitSignIn(page);
-    await expect(page.getByRole('heading', { name: 'DocBot', exact: true })).toBeVisible({
+    await expect(page.getByRole('heading', { level: 1, name: /^Good (morning|afternoon|evening)/ })).toBeVisible({
       timeout: 10_000,
     });
     await expectNoWcagViolations(page);
@@ -90,7 +90,7 @@ test.describe('with a dark system theme', () => {
     await page.getByRole('button', { name: /Continue with Email/i }).click();
     await page.getByPlaceholder('Password').fill(password!);
     await submitSignIn(page);
-    await expect(page.getByRole('heading', { name: 'DocBot', exact: true })).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole('heading', { level: 1, name: /^Good (morning|afternoon|evening)/ })).toBeVisible({ timeout: 10_000 });
     await expect(page).toHaveURL(/\/app$/);
     expect(await isDark()).toBe(true);
     await page.goto('/app/documents');
@@ -114,7 +114,7 @@ for (const scheme of ['light', 'dark'] as const) {
       await page.getByRole('button', { name: /Continue with Email/i }).click();
       await page.getByPlaceholder('Password').fill(password!);
       await submitSignIn(page);
-      await expect(page.getByRole('heading', { name: 'DocBot', exact: true })).toBeVisible({ timeout: 10_000 });
+      await expect(page.getByRole('heading', { level: 1, name: /^Good (morning|afternoon|evening)/ })).toBeVisible({ timeout: 10_000 });
       await page.goto('/app/ask');
 
       const box = page.getByPlaceholder('Message DocBot');
@@ -157,7 +157,7 @@ for (const scheme of ['light', 'dark'] as const) {
       await page.getByRole('button', { name: /Continue with Email/i }).click();
       await page.getByPlaceholder('Password').fill(password!);
       await submitSignIn(page);
-      await expect(page.getByRole('heading', { name: 'DocBot', exact: true })).toBeVisible({ timeout: 10_000 });
+      await expect(page.getByRole('heading', { level: 1, name: /^Good (morning|afternoon|evening)/ })).toBeVisible({ timeout: 10_000 });
       // One document of its own, so the list has a title link whatever the other specs left. It uses the page's own
       // session rather than a second sign-in, which the API's 10-a-minute limit would refuse in a full run.
       const headers = { Authorization: `Bearer ${await page.evaluate(() => localStorage.getItem('token'))}` };

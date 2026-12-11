@@ -1,6 +1,6 @@
 # DocBot ask
 
-DocBot is the assistant on the home screen and at `/app/ask`. Asked about a bill, it answers from the bill's confirmed values with a Bill facts card. Asked for a reminder, it shows a Reminder proposal card marked `Requires approval` and `not saved when proposed`; approval happens only in the bill's own Reminder panel. It refuses to pay bills or move money.
+DocBot is the assistant at `/app/ask`. Asked about a bill, it answers from the bill's confirmed values with a Bill facts card. Asked for a reminder, it shows a Reminder proposal card marked `Requires approval` and `not saved when proposed`; approval happens only in the bill's own Reminder panel. It refuses to pay bills or move money.
 
 ## Sub-features
 
@@ -13,8 +13,8 @@ DocBot is the assistant on the home screen and at `/app/ask`. Asked about a bill
 
 ## How to get to it (user POV)
 
-- The DocBot home after sign-in (`/app`), or `/app/ask`.
-- Desktop: `DocBot` at the top of the left sidebar. Phone: the `DocBot` tab in the bottom bar.
+- Directly at `/app/ask`, or by submitting a question or chip from the Overview (`/app`).
+- Desktop: `DocBot` in the left sidebar. Phone: the `DocBot` tab in the bottom bar.
 - The composer: placeholder `Message DocBot`, button `Send message`.
 
 ## Driving it with Playwright

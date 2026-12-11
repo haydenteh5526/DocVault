@@ -3,13 +3,14 @@ import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { render, screen, cleanup, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { FileText, Upload } from 'lucide-react'
+import { FileText, House, Upload } from 'lucide-react'
 import { TabBar } from './TabBar'
 
 const items = [
-  { label: 'DocBot', path: '/app', icon: null },
+  { label: 'Overview', path: '/app', icon: House },
   { label: 'Documents', path: '/app/documents', icon: FileText },
   { label: 'Upload', path: '/app/upload', icon: Upload },
+  { label: 'DocBot', path: '/app/ask', icon: null },
 ]
 
 let reduced = false
@@ -31,7 +32,7 @@ function renderBar(current = '/app/documents', led: 'clear' | 'attention' = 'cle
 describe('TabBar', () => {
   it('renders the primary items in order, each a pressable tab', () => {
     const { nav } = renderBar()
-    expect(within(nav).getAllByRole('button').map(b => b.getAttribute('aria-label'))).toEqual(['DocBot, All caught up', 'Documents', 'Upload'])
+    expect(within(nav).getAllByRole('button').map(b => b.getAttribute('aria-label'))).toEqual(['Overview', 'Documents', 'Upload', 'DocBot, All caught up'])
     for (const button of within(nav).getAllByRole('button')) expect(button).toHaveClass('phone-tab', 'press')
   })
 
@@ -39,7 +40,7 @@ describe('TabBar', () => {
     const { nav } = renderBar('/app/upload')
     const upload = within(nav).getByRole('button', { name: 'Upload' })
     expect(upload).toHaveAttribute('aria-current', 'page')
-    for (const tab of within(nav).getAllByRole('button').slice(1)) {
+    for (const tab of within(nav).getAllByRole('button').slice(0, 3)) {
       expect(tab.querySelector('.phone-tab-off')).toHaveClass('text-muted-foreground')
       expect(tab.querySelector('.phone-tab-on')).toHaveAttribute('aria-hidden', 'true')
     }
@@ -47,10 +48,10 @@ describe('TabBar', () => {
   })
 
   it('slides one marker under the selected item, and hides it where no tab is current', () => {
-    const { nav } = renderBar('/app/upload')
+    const { nav } = renderBar('/app/ask')
     const marker = nav.querySelector('.phone-tab-marker') as HTMLElement
-    expect(marker.style.getPropertyValue('--tabs')).toBe('3')
-    expect(marker.style.transform).toBe('translateX(200%)')
+    expect(marker.style.getPropertyValue('--tabs')).toBe('4')
+    expect(marker.style.transform).toBe('translateX(300%)')
     expect(marker).toHaveAttribute('data-motion', 'slide')
     cleanup()
     const { nav: none } = renderBar('/app/profile')
@@ -63,8 +64,10 @@ describe('TabBar', () => {
     expect(nav.querySelector('.phone-tab-marker')).toHaveAttribute('data-motion', 'none')
   })
 
-  it("carries DocBot's status in its label, with a 24 px mascot and the light as a corner badge", () => {
-    const { nav } = renderBar('/app', 'attention', '1 needs your yes')
+  it("carries DocBot's status in its label on /app/ask, with a 24 px mascot and the light as a corner badge", () => {
+    const { nav } = renderBar('/app/ask', 'attention', '1 needs your yes')
+    const overview = within(nav).getByRole('button', { name: 'Overview' })
+    expect(overview.querySelector('svg[data-variant="head"]')).toBeNull()
     const docBot = within(nav).getByRole('button', { name: 'DocBot, 1 needs your yes' })
     const mark = docBot.querySelector('svg[data-variant="head"]')
     expect(mark).toHaveAttribute('width', '24')

@@ -1,8 +1,8 @@
 import { useState, useEffect, useCallback } from 'react'
 import { Command } from 'cmdk'
 import {
-  FileText, Upload, Search, MessageSquare, ShieldCheck,
-  Settings, Sun, Moon, Home, ArrowRight, Loader2
+  FileText, House, Upload, Search, MessageSquare, ShieldCheck,
+  Settings, Sun, Moon, ArrowRight, Loader2
 } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { searchDocuments } from '@/lib/api'
@@ -17,7 +17,8 @@ interface Props {
 }
 
 const NAV_ITEMS = [
-  { label: 'Documents', icon: <Home size={15} />, to: '/app/documents' },
+  { label: 'Overview', icon: <House size={15} />, to: '/app' },
+  { label: 'Documents', icon: <FileText size={15} />, to: '/app/documents' },
   { label: 'Upload a document', icon: <Upload size={15} />, to: '/app/upload' },
   { label: 'Search documents', icon: <Search size={15} />, to: '/app/search' },
   { label: 'DocBot', icon: <MessageSquare size={15} />, to: '/app/ask' },

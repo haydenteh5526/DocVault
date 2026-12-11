@@ -24,7 +24,7 @@ export async function skipOnboarding(page: Page) {
   });
 }
 
-/** Sign in through the login form (the real user path) and wait for the DocBot home. */
+/** Sign in through the login form (the real user path) and wait for the Overview home. */
 export async function signIn(page: Page, who: Account = account(1)) {
   await page.goto('/login');
   await page.getByPlaceholder('name@example.com').fill(who.email);
@@ -32,7 +32,7 @@ export async function signIn(page: Page, who: Account = account(1)) {
   await page.getByPlaceholder('Password').fill(who.password);
   const response = await submitSignIn(page);
   expect(response.status(), 'sign-in').toBe(200);
-  await expect(page.getByRole('heading', { name: 'DocBot', exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole('heading', { level: 1, name: /^Good (morning|afternoon|evening)/ })).toBeVisible({ timeout: 15_000 });
 }
 
 /** Navigate inside the single-page app without reloading it. */
