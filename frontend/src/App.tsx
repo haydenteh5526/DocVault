@@ -18,6 +18,7 @@ const OAuthCallback = lazy(() => import('./pages/OAuthCallback'))
 const ForgotPassword = lazy(() => import('./pages/ForgotPassword'))
 const ResetPassword = lazy(() => import('./pages/ResetPassword'))
 const VerifyEmail = lazy(() => import('./pages/VerifyEmail'))
+const Overview = lazy(() => import('./pages/Overview'))
 const Dashboard = lazy(() => import('./pages/Dashboard'))
 const UploadPage = lazy(() => import('./pages/Upload'))
 const SearchPage = lazy(() => import('./pages/Search'))
@@ -110,7 +111,7 @@ function AppShell() {
         <div className="min-h-0 flex-1 overflow-hidden">
           <Suspense fallback={<PageLoader />}>
             <Routes>
-              <Route index element={<AskAI />} />
+              <Route index element={<Overview />} />
               <Route path="documents" element={<Dashboard />} />
               <Route path="upload" element={<UploadPage />} />
               <Route path="documents/:id" element={<DocumentDetail />} />

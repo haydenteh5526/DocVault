@@ -153,7 +153,7 @@ export default function DocumentDetail() {
       toast('Document deleted', 'success')
       void queryClient.invalidateQueries({ queryKey: ['documents'] })
       void queryClient.invalidateQueries({ queryKey: ['overview'] })
-      navigate('/app')
+      navigate(fromOverview ? '/app' : '/app/documents')
     } catch {
       toast('Failed to delete document', 'error')
     }

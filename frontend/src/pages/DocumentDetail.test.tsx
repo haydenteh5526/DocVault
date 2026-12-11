@@ -403,6 +403,7 @@ describe('the return path to the Overview', () => {
           <MemoryRouter initialEntries={[{ pathname: '/app/documents/x', search: '?tab=info', hash, state }]}>
             <Routes>
               <Route path="/app/documents/:id" element={<DocumentDetail />} />
+              <Route path="/app/documents" element={<p>Documents home</p>} />
               <Route path="/app" element={<p>Overview home</p>} />
             </Routes>
           </MemoryRouter>
@@ -427,5 +428,18 @@ describe('the return path to the Overview', () => {
     await screen.findByRole('heading', { name: 'Bill review' })
     expect(screen.getByRole('button', { name: 'All Documents' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Go back' })).toBeInTheDocument()
+  })
+
+  it('redirects to /app/documents after delete normally, and to /app when opened from the Overview', async () => {
+    const user = userEvent.setup()
+    openFrom(null, '')
+    await user.click(await screen.findByRole('button', { name: 'Delete document' }))
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
+    expect(await screen.findByText('Documents home')).toBeInTheDocument()
+    cleanup()
+    openFrom({ from: 'overview' }, '')
+    await user.click(await screen.findByRole('button', { name: 'Delete document' }))
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
+    expect(await screen.findByText('Overview home')).toBeInTheDocument()
   })
 })

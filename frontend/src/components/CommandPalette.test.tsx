@@ -2,7 +2,8 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { cleanup, render, screen, within } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { CommandPalette } from './CommandPalette'
 
 vi.mock('@/lib/theme', () => ({ useTheme: () => ({ theme: 'dark', toggle: vi.fn() }) }))
@@ -42,4 +43,22 @@ it('keeps the centred palette on desktop, as a labelled dialog', () => {
   const dialog = screen.getByRole('dialog', { name: 'Command palette' })
   expect(dialog).not.toHaveClass('phone-sheet')
   expect(screen.getByText('navigate')).toBeInTheDocument()
+})
+
+it('lists Overview first going to /app and uses FileText for Documents', async () => {
+  const user = userEvent.setup()
+  function Where() { return <p data-testid="where">{useLocation().pathname}</p> }
+  render(
+    <MemoryRouter initialEntries={['/app/documents']}>
+      <CommandPalette open onClose={vi.fn()} />
+      <Routes><Route path="*" element={<Where />} /></Routes>
+    </MemoryRouter>,
+  )
+  const items = screen.getAllByRole('option')
+  expect(items[0]).toHaveTextContent('Overview')
+  expect(items[0].querySelector('svg.lucide-house')).toBeInTheDocument()
+  expect(items[1]).toHaveTextContent('Documents')
+  expect(items[1].querySelector('svg.lucide-file-text')).toBeInTheDocument()
+  await user.click(items[0])
+  expect(screen.getByTestId('where')).toHaveTextContent('/app')
 })
