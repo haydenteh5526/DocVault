@@ -22,7 +22,7 @@ export function CommandBar({ calm }: { calm?: boolean }) {
   }
 
   return (
-    <div className={calm ? 'py-6' : undefined}>
+    <div className={calm ? 'pb-6' : undefined}>
       <form onSubmit={onSubmit} className="vault-well flex min-h-[52px] items-center gap-3 rounded-2xl py-1 pl-4 pr-1 lg:pr-2">
         <DocBotMark variant="head" size={16} state="idle" />
         <input

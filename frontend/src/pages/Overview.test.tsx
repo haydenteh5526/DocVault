@@ -202,6 +202,7 @@ describe('Overview (4b-1)', () => {
     await screen.findByText('1 needs your yes')
 
     expect(container.querySelector('form')).toHaveClass('vault-well', 'rounded-2xl')
+    expect(container.querySelector('form')?.parentElement).not.toHaveClass('pb-6')
     expect(container.querySelector('form')?.parentElement).not.toHaveClass('py-6')
     const input = screen.getByLabelText('Ask DocBot')
     expect(input).toHaveAttribute('placeholder', 'Ask DocBot…')
@@ -333,6 +334,10 @@ describe('Overview (4b-2): Needs your yes, EmptyVault and calm state', () => {
     expect(items[0]).toHaveClass('vault-well', 'list-enter')
     expect(items[0]).toHaveTextContent('Linkline Broadband · €45.00 due 20 Nov')
     expect(items[0].textContent).toContain('due\u00A020 Nov')
+    // Amount and due date stay together in one nowrap span; title uses vault-ink while connectors use vault-ink-2.
+    expect(within(items[0]).getByText('Linkline Broadband')).toHaveClass('font-medium', 'text-[var(--vault-ink)]')
+    expect(within(items[0]).getByText('€45.00').parentElement).toHaveClass('whitespace-nowrap')
+    expect(within(items[0]).getByText('€45.00').parentElement).toHaveTextContent('€45.00 due 20 Nov')
     const source = within(items[0]).getByText('L6 Payment due date: 20 November 2026')
     expect(source).toHaveClass('vault-ledger', 'truncate')
     expect(source).toHaveAttribute('title', 'L6 Payment due date: 20 November 2026')
@@ -513,12 +518,13 @@ describe('Overview (4b-2): Needs your yes, EmptyVault and calm state', () => {
     await waitFor(() => expect(live()).toHaveTextContent('DocBot checked your bills: nothing new.'))
   })
 
-  it('shows the calm state with emerald All caught up, extra CommandBar spacing and emerald Nothing needs your yes', async () => {
+  it('shows the calm state with emerald All caught up, extra bottom CommandBar spacing and emerald Nothing needs your yes', async () => {
     vi.mocked(getOverview).mockResolvedValue(overviewFixture({ counts: { total: 2 } }))
     const { container } = renderOverview()
 
     expect(await screen.findByText('All caught up')).toBeVisible()
-    expect(container.querySelector('form')?.parentElement).toHaveClass('py-6')
+    expect(container.querySelector('form')?.parentElement).toHaveClass('pb-6')
+    expect(container.querySelector('form')?.parentElement).not.toHaveClass('py-6')
     const section = screen.getByRole('heading', { level: 2, name: 'Needs your yes' }).closest('section')!
     const line = within(section).getByText('Nothing needs your yes.')
     expect(line).toBeVisible()
@@ -569,16 +575,19 @@ describe('Overview (4b-2): Needs your yes, EmptyVault and calm state', () => {
     expect(screen.getByTestId('upload-names')).toHaveTextContent('bill.pdf')
   })
 
-  it('shows three 12 px aria-busy skeletons in Needs your yes while loading, with no spinner', () => {
+  it('shows two strip-shaped aria-busy skeletons in Needs your yes while loading, with no spinner (Revision 6)', () => {
     vi.mocked(getOverview).mockReturnValue(new Promise(() => {}))
     const { container } = renderOverview()
 
     const section = screen.getByRole('heading', { level: 2, name: 'Needs your yes' }).closest('section')!
     const busy = within(section).getByRole('status')
     expect(busy).toHaveAttribute('aria-busy', 'true')
-    const bars = busy.querySelectorAll('.skeleton')
-    expect(bars).toHaveLength(3)
-    for (const bar of bars) expect(bar).toHaveClass('h-3')
+    const rows = busy.querySelectorAll('.vault-well')
+    expect(rows).toHaveLength(2)
+    for (const row of rows) {
+      expect(row).toHaveClass('min-h-[72px]')
+      expect(row.querySelectorAll('.skeleton').length).toBeGreaterThanOrEqual(2)
+    }
     expect(container.querySelector('.animate-spin')).toBeNull()
   })
 

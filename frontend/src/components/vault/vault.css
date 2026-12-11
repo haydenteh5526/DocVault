@@ -23,10 +23,13 @@ html.dark .vault-canvas { background: radial-gradient(ellipse 80% 30% at 50% 0%,
 /* A recessed surface, only for active input: the command bar, approval strips, the empty drop zone. */
 @layer components { .vault-well { border-radius: 10px; } .vault-ledger { color: var(--vault-ledger); } }
 .vault-well { background: var(--vault-well); box-shadow: inset 0 0 0 1px var(--vault-well-edge); }
-.vault-well:focus-within, .vault-well[data-dragging="true"] { box-shadow: inset 0 0 0 1px var(--vault-well-edge-focus); }
+.vault-well:focus-within { box-shadow: inset 0 0 0 1px var(--vault-well-edge-focus); }
+.vault-well[data-dragging="true"] { background: color-mix(in srgb, var(--vault-well), var(--vault-ink) 4%); box-shadow: inset 0 0 0 1.5px var(--vault-ink-2); }
 .vault-well:has(input:focus-visible) { outline: 2px solid var(--foreground); outline-offset: 2px; }
 html.dark .vault-well { box-shadow: inset 0 1px 0 rgba(0, 0, 0, .6), inset 0 0 0 1px var(--vault-well-edge), 0 1px 0 rgba(255, 255, 255, .04); }
-html.dark .vault-well:focus-within, html.dark .vault-well[data-dragging="true"] { box-shadow: inset 0 1px 0 rgba(0, 0, 0, .6), inset 0 0 0 1px var(--vault-well-edge-focus), 0 1px 0 rgba(255, 255, 255, .04); }
+html.dark .vault-well:focus-within { box-shadow: inset 0 1px 0 rgba(0, 0, 0, .6), inset 0 0 0 1px var(--vault-well-edge-focus), 0 1px 0 rgba(255, 255, 255, .04); }
+html.dark .vault-well[data-dragging="true"] { background: color-mix(in srgb, var(--vault-well), var(--vault-ink) 5%); box-shadow: inset 0 1px 0 rgba(0, 0, 0, .6), inset 0 0 0 1.5px var(--vault-ledger), 0 1px 0 rgba(255, 255, 255, .06); }
+#bill-review-heading, #bill-reminder-heading, #bill-split-heading { scroll-margin-top: 3rem; }
 
 /* The primary action key: brushed platinum in dark; solid obsidian in light (Revision 5). */
 .vault-key {
@@ -45,8 +48,12 @@ html:not(.dark) .vault-key:hover { background: #27272A; }
 .vault-led-pulse { animation: vault-led-pulse 1.4s ease-in-out infinite alternate; }
 @keyframes vault-led-pulse { from { opacity: 1; } to { opacity: .35; } }
 @keyframes vault-brief-in { from { opacity: 0; } }
+@keyframes vault-suggest-in { from { opacity: 0; transform: translateY(-4px); } }
+@keyframes vault-suggest-out { to { opacity: 0; transform: translateY(-4px); } }
 @media (prefers-reduced-motion: no-preference) {
   .vault-send-dot { transition: transform var(--dur-fast) var(--ease-out-soft), opacity var(--dur-fast) var(--ease-out-soft); }
   .vault-brief-enter { animation: vault-brief-in var(--dur-base) var(--ease-out-soft) both; }
+  .vault-suggest-enter { animation: vault-suggest-in var(--dur-base) var(--ease-out-soft) both; }
+  .vault-suggest-exit { animation: vault-suggest-out var(--dur-base) var(--ease-out-soft) both; }
 }
 @media (prefers-reduced-motion: reduce) { .vault-led-pulse { animation: none; } }
