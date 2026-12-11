@@ -11,7 +11,7 @@ The Documents page lists the user's documents with a Needs attention section, fi
 - `row-star` `Star` / `Remove star` toggles the favourite.
 - `row-read-again` `Read details again` (complete documents only) re-runs extraction and toasts `Details updated.`
 - `row-delete` `Delete` removes the row at once with an `Undo` toast; the server delete follows about 5 seconds later.
-- `check-now` `Check now` runs DocBot's bill check and fills Needs attention (see `frontend/e2e/docbot.spec.ts`).
+- `needs-attention` `Needs attention` shows up to three items from the overview (`Check now` moved to the Overview's `Needs your yes` section).
 
 ## How to get to it (user POV)
 

@@ -1,11 +1,19 @@
 import AxeBuilder from '@axe-core/playwright';
-import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
+import { test, expect, type APIRequestContext, type Browser, type Page } from '@playwright/test';
 
 const GREETING = /^Good (morning|afternoon|evening)/;
-const TINY_PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
+const BILL_LINES = [
+  'EXAMPLE ENERGY',
+  'Electricity bill',
+  'Statement issued: 2 November 2026',
+  'Billing period: 1 October 2026 to 31 October 2026',
+  'Total amount due: EUR 123.47',
+  'Payment due date: 23 November 2026',
+];
 
 let token = '';
 let docId = '';
+let docTitle = '';
 
 async function signInApi(request: APIRequestContext, email: string, password: string): Promise<string> {
   const attempt = () => request.post('/api/v1/auth/login', { data: { email, password } });
@@ -17,6 +25,19 @@ async function signInApi(request: APIRequestContext, email: string, password: st
   }
   expect(response.status(), 'sign-in').toBe(200);
   return (await response.json()).access_token as string;
+}
+
+async function drawBillPng(browser: Browser): Promise<Buffer> {
+  const context = await browser.newContext({ viewport: { width: 1200, height: 520 } });
+  const fixture = await context.newPage();
+  try {
+    await fixture.setContent(
+      `<main id="ocr-fixture" style="width:1100px;padding:45px;background:#fff;color:#000;font:40px/1.5 Arial,sans-serif">${BILL_LINES.join('<br>')}</main>`,
+    );
+    return await fixture.locator('#ocr-fixture').screenshot({ animations: 'disabled' });
+  } finally {
+    await context.close();
+  }
 }
 
 async function openOverview(page: Page, theme: 'dark' | 'light' = 'dark') {
@@ -38,20 +59,39 @@ async function expectAxeClean(page: Page) {
   expect(results.violations.map(v => ({ id: v.id, targets: v.nodes.flatMap(n => n.target) }))).toEqual([]);
 }
 
-test.describe('Overview home (4b-1)', () => {
+type OverviewPayload = {
+  attention_count: number;
+  attention: { kind: string; document_id: string; title: string; source: { line: number; text: string } | null }[];
+};
+
+async function fetchOverview(request: APIRequestContext): Promise<OverviewPayload> {
+  const response = await request.get('/api/v1/overview', { headers: { Authorization: `Bearer ${token}` } });
+  expect(response.status()).toBe(200);
+  return (await response.json()) as OverviewPayload;
+}
+
+test.describe('Overview home (4b-1 and 4b-2)', () => {
   test.describe.configure({ mode: 'serial' });
 
-  test.beforeAll(async ({ request }) => {
+  test.beforeAll(async ({ browser, request }) => {
+    test.setTimeout(90_000);
     const email = process.env.E2E_EMAIL_2 || process.env.E2E_EMAIL;
     const password = process.env.E2E_PASSWORD_2 || process.env.E2E_PASSWORD;
     test.skip(!email || !password, 'CI seed credentials are required for this integration test');
     token = await signInApi(request, email!, password!);
+    const billPng = await drawBillPng(browser);
     const created = await request.post('/api/v1/documents', {
       headers: { Authorization: `Bearer ${token}` },
-      multipart: { file: { name: `overview-check-${Date.now()}.png`, mimeType: 'image/png', buffer: TINY_PNG } },
+      multipart: { file: { name: `overview-bill-${Date.now()}.png`, mimeType: 'image/png', buffer: billPng } },
     });
     expect(created.status()).toBe(201);
     docId = (await created.json()).id as string;
+    await expect.poll(async () => {
+      const res = await request.get(`/api/v1/documents/${docId}`, { headers: { Authorization: `Bearer ${token}` } });
+      return (await res.json()).processing_status as string;
+    }, { timeout: 60_000, intervals: [1000, 2000] }).toBe('complete');
+    const doc = await (await request.get(`/api/v1/documents/${docId}`, { headers: { Authorization: `Bearer ${token}` } })).json();
+    docTitle = (doc.title as string).trim();
   });
 
   test.afterAll(async ({ request }) => {
@@ -59,6 +99,24 @@ test.describe('Overview home (4b-1)', () => {
       await request.delete(`/api/v1/documents/${docId}`, { headers: { Authorization: `Bearer ${token}` } });
     }
   });
+
+  for (const theme of ['dark', 'light'] as const) {
+    test(`axe passes on /app with approval strips at 1366 and 390 px in ${theme} theme, with no sideways scroll at 390 and 320 px`, async ({ page }) => {
+      await page.setViewportSize({ width: 1366, height: 768 });
+      await openOverview(page, theme);
+      expect(await page.evaluate(() => document.documentElement.classList.contains('dark'))).toBe(theme === 'dark');
+      await expect(page.getByRole('region', { name: 'Needs your yes' }).getByRole('listitem').filter({ hasText: docTitle })).toBeVisible({ timeout: 15_000 });
+      await expectAxeClean(page);
+
+      await page.setViewportSize({ width: 390, height: 844 });
+      await expect(page.getByRole('heading', { level: 1, name: GREETING })).toBeVisible();
+      await expectAxeClean(page);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+
+      await page.setViewportSize({ width: 320, height: 700 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    });
+  }
 
   test('a prompt chip hands its question to /app/ask as the first user message and never puts it in the URL', async ({ page }) => {
     test.setTimeout(60_000);
@@ -85,20 +143,57 @@ test.describe('Overview home (4b-1)', () => {
     }
   });
 
-  for (const theme of ['dark', 'light'] as const) {
-    test(`axe passes on /app at 1366 and 390 px in ${theme} theme, with no sideways scroll at 390 and 320 px`, async ({ page }) => {
-      await page.setViewportSize({ width: 1366, height: 768 });
-      await openOverview(page, theme);
-      expect(await page.evaluate(() => document.documentElement.classList.contains('dark'))).toBe(theme === 'dark');
-      await expectAxeClean(page);
+  test('an unconfirmed bill strip opens Bill review with focus, returns via the Overview breadcrumb, and disappears after confirmation', async ({ page, request }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await openOverview(page, 'dark');
 
-      await page.setViewportSize({ width: 390, height: 844 });
-      await expect(page.getByRole('heading', { level: 1, name: GREETING })).toBeVisible();
-      await expectAxeClean(page);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    const before = await fetchOverview(request);
+    const beforeItem = before.attention.find(a => a.document_id === docId && a.kind === 'bill_unconfirmed');
+    expect(beforeItem, 'unconfirmed bill attention item').toBeTruthy();
+    expect(beforeItem!.source, 'verbatim source line').toBeTruthy();
+    const otherBefore = before.attention.filter(a => a.document_id !== docId).map(a => a.document_id).sort();
 
-      await page.setViewportSize({ width: 320, height: 700 });
-      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
-    });
-  }
+    await expect(page.locator('main header').getByText(/need(s)? your yes/i)).toBeVisible();
+    const needsYes = page.getByRole('region', { name: 'Needs your yes' });
+    const strip = needsYes.getByRole('listitem').filter({ hasText: docTitle });
+    await expect(strip).toBeVisible();
+    await expect(strip).toContainText('€123.47');
+    await expect(strip).toContainText('23 Nov');
+    await expect(strip).toContainText(`L${beforeItem!.source!.line} ${beforeItem!.source!.text}`);
+
+    // Clicking the strip focuses #bill-review-heading and offers the Overview breadcrumb back to /app.
+    await strip.getByRole('link', { name: 'Confirm bill' }).click();
+    await expect(page).toHaveURL(new RegExp(`/app/documents/${docId}\\?tab=info#bill-review-heading$`));
+    await expect(page.locator('#bill-review-heading')).toBeFocused({ timeout: 15_000 });
+    await page.getByRole('main').getByRole('button', { name: 'Overview', exact: true }).click();
+    await expect(page).toHaveURL(/\/app$/);
+    await expect(strip).toBeVisible();
+
+    // Confirming the bill and returning via the Overview breadcrumb removes the strip and drops the pill count by 1.
+    await strip.getByRole('link', { name: 'Confirm bill' }).click();
+    await expect(page.locator('#bill-review-heading')).toBeFocused({ timeout: 15_000 });
+    const review = page.getByRole('region', { name: 'Bill review' });
+    await review.getByRole('button', { name: 'Review and confirm' }).click();
+    await review.getByRole('button', { name: 'Check values' }).click();
+    await review.getByRole('button', { name: 'Confirm and save' }).click();
+    await expect(review).toContainText('Confirmed · revision 1');
+
+    await page.getByRole('main').getByRole('button', { name: 'Overview', exact: true }).click();
+    await expect(page).toHaveURL(/\/app$/);
+    await expect(needsYes.getByRole('listitem').filter({ hasText: docTitle })).toHaveCount(0, { timeout: 15_000 });
+
+    const after = await fetchOverview(request);
+    expect(after.attention.some(a => a.document_id === docId && a.kind === 'bill_unconfirmed')).toBe(false);
+    const otherAfter = after.attention.filter(a => a.document_id !== docId).map(a => a.document_id).sort();
+    if (JSON.stringify(otherBefore) === JSON.stringify(otherAfter)) {
+      expect(after.attention_count).toBe(before.attention_count - 1);
+    }
+    const expectedPill = after.attention_count === 0
+      ? 'All caught up'
+      : after.attention_count === 1
+        ? '1 needs your yes'
+        : `${after.attention_count} need your yes`;
+    await expect(page.locator('main header').getByText(expectedPill, { exact: true })).toBeVisible({ timeout: 15_000 });
+  });
 });

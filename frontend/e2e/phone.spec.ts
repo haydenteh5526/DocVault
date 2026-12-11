@@ -343,6 +343,54 @@ for (const phone of phones) {
       await expect(page).toHaveURL(/\/app\/documents$/);
     });
 
+    test('a document opened from the Overview goes back to the Overview while keeping Documents selected (S4)', async ({ page }) => {
+      test.setTimeout(90_000);
+      const headers = { Authorization: `Bearer ${token}` };
+      const fixture = await page.context().newPage();
+      let image: Buffer;
+      try {
+        await fixture.setViewportSize({ width: 1200, height: 500 });
+        await fixture.setContent(`
+          <main id="ocr-fixture" style="width:1100px;height:360px;padding:45px;background:#fff;color:#000;font:40px/1.5 Arial,sans-serif">
+            Electricity bill<br>
+            Total amount due: EUR 123.47<br>
+            Billing period: 1 October 2026 to 31 October 2026<br>
+            Payment due date: 23 November 2026
+          </main>
+        `);
+        image = await fixture.locator('#ocr-fixture').screenshot({ animations: 'disabled' });
+      } finally {
+        await fixture.close();
+      }
+      const created = await page.request.post('/api/v1/documents', {
+        headers,
+        multipart: { file: { name: `phone-overview-${Date.now()}.png`, mimeType: 'image/png', buffer: image } },
+      });
+      expect(created.status()).toBe(201);
+      const id = (await created.json()).id as string;
+      try {
+        await expect.poll(async () => (await (await page.request.get(`/api/v1/documents/${id}`, { headers })).json()).processing_status,
+          { timeout: 60_000, intervals: [1000, 2000] }).toBe('complete');
+        const title = ((await (await page.request.get(`/api/v1/documents/${id}`, { headers })).json()).title as string).trim();
+
+        await open(page, '/app');
+        const needsYes = page.getByRole('region', { name: 'Needs your yes' });
+        const strip = needsYes.getByRole('listitem').filter({ hasText: title });
+        await expect(strip).toBeVisible({ timeout: 30_000 });
+        await strip.getByRole('link', { name: 'Confirm bill' }).click();
+
+        await expect(page).toHaveURL(new RegExp(`/app/documents/${id}\\?tab=info#bill-review-heading$`));
+        const back = page.locator('header.phone-navbar').getByRole('button', { name: 'Back to Overview' });
+        await expect(back).toBeVisible();
+        const nav = page.getByRole('navigation', { name: 'Main navigation' });
+        await expect(nav.getByRole('button', { name: 'Documents', exact: true })).toHaveAttribute('aria-current', 'page');
+        await back.click();
+        await expect(page).toHaveURL(/\/app$/);
+      } finally {
+        await page.request.delete(`/api/v1/documents/${id}`, { headers });
+      }
+    });
+
     test("a row's actions open as a sheet, and Cancel closes it", async ({ page }) => {
       await open(page, '/app/documents');
       await page.getByRole('button', { name: /^Actions for phone-/ }).first().click();
