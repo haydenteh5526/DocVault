@@ -1,0 +1,53 @@
+import { useState, type FormEvent } from 'react'
+import { ArrowUp } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import { DOCBOT_PATH } from '@/lib/assistant'
+import { DocBotMark } from '../DocBotMark'
+
+const CHIPS = ['When is my next bill due?', 'Which warranties end this year?', 'What does my insurance cover?']
+
+export function CommandBar({ calm }: { calm?: boolean }) {
+  const [question, setQuestion] = useState('')
+  const navigate = useNavigate()
+
+  function send(text: string) {
+    const trimmed = text.trim()
+    if (trimmed) navigate(DOCBOT_PATH, { state: { question: trimmed } })
+  }
+
+  function onSubmit(e: FormEvent) {
+    e.preventDefault()
+    send(question)
+  }
+
+  return (
+    <div className={calm ? 'py-6' : undefined}>
+      <form onSubmit={onSubmit} className="vault-well flex min-h-[52px] items-center gap-3 px-3.5 py-1.5">
+        <DocBotMark variant="head" size={16} state="idle" />
+        <input
+          type="text"
+          value={question}
+          onChange={e => setQuestion(e.target.value)}
+          placeholder="Ask DocBot…"
+          aria-label="Ask DocBot"
+          className="min-w-0 flex-1 bg-transparent text-sm text-[var(--vault-ink)] placeholder:text-[var(--vault-muted)]"
+        />
+        <button
+          type="submit"
+          aria-label="Send to DocBot"
+          disabled={!question.trim()}
+          className="press flex size-9 shrink-0 items-center justify-center rounded-md border border-[var(--vault-hairline)] text-[var(--vault-ink)] hover:border-[var(--vault-well-edge-focus)] disabled:opacity-40"
+        >
+          <ArrowUp size={16} aria-hidden="true" />
+        </button>
+      </form>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {CHIPS.map(chip => (
+          <button key={chip} type="button" onClick={() => send(chip)} className="press inline-flex items-center rounded-full border border-[var(--vault-hairline)] px-3 text-[13px] text-[var(--vault-ink-2)] hover:border-[var(--vault-well-edge-focus)] hover:text-[var(--vault-ink)] lg:h-7">
+            {chip}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
