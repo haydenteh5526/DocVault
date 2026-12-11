@@ -38,7 +38,7 @@ export function CommandBar({ calm }: { calm?: boolean }) {
           type="submit"
           aria-label="Send to DocBot"
           disabled={!ready}
-          className="vault-send press flex size-9 shrink-0 items-center justify-center rounded-full"
+          className="vault-send press flex size-11 shrink-0 items-center justify-center rounded-full lg:size-9"
         >
           <span className={`vault-send-dot flex size-9 items-center justify-center rounded-full border ${ready ? 'border-transparent bg-[var(--vault-ink)] text-[var(--vault-canvas)]' : 'border-[var(--vault-hairline)] text-[var(--vault-ink)]'}`}>
             <ArrowUp size={16} aria-hidden="true" />

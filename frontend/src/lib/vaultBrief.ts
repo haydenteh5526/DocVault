@@ -36,7 +36,7 @@ function upcomingLine(upcoming: UpcomingItem[], today: Date): string {
     const [first] = week
     const amount = first.amount_due ? ` €${first.amount_due}` : ''
     const join = first.kind === 'bill_due' ? ' due ' : ' on\u00A0'
-    const more = week.length > 1 ? `; ${week.length - 1} more` : ''
+    const more = week.length > 1 ? `; ${week.length - 1}\u00A0more` : ''
     return `This week: ${first.title}${amount}${join}${fmtWeekdayDate(first.date)}${more}.`
   }
   return `Next: ${upcoming[0].title} on\u00A0${fmtWeekdayDate(upcoming[0].date)}.`
@@ -49,7 +49,7 @@ export function vaultBrief(overview: Overview, today: Date): { line1: string; li
   let line2: string | null = null
   if (n > 0) {
     const first = overview.attention[0]
-    line1 = first ? `${cap(itemPhrase(first))}${n > 1 ? `, and ${n - 1} more` : ''}.` : `${needYourYes(n)}.`
+    line1 = first ? `${cap(itemPhrase(first))}${n > 1 ? `, and ${n - 1}\u00A0more` : ''}.` : `${needYourYes(n)}.`
     if (overview.upcoming.length > 0) line2 = upcomingLine(overview.upcoming, today)
   } else if (overview.upcoming.length > 0) {
     line1 = 'Nothing needs your yes.'

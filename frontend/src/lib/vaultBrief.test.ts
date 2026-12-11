@@ -57,9 +57,10 @@ describe('vaultBrief', () => {
       ],
     })
     expect(vaultBrief(two, thu)).toEqual({
-      line1: 'October broadband bill to confirm, and 1 more.',
+      line1: 'October broadband bill to confirm, and 1\u00A0more.',
       line2: null,
     })
+    expect(vaultBrief(two, thu).line1).toContain('1\u00A0more')
 
     const three = overviewFixture({
       attention: [
@@ -69,7 +70,7 @@ describe('vaultBrief', () => {
       ],
     })
     expect(vaultBrief(three, thu)).toEqual({
-      line1: 'October broadband bill to confirm, and 2 more.',
+      line1: 'October broadband bill to confirm, and 2\u00A0more.',
       line2: null,
     })
   })
@@ -112,8 +113,9 @@ describe('vaultBrief', () => {
     })
     expect(vaultBrief(thisWeekTwo, thu)).toEqual({
       line1: 'Broadband to confirm.',
-      line2: 'This week: Broadband €45.00 due Fri 20 Nov; 1 more.',
+      line2: 'This week: Broadband €45.00 due Fri 20 Nov; 1\u00A0more.',
     })
+    expect(vaultBrief(thisWeekTwo, thu).line2).toContain('1\u00A0more')
 
     const nextLater = overviewFixture({
       counts: { total: 1 },
