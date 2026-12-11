@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -55,17 +55,20 @@ function AskCapture() {
 
 function renderOverview() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={['/app']}>
-        <Routes>
-          <Route path="/app" element={<Overview />} />
-          <Route path="/app/ask" element={<AskCapture />} />
-          <Route path="/app/upload" element={<p>Upload destination</p>} />
-        </Routes>
-      </MemoryRouter>
-    </QueryClientProvider>,
-  )
+  return {
+    client,
+    ...render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={['/app']}>
+          <Routes>
+            <Route path="/app" element={<Overview />} />
+            <Route path="/app/ask" element={<AskCapture />} />
+            <Route path="/app/upload" element={<p>Upload destination</p>} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    ),
+  }
 }
 
 beforeEach(() => {
@@ -75,6 +78,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  vi.mocked(getOverview).mockReset()
   vi.clearAllMocks()
 })
 
@@ -150,21 +154,31 @@ describe('Overview (4b-1)', () => {
     const upload = screen.getByRole('link', { name: 'Upload' })
     expect(upload).toHaveAttribute('href', '/app/upload')
     expect(upload).toHaveClass('vault-key')
-    expect(screen.getByText('2 need your yes: October broadband bill to confirm, and 1 more.')).toBeVisible()
-    expect(screen.getByText(/Next: October broadband bill on /)).toBeVisible()
+    expect(screen.getByText('October broadband bill to confirm, and 1 more.')).toBeVisible()
+    const line2 = screen.getByText(/Next: October broadband bill on /)
+    expect(line2).toBeVisible()
+    expect(line2.textContent).toContain('on\u00A0')
     expect(container.querySelector('.vault-ledger')).toHaveClass('whitespace-nowrap')
+    expect(container.querySelector('h1')).toHaveClass('break-words')
+    expect(screen.getByText('October broadband bill to confirm, and 1 more.').parentElement).toHaveClass('break-words', 'vault-brief-enter')
   })
 
   it('hands a typed question to /app/ask via router state and never in the URL', async () => {
     const user = userEvent.setup()
     vi.mocked(getOverview).mockResolvedValue(overviewFixture({ counts: { total: 1 } }))
-    renderOverview()
+    const { container } = renderOverview()
     await screen.findByText('All caught up')
 
+    expect(container.querySelector('form')).toHaveClass('vault-well', 'rounded-2xl')
+    // No premature 4b-2 calm vertical spacing in 4b-1.
+    expect(container.querySelector('form')?.parentElement).not.toHaveClass('py-6')
     const input = screen.getByLabelText('Ask DocBot')
     expect(input).toHaveAttribute('placeholder', 'Ask DocBot…')
+    expect(input).toHaveAttribute('data-focus-ring', 'container')
     const send = screen.getByRole('button', { name: 'Send to DocBot' })
     expect(send).toBeDisabled()
+    expect(send).toHaveClass('rounded-full', 'vault-send')
+    expect(send.querySelector('.vault-send-dot')).toHaveClass('rounded-full')
 
     await user.type(input, 'When is the gas bill due?')
     expect(send).toBeEnabled()
@@ -192,14 +206,15 @@ describe('Overview (4b-1)', () => {
     }
   })
 
-  it('shows Checking… and aria-busy skeletons while loading, with no spinner', () => {
+  it('shows Checking… and aria-busy skeletons inside the brief slot while loading, with no spinner', () => {
     vi.mocked(getOverview).mockReturnValue(new Promise(() => {}))
     const { container } = renderOverview()
     expect(screen.getByText('Checking…')).toBeVisible()
     expect(screen.getByLabelText('Ask DocBot')).toBeVisible()
     const busy = screen.getByRole('status', { name: 'Loading overview' })
     expect(busy).toHaveAttribute('aria-busy', 'true')
-    expect(busy.querySelectorAll('.skeleton')).toHaveLength(3)
+    expect(busy.closest('header')).not.toBeNull()
+    expect(busy.querySelectorAll('.skeleton')).toHaveLength(2)
     expect(container.querySelector('.animate-spin')).toBeNull()
   })
 
@@ -218,14 +233,32 @@ describe('Overview (4b-1)', () => {
     expect(getOverview).toHaveBeenCalledTimes(2)
   })
 
-  it('shows the interim empty vault copy, link and no brief, command bar or desktop Upload', async () => {
+  it('keeps an already-loaded brief visible when a background refetch fails', async () => {
+    vi.mocked(getOverview)
+      .mockResolvedValueOnce(overviewFixture({
+        attention: [attentionFixture('bill_unconfirmed', 'b1', 'Broadband bill')],
+      }))
+      .mockRejectedValueOnce(new Error('transient'))
+    const { client } = renderOverview()
+    expect(await screen.findByText('1 needs your yes')).toBeVisible()
+    expect(screen.getByText('Broadband bill to confirm.')).toBeVisible()
+
+    await act(async () => { await client.refetchQueries({ queryKey: ['overview'] }) })
+
+    expect(screen.getByText('1 needs your yes')).toBeVisible()
+    expect(screen.getByText('Broadband bill to confirm.')).toBeVisible()
+    expect(screen.queryByText('Status unavailable')).toBeNull()
+    expect(screen.queryByText('Could not load your overview.')).toBeNull()
+  })
+
+  it('shows the interim empty vault copy, a 44 px touch-target link, and no brief, command bar or desktop Upload', async () => {
     vi.mocked(getOverview).mockResolvedValue(overviewFixture({ counts: { total: 0 } }))
     renderOverview()
     expect(await screen.findByText('Vault empty')).toBeVisible()
     expect(screen.getByText('Nothing in the vault yet.')).toBeVisible()
     const cta = screen.getByRole('link', { name: 'Upload your first document' })
     expect(cta).toHaveAttribute('href', '/app/upload')
-    expect(cta).toHaveClass('vault-key')
+    expect(cta).toHaveClass('vault-key', 'min-h-11', 'inline-flex', 'items-center', 'justify-center')
     expect(screen.queryByRole('link', { name: 'Upload' })).toBeNull()
     expect(screen.queryByLabelText('Ask DocBot')).toBeNull()
     expect(screen.queryByText(/Nothing needs/)).toBeNull()

@@ -41,12 +41,12 @@ describe('vaultBrief', () => {
   // Thursday 19 November 2026
   const thu = new Date(2026, 10, 19, 10, 0)
 
-  it('formats 1, 2 and 3 attention items with exact singular/plural grammar', () => {
+  it('formats 1, 2 and 3 attention items without repeating the pill prefix (Revision 5)', () => {
     const one = overviewFixture({
       attention: [attentionFixture('bill_unconfirmed', 'b1', 'October broadband bill')],
     })
     expect(vaultBrief(one, thu)).toEqual({
-      line1: '1 needs your yes: October broadband bill to confirm.',
+      line1: 'October broadband bill to confirm.',
       line2: null,
     })
 
@@ -57,7 +57,7 @@ describe('vaultBrief', () => {
       ],
     })
     expect(vaultBrief(two, thu)).toEqual({
-      line1: '2 need your yes: October broadband bill to confirm, and 1 more.',
+      line1: 'October broadband bill to confirm, and 1 more.',
       line2: null,
     })
 
@@ -69,23 +69,25 @@ describe('vaultBrief', () => {
       ],
     })
     expect(vaultBrief(three, thu)).toEqual({
-      line1: '3 need your yes: October broadband bill to confirm, and 2 more.',
+      line1: 'October broadband bill to confirm, and 2 more.',
       line2: null,
     })
   })
 
-  it('uses each attention kind phrase', () => {
+  it('uses each attention kind phrase capitalised at the start of line 1', () => {
+    expect(vaultBrief(overviewFixture({ attention: [attentionFixture('bill_unconfirmed', 'd1', 'broadband bill')] }), thu).line1)
+      .toBe('Broadband bill to confirm.')
     expect(vaultBrief(overviewFixture({ attention: [attentionFixture('reminder_pending', 'd1', 'Gas bill')] }), thu).line1)
-      .toBe('1 needs your yes: a reminder for Gas bill.')
+      .toBe('A reminder for Gas bill.')
     expect(vaultBrief(overviewFixture({ attention: [attentionFixture('split_stale', 'd1', 'Electricity bill')] }), thu).line1)
-      .toBe('1 needs your yes: the split on Electricity bill.')
+      .toBe('The split on Electricity bill.')
     expect(vaultBrief(overviewFixture({ attention: [attentionFixture('processing_failed', 'd1', 'Blurry scan')] }), thu).line1)
-      .toBe('1 needs your yes: Blurry scan could not be read.')
+      .toBe('Blurry scan could not be read.')
     expect(vaultBrief(overviewFixture({ attention: [attentionFixture('warranty_ending', 'd1', 'Dishwasher', { date: '2026-12-03' })] }), thu).line1)
-      .toBe('1 needs your yes: the warranty on Dishwasher ends 3 Dec.')
+      .toBe('The warranty on Dishwasher ends 3 Dec.')
   })
 
-  it('builds line 2 for items this week vs later in the window', () => {
+  it('builds line 2 for items this week vs later in the window, binding "on" to the date with NBSP', () => {
     const thisWeekOne = overviewFixture({
       counts: { total: 1 },
       upcoming: [upcoming({ title: 'Broadband', amount_due: '45.00', date: '2026-11-20' })],
@@ -95,6 +97,12 @@ describe('vaultBrief', () => {
       line2: 'This week: Broadband €45.00 due Fri 20 Nov.',
     })
 
+    const thisWeekRenewal = overviewFixture({
+      counts: { total: 1 },
+      upcoming: [upcoming({ kind: 'renewal', title: 'Car insurance', amount_due: null, date: '2026-11-20' })],
+    })
+    expect(vaultBrief(thisWeekRenewal, thu).line2).toBe('This week: Car insurance on\u00A0Fri 20 Nov.')
+
     const thisWeekTwo = overviewFixture({
       attention: [attentionFixture('bill_unconfirmed', 'b1', 'Broadband')],
       upcoming: [
@@ -103,7 +111,7 @@ describe('vaultBrief', () => {
       ],
     })
     expect(vaultBrief(thisWeekTwo, thu)).toEqual({
-      line1: '1 needs your yes: Broadband to confirm.',
+      line1: 'Broadband to confirm.',
       line2: 'This week: Broadband €45.00 due Fri 20 Nov; 1 more.',
     })
 
@@ -113,7 +121,7 @@ describe('vaultBrief', () => {
     })
     expect(vaultBrief(nextLater, thu)).toEqual({
       line1: 'Nothing needs your yes.',
-      line2: 'Next: Electricity on Thu 26 Nov.',
+      line2: 'Next: Electricity on\u00A0Thu 26 Nov.',
     })
   })
 
@@ -128,7 +136,7 @@ describe('vaultBrief', () => {
     expect(vaultBrief(overviewFixture({
       counts: { total: 1 },
       upcoming: [upcoming({ title: 'Monday bill', amount_due: '30.00', date: '2026-11-23' })],
-    }), sun).line2).toBe('Next: Monday bill on Mon 23 Nov.')
+    }), sun).line2).toBe('Next: Monday bill on\u00A0Mon 23 Nov.')
 
     // Monday 23 November 2026: Mon 23 to Sun 29 are this week, Mon 30 is next week.
     const mon = new Date(2026, 10, 23, 8, 0)
@@ -140,7 +148,7 @@ describe('vaultBrief', () => {
     expect(vaultBrief(overviewFixture({
       counts: { total: 1 },
       upcoming: [upcoming({ title: 'Next Monday bill', amount_due: '50.00', date: '2026-11-30' })],
-    }), mon).line2).toBe('Next: Next Monday bill on Mon 30 Nov.')
+    }), mon).line2).toBe('Next: Next Monday bill on\u00A0Mon 30 Nov.')
   })
 
   it('handles calm vaults with and without next_after_window', () => {
@@ -156,7 +164,7 @@ describe('vaultBrief', () => {
     })
     expect(vaultBrief(calmNext, thu)).toEqual({
       line1: 'Nothing needs you this week.',
-      line2: 'Next: Car insurance on 15 Mar 2027.',
+      line2: 'Next: Car insurance on\u00A015 Mar 2027.',
     })
   })
 

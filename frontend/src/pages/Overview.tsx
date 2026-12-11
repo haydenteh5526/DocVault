@@ -4,7 +4,6 @@ import { getProfile } from '@/lib/api'
 import { useOverview } from '@/lib/useOverview'
 import { AgentHeader } from '@/components/overview/AgentHeader'
 import { CommandBar } from '@/components/overview/CommandBar'
-import { Skeleton } from '@/components/ui/skeleton'
 import '@/components/vault/vault.css'
 
 export default function Overview() {
@@ -12,7 +11,6 @@ export default function Overview() {
   const profile = useQuery({ queryKey: ['profile'], queryFn: getProfile })
   const overview = query.data
   const isEmpty = Boolean(overview && overview.counts.total === 0)
-  const isCalm = Boolean(overview && overview.counts.total > 0 && overview.attention_count === 0 && overview.upcoming.length === 0)
 
   return (
     <div className="vault-canvas h-full overflow-y-auto">
@@ -21,17 +19,10 @@ export default function Overview() {
         {isEmpty ? (
           <section className="space-y-4 border-t border-[var(--vault-hairline)] pt-6">
             <p className="text-[15px] text-[var(--vault-ink-2)]">Nothing in the vault yet.</p>
-            <Link to="/app/upload" className="vault-key press inline-flex items-center rounded-md px-4 py-2.5 text-sm font-semibold">Upload your first document</Link>
+            <Link to="/app/upload" className="vault-key press inline-flex min-h-11 items-center justify-center rounded-md px-4 py-2.5 text-sm font-semibold">Upload your first document</Link>
           </section>
         ) : (
-          <>
-            <CommandBar calm={isCalm} />
-            {query.isPending && !overview && (
-              <div role="status" aria-busy="true" aria-label="Loading overview" className="space-y-3 border-t border-[var(--vault-hairline)] pt-6">
-                <Skeleton className="h-3 w-48" /><Skeleton className="h-3 w-full max-w-md" /><Skeleton className="h-3 w-2/3 max-w-sm" />
-              </div>
-            )}
-          </>
+          <CommandBar />
         )}
       </div>
     </div>

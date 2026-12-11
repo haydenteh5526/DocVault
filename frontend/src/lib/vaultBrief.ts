@@ -3,6 +3,7 @@ import { needYourYes } from './attention'
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s)
 
 function parseDate(iso: string): Date {
   const [y, m, d] = iso.split('-').map(Number)
@@ -34,11 +35,11 @@ function upcomingLine(upcoming: UpcomingItem[], today: Date): string {
   if (week.length > 0) {
     const [first] = week
     const amount = first.amount_due ? ` €${first.amount_due}` : ''
-    const verb = first.kind === 'bill_due' ? 'due' : 'on'
+    const join = first.kind === 'bill_due' ? ' due ' : ' on\u00A0'
     const more = week.length > 1 ? `; ${week.length - 1} more` : ''
-    return `This week: ${first.title}${amount} ${verb} ${fmtWeekdayDate(first.date)}${more}.`
+    return `This week: ${first.title}${amount}${join}${fmtWeekdayDate(first.date)}${more}.`
   }
-  return `Next: ${upcoming[0].title} on ${fmtWeekdayDate(upcoming[0].date)}.`
+  return `Next: ${upcoming[0].title} on\u00A0${fmtWeekdayDate(upcoming[0].date)}.`
 }
 
 /** Deterministic two-line vault brief in local calendar dates (weeks start Monday). */
@@ -48,14 +49,14 @@ export function vaultBrief(overview: Overview, today: Date): { line1: string; li
   let line2: string | null = null
   if (n > 0) {
     const first = overview.attention[0]
-    line1 = first ? `${needYourYes(n)}: ${itemPhrase(first)}${n > 1 ? `, and ${n - 1} more` : ''}.` : `${needYourYes(n)}.`
+    line1 = first ? `${cap(itemPhrase(first))}${n > 1 ? `, and ${n - 1} more` : ''}.` : `${needYourYes(n)}.`
     if (overview.upcoming.length > 0) line2 = upcomingLine(overview.upcoming, today)
   } else if (overview.upcoming.length > 0) {
     line1 = 'Nothing needs your yes.'
     line2 = upcomingLine(overview.upcoming, today)
   } else {
     line1 = 'Nothing needs you this week.'
-    if (overview.next_after_window) line2 = `Next: ${overview.next_after_window.title} on ${fmtFullDate(overview.next_after_window.date)}.`
+    if (overview.next_after_window) line2 = `Next: ${overview.next_after_window.title} on\u00A0${fmtFullDate(overview.next_after_window.date)}.`
   }
   if (overview.processing > 0) {
     const reading = overview.processing === 1 ? 'Reading 1 new document.' : `Reading ${overview.processing} new documents.`

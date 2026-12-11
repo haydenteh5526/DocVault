@@ -4,6 +4,7 @@ import type { Overview } from '@/lib/api'
 import { attentionStatusText, ledState, markState, type LedState } from '@/lib/attention'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { greeting, vaultBrief } from '@/lib/vaultBrief'
+import { Skeleton } from '@/components/ui/skeleton'
 import { DocBotMark } from '../DocBotMark'
 import { StatusLed } from '../vault/StatusLed'
 
@@ -22,7 +23,9 @@ export function AgentHeader({ overview, isPending, isError, onRetry, name, now }
   const today = now ?? new Date()
   const led: LedState = overview ? ledState(overview) : 'empty'
   const isEmpty = Boolean(overview && overview.counts.total === 0)
-  const pill = attentionStatusText(overview, { isPending, isError })
+  const showError = !overview && isError
+  const showLoading = !overview && isPending
+  const pill = attentionStatusText(overview, { isPending: showLoading, isError: showError })
   const brief = overview && !isEmpty ? vaultBrief(overview, today) : null
 
   return (
@@ -43,16 +46,25 @@ export function AgentHeader({ overview, isPending, isError, onRetry, name, now }
       </div>
 
       <div>
-        <h1 className="text-[26px] font-semibold leading-tight tracking-[-0.025em] text-[var(--vault-ink)] lg:text-[30px]">{greeting(today, name)}</h1>
-        {isError ? (
-          <div role="alert" className="mt-2 flex flex-wrap items-center gap-3 text-[15px] text-[var(--vault-ink-2)]">
-            <p>Could not load your overview.</p>
-            <button type="button" onClick={onRetry} className="press rounded-md border border-[var(--vault-hairline)] px-3 py-1.5 text-sm font-medium text-[var(--vault-ink)] hover:border-[var(--vault-well-edge-focus)]">Try again</button>
-          </div>
-        ) : brief && (
-          <div className="mt-2 space-y-0.5 text-[15px] leading-relaxed text-[var(--vault-ink-2)]">
-            <p>{ledgerLine(brief.line1)}</p>
-            {brief.line2 && <p>{ledgerLine(brief.line2)}</p>}
+        <h1 className="break-words [overflow-wrap:anywhere] text-[26px] font-semibold leading-tight tracking-[-0.025em] text-[var(--vault-ink)] lg:text-[30px]">{greeting(today, name)}</h1>
+        {!isEmpty && (
+          <div className="mt-2 min-h-[52px]">
+            {showError ? (
+              <div role="alert" className="flex flex-wrap items-center gap-3 text-[15px] text-[var(--vault-ink-2)]">
+                <p>Could not load your overview.</p>
+                <button type="button" onClick={onRetry} className="press rounded-md border border-[var(--vault-hairline)] px-3 py-1.5 text-sm font-medium text-[var(--vault-ink)] hover:border-[var(--vault-well-edge-focus)]">Try again</button>
+              </div>
+            ) : showLoading ? (
+              <div role="status" aria-busy="true" aria-label="Loading overview" className="space-y-3 py-1.5">
+                <Skeleton className="h-3 w-72 max-w-full" />
+                <Skeleton className="h-3 w-52 max-w-[75%]" />
+              </div>
+            ) : brief && (
+              <div className="vault-brief-enter break-words [overflow-wrap:anywhere] space-y-0.5 text-[15px] leading-relaxed text-[var(--vault-ink-2)]">
+                <p>{ledgerLine(brief.line1)}</p>
+                {brief.line2 && <p>{ledgerLine(brief.line2)}</p>}
+              </div>
+            )}
           </div>
         )}
       </div>

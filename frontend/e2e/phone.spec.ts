@@ -117,7 +117,7 @@ for (const phone of phones) {
       const tabBar = page.getByRole('navigation', { name: 'Main navigation' });
       const tabs = tabBar.getByRole('button');
       await expect(tabs).toHaveCount(4);
-      await expect(tabBar.getByRole('button', { name: 'Documents' })).toHaveAttribute('aria-current', 'page');
+      await expect(tabBar.getByRole('button', { name: 'Documents', exact: true })).toHaveAttribute('aria-current', 'page');
       for (const width of [320, 360, 390]) {
         await page.setViewportSize({ width, height: 800 });
         const box = (await tabBar.boundingBox())!;
@@ -160,7 +160,7 @@ for (const phone of phones) {
 
     test("the browser's back closes an open sheet before it leaves the page", async ({ page }) => {
       await open(page, '/app/upload');
-      await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: 'Documents' }).click();
+      await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: 'Documents', exact: true }).click();
       await expect(page).toHaveURL(/\/app\/documents$/);
       await page.getByRole('button', { name: /^Account/ }).click();
       await expect(page.getByRole('dialog', { name: 'Account' })).toBeVisible();
