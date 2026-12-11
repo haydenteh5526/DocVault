@@ -1,6 +1,6 @@
 # Dashboard Redesign, PR 4 of 6: The Overview Becomes `/app`, DocBot Moves to `/app/ask`
 
-**Status:** approved by the owner on 22 November 2026, including adjustment 4 (action targets, the return path and the calm state). **Revision 1 (22 November):** the "Inside the Vault" visual direction, the agent header with a vault brief, the command bar at the top, "Needs your yes" approval strips, the weekly ledger, the right rail and the revised calm and empty states. **Revision 2 (1 December):** split into 4a and 4b, and `/app` stays the DocBot page until 4b. **Revision 3 (1 December):** DocBot's mascot comes back inside `/app`, replacing D8. **PR 4a** (Tasks 1–2 with Revisions 2 and 3) was built on `feature/dashboard-redesign-4-overview-home` and merged into `main` as `2cc3075` (PR #54) on 1 December 2026, with the four CI checks green on the reviewed head `c4fcbb1`. **PR 4b** (the rest of Task 3, Tasks 4 and 5) waits for PR 7 (`2026-12-01-dashboard-redesign-7-phone-layout.md`) and a revision that builds its phone layout from PR 7's parts. Shared diagnosis, decisions D1–D7 and global constraints: see `2026-11-22-dashboard-redesign-1-extraction.md`, section "Programme".
+**Status:** approved by the owner on 22 November 2026, including adjustment 4 (action targets, the return path and the calm state). **Revision 1 (22 November):** the "Inside the Vault" visual direction, the agent header with a vault brief, the command bar at the top, "Needs your yes" approval strips, the weekly ledger, the right rail and the revised calm and empty states. **Revision 2 (1 December):** split into 4a and 4b, and `/app` stays the DocBot page until 4b. **Revision 3 (1 December):** DocBot's mascot comes back inside `/app`, replacing D8. **PR 4a** (Tasks 1–2 with Revisions 2 and 3) was built on `feature/dashboard-redesign-4-overview-home` and merged into `main` as `2cc3075` (PR #54) on 1 December 2026, with the four CI checks green on the reviewed head `c4fcbb1`. **PR 4b** (the rest of Task 3, Tasks 4 and 5) waited for PR 7 (`2026-12-01-dashboard-redesign-7-phone-layout.md`). **Revision 4 (11 December, awaiting owner approval):** PR 7a (#56), PR 7b (#59), #60 and #61 (`verify-docvault`) are on `main`. Revision 4 governs PR 4b: it records what 4a already landed, builds the phone layout from PR 7's parts, adds light-theme values for the vault materials, and splits 4b into three sequenced PRs (4b-1, 4b-2, 4b-3). See "Revision 4" below; it governs wherever it and the older text differ. Shared diagnosis, decisions D1–D7 and global constraints: see `2026-11-22-dashboard-redesign-1-extraction.md`, section "Programme".
 
 **Issue:** `Part of #48`.
 
@@ -9,6 +9,210 @@
 **Goal:** `/app` is an actionable Overview that feels like stepping through `/login`'s SafeDoor into a quiet private vault room. It shows what needs the owner's yes, what is coming up in 60 days, what DocBot just did and what is in the vault. DocBot is one chat surface at `/app/ask`, reached from the menu or from the Overview's command bar. The Documents "Ask" button goes. Desktop 1366×768 and mobile 390×844 are both deliberate layouts.
 
 Frontend only. **Size seam:** if the build passes about 300 lines of application code, split at Task 2/Task 3 into PR 4a (routes, menu, hand-off, detail return path, copy) and PR 4b (the vault materials and the Overview page), each with this plan's tests for its tasks. No other split.
+
+## Revision 4 (11 December): PR 4b on top of PR 7
+
+Written against `main` at `38dba5d`; it governs 4b wherever it and the text below differ. Tasks 1–5 stay the specification for the Overview's content and copy. This section records what is done, how the phone layout uses PR 7's parts, and which PR carries what.
+
+### Already on `main` (do not redo)
+
+| Item | Where it is now | Status |
+| --- | --- | --- |
+| `/app/ask` route, `AskAI` restoring the session's last thread (`docbot-thread:{accountId}`), `home` prop removed | `App.tsx`, `AskAI.tsx` | done (4a) |
+| Ask hand-off: `AskAI` reads `location.state.question` once, sends it, clears it with `replace` | `AskAI.tsx:45` | done (4a) |
+| Documents: no "Ask" button; `?type={Kind}` sets the Type facet | `Dashboard.tsx:59–66` | done (4a) |
+| File hand-off: `Upload` reads `location.state.files` once into `choose()` | `Upload.tsx:38` | done (4a) |
+| Return path on desktop: `fromOverview` breadcrumb "Overview", back button "Back to Overview", focus on the three bill headings | `DocumentDetail.tsx:67–69, 181–189`; `BillReview.tsx:177` (`tabIndex={-1}`) | done (4a) |
+| `StatusLed`, `vault.css` (dark values only), `ledState`, `ledLabel`, `markState`, `needYourYes`, `attentionStatusText` returning `ledLabel` | `components/vault/`, `lib/attention.ts` | done (4a) |
+| `DocBotMark` with `StatusLed` in the menu, the DocBot header and the empty thread; `DocBotGlyph` deleted | `AppNav.tsx`, `TabBar.tsx`, `AskAI.tsx` | done (4a, Revision 3) |
+| `.vault-room` on `<main>` | `App.tsx` | done (4a) |
+| Phone shell: `TabBar` with sliding marker, `NavBar` with `backFor`, `Sheet`, `ActionSheet`, `GroupedList`, `phone.css`, motion tokens, `press`, `useEntrance`, toasts above the bottom menu | `components/phone/`, `index.css`, `lib/useEntrance.ts`, `Toast.tsx` | done (7a, 7b) |
+| The `useOverview` query (`['overview', accountId]`, polls every 4 s while processing) and `overviewFixture` | `lib/useOverview.ts`, `lib/overviewFixture.ts` | done (PR 3) |
+
+**Still to build (4b):** the Overview page and its parts (Task 3), the route and menu switch (the Task 1 items Revision 2 deferred), moving "Check now" (Task 4), light-theme vault values, the phone integration below, and the e2e and proof work (Tasks 4–5 as amended here).
+
+### Pre-plan screenshots
+
+Captured on 11 December from `main` at `38dba5d` with the `verify-docvault` keyless stack, headless Chromium, account 1 with two synthetic bills due 16 and 23 December. Saved under `evaluation/visual-proof/plan-dashboard-redesign-4b/` (Git-ignored): `/app`, `/app/ask`, `/app/documents`, `/app/documents/:id` (with and without `from: 'overview'`), `/app/upload` and the command palette at 1366×768; the same screens at 390×844 in dark and light; `/app` and `/app/documents` at 320×700. `measurements.json` holds the scroll widths, `h1`s, tab widths and bar title widths; `overview.json` holds the overview the stack returned.
+
+**What they show, and what 4b must do about it:**
+
+1. **The vault materials are dark-only.** `vault.css` hard-codes `#0B0B0C`, `#0E0E10`, `#D4D4DA` and `#F4F4F5`. In the light theme the Overview would be a black island, and the amber (`#FFC23D`) and emerald (`#7EEDB0`) LEDs measure 1.6:1 and 1.4:1 on white, so the DocBot LED in the light top bar and tab bar is barely visible today. 4b-1 adds light values (below).
+2. **The tab bar's DocBot test is `path === '/app'`** (`TabBar.tsx:35`, `AppNav.tsx:103`), and `isCurrent('/app')` also matches `/app/ask`. Moving DocBot to `/app/ask` without changing both would put the mascot on the Overview tab.
+3. **The phone bar's back label is fixed.** `backFor()` returns "Documents" for every document, and `NavBar` reads no navigation state, so a document opened from the Overview would say "Back to Documents" on phones while desktop says "Overview" (`phone.spec.ts:308` pins the Documents label).
+4. **Deleting a document goes to `/app`** (`DocumentDetail.tsx:156`). Once `/app` is the Overview, a delete started from Documents would land on the Overview.
+5. **The command palette's "Documents" entry uses the `Home` icon** and there is no "Overview" entry.
+6. **Every e2e sign-in waits for `heading 'DocBot'` on `/app`**, and so does `verify-docvault`'s `support.ts:35`. After the switch they must wait for the greeting; otherwise every journey and most specs fail at sign-in. The full list is in "e2e" below.
+7. **Three tabs are 130 px at 390 and 107 px at 320.** Four tabs will be 97.5 px and 80 px. The 56 px marker and the longest label ("Documents", about 56 px at 11 px) still fit at 80 px; `phone.spec.ts` proves it.
+8. **Documents on phones:** the header's Upload button floats alone above the count, and the Needs attention card is a filled, boxed card. Both stay until PR 5 (the panel loses only "Check now" in 4b-2).
+9. **DocBot's desktop page already has a right rail** ("Needs you", "Coming up"). The Overview repeats both. That is intended (DocBot's page is unchanged by 4b); noted so the reviewer does not flag it.
+10. **Pre-existing, not 4b's:** "Uploaded 11/12/2026" on the document page uses a different date format from Documents ("11 Dec 2026"), and the document page's tab still says "Ask AI". Both go on the follow-up list, not in 4b.
+
+### The split (owner decision S1 below)
+
+At this plan's density, the remaining work is about 650–750 lines of application code, more than twice the AGENTS.md limit of about 250. 4b becomes three sequenced PRs, each cut from `main` after the previous one merges, each with its own tests, `verify-docvault` proof, `design-reviewer` and `reviewer`.
+
+| PR | Branch | Carries | App code |
+| --- | --- | --- | --- |
+| **4b-1** | `feature/dashboard-redesign-4b1-overview-home` | The route and menu switch (Task 1 leftovers); phone integration (tabs, bar title, palette); light-theme vault values; `vaultBrief.ts`; `Overview.tsx` with `AgentHeader` and `CommandBar`; the loading, error and interim empty states; the delete redirect; every e2e sign-in update; `overview.journey.ts` | ~270 |
+| **4b-2** | `feature/dashboard-redesign-4b2-needs-your-yes` | `NeedsYourYes` with "Check now" moved from Documents; the return path on phones (`backFor` with `from: 'overview'`); `EmptyVault`; the calm state's spacing | ~230 |
+| **4b-3** | `feature/dashboard-redesign-4b3-ledger-rail` | `ComingUp`, `RecentActivity`, `VaultIndex`, the 12-column grid and rail, the processing chips | ~240 |
+
+**Between PRs, `main` stays coherent:** after 4b-1, `/app` is the Overview's header, brief and command bar, and approvals stay reachable from Documents' Needs attention panel, the bell and DocBot's rail. After 4b-2, approvals are on the Overview. After 4b-3, the page is complete. If any one PR passes about 300 lines, stop and send it back to the Architect; do not move work between PRs on your own.
+
+### Light theme (4b-1)
+
+`vault.css` gains tokens, with today's values for dark (`html.dark`) and these for light (`html:not(.dark)`). Every Overview colour reads a token; no Overview component hard-codes a hex value.
+
+| Token | Dark (today) | Light | Light contrast |
+| --- | --- | --- | --- |
+| `--vault-canvas` | `#0B0B0C` + the top lift | `var(--background)`, no lift | surface, not text |
+| `--vault-hairline` | `#2A2A2F` | `#E4E4E7` | surface, not text |
+| `--vault-well` | `#0E0E10` | `#F7F7F8` | surface, not text |
+| `--vault-well-edge` / `-focus` | `#232328` / `#3A3A40` | `#E4E4E7` / `#A1A1AA` | surface, not text |
+| `--vault-ink` (titles, summaries) | `#F4F4F5` | `var(--foreground)` | 19:1 |
+| `--vault-ink-2` (the brief) | `#C9C9CF` | `#52525B` | 7.7 white, 7.2 well |
+| `--vault-ledger` | `#D4D4DA` | `#3F3F46` | 10.4 white, 9.8 well |
+| `--vault-muted` (source lines) | `#8C8C93` | `#6B6B73` | 5.3 white, 4.9 well |
+| `--vault-led-amber` / `-emerald` / `-blue` / `-idle` | `#FFC23D` / `#7EEDB0` / `#7DB8FF` / `#8C8C93` | `#B45309` / `#047857` / `#1D4ED8` / `#6B6B73` | 5.0 / 5.5 / 6.7 / 5.3 on white |
+| `--vault-led-glyph` (tick and bar inside the LED) | `#0B0B0C` | `#FFFFFF` | 5.0+ on each light LED |
+| `--vault-confirmed` ("Confirmed" tag) | `#7EEDB0` | `#047857` | 5.5 |
+
+- The LED tokens sit on `:root` (the tab bar and the bell are outside `.vault-room`), so the light LEDs also apply to the menu, the tab bar and DocBot's bar (owner decision S3). `StatusLed` draws its tick and bar with `var(--vault-led-glyph)` instead of `#0B0B0C`.
+- `.vault-key` keeps its gradient in both themes and gains `box-shadow: inset 0 0 0 1px rgba(0,0,0,.14)` in light, so its edge shows on white.
+- `.vault-well:focus-within` changes its edge instantly. `box-shadow` is not animated (PR 7 motion rule: transform and opacity only).
+- The landing and sign-in pages are always dark (`theme.ts:29`), so these light values never reach them. `SafeDoor` is unchanged.
+
+### Phone layout, built from PR 7's parts
+
+PR 7's Revision 2 governs: the phone keeps the desktop design and only its layout adapts. PR 7's earlier note ("What changes for 4b and 5": `GroupedList` sections, grouped cells, an iOS search field, a large title) was written before Revision 2 and is superseded. The Overview's sections are the same components on desktop and phone, stacked. `GroupedList` stays for lists inside sheets.
+
+**Bottom menu (4b-1).** `primary` in `AppNav.tsx` becomes, in order:
+
+```ts
+export const primary = [
+  { label: 'Overview', path: '/app', icon: House },
+  { label: 'Documents', path: '/app/documents', icon: FileText },
+  { label: 'Upload', path: '/app/upload', icon: Upload },
+  { label: ASSISTANT_NAME, path: '/app/ask', icon: null },
+]
+export const DOCBOT_PATH = '/app/ask'
+```
+
+- `isCurrent(path)`: `/app` matches only `/app` and `/app/`; `/app/ask` matches `/app/ask` and `/app/ask/*`; others as today.
+- `AppNav.navItems` and `TabBar` test `path === DOCBOT_PATH` for the mascot and the "DocBot, {status}" label. Nothing else in `TabBar` changes: the marker already reads `--tabs` from `items.length`, the press class and reduced-motion handling stay.
+- At 320 px each tab is 80 px wide and at least 56 px tall. `DocBotMark` (24 px) with its corner `StatusLed` fits inside the 56 px marker.
+- The desktop wordmark keeps going to `/app`, which is now the Overview.
+
+**Top bar (4b-1).**
+
+| Screen | Title | Subtitle | Trailing | `h1` |
+| --- | --- | --- | --- | --- |
+| Overview (`/app`) | "Overview" | none | Search, bell, account | The greeting, **visible** at 26 px (owner decision S2) |
+| DocBot (`/app/ask*`) | "DocBot" + `StatusLed` | the status text, or "Working" | More, bell, account (PR 7 Revision 4) | "DocBot", `sr-only` below 1024 px, as today |
+| Documents, Upload | as today | none | Search, bell, account | `max-lg:sr-only`, as today |
+
+- `titles` in `AppNav.tsx` gains `[/^\/app\/?$/, 'Overview']`, and the DocBot pattern becomes `/^\/app\/ask(\/|$)/`. `docBotPage` becomes `isCurrent(DOCBOT_PATH)`.
+- **Why the greeting stays visible:** Revision 3 of PR 7 hides a root screen's `h1` because it would repeat the bar's title. The greeting does not repeat "Overview"; it is the page's content. So the Overview keeps one `h1`, visible on every width, and no visible text in the page repeats "Overview". `phone.spec.ts`'s one-title test gets a row for `/app` that checks exactly this.
+- Row 1 of the agent header (mark and LED pill) stays in the page on phones; the bar carries no LED on the Overview, so the status is shown once.
+
+**Back from a document opened on the Overview (4b-2).**
+
+- `backFor(pathname, state)` in `AppNav.tsx`: for `/app/documents/:id`, `state?.from === 'overview'` gives `{ label: 'Overview', parent: '/app' }`; otherwise `{ label: 'Documents', parent: '/app/documents' }` as today. `AppNav` passes `useLocation().state`.
+- For `/app/chats` the parent becomes `/app/ask` (it is opened from DocBot's More sheet); Warranties, Search and Profile keep `/app`, which is now the Overview.
+- `NavBar` is unchanged: it goes back through history when there is an in-app entry, and to `parent` otherwise.
+- The bottom menu stays URL-based: a document opened from the Overview selects the Documents tab, as the desktop sidebar does (owner decision S4).
+- `DocumentDetail`'s delete (4b-1) goes to `/app` when `fromOverview` and to `/app/documents` otherwise.
+
+**Command palette (4b-1).** `NAV_ITEMS` becomes: "Overview" (`House`, `/app`), "Documents" (`FileText`, `/app/documents`), then the rest unchanged ("DocBot" already goes to `/app/ask`).
+
+**Overview composition on phones (inside `main.vault-room.phone-main`).**
+
+- The page is one scroller: `h-full overflow-y-auto`, `mx-auto max-w-[72rem]`, `px-4 pt-5 pb-4` below 1024 px, `lg:px-10 lg:pt-10 lg:pb-10`. `.phone-main` already pads the bottom by `--phone-tabbar-height`, so the scroll ends 16 px above the bottom menu. Do not add a second tab-bar padding.
+- Side safe areas in landscape: a `.phone .overview-page` rule in `phone.css` sets `padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right))`.
+- Heights use `dvh` only through the shell (`h-dvh`). No `vh` in the Overview; the empty drop zone uses its fixed minimums (240 px desktop, 200 px phone).
+- 24 px between sections on phones (`space-y-6`); 32 px on desktop (`lg:space-y-8`).
+- Prompt chips and the strips' actions are buttons, so `phone.css` already makes them 44 px tall on phones; their desktop height stays 28 px (chips) and 44 px (actions). Chips wrap (`flex flex-wrap gap-2`) instead of scrolling sideways.
+- **Motion:** buttons, chips, strip actions and ledger rows use `press`. Strips (4b-2) and ledger rows and chips (4b-3) use `useEntrance` on the first load only, never on a refetch. `StatusLed` keeps its colour fade and pulse. Everything stops under `prefers-reduced-motion`; no new keyframes except what `useEntrance` already provides.
+- Toasts ("Check now", retry) use PR 7's placement, 12 px above the bottom menu, with no Overview code.
+
+### `DocBotMark`, not `DocBotGlyph`
+
+Task 3 and its commit names now say `DocBotMark` (the "head" variant at 28 px in the header and 16 px in the command bar, face from `markState(ledState)`, `aria-hidden`). The loading and error states use the `idle` face. The mark keeps its own colours in both themes; check it against `--vault-canvas` in light and dark in the proof.
+
+### Files and signatures
+
+**4b-1**
+- `App.tsx`: `const Overview = lazy(() => import('./pages/Overview'))`; `<Route index element={<Overview />} />`.
+- `components/AppNav.tsx`: `primary`, `DOCBOT_PATH`, `isCurrent`, `titles` as above.
+- `components/phone/TabBar.tsx`: `const docBot = path === DOCBOT_PATH`.
+- `components/CommandPalette.tsx`: `NAV_ITEMS` as above.
+- `components/vault/vault.css`, `StatusLed.tsx`: the light tokens and `--vault-led-glyph`.
+- `components/phone/phone.css`: the `.overview-page` safe-area rule.
+- `pages/DocumentDetail.tsx`: the delete redirect.
+- New `lib/vaultBrief.ts`: `export function vaultBrief(overview: Overview, today: Date): { line1: string; line2: string | null }` and `export function greeting(now: Date, name?: string | null): string`.
+- New `pages/Overview.tsx` (default export), `components/overview/AgentHeader.tsx` (`AgentHeader({ overview, isPending, isError, onRetry }: …)`), `components/overview/CommandBar.tsx` (`CommandBar({ calm }: { calm?: boolean })`).
+- `.claude/skills/verify-docvault/journeys/support.ts` (`signIn` waits for the greeting) and new `journeys/overview.journey.ts`, plus its page in `features/`.
+
+**4b-2:** new `components/overview/NeedsYourYes.tsx` (`NeedsYourYes({ items }: { items: AttentionItem[] })`, owns `checkNow()` moved from `Dashboard.tsx`), new `components/overview/EmptyVault.tsx`; `pages/Dashboard.tsx` (remove "Check now" and its `checkNow`, keep the panel); `components/AppNav.tsx` (`backFor(pathname, state)`).
+
+**4b-3:** new `components/overview/ComingUp.tsx`, `RecentActivity.tsx`, `VaultIndex.tsx`; `pages/Overview.tsx` (the grid and rail).
+
+### Exact copy for 4b-1's interim empty vault
+
+Until 4b-2 adds the drop zone, an empty vault shows the header (idle LED "Vault empty", the greeting), no brief, no command bar, then one line "Nothing in the vault yet." and a link "Upload your first document" to `/app/upload` (`.vault-key`, which is then the screen's one key, so the desktop header's Upload button is not shown in the empty state). 4b-2 replaces both with `EmptyVault`.
+
+### Tests
+
+**4b-1 unit tests (tests first):**
+- `AppNav.test.tsx`: four items in order on desktop and phone; Overview current only on `/app` and `/app/`; DocBot current on `/app/ask/123` and carries the mascot and "DocBot, {status}"; the Overview tab has no mascot; the phone bar reads "Overview" on `/app` with Search, bell and account, and DocBot's bar (name, LED, status, More) only on `/app/ask*`. Update the tests that pinned the old home: "opens DocBot at the home route…" (line 111), "puts the three labelled destinations…" (174) and "…or to DocBot when opened directly" (292, now the Overview, and `/app/ask` for Recent chats).
+- `TabBar.test.tsx`: the mascot sits on the `/app/ask` item; four items give `--tabs: 4`.
+- `CommandPalette.test.tsx`: "Overview" goes to `/app`; "Documents" uses `FileText`.
+- `StatusLed.test.tsx`: the tick and bar use `var(--vault-led-glyph)`.
+- `DocumentDetail.test.tsx`: delete goes to `/app/documents`, or `/app` when opened with `from: 'overview'`.
+- `vaultBrief.test.ts`: every row of the brief table, the 1-item and 3-item grammar, the "This week" vs "Next" rule across a Sunday/Monday boundary, the processing suffix, and the greeting at 04:59, 05:00, 11:59, 12:00, 17:59 and 18:00, with and without a display name.
+- `Overview.test.tsx` (4b-1 scope): the pill per state; the greeting `h1` visible at 390 px; the brief; the command bar's placeholder, label and disabled send; typing and sending, and pressing each chip, calls `navigate('/app/ask', { state: { question } })` with the exact text; no Upload in the header at 390 px; loading shows "Checking…" with `aria-busy` skeletons; error shows "Status unavailable", "Could not load your overview." and a "Try again" that refetches; the interim empty state's copy and link; under reduced motion nothing animates.
+
+**4b-1 e2e (grep before each edit):**
+- After sign-in, expect `getByRole('heading', { level: 1, name: /^Good (morning|afternoon|evening)/ })` instead of `heading 'DocBot'`: `accessibility.spec.ts:57, 93, 117, 160`; `app.spec.ts:56, 68, 261, 295`; `docbot.spec.ts:32`; `password-reset.spec.ts:96`; `vault-door.spec.ts:190, 210`; `.claude/skills/verify-docvault/journeys/support.ts:35`. Any following step that uses DocBot goes to `/app/ask` first.
+- `redesign-screens.spec.ts:123` shoots `home` on `/app` with the greeting and adds `docbot` on `/app/ask` with `heading 'DocBot'`.
+- `phone.spec.ts`: the tab bar test also checks four tabs, each at least 44 px wide at 320 px with its label not clipped (`scrollWidth <= clientWidth`); the one-title test adds the `/app` row (bar "Overview", one `h1`, visible, that is the greeting); the marker test also runs on `/app/ask` (the fourth tab); axe and the 44 px target test add `/app`.
+- New `e2e/overview.spec.ts`: a chip question lands on `/app/ask` as the first user message and not in the URL; axe passes on `/app` at 1366 and 390 px; no sideways scroll at 390 and 320 px; in the light theme the pill and brief pass axe's contrast rule.
+
+**4b-2:** `Overview.test.tsx` adds the strip tests from Task 3 (live-run, pending reminder with no approve control, failed document retry, "Nothing needs your yes.") and the empty and calm states; `AppNav.test.tsx` adds "Back to Overview" with `from: 'overview'` and "Back to Documents" without; `Dashboard.test.tsx` checks "Check now" is gone and the panel stays. e2e: `docbot.spec.ts:157, 182` press "Check now" on `/app`; `phone.spec.ts` adds "a document opened from the Overview goes back to the Overview" beside the existing Documents test (`:308`, unchanged); `overview.spec.ts` adds Task 4's strip, focus, breadcrumb and strip-gone-after-confirm checks.
+
+**4b-3:** `Overview.test.tsx` adds Coming up, Recent activity, Vault index and the processing state from Task 3; `overview.spec.ts` adds the ledger and rail at 1366 px (rail beside the left column) and 1024 px (rail under it), and Vault index absent at 390 px.
+
+### Proof and review (replaces Task 5's screenshot step)
+
+For each of 4b-1, 4b-2 and 4b-3:
+1. Gates from `frontend/`: `npx tsc -b`, `npm run lint`, `npm test`, `npm run build`; `frontend/node_modules/.bin/tsc -p .claude/skills/verify-docvault`; the full Playwright suite against the `verify-docvault` stack (`stack.mjs env`); backend tests as a regression check.
+2. Proof with `verify-docvault`: `stack.mjs up`, `doctor`, `drive.mjs overview` plus the existing journeys, then `down`. Screenshots go to `evaluation/visual-proof/<branch>/`, never committed. Cover each state the PR adds at 1366×768 and 390×844, in dark and light, plus 320×700 for the Overview and its tab bar, and short `recordVideo` clips at 390×844 with frame strips for the tab switch to and from Overview, and (4b-2, 4b-3) the strips' and ledger's first-load entrance.
+3. Look at every image first and fix layout, overflow and contrast defects; then run `design-reviewer` with this plan, the proof table, the screenshots and the frame strips, and show the owner its full report.
+4. Run `reviewer` (4b-2 also touches the reminder approval path's entry points, so give it the "the Overview never approves" check explicitly). Show the owner the full report and fix only what they approve.
+5. PR `Part of #48`, description per AGENTS.md: what and why, one line per check, both review reports with each finding fixed or left, and the proof table. 4b-3 also records in `Repo_Current_State.md` that decision 5 of the DocBot redesign plan is superseded by D1 and that D8, as revised by Revision 3, keeps the mascot inside `/app`.
+
+### Owner decisions (approve with Revision 4)
+
+**S1. Size.**
+- What: the rest of 4b is about 700 lines of app code, almost three times the 250-line limit.
+- Pick: three PRs (4b-1 home switch, 4b-2 Needs your yes, 4b-3 ledger and rail), merged in order.
+- Why: each stays reviewable with its own proof, and `main` stays usable between them.
+
+**S2. Phone title on the Overview.**
+- What: PR 7 hides each root screen's `h1` on phones because the bar repeats it, but the Overview's `h1` is a greeting.
+- Pick: the bar says "Overview" and the greeting stays visible as the one `h1`.
+- Why: it does not repeat the bar, and it keeps the greeting the plan was approved with.
+
+**S3. Light theme.**
+- What: the vault materials and LEDs were made for dark only; the LEDs are nearly invisible on white today.
+- Pick: the light token values above, including deeper LED colours that also apply to the menu and tab bar in light.
+- Why: every text and LED passes contrast in both themes, and dark does not change.
+
+**S4. Which tab is selected on a document opened from the Overview.**
+- What: the back button says "Overview", but the document's URL is under Documents.
+- Pick: the Documents tab stays selected (URL-based, as the desktop sidebar does).
+- Why: one rule for both layouts, and no hidden navigation state deciding the menu.
 
 **Revision 2 (1 December): what `/app` shows between 4a and 4b.** The owner chose the split. While only 4a is merged:
 
@@ -125,6 +329,8 @@ A 20 px (menu, bell) or 28 px (Overview header) SVG built from a rounded square 
 
 ## Task 3: The Overview page
 
+> **Revision 4:** built across 4b-1, 4b-2 and 4b-3 (see "The split"). Every hex colour below is the dark value of a Revision 4 token (`--vault-ink-2` for `#C9C9CF`, `--vault-muted` for `#8C8C93`, `--vault-confirmed` for `#7EEDB0`, and so on); components read the token, never the hex. Commits go in the PR that carries their part.
+
 **Files:** new `frontend/src/pages/Overview.tsx`; new `frontend/src/components/overview/` with `AgentHeader.tsx`, `CommandBar.tsx`, `NeedsYourYes.tsx`, `ComingUp.tsx`, `RecentActivity.tsx`, `VaultIndex.tsx`, `EmptyVault.tsx`; new `frontend/src/lib/vaultBrief.ts`; new `Overview.test.tsx` and `vaultBrief.test.ts`.
 
 ### Composition
@@ -137,7 +343,7 @@ A 20 px (menu, bell) or 28 px (Overview header) SVG built from a rounded square 
 
 ### Agent header (Grok-style brief)
 
-- Row 1: `DocBotGlyph` (28 px) and the **LED pill** (`StatusLed` + `ledLabel`, in a hairline-bordered pill 24 px tall). At the right on desktop, the **Upload** button with `.vault-key` (icon `Upload`, label "Upload", goes to `/app/upload`).
+- Row 1: `DocBotMark` (head, 28 px, face from `markState`) and the **LED pill** (`StatusLed` + `ledLabel`, in a hairline-bordered pill 24 px tall). At the right on desktop, the **Upload** button with `.vault-key` (icon `Upload`, label "Upload", goes to `/app/upload`).
 - Row 2: `h1` greeting: "Good morning" (05:00–11:59), "Good afternoon" (12:00–17:59), "Good evening" (otherwise), followed by ", {display_name}" when the profile has one. Never "Welcome back" (kept copy of the sign-in page). 30 px Geist 600, tight tracking; 26 px on phones.
 - Row 3: the **vault brief**, at most two lines, 15 px `#C9C9CF`, built by `vaultBrief(overview, today)`. It is deterministic, has no model call, and works in local dates with weeks starting Monday:
 
@@ -152,7 +358,7 @@ A 20 px (menu, bell) or 28 px (Overview header) SVG built from a rounded square 
 
 ### Command bar
 
-- A `.vault-well` form, 52 px tall: `DocBotGlyph` (16 px) at the left; the input (placeholder "Ask DocBot…", `aria-label` "Ask DocBot"); a send button (`ArrowUp`, `aria-label` "Send to DocBot"), disabled while empty.
+- A `.vault-well` form, 52 px tall: `DocBotMark` (head, 16 px) at the left; the input (placeholder "Ask DocBot…", `aria-label` "Ask DocBot"); a send button (`ArrowUp`, `aria-label` "Send to DocBot"), disabled while empty.
 - Under it, three compact prompt chips (hairline border, 28 px, 13 px text): "When is my next bill due?", "Which warranties end this year?", "What does my insurance cover?". Pressing a chip hands its text over exactly like a typed question (Task 2).
 - Hidden in the empty vault.
 
@@ -204,9 +410,9 @@ A 20 px (menu, bell) or 28 px (Overview header) SVG built from a rounded square 
 
 | State | What shows |
 | --- | --- |
-| Loading | Header with the glyph and an idle LED reading "Checking…", the greeting and the command bar render at once. Each section shows three 12 px skeleton bars with `aria-busy="true"`. No spinner. |
+| Loading | Header with `DocBotMark` (idle face) and an idle LED reading "Checking…", the greeting and the command bar render at once. Each section shows three 12 px skeleton bars with `aria-busy="true"`. No spinner. |
 | Error | The pill reads "Status unavailable" with an idle LED. Under the brief: "Could not load your overview." and a "Try again" button that refetches. The command bar stays usable. |
-| **Empty vault** (`counts.total == 0`) | Header: glyph, idle LED "Vault empty", greeting. Then a centred `.vault-well` drop zone (min 240 px tall desktop, 200 px phone) holding a status line in `.vault-ledger`: "DocBot reads due dates, renewals and warranty end dates automatically." Under it, the line "Drop a bill, receipt or policy here" and the `.vault-key` button "Choose files", which opens a hidden `input[type=file]` with the Upload page's `accept`. Dropped or chosen files go to `/app/upload` with `state: { files }` (Task 2), where they are queued. The zone highlights its hairline on drag-over and announces "Release to add files". There is no command bar and no other section. |
+| **Empty vault** (`counts.total == 0`) | Header: `DocBotMark` (idle face), idle LED "Vault empty", greeting. Then a centred `.vault-well` drop zone (min 240 px tall desktop, 200 px phone) holding a status line in `.vault-ledger`: "DocBot reads due dates, renewals and warranty end dates automatically." Under it, the line "Drop a bill, receipt or policy here" and the `.vault-key` button "Choose files", which opens a hidden `input[type=file]` with the Upload page's `accept`. Dropped or chosen files go to `/app/upload` with `state: { files }` (Task 2), where they are queued. The zone highlights its hairline on drag-over and announces "Release to add files". There is no command bar and no other section. |
 | **Calm** (documents exist, `attention == []`, `upcoming == []`) | Emerald LED "All caught up". The brief reads "Nothing needs you this week." plus "Next: {title} on {date}." when `next_after_window` exists. The command bar and its three chips are the focal point, with 24 px more space above and below than in other states. Needs your yes shows "Nothing needs your yes."; Coming up shows its none-in-60-days line. Recent activity and Vault index render as usual, so the page is never blank. |
 | Processing | Blue pulsing LED "Reading {p} documents" when nothing needs a yes. The brief gains " Reading {p} new documents." Recent activity shows blue processing chips. The overview polls (PR 3). |
 
@@ -229,9 +435,11 @@ A 20 px (menu, bell) or 28 px (Overview header) SVG built from a rounded square 
   - The brief's grammar for 1 and 3 items, and the "This week" vs "Next" rule across a Sunday/Monday boundary.
   - Phone (390 px): section order, no Vault index, no Upload in the header.
   - Vault index links to `/app/documents?type=Bill`.
-- [ ] Commits: `Add the vault materials, LED and DocBot glyph`, `Open the Overview with DocBot's brief and command bar`, `Show what needs the owner's yes as approval strips`, `Show the 60-day ledger and DocBot's recent activity`, `Show the empty and calm vault`
+- [ ] Commits: `Add light-theme values for the vault materials`, `Open the Overview with DocBot's brief and command bar`, `Show what needs the owner's yes as approval strips`, `Show the 60-day ledger and DocBot's recent activity`, `Show the empty and calm vault`
 
 ## Task 4: Move "Check now", update the e2e suite
+
+> **Revision 4:** "Check now" moves in 4b-2. The e2e edits below are replaced by Revision 4's "Tests" list, which has the current line numbers, the extra specs and `verify-docvault`'s `support.ts`. `overview.spec.ts` starts in 4b-1 and grows in 4b-2 and 4b-3.
 
 **Files:** `frontend/src/pages/Dashboard.tsx` (remove "Check now"; the Needs attention panel stays until PR 5), `frontend/e2e/*.spec.ts`.
 
@@ -249,17 +457,19 @@ A 20 px (menu, bell) or 28 px (Overview header) SVG built from a rounded square 
   - axe passes on `/app` at 1366 and 390 px, with no sideways scroll at 390 and 320 px
 - [ ] Commit: `Check the Overview end to end`
 
-## Task 5: Screenshots, record, review and PR
+## Task 5: Proof, review and PR (Revision 4)
 
-- [ ] A headless Playwright script (run from `frontend/`, `chromium.launch({ headless: true })`) saves these to the untracked `C:\DocVault\evaluation\dashboard-redesign\`, not committed (populated = the four live-run documents):
-  - `after-empty-app-1366.png`, `after-empty-app-390.png`
-  - `after-populated-app-1366.png`, `after-populated-app-390.png`
-  - `after-calm-app-1366.png`, `after-calm-app-390.png`
-  - `after-processing-app-1366.png`
-- [ ] **Owner look before the PR opens:** show the owner the screenshots next to `/login` and the live page in the Browser pane. Apply only the changes the owner asks for.
-- [ ] Gates: frontend `npx tsc -b`, `npm run lint`, `npm test`, `npm run build`, and the full Playwright suite on a disposable stack; backend tests as a regression check.
-- [ ] Reviewer: `reviewer`.
-- [ ] PR `feature/dashboard-redesign-4-overview-home`, `Part of #48`. Record in `Repo_Current_State.md` that decision 5 of the DocBot redesign plan is superseded by D1, and that D8, as revised by Revision 3, keeps the mascot inside `/app`, paired with the status LED.
+Each of 4b-1, 4b-2 and 4b-3 follows Revision 4's "Proof and review": the repo gates, `verify-docvault` (`up`, `doctor`, `drive.mjs`, `down`) with screenshots and recordings under `evaluation/visual-proof/<branch>/` (Git-ignored, never committed), the builder's own look, `design-reviewer`, then `reviewer`, with both full reports shown to the owner before the PR opens. The old `evaluation/dashboard-redesign/` folder and its file names are retired. The states to cover, across the three PRs:
+
+| State | PR | Viewports |
+| --- | --- | --- |
+| Populated (two unconfirmed bills), dark and light | 4b-1 header and command bar; 4b-2 strips; 4b-3 ledger and rail | 1366×768, 390×844, 320×700 (dark) |
+| Loading and error | 4b-1 | 1366×768, 390×844 |
+| Empty vault | 4b-1 interim; 4b-2 drop zone | 1366×768, 390×844 |
+| Calm | 4b-2 | 1366×768, 390×844 |
+| Processing | 4b-3 | 1366×768 |
+| Tab bar with four tabs, DocBot's bar on `/app/ask`, the palette with "Overview" | 4b-1 | 390×844, 320×700 |
+| A bill opened from a strip, back to the Overview | 4b-2 | 1366×768, 390×844 |
 
 ## Acceptance checks
 
@@ -274,3 +484,5 @@ A 20 px (menu, bell) or 28 px (Overview header) SVG built from a rounded square 
 | 7 | DocBot is one chat at `/app/ask`; a question or chip from the Overview arrives there without entering the URL; Documents has no "Ask" button | Task 2 tests |
 | 8 | Four primary menu items on desktop and phone; axe clean; no sideways scroll at 390 and 320 px | `AppNav.test.tsx`; `overview.spec.ts` |
 | 9 | Kept copy, `SafeDoor` tests and every reminder test unchanged | Reviewer; gates |
+| 10 | (Revision 4) On phones: four tabs that fit at 320 px with DocBot's mascot on `/app/ask`; the bar reads "Overview" with the greeting as the one visible `h1`; a document opened from the Overview goes back to it; the page ends 16 px above the bottom menu | `AppNav.test.tsx`; `phone.spec.ts`; proof |
+| 11 | (Revision 4) The Overview and the LEDs pass AA contrast in light and dark, with no hard-coded colour in Overview components | `overview.spec.ts` (axe, both themes); Reviewer; proof |
