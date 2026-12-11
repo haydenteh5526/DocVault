@@ -17,10 +17,12 @@ describe('StatusLed', () => {
     reducedMotion(false)
     const clear = render(<StatusLed state="clear" />)
     expect(clear.container.querySelector('[data-part="led-tick"]')).toBeInTheDocument()
+    expect(clear.container.querySelector('[data-part="led-tick"]')).toHaveAttribute('stroke', 'var(--vault-led-glyph)')
     expect(clear.container.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
     cleanup()
     const attention = render(<StatusLed state="attention" />)
     expect(attention.container.querySelector('[data-part="led-bar"]')).toBeInTheDocument()
+    expect(attention.container.querySelector('[data-part="led-bar"]')).toHaveAttribute('stroke', 'var(--vault-led-glyph)')
     expect(attention.container.querySelector('[data-part="led-tick"]')).toBeNull()
   })
 
