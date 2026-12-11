@@ -285,6 +285,26 @@ describe('the phone account menu (L5, M2)', () => {
     expect(screen.queryByRole('button', { name: 'Back to Documents' })).toBeNull()
   })
 
+  it('gives a document opened from the Overview a back button to Overview while keeping Documents selected (S4)', async () => {
+    mediaAt(390)
+    const user = userEvent.setup()
+    localStorage.setItem('token', token)
+    localStorage.setItem('docvault-onboarding-done', '1')
+    window.history.pushState({ usr: { from: 'overview' } }, '', '/app/documents/d1')
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <App />
+      </QueryClientProvider>,
+    )
+    await screen.findByText('Document page')
+    const nav = screen.getByRole('navigation', { name: 'Main navigation' })
+    expect(within(nav).getByRole('button', { name: 'Documents' })).toHaveAttribute('aria-current', 'page')
+    expect(within(nav).getByRole('button', { name: 'Overview' })).not.toHaveAttribute('aria-current')
+    await user.click(screen.getByRole('button', { name: 'Back to Overview' }))
+    expect(await screen.findByText('Overview page')).toBeVisible()
+    expect(window.location.pathname).toBe('/app')
+  })
+
   it('gives Warranties, Search, Recent chats and Profile a back button on a phone, and none on desktop (plan PR 7, Task 5)', async () => {
     for (const [path, page, title] of [['/app/warranties', 'Warranties page', 'Warranties'], ['/app/search', 'Search page', 'Search'], ['/app/chats', 'Chats page', 'Recent chats'], ['/app/profile', 'Profile page', 'Profile']]) {
       mediaAt(390)

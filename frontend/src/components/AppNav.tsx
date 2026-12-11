@@ -33,8 +33,12 @@ const more = [
   { label: 'Warranties', path: '/app/warranties', icon: ShieldCheck },
 ]
 /** Pushed screens on a phone, with the parent the bar's back button returns to when there is no in-app history. */
-function backFor(pathname: string) {
-  if (/^\/app\/documents\/[^/]+/.test(pathname)) return { label: 'Documents', parent: '/app/documents' }
+function backFor(pathname: string, state?: unknown) {
+  if (/^\/app\/documents\/[^/]+/.test(pathname)) {
+    return (state as { from?: unknown } | null)?.from === 'overview'
+      ? { label: 'Overview', parent: '/app' }
+      : { label: 'Documents', parent: '/app/documents' }
+  }
   if (/^\/app\/chats(\/|$)/.test(pathname)) return { parent: DOCBOT_PATH }
   // Reached from the account sheet, so they go back to wherever that was (plan PR 7, Task 5).
   if (/^\/app\/(warranties|search|profile)(\/|$)/.test(pathname)) return { parent: '/app' }
@@ -61,7 +65,7 @@ const menuButton = 'block w-full px-3 py-2 text-left text-sm rounded-md hover:bg
 export function AppNav({ openSettings, openSearch }: {openSettings: () => void; openSearch: () => void}) {
   const goTo = useTransitionNavigate()
   const navigate = useNavigate()
-  const { pathname } = useLocation()
+  const { pathname, state } = useLocation()
   const { logout } = useAuth()
   const profile = useQuery({queryKey:['profile'], queryFn: getProfile})
   // The same overview Documents and the bell read, so the three cannot disagree.
@@ -121,7 +125,7 @@ export function AppNav({ openSettings, openSearch }: {openSettings: () => void; 
   const bell = <NotificationCenter/>
   if (!desktop) return <>
     {/* DocBot's page has no header row on a phone: the bar carries its name, light and status, and the page puts its own buttons in the slot (Revision 3). */}
-    <NavBar title={docBotPage ? <span className="inline-flex items-center gap-1.5">{ASSISTANT_NAME}<StatusLed state={working ? 'processing' : activity.led}/></span> : titleFor(pathname)} subtitle={docBotPage ? (working ? 'Working' : activity.status) : undefined} back={backFor(pathname)}>
+    <NavBar title={docBotPage ? <span className="inline-flex items-center gap-1.5">{ASSISTANT_NAME}<StatusLed state={working ? 'processing' : activity.led}/></span> : titleFor(pathname)} subtitle={docBotPage ? (working ? 'Working' : activity.status) : undefined} back={backFor(pathname, state)}>
       <div id="phone-bar-slot" className="contents"/>
       {!docBotPage && <button aria-label="Search commands" className="phone-icon-button press" onClick={openSearch}><Search size={20}/></button>}{bell}{account}
     </NavBar>

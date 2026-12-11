@@ -1,0 +1,193 @@
+import { Fragment, useState, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
+import { ApiError, checkBillsNow, retryDocumentProcessing, type AttentionItem, type DocumentStatusInfo } from '@/lib/api'
+import { ASSISTANT_NAME } from '@/lib/assistant'
+import { useEntrance } from '@/lib/useEntrance'
+import { fmtDayMonth, fmtFullDate } from '@/lib/vaultBrief'
+import { useToast } from '@/components/Toast'
+import { Skeleton } from '@/components/ui/skeleton'
+import { StatusLed } from '../vault/StatusLed'
+
+const ACTION = 'press inline-flex min-h-11 w-full shrink-0 items-center justify-center whitespace-nowrap rounded-[6px] border border-[var(--vault-hairline)] px-4 py-2 text-sm font-medium text-[var(--vault-ink)] hover:border-[var(--vault-well-edge-focus)] lg:w-auto'
+const stripKey = (item: AttentionItem) => `${item.kind}-${item.document_id}-${item.proposal_id ?? ''}`
+const ledger = (text: string) => <span className="vault-ledger whitespace-nowrap">{text}</span>
+
+function checkMessage(proposed: number) {
+  if (proposed === 0) return `${ASSISTANT_NAME} checked your bills: nothing new.`
+  return `${ASSISTANT_NAME} checked your bills: ${proposed} ${proposed === 1 ? 'reminder' : 'reminders'} proposed.`
+}
+
+function duePhrase(amount: string | null, date: string | null): ReactNode {
+  if (amount && date) return <>{ledger(`€${amount}`)} <span className="whitespace-nowrap">due{'\u00A0'}{ledger(fmtDayMonth(date))}</span></>
+  if (amount) return ledger(`€${amount}`)
+  if (date) return <span className="whitespace-nowrap">due{'\u00A0'}{ledger(fmtDayMonth(date))}</span>
+  return null
+}
+
+function joinParts(parts: ReactNode[]): ReactNode {
+  return parts.filter(Boolean).map((part, i) => <Fragment key={i}>{i > 0 && ' · '}{part}</Fragment>)
+}
+
+function summaryOf(item: AttentionItem, statuses?: Record<string, DocumentStatusInfo>): ReactNode {
+  switch (item.kind) {
+    case 'bill_unconfirmed':
+      return joinParts([item.title, duePhrase(item.amount_due, item.date)])
+    case 'reminder_pending':
+      return joinParts([
+        item.title,
+        item.date ? <span className="whitespace-nowrap">remind{'\u00A0'}{ledger(fmtDayMonth(item.date))}</span> : null,
+        duePhrase(item.amount_due, statuses?.[item.document_id]?.bill?.due_date ?? null),
+      ])
+    case 'split_stale':
+      return joinParts([item.title, item.amount_due ? ledger(`€${item.amount_due}`) : null, 'the bill changed after the split'])
+    case 'processing_failed':
+      return joinParts([item.title, 'could not be read'])
+    case 'warranty_ending':
+      return joinParts([
+        item.title,
+        item.date ? <>warranty <span className="whitespace-nowrap">ends{'\u00A0'}{ledger(fmtFullDate(item.date))}</span></> : 'warranty ending',
+      ])
+  }
+}
+
+export function NeedsYourYes({ items, statuses, isPending, isError, onAnnounce }: {
+  items?: AttentionItem[]
+  statuses?: Record<string, DocumentStatusInfo>
+  isPending?: boolean
+  isError?: boolean
+  onAnnounce?: (msg: string) => void
+}) {
+  const [checking, setChecking] = useState(false)
+  const [retrying, setRetrying] = useState<Set<string>>(() => new Set())
+  const { toast } = useToast()
+  const queryClient = useQueryClient()
+  const enter = useEntrance(items ? items.map(stripKey) : undefined)
+
+  if (!items && isError) return null
+
+  async function checkNow() {
+    if (checking) return
+    setChecking(true)
+    // Clear first so a screen reader speaks repeated identical results.
+    onAnnounce?.('')
+    let message: string
+    try {
+      message = checkMessage((await checkBillsNow()).proposed.length)
+    } catch (failure) {
+      message = failure instanceof ApiError && failure.status === 409
+        ? failure.message
+        : failure instanceof ApiError && failure.status === 429
+          ? `${ASSISTANT_NAME} has checked several times this hour. Try again later.`
+          : `${ASSISTANT_NAME} could not check your bills. Try again.`
+    }
+    toast(message)
+    onAnnounce?.(message)
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['documents'] }),
+      queryClient.invalidateQueries({ queryKey: ['overview'] }),
+      queryClient.invalidateQueries({ queryKey: ['document'] }),
+    ])
+    setChecking(false)
+  }
+
+  async function retryFailed(item: AttentionItem) {
+    if (retrying.has(item.document_id)) return
+    setRetrying(prev => new Set(prev).add(item.document_id))
+    onAnnounce?.('')
+    try {
+      await retryDocumentProcessing(item.document_id)
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['overview'] }),
+        queryClient.invalidateQueries({ queryKey: ['documents'] }),
+      ])
+      onAnnounce?.(`Reading ${item.title} again.`)
+    } catch {
+      const message = 'Could not retry processing. Try again.'
+      toast(message, 'error')
+      onAnnounce?.(message)
+    } finally {
+      setRetrying(prev => { const next = new Set(prev); next.delete(item.document_id); return next })
+    }
+  }
+
+  function actionOf(item: AttentionItem) {
+    const id = item.document_id
+    switch (item.kind) {
+      case 'bill_unconfirmed':
+        return <Link to={`/app/documents/${id}?tab=info#bill-review-heading`} state={{ from: 'overview' }} className={ACTION}>Confirm bill</Link>
+      case 'reminder_pending':
+        // The Overview never approves a reminder; this opens the document's Reminder panel.
+        return <Link to={`/app/documents/${id}?tab=info#bill-reminder-heading`} state={{ from: 'overview' }} className={ACTION}>Approve reminder</Link>
+      case 'split_stale':
+        return <Link to={`/app/documents/${id}#bill-split-heading`} state={{ from: 'overview' }} className={ACTION}>Update split</Link>
+      case 'processing_failed': {
+        const busy = retrying.has(id)
+        return (
+          <button type="button" disabled={busy} onClick={() => void retryFailed(item)} className={`${ACTION} disabled:opacity-50`}>
+            {busy ? 'Reading again…' : 'Read details again'}
+          </button>
+        )
+      }
+      case 'warranty_ending':
+        return <Link to={`/app/documents/${id}`} state={{ from: 'overview' }} className={ACTION}>View document</Link>
+    }
+  }
+
+  return (
+    <section aria-labelledby="needs-your-yes-heading" className="space-y-3">
+      <div className="flex items-center justify-between gap-3">
+        <h2 id="needs-your-yes-heading" className="text-base font-semibold tracking-[-0.01em] text-[var(--vault-ink)]">Needs your yes</h2>
+        <button
+          type="button"
+          onClick={() => void checkNow()}
+          disabled={checking}
+          className="press -mr-2 inline-flex min-h-11 shrink-0 items-center rounded-md px-2 text-sm font-medium text-[var(--vault-ink-2)] hover:text-[var(--vault-ink)] disabled:opacity-50 lg:min-h-8"
+        >
+          Check now
+        </button>
+      </div>
+      {!items && isPending ? (
+        <div role="status" aria-busy="true" aria-label="Loading approvals" className="space-y-3 py-1">
+          <Skeleton className="h-3 w-full max-w-md" />
+          <Skeleton className="h-3 w-4/5 max-w-sm" />
+          <Skeleton className="h-3 w-3/5 max-w-xs" />
+        </div>
+      ) : items && items.length > 0 ? (
+        <ul className="space-y-3">
+          {items.map(item => {
+            const key = stripKey(item)
+            const entrance = enter(key)
+            return (
+              <li
+                key={key}
+                style={entrance.style}
+                className={`vault-well flex flex-col gap-3 px-4 py-3.5 lg:flex-row lg:items-center lg:justify-between lg:gap-4 ${entrance.className ?? ''}`}
+              >
+                <div className="min-w-0 flex-1 space-y-1">
+                  <p className="break-words [overflow-wrap:anywhere] text-[15px] font-medium leading-snug text-[var(--vault-ink)]">
+                    {summaryOf(item, statuses)}
+                  </p>
+                  {item.source && (
+                    <p
+                      className="vault-ledger truncate text-[var(--vault-muted)]"
+                      title={`L${item.source.line} ${item.source.text}`}
+                    >
+                      L{item.source.line} {item.source.text}
+                    </p>
+                  )}
+                </div>
+                {actionOf(item)}
+              </li>
+            )
+          })}
+        </ul>
+      ) : (
+        <p className="flex items-center gap-2 text-[15px] text-[var(--vault-ink-2)]">
+          <StatusLed state="clear" />
+          Nothing needs your yes.
+        </p>
+      )}
+    </section>
+  )
+}
