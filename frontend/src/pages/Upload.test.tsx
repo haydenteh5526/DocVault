@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import '@testing-library/jest-dom/vitest'
-import { render, screen, cleanup, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, cleanup, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { uploadDocument, type Document } from '@/lib/api'
 import { ToastProvider } from '@/components/Toast'
+import { EmptyVault } from '@/components/overview/EmptyVault'
 import UploadPage from './Upload'
 
 vi.mock('@/lib/api', async importOriginal => {
@@ -140,6 +141,34 @@ describe('queue dedupe', () => {
 })
 
 describe('files handed over from the Overview', () => {
+  it.each([true, false])('announces rejected files and counts actual additions and duplicates (mixed %s)', async mixed => {
+    const file = new File(['x'], 'bill.pdf', { type: 'application/pdf' })
+    const files = [new File(['x'], 'notes.txt', { type: 'text/plain' }), ...(mixed ? [file, file] : [])]
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ToastProvider>
+          <MemoryRouter initialEntries={['/app']}>
+            <Routes>
+              <Route path="/app" element={<EmptyVault />} />
+              <Route path="/app/upload" element={<UploadPage />} />
+            </Routes>
+          </MemoryRouter>
+        </ToastProvider>
+      </QueryClientProvider>,
+    )
+    fireEvent.drop(screen.getByRole('region', { name: 'Add your first document' }), { dataTransfer: { files } })
+    const status = screen.getByRole('status')
+    expect(status).toHaveTextContent('1 unsupported file skipped.')
+    if (mixed) {
+      expect(status).toHaveTextContent('1 file added to the queue.')
+      expect(status).toHaveTextContent('1 duplicate skipped.')
+      expect(screen.getByRole('region', { name: 'Upload queue' })).toHaveTextContent('Files (1)')
+    } else {
+      expect(status).not.toHaveTextContent('added')
+      expect(screen.queryByRole('region', { name: 'Upload queue' })).toBeNull()
+    }
+  })
+
   it('queues each handed file once and clears the hand-off', async () => {
     const files = [new File(['a'], 'bill.pdf', { type: 'application/pdf' }), new File(['b'], 'receipt.png', { type: 'image/png' })]
     function State() { return <p data-testid="handed">{useLocation().state === null ? 'cleared' : 'held'}</p> }
@@ -155,6 +184,7 @@ describe('files handed over from the Overview', () => {
     )
     const queue = await screen.findByRole('region', { name: 'Upload queue' })
     expect(queue).toHaveTextContent('Files (2)')
+    expect(screen.getByRole('status')).toHaveTextContent('2 files added to the queue.')
     expect(screen.getAllByText('bill.pdf')).toHaveLength(1)
     expect(screen.getAllByText('receipt.png')).toHaveLength(1)
     await waitFor(() => expect(screen.getByTestId('handed')).toHaveTextContent('cleared'))

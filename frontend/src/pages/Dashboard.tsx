@@ -12,9 +12,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { ApiError, checkBillsNow, retryDocumentProcessing, getDocuments, searchDocuments, deleteDocument, bulkDeleteDocuments, getCategories, createCategory, renameCategory, deleteCategory, moveToCategory, toggleFavourite, renameDocument, KINDS, type AttentionItem, type Document } from '@/lib/api'
+import { retryDocumentProcessing, getDocuments, searchDocuments, deleteDocument, bulkDeleteDocuments, getCategories, createCategory, renameCategory, deleteCategory, moveToCategory, toggleFavourite, renameDocument, KINDS, type AttentionItem, type Document } from '@/lib/api'
 import { useToast } from '@/components/Toast'
-import { ASSISTANT_NAME } from '@/lib/assistant'
 const AnalyticsWidgets = lazy(() => import('@/components/AnalyticsWidgets').then(({ AnalyticsWidgets }) => ({ default: AnalyticsWidgets })))
 import { DocumentPreviewModal } from '@/components/DocumentPreviewModal'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -32,11 +31,6 @@ function attentionAction(item: AttentionItem) {
   if (item.kind === 'bill_unconfirmed') return 'Review and confirm'
   if (item.kind === 'reminder_pending' || item.kind === 'split_stale') return 'Open bill'
   return 'Open'
-}
-
-function checkMessage(proposed: number) {
-  if (proposed === 0) return `${ASSISTANT_NAME} checked your bills: nothing new.`
-  return `${ASSISTANT_NAME} checked your bills: ${proposed} ${proposed === 1 ? 'reminder' : 'reminders'} proposed.`
 }
 
 export default function Dashboard() {
@@ -126,33 +120,6 @@ export default function Dashboard() {
   const refreshWarranties = () => queryClient.invalidateQueries({ queryKey: ['warranties'] })
   // DocBot, Documents and the bell read the overview, so every write that changes it refreshes it.
   const refreshOverview = () => queryClient.invalidateQueries({ queryKey: ['overview'] })
-  const [checking, setChecking] = useState(false)
-  async function checkNow() {
-    if (checking) return
-    setChecking(true)
-    // A screen reader only speaks a live region whose text changes, so an identical result needs the old text gone first.
-    setAnnouncement('')
-    let message: string
-    try {
-      message = checkMessage((await checkBillsNow()).proposed.length)
-    } catch (failure) {
-      message = failure instanceof ApiError && failure.status === 409
-        ? failure.message
-        : failure instanceof ApiError && failure.status === 429
-          ? `${ASSISTANT_NAME} has checked several times this hour. Try again later.`
-          : `${ASSISTANT_NAME} could not check your bills. Try again.`
-    }
-    // Said twice on purpose: the toast for people looking, the live region for people listening.
-    toast(message)
-    setAnnouncement(message)
-    // The check may have proposed a reminder, so the lists, the statuses and any bill page already opened are read again.
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: ['documents'] }),
-      queryClient.invalidateQueries({ queryKey: ['overview'] }),
-      queryClient.invalidateQueries({ queryKey: ['document'] }),
-    ])
-    setChecking(false)
-  }
   const loading = docsQuery.isLoading
   const error = docsQuery.isError
 
@@ -226,11 +193,15 @@ export default function Dashboard() {
   async function handleCreateFolder() {
     const name = newFolderName.trim()
     if (!name) return
-    const cat = await createCategory(name)
-    setCats(cats => [...cats, cat])
-    setCreatingFolder(false)
-    setNewFolderName('')
-    toast(`Folder "${name}" created`)
+    try {
+      const cat = await createCategory(name)
+      setCats(cats => [...cats, cat])
+      setCreatingFolder(false)
+      setNewFolderName('')
+      toast(`Folder "${name}" created`)
+    } catch {
+      toast('Could not create folder. Try again.', 'error')
+    }
   }
 
   async function handleRenameFolder(id: string) {
@@ -297,16 +268,20 @@ export default function Dashboard() {
   }
 
   async function handleDropOnFolder(folderId: string) {
-    if (dragDocId) {
+    if (!dragDocId) return
+    try {
       const categoryId = folderId === '__root__' ? null : folderId
       await moveToCategory(dragDocId, categoryId)
       setDocs(docs => docs.map(d => d.id === dragDocId ? { ...d, category_id: categoryId } : d))
       void refreshOverview()
       const folderName = folderId === '__root__' ? 'All Documents' : categories.find(c => c.id === folderId)?.name || 'folder'
       toast(`Moved to ${folderName}`)
+    } catch {
+      toast('Could not move document. Try again.', 'error')
+    } finally {
+      setDragDocId(null)
+      setDragOverFolder(null)
     }
-    setDragDocId(null)
-    setDragOverFolder(null)
   }
 
   // Current view
@@ -425,10 +400,7 @@ export default function Dashboard() {
     <p className="sr-only" aria-live="polite">{announcement}</p>
     {/* It reads the overview, not the list, so it shows while the list loads and the search row never jumps down (design review M4). */}
     {!error && <section className="mb-6 rounded-lg border bg-card p-4" aria-labelledby="attention-title">
-      <div className="flex items-center justify-between gap-3">
-        <h2 id="attention-title" className="font-semibold">Needs attention</h2>
-        <Button variant="ghost" size="sm" onClick={() => void checkNow()} disabled={checking}>Check now</Button>
-      </div>
+      <h2 id="attention-title" className="font-semibold">Needs attention</h2>
       {attention.length ? <ul className="mt-2 divide-y">{attention.map(item => <li key={item.kind + '-' + item.document_id + '-' + (item.proposal_id ?? '')} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
         <span><strong className="block font-medium">{item.title}</strong><span className="text-attention">{attentionReasonText(item)}</span></span>
         <Link className="underline underline-offset-4" to={attentionTarget(item)}>{attentionAction(item)}</Link>

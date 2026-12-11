@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
-import { act, cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { getOverview, getProfile, type Overview as OverviewData } from '@/lib/api'
-import { attentionFixture, overviewFixture } from '@/lib/overviewFixture'
+import { ApiError, checkBillsNow, getOverview, getProfile, retryDocumentProcessing, type Overview as OverviewData } from '@/lib/api'
+import { attentionFixture, overviewFixture, statusFixture } from '@/lib/overviewFixture'
+import { ToastProvider } from '@/components/Toast'
 import Overview from './Overview'
 
 vi.mock('@/lib/api', async importOriginal => {
@@ -15,6 +16,8 @@ vi.mock('@/lib/api', async importOriginal => {
     ...actual,
     getOverview: vi.fn(),
     getProfile: vi.fn(async () => ({ display_name: 'Hayden', email: 'hayden@example.com' })),
+    checkBillsNow: vi.fn(),
+    retryDocumentProcessing: vi.fn(),
   }
 })
 vi.mock('@/lib/auth', () => ({ useAuth: () => ({ accountId: 'a1' }) }))
@@ -53,19 +56,44 @@ function AskCapture() {
   )
 }
 
+function DocumentCapture() {
+  const location = useLocation()
+  const state = location.state as { from?: string } | null
+  return (
+    <div>
+      <p data-testid="doc-path">{location.pathname + location.search + location.hash}</p>
+      <p data-testid="doc-from">{state?.from ?? ''}</p>
+    </div>
+  )
+}
+
+function UploadCapture() {
+  const location = useLocation()
+  const files = (location.state as { files?: File[] } | null)?.files ?? []
+  return (
+    <div>
+      <p data-testid="upload-count">{files.length}</p>
+      <p data-testid="upload-names">{files.map(f => f.name).join(',')}</p>
+    </div>
+  )
+}
+
 function renderOverview() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return {
     client,
     ...render(
       <QueryClientProvider client={client}>
-        <MemoryRouter initialEntries={['/app']}>
-          <Routes>
-            <Route path="/app" element={<Overview />} />
-            <Route path="/app/ask" element={<AskCapture />} />
-            <Route path="/app/upload" element={<p>Upload destination</p>} />
-          </Routes>
-        </MemoryRouter>
+        <ToastProvider>
+          <MemoryRouter initialEntries={['/app']}>
+            <Routes>
+              <Route path="/app" element={<Overview />} />
+              <Route path="/app/ask" element={<AskCapture />} />
+              <Route path="/app/documents/:id" element={<DocumentCapture />} />
+              <Route path="/app/upload" element={<UploadCapture />} />
+            </Routes>
+          </MemoryRouter>
+        </ToastProvider>
       </QueryClientProvider>,
     ),
   }
@@ -167,12 +195,14 @@ describe('Overview (4b-1)', () => {
 
   it('hands a typed question to /app/ask via router state and never in the URL', async () => {
     const user = userEvent.setup()
-    vi.mocked(getOverview).mockResolvedValue(overviewFixture({ counts: { total: 1 } }))
+    vi.mocked(getOverview).mockResolvedValue(overviewFixture({
+      attention: [attentionFixture('bill_unconfirmed', 'b1', 'Broadband bill')],
+    }))
     const { container } = renderOverview()
-    await screen.findByText('All caught up')
+    await screen.findByText('1 needs your yes')
 
     expect(container.querySelector('form')).toHaveClass('vault-well', 'rounded-2xl')
-    // No premature 4b-2 calm vertical spacing in 4b-1.
+    expect(container.querySelector('form')?.parentElement).not.toHaveClass('pb-6')
     expect(container.querySelector('form')?.parentElement).not.toHaveClass('py-6')
     const input = screen.getByLabelText('Ask DocBot')
     expect(input).toHaveAttribute('placeholder', 'Ask DocBot…')
@@ -229,6 +259,7 @@ describe('Overview (4b-1)', () => {
     expect(await screen.findByText('Status unavailable')).toBeVisible()
     expect(screen.getByText('Could not load your overview.')).toBeVisible()
     expect(screen.getByLabelText('Ask DocBot')).toBeVisible()
+    expect(screen.queryByText('Nothing needs your yes.')).toBeNull()
 
     await user.click(screen.getByRole('button', { name: 'Try again' }))
     expect(await screen.findByText('All caught up')).toBeVisible()
@@ -253,19 +284,6 @@ describe('Overview (4b-1)', () => {
     expect(screen.queryByText('Could not load your overview.')).toBeNull()
   })
 
-  it('shows the interim empty vault copy, a 44 px touch-target link, and no brief, command bar or desktop Upload', async () => {
-    vi.mocked(getOverview).mockResolvedValue(overviewFixture({ counts: { total: 0 } }))
-    renderOverview()
-    expect(await screen.findByText('Vault empty')).toBeVisible()
-    expect(screen.getByText('Nothing in the vault yet.')).toBeVisible()
-    const cta = screen.getByRole('link', { name: 'Upload your first document' })
-    expect(cta).toHaveAttribute('href', '/app/upload')
-    expect(cta).toHaveClass('vault-key', 'min-h-11', 'inline-flex', 'items-center', 'justify-center')
-    expect(screen.queryByRole('link', { name: 'Upload' })).toBeNull()
-    expect(screen.queryByLabelText('Ask DocBot')).toBeNull()
-    expect(screen.queryByText(/Nothing needs/)).toBeNull()
-  })
-
   it('stops motion under prefers-reduced-motion', async () => {
     setViewport(1366, true)
     vi.mocked(getOverview).mockResolvedValue(overviewFixture({ counts: { total: 1 }, processing: 1 }))
@@ -274,5 +292,317 @@ describe('Overview (4b-1)', () => {
     expect(container.querySelector('.vault-led-pulse')).toBeNull()
     expect(container.querySelector('.docbot-bob')).toBeNull()
     expect(container.querySelector('.docbot-blink')).toBeNull()
+  })
+})
+
+describe('Overview (4b-2): Needs your yes, EmptyVault and calm state', () => {
+  const live = () => document.querySelector('p[aria-live="polite"]')
+
+  it('shows all unconfirmed bill strips with ledger dates, verbatim source lines and Confirm bill links carrying from: overview', async () => {
+    const user = userEvent.setup()
+    vi.mocked(getOverview).mockResolvedValue(overviewFixture({
+      attention: [
+        attentionFixture('bill_unconfirmed', 'b1', 'Linkline Broadband', {
+          amount_due: '45.00',
+          date: '2026-11-20',
+          source: { line: 6, text: 'Payment due date: 20 November 2026' },
+        }),
+        attentionFixture('bill_unconfirmed', 'b2', 'Example Energy', {
+          amount_due: '123.47',
+          date: '2026-11-23',
+          source: { line: 8, text: 'Payment due date: 23 November 2026' },
+        }),
+        attentionFixture('bill_unconfirmed', 'b3', 'Mystery bill', {
+          amount_due: null,
+          date: null,
+          source: null,
+        }),
+        attentionFixture('bill_unconfirmed', 'b4', 'Water charges', {
+          amount_due: '61.30',
+          date: null,
+          source: null,
+        }),
+      ],
+    }))
+    renderOverview()
+
+    const section = (await screen.findByRole('heading', { level: 2, name: 'Needs your yes' })).closest('section')!
+    expect(section).toHaveAttribute('aria-labelledby', 'needs-your-yes-heading')
+    const items = await within(section).findAllByRole('listitem')
+    expect(items).toHaveLength(4)
+
+    expect(items[0]).toHaveClass('vault-well', 'list-enter')
+    expect(items[0]).toHaveTextContent('Linkline Broadband · €45.00 due 20 Nov')
+    expect(items[0].textContent).toContain('due\u00A020 Nov')
+    // Amount and due date stay together in one nowrap span; title uses vault-ink while connectors use vault-ink-2.
+    expect(within(items[0]).getByText('Linkline Broadband')).toHaveClass('font-medium', 'text-[var(--vault-ink)]')
+    expect(within(items[0]).getByText('€45.00').parentElement).toHaveClass('whitespace-nowrap')
+    expect(within(items[0]).getByText('€45.00').parentElement).toHaveTextContent('€45.00 due 20 Nov')
+    const source = within(items[0]).getByText('L6 Payment due date: 20 November 2026')
+    expect(source).toHaveClass('vault-ledger', 'truncate')
+    expect(source).toHaveAttribute('title', 'L6 Payment due date: 20 November 2026')
+
+    expect(items[2]).toHaveTextContent('Mystery bill')
+    expect(items[2].textContent).not.toContain('€')
+    expect(items[2].textContent).not.toContain('due')
+    expect(items[3]).toHaveTextContent('Water charges · €61.30')
+    expect(items[3].textContent).not.toContain('due')
+
+    const confirm = within(items[0]).getByRole('link', { name: 'Confirm bill' })
+    expect(confirm).toHaveAttribute('href', '/app/documents/b1?tab=info#bill-review-heading')
+    expect(confirm).toHaveClass('min-h-11', 'w-full', 'lg:w-auto', 'rounded-[6px]', 'press')
+
+    await user.click(confirm)
+    expect(await screen.findByTestId('doc-path')).toHaveTextContent('/app/documents/b1?tab=info#bill-review-heading')
+    expect(screen.getByTestId('doc-from')).toHaveTextContent('overview')
+  })
+
+  it('shows reminder_pending with remind date, amount, bill due date and Approve reminder link — never an approve button', async () => {
+    const user = userEvent.setup()
+    vi.mocked(getOverview).mockResolvedValue(overviewFixture({
+      attention: [
+        attentionFixture('reminder_pending', 'b1', 'Linkline Broadband', {
+          date: '2026-11-18',
+          amount_due: '45.00',
+          proposal_id: 'p1',
+          source: { line: 6, text: 'Payment due date: 20 November 2026' },
+        }),
+      ],
+      statuses: {
+        b1: {
+          ...statusFixture('Reminder awaiting approval', 'attention'),
+          bill: { amount_due: '45.00', due_date: '2026-11-20', confirmed: true },
+        },
+      },
+    }))
+    renderOverview()
+
+    const section = (await screen.findByRole('heading', { level: 2, name: 'Needs your yes' })).closest('section')!
+    const strip = await within(section).findByRole('listitem')
+    expect(strip).toHaveTextContent('Linkline Broadband · remind 18 Nov · €45.00 due 20 Nov')
+    expect(screen.queryByRole('button', { name: /approve/i })).toBeNull()
+
+    const link = within(strip).getByRole('link', { name: 'Approve reminder' })
+    expect(link).toHaveAttribute('href', '/app/documents/b1?tab=info#bill-reminder-heading')
+    await user.click(link)
+    expect(await screen.findByTestId('doc-path')).toHaveTextContent('/app/documents/b1?tab=info#bill-reminder-heading')
+    expect(screen.getByTestId('doc-from')).toHaveTextContent('overview')
+  })
+
+  it('shows split_stale with Update split link to #bill-split-heading and state from: overview', async () => {
+    const user = userEvent.setup()
+    vi.mocked(getOverview).mockResolvedValue(overviewFixture({
+      attention: [
+        attentionFixture('split_stale', 'b2', 'Example Energy', { amount_due: '123.47' }),
+      ],
+    }))
+    renderOverview()
+
+    const section = (await screen.findByRole('heading', { level: 2, name: 'Needs your yes' })).closest('section')!
+    const strip = await within(section).findByRole('listitem')
+    expect(strip).toHaveTextContent('Example Energy · €123.47 · the bill changed after the split')
+    const link = within(strip).getByRole('link', { name: 'Update split' })
+    expect(link).toHaveAttribute('href', '/app/documents/b2#bill-split-heading')
+    await user.click(link)
+    expect(await screen.findByTestId('doc-path')).toHaveTextContent('/app/documents/b2#bill-split-heading')
+    expect(screen.getByTestId('doc-from')).toHaveTextContent('overview')
+  })
+
+  it('shows processing_failed with Read details again button that retries, invalidates and handles failure', async () => {
+    const user = userEvent.setup()
+    let finish!: () => void
+    vi.mocked(retryDocumentProcessing).mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve }))
+    vi.mocked(getOverview).mockResolvedValue(overviewFixture({
+      attention: [attentionFixture('processing_failed', 'x1', 'Blurry scan')],
+    }))
+    const { client } = renderOverview()
+    const invalidate = vi.spyOn(client, 'invalidateQueries')
+
+    const section = (await screen.findByRole('heading', { level: 2, name: 'Needs your yes' })).closest('section')!
+    const button = await within(section).findByRole('button', { name: 'Read details again' })
+    expect(section).toHaveTextContent('Blurry scan · could not be read')
+
+    await user.click(button)
+    expect(retryDocumentProcessing).toHaveBeenCalledWith('x1')
+    expect(button).toBeDisabled()
+    expect(button).toHaveTextContent('Reading again…')
+
+    finish()
+    await waitFor(() => expect(button).toBeEnabled())
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['overview'] })
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['documents'] })
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['document', 'x1'] })
+    expect(live()).toHaveTextContent('Reading Blurry scan again.')
+
+    vi.mocked(retryDocumentProcessing).mockRejectedValueOnce(new Error('offline'))
+    await user.click(button)
+    const message = 'Could not retry processing. Try again.'
+    expect((await screen.findAllByText(message)).length).toBeGreaterThan(0)
+    await waitFor(() => expect(live()).toHaveTextContent(message))
+  })
+
+  it('shows warranty_ending with View document link carrying from: overview', async () => {
+    const user = userEvent.setup()
+    vi.mocked(getOverview).mockResolvedValue(overviewFixture({
+      attention: [
+        attentionFixture('warranty_ending', 'w1', 'Washer-dryer', { date: '2026-11-20' }),
+        attentionFixture('warranty_ending', 'w2', 'Kettle', { date: null }),
+      ],
+    }))
+    renderOverview()
+
+    const section = (await screen.findByRole('heading', { level: 2, name: 'Needs your yes' })).closest('section')!
+    const items = await within(section).findAllByRole('listitem')
+    expect(items[0]).toHaveTextContent('Washer-dryer · warranty ends 20 Nov 2026')
+    expect(items[1]).toHaveTextContent('Kettle · warranty ending')
+
+    const link = within(items[0]).getByRole('link', { name: 'View document' })
+    expect(link).toHaveAttribute('href', '/app/documents/w1')
+    await user.click(link)
+    expect(await screen.findByTestId('doc-path')).toHaveTextContent('/app/documents/w1')
+    expect(screen.getByTestId('doc-from')).toHaveTextContent('overview')
+  })
+
+  it('moves Check now to Needs your yes, announces and toasts outcomes, invalidates queries and guards concurrent clicks', async () => {
+    const user = userEvent.setup()
+    const nothing = { proposed: [], skipped: [], warranties_ending: [] }
+    const proposed = (n: number) => ({
+      ...nothing,
+      proposed: Array.from({ length: n }, (_, i) => ({
+        document_id: 'd' + i, title: 'Bill ' + i, proposal_number: 1, remind_on: '2026-11-20',
+      })),
+    })
+    vi.mocked(getOverview).mockResolvedValue(overviewFixture({ counts: { total: 1 } }))
+    const { client } = renderOverview()
+    const invalidate = vi.spyOn(client, 'invalidateQueries')
+
+    const button = await screen.findByRole('button', { name: 'Check now' })
+    expect(button).toHaveClass('min-h-11')
+
+    vi.mocked(checkBillsNow).mockResolvedValueOnce(proposed(1))
+    await user.click(button)
+    expect((await screen.findAllByText('DocBot checked your bills: 1 reminder proposed.')).length).toBeGreaterThan(0)
+    expect(live()).toHaveTextContent('DocBot checked your bills: 1 reminder proposed.')
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['documents'] })
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['overview'] })
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['document'] })
+
+    vi.mocked(checkBillsNow).mockResolvedValueOnce(proposed(2))
+    await user.click(button)
+    await waitFor(() => expect(live()).toHaveTextContent('DocBot checked your bills: 2 reminders proposed.'))
+
+    vi.mocked(checkBillsNow).mockRejectedValueOnce(new ApiError(409, "DocBot's daily check is switched off in Settings.", 'routines_off'))
+    await user.click(button)
+    await waitFor(() => expect(live()).toHaveTextContent("DocBot's daily check is switched off in Settings."))
+
+    vi.mocked(checkBillsNow).mockRejectedValueOnce(new ApiError(429, 'Too many requests.', 'RATE_LIMITED'))
+    await user.click(button)
+    await waitFor(() => expect(live()).toHaveTextContent('DocBot has checked several times this hour. Try again later.'))
+
+    vi.mocked(checkBillsNow).mockRejectedValueOnce(new ApiError(500, 'Server error'))
+    await user.click(button)
+    await waitFor(() => expect(live()).toHaveTextContent('DocBot could not check your bills. Try again.'))
+
+    expect(document.querySelectorAll('.toast-stack .text-destructive')).toHaveLength(3)
+
+    // Clearing the live region before repeating an identical result, and guarding double clicks.
+    vi.mocked(checkBillsNow).mockResolvedValueOnce(nothing)
+    await user.click(button)
+    await waitFor(() => expect(live()).toHaveTextContent('DocBot checked your bills: nothing new.'))
+
+    let finish!: () => void
+    vi.mocked(checkBillsNow).mockReturnValueOnce(new Promise(resolve => { finish = () => resolve(nothing) }))
+    await user.click(button)
+    await user.click(button)
+    expect(button).toBeDisabled()
+    expect(live()).toHaveTextContent(/^$/)
+    finish()
+    await waitFor(() => expect(button).toBeEnabled())
+    await waitFor(() => expect(live()).toHaveTextContent('DocBot checked your bills: nothing new.'))
+  })
+
+  it('shows the calm state with emerald All caught up, extra bottom CommandBar spacing and emerald Nothing needs your yes', async () => {
+    vi.mocked(getOverview).mockResolvedValue(overviewFixture({ counts: { total: 2 } }))
+    const { container } = renderOverview()
+
+    expect(await screen.findByText('All caught up')).toBeVisible()
+    expect(container.querySelector('form')?.parentElement).toHaveClass('pb-6')
+    expect(container.querySelector('form')?.parentElement).not.toHaveClass('py-6')
+    const section = screen.getByRole('heading', { level: 2, name: 'Needs your yes' }).closest('section')!
+    const line = within(section).getByText('Nothing needs your yes.')
+    expect(line).toBeVisible()
+    expect(line.querySelector('[data-part="led-tick"]')).toBeInTheDocument()
+  })
+
+  it('shows EmptyVault drop zone on an empty vault, announces drag-over and hands dropped or chosen files to /app/upload', async () => {
+    const user = userEvent.setup()
+    vi.mocked(getOverview).mockResolvedValue(overviewFixture({ counts: { total: 0 } }))
+    const { container } = renderOverview()
+
+    expect(await screen.findByText('Vault empty')).toBeVisible()
+    expect(screen.queryByRole('link', { name: 'Upload' })).toBeNull()
+    expect(screen.queryByLabelText('Ask DocBot')).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Needs your yes' })).toBeNull()
+
+    const status = screen.getByText('DocBot reads due dates, renewals and warranty end dates automatically.')
+    expect(status).toHaveClass('vault-ledger')
+    expect(screen.getByText('Drop a bill, receipt or policy here')).toBeVisible()
+    const choose = screen.getByRole('button', { name: 'Choose files' })
+    expect(choose).toHaveClass('vault-key', 'min-h-11', 'press')
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement
+    expect(input).toHaveAttribute('accept', 'image/*,.pdf')
+    expect(input).toHaveAttribute('multiple')
+
+    const zone = choose.closest('section')!
+    expect(zone).toHaveClass('vault-well', 'min-h-[200px]', 'lg:min-h-[240px]')
+
+    fireEvent.dragOver(zone, { dataTransfer: { files: [] } })
+    expect(zone).toHaveAttribute('data-dragging', 'true')
+    expect(within(zone).getByText('Release to add files')).toBeVisible()
+    expect(live()).toHaveTextContent('Release to add files')
+
+    const f1 = new File(['a'], 'bill.pdf', { type: 'application/pdf' })
+    const f2 = new File(['b'], 'receipt.png', { type: 'image/png' })
+    fireEvent.drop(zone, { dataTransfer: { files: [f1, f2] } })
+    expect(await screen.findByTestId('upload-count')).toHaveTextContent('2')
+    expect(screen.getByTestId('upload-names')).toHaveTextContent('bill.pdf,receipt.png')
+
+    // Choosing files via the hidden file input also hands off to /app/upload.
+    cleanup()
+    vi.mocked(getOverview).mockResolvedValue(overviewFixture({ counts: { total: 0 } }))
+    const view2 = renderOverview()
+    await screen.findByRole('button', { name: 'Choose files' })
+    const input2 = view2.container.querySelector('input[type="file"]') as HTMLInputElement
+    await user.upload(input2, f1)
+    expect(await screen.findByTestId('upload-count')).toHaveTextContent('1')
+    expect(screen.getByTestId('upload-names')).toHaveTextContent('bill.pdf')
+  })
+
+  it('shows two strip-shaped aria-busy skeletons in Needs your yes while loading, with no spinner (Revision 6)', () => {
+    vi.mocked(getOverview).mockReturnValue(new Promise(() => {}))
+    const { container } = renderOverview()
+
+    const section = screen.getByRole('heading', { level: 2, name: 'Needs your yes' }).closest('section')!
+    const busy = within(section).getByRole('status')
+    expect(busy).toHaveAttribute('aria-busy', 'true')
+    const rows = busy.querySelectorAll('.vault-well')
+    expect(rows).toHaveLength(2)
+    for (const row of rows) {
+      expect(row).toHaveClass('min-h-[72px]')
+      expect(row.querySelectorAll('.skeleton')).toHaveLength(4)
+      expect(row.querySelector('.lg\\:hidden')).not.toBeNull()
+    }
+    expect(container.querySelector('.animate-spin')).toBeNull()
+  })
+
+  it('does not animate approval strips under prefers-reduced-motion', async () => {
+    setViewport(1366, true)
+    vi.mocked(getOverview).mockResolvedValue(overviewFixture({
+      attention: [attentionFixture('bill_unconfirmed', 'b1', 'Linkline Broadband', { amount_due: '45.00', date: '2026-11-20' })],
+    }))
+    renderOverview()
+
+    const section = (await screen.findByRole('heading', { level: 2, name: 'Needs your yes' })).closest('section')!
+    expect(await within(section).findByRole('listitem')).not.toHaveClass('list-enter')
   })
 })

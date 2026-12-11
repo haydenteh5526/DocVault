@@ -1,8 +1,14 @@
 // Feature: the Overview home at /app (features/overview.md).
 import { account, api, billLines, deleteDocument, evidence, expect, signIn, skipOnboarding, test, textImage, waitProcessed } from './support';
 
-test('Overview shows the greeting, LED pill, brief and command bar, and hands a chip to DocBot', async ({ page }) => {
+type OverviewBody = {
+  attention_count: number;
+  attention: { kind: string; document_id: string; title: string; source: { line: number; text: string } | null }[];
+};
+
+test('Overview shows approval strips, confirms a bill via the return path, and hands a chip to DocBot', async ({ page }) => {
   const proof = evidence(page, 'overview');
+  const phone = test.info().project.name === 'phone';
   await skipOnboarding(page);
   const image = await textImage(page, billLines());
   await signIn(page, account(1));
@@ -24,6 +30,7 @@ test('Overview shows the greeting, LED pill, brief and command bar, and hands a 
   let conversationId: string | null = null;
   try {
     await waitProcessed(page, id);
+    const title = ((await api<{ title: string }>(page, `/api/v1/documents/${id}`)).body.title ?? '').trim();
     const nav = page.getByRole('navigation', { name: 'Main navigation' });
     await nav.getByRole('button', { name: 'Documents' }).click();
     await expect(page.getByRole('heading', { name: 'Documents', exact: true })).toBeVisible();
@@ -33,11 +40,50 @@ test('Overview shows the greeting, LED pill, brief and command bar, and hands a 
     await expect(page.getByRole('heading', { level: 1, name: /^Good (morning|afternoon|evening)/ })).toBeVisible();
     await expect(page.getByText(/need(s)? your yes/i).first()).toBeVisible({ timeout: 30_000 });
     await expect(page.getByLabel('Ask DocBot')).toBeVisible();
-    await proof.shot('overview-populated');
 
-    const overview = await api<Record<string, unknown>>(page, '/api/v1/overview');
-    expect(overview.status).toBe(200);
-    proof.record('overview', overview.body);
+    const overviewBefore = await api<OverviewBody>(page, '/api/v1/overview');
+    expect(overviewBefore.status).toBe(200);
+    const item = overviewBefore.body.attention.find(a => a.document_id === id && a.kind === 'bill_unconfirmed');
+    expect(item, 'unconfirmed bill item').toBeTruthy();
+
+    const needsYes = page.getByRole('region', { name: 'Needs your yes' });
+    const strip = needsYes.getByRole('listitem').filter({ hasText: title });
+    await expect(strip).toBeVisible();
+    if (item?.source) await expect(strip).toContainText(`L${item.source.line} ${item.source.text}`);
+    await proof.shot('overview-populated');
+    proof.record('overview-before', overviewBefore.body);
+
+    // Open the bill from the strip, check focus and return path, confirm it, and return to Overview.
+    await strip.getByRole('link', { name: 'Confirm bill' }).click();
+    await expect(page).toHaveURL(new RegExp(`/app/documents/${id}\\?tab=info#bill-review-heading$`));
+    await expect(page.locator('#bill-review-heading')).toBeFocused({ timeout: 15_000 });
+    if (phone) {
+      await expect(page.locator('header.phone-navbar').getByRole('button', { name: 'Back to Overview' })).toBeVisible();
+      await expect(nav.getByRole('button', { name: 'Documents', exact: true })).toHaveAttribute('aria-current', 'page');
+    } else {
+      await expect(page.getByRole('main').getByRole('button', { name: 'Overview', exact: true })).toBeVisible();
+    }
+    await proof.shot('bill-from-overview');
+
+    const review = page.getByRole('region', { name: 'Bill review' });
+    await review.getByRole('button', { name: 'Review and confirm' }).click();
+    await review.getByRole('button', { name: 'Check values' }).click();
+    await review.getByRole('button', { name: 'Confirm and save' }).click();
+    await expect(review).toContainText('Confirmed · revision 1');
+
+    if (phone) {
+      await page.locator('header.phone-navbar').getByRole('button', { name: 'Back to Overview' }).click();
+    } else {
+      await page.getByRole('main').getByRole('button', { name: 'Overview', exact: true }).click();
+    }
+    await expect(page).toHaveURL(/\/app$/);
+    await expect(needsYes.getByRole('listitem').filter({ hasText: title })).toHaveCount(0, { timeout: 15_000 });
+    await proof.shot('overview-after-confirm');
+
+    const overviewAfter = await api<OverviewBody>(page, '/api/v1/overview');
+    expect(overviewAfter.status).toBe(200);
+    expect(overviewAfter.body.attention.some(a => a.document_id === id && a.kind === 'bill_unconfirmed')).toBe(false);
+    proof.record('overview-after', overviewAfter.body);
 
     const chip = 'When is my next bill due?';
     await page.getByRole('button', { name: chip, exact: true }).click();

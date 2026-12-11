@@ -1,18 +1,18 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import '@testing-library/jest-dom/vitest'
-import { render, screen, cleanup, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, cleanup, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { ApiError, bulkDeleteDocuments, checkBillsNow, deleteDocument, getDocuments, getDocument, getOverview, getWarranties, searchDocuments, renameDocument, type Document, type Overview } from '@/lib/api'
+import { createCategory, moveToCategory, bulkDeleteDocuments, deleteDocument, getDocuments, getDocument, getOverview, getWarranties, searchDocuments, renameDocument, type Document, type Overview } from '@/lib/api'
 import { attentionFixture, overviewFixture, statusFixture } from '@/lib/overviewFixture'
 import { ToastProvider } from '@/components/Toast'
 import Dashboard from './Dashboard'
 
 vi.mock('@/lib/api', async importOriginal => {
   const actual = await importOriginal<typeof import('@/lib/api')>()
-  return { ...actual, getDocuments: vi.fn(), getDocument: vi.fn(async () => doc()), searchDocuments: vi.fn(async () => ({results:[]})), getCategories: vi.fn(async () => []), renameDocument: vi.fn(), deleteDocument: vi.fn(async () => undefined), bulkDeleteDocuments: vi.fn(async () => undefined), getWarranties: vi.fn(async () => []), checkBillsNow: vi.fn(), getOverview: vi.fn() }
+  return { ...actual, createCategory: vi.fn(), moveToCategory: vi.fn(), getDocuments: vi.fn(), getDocument: vi.fn(async () => doc()), searchDocuments: vi.fn(async () => ({results:[]})), getCategories: vi.fn(async () => []), renameDocument: vi.fn(), deleteDocument: vi.fn(async () => undefined), bulkDeleteDocuments: vi.fn(async () => undefined), getWarranties: vi.fn(async () => []), getOverview: vi.fn() }
 })
 vi.mock('@/lib/auth', () => ({ useAuth: () => ({ accountId: 'a1' }) }))
 
@@ -71,6 +71,24 @@ afterEach(() => {
 })
 
 describe('Dashboard rows', () => {
+  it('keeps the name on failed creation and reports failed folder drops without claiming success', async () => {
+    const user = userEvent.setup()
+    vi.mocked(createCategory).mockRejectedValueOnce(new Error('offline'))
+    vi.mocked(moveToCategory).mockRejectedValueOnce(new Error('offline'))
+    renderDashboard()
+    const row = (await screen.findByText('October electricity bill')).closest('[draggable]')!
+    await user.click(screen.getByText('Folders'))
+    await user.click(screen.getByText('New Folder'))
+    const name = screen.getByLabelText('Folder name')
+    await user.type(name, 'Bills{Enter}')
+    expect(await screen.findByText('Could not create folder. Try again.')).toBeVisible()
+    expect(name).toHaveValue('Bills')
+    fireEvent.dragStart(row)
+    fireEvent.drop(screen.getByText('All Documents'))
+    expect(await screen.findByText('Could not move document. Try again.')).toBeVisible()
+    expect(screen.queryByText(/Moved to/)).toBeNull()
+  })
+
   it.each(['grid', 'list'])('a row shows no summary text in %s view', async view => {
     localStorage.setItem('docvault-view', view)
     const { container } = renderDashboard()
@@ -310,112 +328,6 @@ describe('the page head (plan 0R-4, R13)', () => {
   })
 })
 
-describe("DocBot's check", () => {
-  const nothing = { proposed: [], skipped: [], warranties_ending: [] }
-  const proposed = (n: number) => ({
-    ...nothing,
-    proposed: Array.from({ length: n }, (_, i) => ({
-      document_id: 'd' + i, title: 'Bill ' + i, proposal_number: 1, remind_on: '2026-11-20',
-    })),
-  })
-  const live = () => document.querySelector('p[aria-live="polite"]')
-  const checkNow = async () => userEvent.click(await screen.findByRole('button', { name: 'Check now' }))
-
-  it('says one reminder was proposed, in a toast and the live region, and refreshes the lists', async () => {
-    vi.mocked(checkBillsNow).mockResolvedValue(proposed(1))
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    const invalidate = vi.spyOn(client, 'invalidateQueries')
-    clientRender(client)
-
-    await checkNow()
-
-    const message = 'DocBot checked your bills: 1 reminder proposed.'
-    expect((await screen.findAllByText(message)).length).toBeGreaterThan(0)
-    expect(live()).toHaveTextContent(message)
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['documents'] })
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['overview'] })
-    // A bill page opened earlier is cached for 30 s and would still say "No reminder yet".
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['document'] })
-  })
-
-  it('counts several proposals', async () => {
-    vi.mocked(checkBillsNow).mockResolvedValue(proposed(2))
-    renderDashboard()
-
-    await checkNow()
-
-    await waitFor(() => expect(live()).toHaveTextContent('DocBot checked your bills: 2 reminders proposed.'))
-  })
-
-  it('says when there is nothing new', async () => {
-    vi.mocked(checkBillsNow).mockResolvedValue(nothing)
-    renderDashboard()
-
-    await checkNow()
-
-    await waitFor(() => expect(live()).toHaveTextContent('DocBot checked your bills: nothing new.'))
-  })
-
-  it("shows the server's message when the daily check is switched off", async () => {
-    vi.mocked(checkBillsNow).mockRejectedValue(
-      new ApiError(409, "DocBot's daily check is switched off in Settings.", 'routines_off'),
-    )
-    renderDashboard()
-
-    await checkNow()
-
-    await waitFor(() => expect(live()).toHaveTextContent("DocBot's daily check is switched off in Settings."))
-  })
-
-  it('says so when the check failed for another reason', async () => {
-    vi.mocked(checkBillsNow).mockRejectedValue(new ApiError(500, 'Server error'))
-    renderDashboard()
-
-    await checkNow()
-
-    await waitFor(() => expect(live()).toHaveTextContent('DocBot could not check your bills. Try again.'))
-  })
-
-  it('says so, without "try again", when the hourly limit is reached', async () => {
-    vi.mocked(checkBillsNow).mockRejectedValue(new ApiError(429, 'Too many requests.', 'RATE_LIMITED'))
-    renderDashboard()
-
-    await checkNow()
-
-    await waitFor(() => expect(live()).toHaveTextContent('DocBot has checked several times this hour. Try again later.'))
-  })
-
-  it('announces an identical result again: the region is emptied while the next check runs', async () => {
-    vi.mocked(checkBillsNow).mockResolvedValueOnce(nothing)
-    renderDashboard()
-    await checkNow()
-    await waitFor(() => expect(live()).toHaveTextContent('DocBot checked your bills: nothing new.'))
-
-    let finish!: () => void
-    vi.mocked(checkBillsNow).mockReturnValueOnce(new Promise(resolve => { finish = () => resolve(nothing) }))
-    await checkNow()
-    // A screen reader only speaks a live region whose text changes, so the old text must go first.
-    expect(live()).toHaveTextContent(/^$/)
-    finish()
-    await waitFor(() => expect(live()).toHaveTextContent('DocBot checked your bills: nothing new.'))
-  })
-
-  it('runs once however often it is pressed while it is working', async () => {
-    let finish!: () => void
-    vi.mocked(checkBillsNow).mockReturnValue(new Promise(resolve => { finish = () => resolve(nothing) }))
-    renderDashboard()
-
-    const button = await screen.findByRole('button', { name: 'Check now' })
-    await userEvent.click(button)
-    await userEvent.click(button)
-
-    expect(checkBillsNow).toHaveBeenCalledTimes(1)
-    expect(button).toBeDisabled()
-    finish()
-    await waitFor(() => expect(button).toBeEnabled())
-  })
-})
-
 describe('a warranty row follows its document', () => {
   const warrantiesRefreshed = (invalidate: ReturnType<typeof vi.spyOn>) =>
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['warranties'] })
@@ -536,6 +448,13 @@ describe('Documents after the Overview became home', () => {
     expect(await screen.findByText('Linkline bill')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Filter by type, 1 selected' })).toBeInTheDocument()
     expect(screen.queryByText('Kettle receipt')).not.toBeInTheDocument()
+  })
+
+  it('removes Check now while keeping the Needs attention panel until PR 5', async () => {
+    renderDashboard()
+    expect(await screen.findByRole('heading', { name: 'Needs attention' })).toBeVisible()
+    expect(await screen.findByText('Nothing needs your attention.')).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Check now' })).not.toBeInTheDocument()
   })
 
   it('ignores a type that is not one of the seven kinds', async () => {
