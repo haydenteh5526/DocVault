@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useState, useRef } from 'react'
+import { kindOf } from '@/lib/kinds'
 import { ASSISTANT_NAME } from '@/lib/assistant'
 import { useConfirm } from '@/components/ConfirmDialog'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -175,6 +176,7 @@ export default function DocumentDetail() {
     }
   }
 
+  const kind = kindOf(doc.document_type)
   return (
     <div className="flex flex-col h-full overflow-hidden bg-muted/10">
       {/* Hero Section */}
@@ -192,7 +194,12 @@ export default function DocumentDetail() {
                   ? <button onClick={() => navigate('/app')} className="hover:text-foreground transition-colors">Overview</button>
                   : <button onClick={() => navigate('/app/documents')} className="hover:text-foreground transition-colors">All Documents</button>}
                 <span>/</span>
-                {doc.document_type && <><button onClick={() => navigate(`/app/documents?type=${encodeURIComponent(doc.document_type!)}`)} className="hover:text-foreground transition-colors">{doc.document_type}</button><span>/</span></>}
+                {doc.document_type && <>
+                  {kind
+                    ? <button onClick={() => navigate(`/app/documents?type=${kind}`)} className="hover:text-foreground transition-colors">{doc.document_type}</button>
+                    : <span>{doc.document_type}</span>}
+                  <span>/</span>
+                </>}
                 <span className="text-foreground/70 truncate">{doc.title}</span>
               </div>
               <div className="flex items-center gap-3">

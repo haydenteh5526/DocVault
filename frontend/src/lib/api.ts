@@ -618,7 +618,8 @@ export async function deleteDocument(id: string): Promise<void> {
 }
 
 export async function bulkDeleteDocuments(documentIds: string[]): Promise<void> {
-  await authorizedFetch(`${BASE}/documents/bulk/delete`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ document_ids: documentIds }) })
+  const res = await authorizedFetch(`${BASE}/documents/bulk/delete`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ document_ids: documentIds }) })
+  if (!res.ok) throw await apiErrorFrom(res, 'Could not delete the documents. Try again.')
 }
 
 export async function toggleFavourite(id: string): Promise<{ is_favourite: boolean }> {

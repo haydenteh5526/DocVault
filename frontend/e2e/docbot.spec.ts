@@ -159,15 +159,17 @@ test.describe("DocBot's daily check", () => {
       await page.getByRole('button', { name: 'Check now' }).click();
       await expect(page.getByText(/DocBot checked your bills: /).first()).toBeVisible({ timeout: 30_000 });
 
-      // 4. The bill is under Needs attention with "Reminder awaiting approval".
+      // 4. Check the bill's own status, then open its proposal from the Overview.
       await goInApp(page, '/app/documents');
       await expect(page.getByRole('heading', { name: 'Documents', exact: true })).toBeVisible();
-      const attention = page.getByRole('region', { name: 'Needs attention' });
-      const row = attention.getByRole('listitem').filter({ hasText: title });
+      const row = page.getByRole('row').filter({ hasText: title });
       await expect(row).toContainText('Reminder awaiting approval', { timeout: 30_000 });
+      await goInApp(page, '/app');
+      const attention = page.getByRole('region', { name: 'Needs your yes' });
+      const pendingBill = attention.getByRole('listitem').filter({ hasText: title });
+      await pendingBill.getByRole('link', { name: 'Approve reminder' }).click();
 
       // 5. In the bill panel, the history says "Proposed by DocBot's daily check". Nothing was saved yet.
-      await row.getByRole('link', { name: 'Open bill' }).click();
       const reminder = page.getByRole('region', { name: 'Reminder' });
       await expect(reminder.getByText('Approve this reminder', { exact: true })).toBeVisible({ timeout: 30_000 });
       await expect(reminder.getByText(`(${LEAD_DAYS} days before the due date)`, { exact: true })).toBeVisible();
@@ -186,9 +188,10 @@ test.describe("DocBot's daily check", () => {
       await page.getByRole('button', { name: 'Check now' }).click();
       await expect(page.getByText(/DocBot checked your bills: /).first()).toBeVisible({ timeout: 30_000 });
       await expect.poll(() => proposalCount(page, documentId!)).toBe(1);
-      await goInApp(page, '/app/documents');
-      await expect(page.getByRole('heading', { name: 'Documents', exact: true })).toBeVisible();
-      await expect(attention.getByRole('listitem').filter({ hasText: title })).toHaveCount(0);
+      await page.reload();
+      await expect(attention).toBeVisible();
+      await expect(attention.getByRole('status', { name: 'Loading approvals' })).toHaveCount(0);
+      await expect(pendingBill).toHaveCount(0);
     } finally {
       // The seeded account persists: leave no bill behind and no changed preference for the next scenario.
       try {

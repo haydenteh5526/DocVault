@@ -1,5 +1,5 @@
 import type { Document, DocumentStatusInfo, StatusTone } from '@/lib/api'
-import { StatusTag } from './StatusTag'
+import { Badge } from './ui/badge'
 
 /**
  * A document's status as the overview gives it. Reading and failed come from the list itself,
@@ -19,5 +19,6 @@ export function statusLabel(doc: Document, status?: DocumentStatusInfo): string 
 
 export function DocumentStatus({ doc, status }: {doc: Document; status?: DocumentStatusInfo}) {
   const { label, tone } = statusOf(doc, status)
-  return <StatusTag tone={tone}>{label}</StatusTag>
+  if (!['attention', 'caution', 'danger'].includes(tone)) return <span className="text-sm text-muted-foreground">{label}</span>
+  return <Badge variant={tone === 'danger' ? 'destructive' : 'attention'} className="whitespace-nowrap">{label}</Badge>
 }

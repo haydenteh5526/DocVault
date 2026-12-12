@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, afterEach, vi } from 'vitest'
-import { getCategories, createCategory, moveToCategory, deleteConversation, shareDocument, detailMessage, forgotPassword, loginUser, renameDocument, resetPassword, verify2FA } from './api'
+import { bulkDeleteDocuments, getCategories, createCategory, moveToCategory, deleteConversation, shareDocument, detailMessage, forgotPassword, loginUser, renameDocument, resetPassword, verify2FA } from './api'
 
 function reply(status: number, body: unknown) {
   return vi.fn().mockResolvedValue(
@@ -33,6 +33,13 @@ describe('renameDocument', () => {
     vi.stubGlobal('fetch', reply(200, { id: 'd1', title: 'October bill' }))
     await expect(renameDocument('d1', 'October bill')).resolves.toMatchObject({ title: 'October bill' })
   })
+})
+
+it('bulk deletion rejects an HTTP failure and resolves on success', async () => {
+  vi.stubGlobal('fetch', reply(500, { detail: 'Storage error' }))
+  await expect(bulkDeleteDocuments(['d1', 'd2'])).rejects.toMatchObject({ status: 500 })
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 204 })))
+  await expect(bulkDeleteDocuments(['d1', 'd2'])).resolves.toBeUndefined()
 })
 
 describe('deleteConversation', () => {

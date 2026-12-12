@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import '@testing-library/jest-dom/vitest'
-import { fireEvent, render, screen, cleanup, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, cleanup, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -120,12 +120,14 @@ describe('Documents motion (plan PR 7, Revision 2)', () => {
   })
   afterEach(() => { window.matchMedia = media })
 
-  it('keeps the attention card in place and hides the count while the list loads, so nothing jumps (design review M4)', async () => {
+  it('reserves the count while loading and hides attention even when the overview arrives first', async () => {
     vi.mocked(getDocuments).mockImplementation(() => new Promise(() => {}))
+    vi.mocked(getOverview).mockResolvedValue(ready({ attention: [unconfirmed] }))
     renderDashboard()
-    expect(screen.getByRole('heading', { name: 'Needs attention' })).toBeInTheDocument()
+    await waitFor(() => expect(getOverview).toHaveBeenCalled())
+    expect(document.querySelector('header .skeleton')).toBeInTheDocument()
     expect(screen.queryByText(/0 documents/)).toBeNull()
-    expect(await screen.findByText('Nothing needs your attention.')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /your yes/ })).toBeNull()
   })
 
   it('shows row-shaped skeletons while the list loads, keeping the status for screen readers', () => {
@@ -185,7 +187,7 @@ describe('finding and reviewing household documents', () => {
     renderDashboard()
     const input = await screen.findByPlaceholderText("Search by name or by what's on the page")
     await userEvent.type(input, 'october')
-    expect(await screen.findByText('2 documents match "october"')).toBeVisible()
+    expect(await screen.findByText('2 of 12 documents')).toBeVisible()
     expect(screen.getByTitle('October 2026.pdf')).toBeVisible()
     await userEvent.clear(input)
     await userEvent.type(input,'zzzz')
@@ -194,11 +196,13 @@ describe('finding and reviewing household documents', () => {
     expect(input).toHaveValue('')
   })
 
-  it('identifies a bill to confirm from the overview', async () => {
-    vi.mocked(getOverview).mockResolvedValue(ready({ attention: [unconfirmed], statuses: { d1: statusFixture('Needs confirming', 'attention') } }))
-    renderDashboard()
-    expect(await screen.findByRole('heading',{name:'Needs attention'})).toBeVisible()
-    expect(await screen.findByRole('link',{name:'Review and confirm'})).toHaveAttribute('href','/app/documents/d1#bill-review-heading')
+  it('reports the filtered count alongside the whole vault attention count', async () => {
+    const documents = Array.from({ length: 12 }, (_, i) => doc({ id: String(i), document_type: i < 2 ? 'Receipt' : 'Bill' }))
+    vi.mocked(getDocuments).mockResolvedValue({ documents, total: 12 })
+    vi.mocked(getOverview).mockResolvedValue(ready({ attention: [unconfirmed] }))
+    renderDashboard('/app/documents?type=Receipt')
+    expect(await screen.findByText('2 of 12 documents')).toBeVisible()
+    expect(await screen.findByRole('link', { name: '1 needs your yes' })).toHaveAttribute('href', '/app')
   })
   it('offers an upload in an empty collection', async () => {
     vi.mocked(getDocuments).mockResolvedValue({documents:[],total:0})
@@ -236,17 +240,15 @@ function clientRender(client: QueryClient) {
 }
 
 describe('statuses and attention come from the overview (acceptance check 3)', () => {
-  it('shows a bill needing confirmation in the panel and its row, with no per-document request', async () => {
+  it('shows a bill needing confirmation only in its row, with no per-document request', async () => {
     localStorage.setItem('docvault-view', 'list')
     const fetches = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('no network in tests'))
     vi.mocked(getOverview).mockResolvedValue(ready({ attention: [unconfirmed], statuses: { d1: statusFixture('Needs confirming', 'attention') } }))
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const first = clientRender(client)
-    const section = (await screen.findByRole('heading', { name: 'Needs attention' })).closest('section')!
-    expect(await within(section).findByText('Needs confirming')).toBeVisible()
-    expect(within(section).getByText('October electricity bill')).toBeVisible()
-    const row = screen.getAllByRole('listitem').find(item => !section.contains(item) && item.textContent?.includes('October electricity bill'))!
-    expect(within(row).getByText('Needs confirming')).toBeVisible()
+    const row = await screen.findByRole('listitem')
+    expect(await within(row).findByText('Needs confirming')).toBeVisible()
+    expect(screen.getAllByText('October electricity bill')).toHaveLength(1)
     first.unmount()
     clientRender(client)
     await screen.findAllByText('October electricity bill')
@@ -256,7 +258,7 @@ describe('statuses and attention come from the overview (acceptance check 3)', (
     fetches.mockRestore()
   })
 
-  it('lists at most three items, each with its action', async () => {
+  it('links to all four items on the Overview without repeating them', async () => {
     vi.mocked(getOverview).mockResolvedValue(ready({ attention: [
       attentionFixture('reminder_pending', 'b2', 'November gas bill'),
       unconfirmed,
@@ -264,23 +266,39 @@ describe('statuses and attention come from the overview (acceptance check 3)', (
       attentionFixture('processing_failed', 'x1', 'Blurry scan'),
     ] }))
     renderDashboard()
-    const section = (await screen.findByRole('heading', { name: 'Needs attention' })).closest('section')!
-    await within(section).findByText('November gas bill')
-    expect(within(section).getAllByRole('listitem')).toHaveLength(3)
-    expect(within(section).getByText('Reminder awaiting approval')).toBeVisible()
-    expect(within(section).getByText('Split out of date')).toBeVisible()
-    expect(within(section).queryByText('Blurry scan')).not.toBeInTheDocument()
-    expect(within(section).getAllByRole('link').map(link => [link.textContent, link.getAttribute('href')])).toEqual([
-      ['Open bill', '/app/documents/b2#bill-reminder-heading'],
-      ['Review and confirm', '/app/documents/d1#bill-review-heading'],
-      ['Open bill', '/app/documents/b3#bill-split-heading'],
-    ])
+    expect(await screen.findByRole('link', { name: '4 need your yes' })).toHaveAttribute('href', '/app')
+    expect(screen.queryByText('November gas bill')).toBeNull()
+    expect(screen.queryByText('Blurry scan')).toBeNull()
   })
 
-  it('says it could not check when the overview fails', async () => {
-    vi.mocked(getOverview).mockRejectedValue(new Error('network'))
+  it('hides attention when the list fails', async () => {
+    vi.mocked(getDocuments).mockRejectedValueOnce(new Error('offline'))
+    vi.mocked(getOverview).mockResolvedValue(ready({ attention: [unconfirmed] }))
     renderDashboard()
-    expect(await screen.findByText('Could not check document status.')).toBeVisible()
+    await screen.findByRole('alert')
+    expect(screen.queryByText(/0 documents/)).toBeNull()
+    expect(screen.queryByRole('link', { name: /your yes/ })).toBeNull()
+  })
+
+  it('hides attention when the overview fails', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    vi.mocked(getOverview).mockResolvedValueOnce(ready({ attention: [unconfirmed] }))
+    clientRender(client)
+    expect(await screen.findByRole('link', { name: '1 needs your yes' })).toBeVisible()
+    vi.mocked(getOverview).mockRejectedValueOnce(new Error('network'))
+    await client.invalidateQueries({ queryKey: ['overview'] })
+    await waitFor(() => expect(screen.queryByRole('link', { name: /your yes/ })).toBeNull())
+    expect(screen.getByText('Ready')).toBeVisible()
+  })
+
+  it('distinguishes an unavailable status from a pending overview', async () => {
+    let fail!: (reason: Error) => void
+    vi.mocked(getOverview).mockImplementationOnce(() => new Promise((_, reject) => { fail = reject }))
+    renderDashboard()
+    expect(await screen.findByText('Checking status')).toBeVisible()
+    fail(new Error('network'))
+    expect(await screen.findByText('Status unavailable')).toBeVisible()
+    expect(screen.queryByText('Checking status')).toBeNull()
   })
 })
 
@@ -328,6 +346,194 @@ describe('the page head (plan 0R-4, R13)', () => {
   })
 })
 
+describe('deleting selected documents', () => {
+  async function selectBoth() {
+    const documents = [doc(), doc({ id: 'd2', title: 'Kettle receipt', document_type: 'Receipt' })]
+    vi.mocked(getDocuments).mockResolvedValue({ documents, total: 2 })
+    renderDashboard()
+    const user = userEvent.setup()
+    for (const row of documents) await user.click(await screen.findByRole('checkbox', { name: 'Select ' + row.title }))
+    return user
+  }
+
+  it('cancels without deleting anything', async () => {
+    const user = await selectBoth()
+    await user.click(screen.getByRole('button', { name: 'Delete selected' }))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Delete 2 documents? This cannot be undone.' })
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    expect(bulkDeleteDocuments).not.toHaveBeenCalled()
+    expect(screen.getAllByRole('checkbox', { checked: true })).toHaveLength(2)
+  })
+
+  it('excludes a hidden selection from the count, request and local removal', async () => {
+    const user = await selectBoth()
+    await user.click(screen.getByRole('button', { name: 'Filter by type' }))
+    await user.click(await screen.findByRole('menuitemcheckbox', { name: /Receipt/ }))
+    await user.keyboard('{Escape}')
+    expect(screen.getByText('1 selected')).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Delete selected' }))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Delete 1 document? This cannot be undone.' })
+    // Keep the post-delete refresh pending so the assertions check local removal.
+    vi.mocked(getDocuments).mockImplementation(() => new Promise(() => {}))
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }))
+    expect(bulkDeleteDocuments).toHaveBeenCalledWith(['d2'])
+    await user.click(await screen.findByRole('button', { name: 'Clear search' }))
+    expect(screen.getByText('October electricity bill')).toBeVisible()
+    expect(screen.queryByText('Kettle receipt')).toBeNull()
+  })
+
+  it('does not delete if a pending search hides a row during confirmation', async () => {
+    const user = await selectBoth()
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search documents' }), { target: { value: 'Kettle' } })
+    await user.click(screen.getByRole('button', { name: 'Delete selected' }))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Delete 2 documents? This cannot be undone.' })
+    await screen.findByText('1 of 2 documents')
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }))
+    expect(await screen.findByText('The list changed. Check your selection and try again.')).toBeVisible()
+    expect(bulkDeleteDocuments).not.toHaveBeenCalled()
+  })
+
+  it('ignores a late list response after a successful delete', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    clientRender(client)
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Select October electricity bill' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Delete selected' }))
+    let respond!: (result: Awaited<ReturnType<typeof getDocuments>>) => void
+    vi.mocked(getDocuments).mockImplementationOnce(() => new Promise(resolve => { respond = resolve }))
+    const refresh = client.invalidateQueries({ queryKey: ['documents'] })
+    vi.mocked(getDocuments).mockResolvedValue({ documents: [], total: 0 })
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
+    expect(await screen.findByText('1 document deleted')).toBeVisible()
+    respond({ documents: [doc()], total: 1 })
+    await refresh
+    expect(client.getQueryData(['documents'])).toEqual([])
+    expect(screen.queryByText('October electricity bill')).toBeNull()
+  })
+
+  it('replaces an in-flight refresh after deleting so a new upload appears', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    clientRender(client)
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Select October electricity bill' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Delete selected' }))
+    vi.mocked(getDocuments).mockImplementationOnce(() => new Promise(() => {}))
+    const interrupted = client.invalidateQueries({ queryKey: ['documents'] })
+    expect(getDocuments).toHaveBeenCalledTimes(2)
+    const upload = doc({ id: 'd2', title: 'New upload' })
+    vi.mocked(getDocuments).mockResolvedValue({ documents: [upload], total: 1 })
+
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
+    await interrupted
+    expect(await screen.findByText('New upload')).toBeVisible()
+    expect(getDocuments).toHaveBeenCalledTimes(3)
+    expect(screen.queryByText('October electricity bill')).toBeNull()
+  })
+
+  it('keeps both rows selected when the delete fails', async () => {
+    const user = await selectBoth()
+    vi.mocked(bulkDeleteDocuments).mockRejectedValueOnce(new Error('Storage error'))
+    await user.click(screen.getByRole('button', { name: 'Delete selected' }))
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
+    expect(await screen.findByText('Could not delete the documents. Try again.')).toBeVisible()
+    expect(screen.getAllByRole('checkbox', { checked: true })).toHaveLength(2)
+    expect(screen.getByText('2 selected')).toBeVisible()
+  })
+})
+
+describe('row deletion during list refreshes', () => {
+  const bill = doc()
+  const receipt = doc({ id: 'd2', title: 'Kettle receipt' })
+  const advance = (ms = 10) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+  const rows = () => screen.queryAllByRole('checkbox').map(box => box.getAttribute('aria-label'))
+
+  beforeEach(() => { vi.useFakeTimers() })
+  afterEach(() => { vi.useRealTimers() })
+
+  async function openList(second = receipt) {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    vi.mocked(getDocuments).mockResolvedValue({ documents: [bill, second], total: 2 })
+    clientRender(client)
+    await advance()
+    async function remove(row: Document) {
+      fireEvent.keyDown(screen.getByRole('button', { name: 'Actions for ' + row.title }), { key: 'Enter' })
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }))
+      await advance()
+    }
+    return { client, remove }
+  }
+
+  async function removeBillThenBulkDeleteReceipt() {
+    const { client, remove } = await openList()
+    await remove(bill)
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Kettle receipt' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete selected' }))
+    const updated = doc({ title: 'Updated bill' })
+    vi.mocked(getDocuments).mockResolvedValue({ documents: [updated], total: 1 })
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
+    await advance()
+    expect(bulkDeleteDocuments).toHaveBeenCalledWith([receipt.id])
+    expect(getDocuments).toHaveBeenCalledTimes(2)
+    expect(deleteDocument).not.toHaveBeenCalled()
+    return { client, updated }
+  }
+
+  it('keeps the bill hidden through bulk refresh and a response arriving after deletion', async () => {
+    const { client, updated } = await removeBillThenBulkDeleteReceipt()
+    expect.soft(rows()).toEqual([])
+    let respond!: () => void
+    vi.mocked(getDocuments).mockImplementationOnce(() => new Promise(resolve => {
+      respond = () => resolve({ documents: [updated], total: 1 })
+    }))
+    const late = client.invalidateQueries({ queryKey: ['documents'] })
+    await advance(5000)
+    expect(deleteDocument).toHaveBeenCalledWith(bill.id)
+    expect.soft(rows()).toEqual([])
+    respond()
+    await late
+    await advance()
+    expect(rows()).toEqual([])
+  })
+
+  it('restores exactly the refreshed bill on Undo after the bulk delete', async () => {
+    const { client, updated } = await removeBillThenBulkDeleteReceipt()
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    await advance(5000)
+    expect(rows()).toEqual(['Select Updated bill'])
+    expect(client.getQueryData(['documents'])).toEqual([updated])
+    expect(deleteDocument).not.toHaveBeenCalled()
+  })
+
+  it('keeps a bill out of a poll started before its row was deleted', async () => {
+    const { remove } = await openList(doc({ ...receipt, processing_status: 'processing' }))
+    let respond!: () => void
+    vi.mocked(getDocuments).mockImplementationOnce(() => new Promise(resolve => {
+      respond = () => resolve({ documents: [bill, receipt], total: 2 })
+    }))
+    await advance(3000)
+    expect(getDocuments).toHaveBeenCalledTimes(2)
+    await remove(bill)
+    respond()
+    await advance()
+    expect(rows()).toEqual(['Select Kettle receipt'])
+    expect(screen.queryByText('Reading the text')).toBeNull()
+    expect(deleteDocument).not.toHaveBeenCalled()
+  })
+
+  it('restores only the chosen row when two deletes are pending', async () => {
+    const { client, remove } = await openList()
+    await remove(bill)
+    await remove(receipt)
+    await client.invalidateQueries({ queryKey: ['documents'] })
+    await advance()
+    const toast = screen.getByText('"Kettle receipt" deleted').parentElement!
+    fireEvent.click(within(toast).getByRole('button', { name: 'Undo' }))
+    await advance()
+    expect(rows()).toEqual(['Select Kettle receipt'])
+    await advance(5000)
+    expect(deleteDocument).toHaveBeenCalledTimes(1)
+    expect(deleteDocument).toHaveBeenCalledWith(bill.id)
+  })
+})
+
 describe('a warranty row follows its document', () => {
   const warrantiesRefreshed = (invalidate: ReturnType<typeof vi.spyOn>) =>
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['warranties'] })
@@ -362,6 +568,7 @@ describe('a warranty row follows its document', () => {
     await userEvent.click(await screen.findByRole('checkbox', { name: 'Select October electricity bill' }))
     await userEvent.click(screen.getByRole('button', { name: 'Delete selected' }))
 
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
     await waitFor(() => expect(bulkDeleteDocuments).toHaveBeenCalledWith(['d1']))
 
     await waitFor(() => warrantiesRefreshed(invalidate))
@@ -385,24 +592,15 @@ describe('a warranty row follows its document', () => {
   })
 })
 
-describe('warranties in Needs attention', () => {
+describe('warranties in the attention count', () => {
   const ending = (id: string, title: string, date: string) => attentionFixture('warranty_ending', 'wd-' + id, title, { date })
 
-  it('lists the warranty rows the overview gives, after the bill rows, each opening its document', async () => {
+  it('counts warranties together with bills without fetching them separately', async () => {
     vi.mocked(getOverview).mockResolvedValue(ready({ attention: [unconfirmed, ending('fridge', 'Fridge', '2026-11-12'), ending('washer', 'Washing machine', '2026-11-25')] }))
     renderDashboard()
 
-    const section = (await screen.findByRole('heading', { name: 'Needs attention' })).closest('section')!
-    expect(await within(section).findByText('Fridge')).toBeVisible()
-    expect(within(section).getByText('Warranty ends 12 November 2026')).toBeVisible()
-    expect(within(section).getByText('Washing machine')).toBeVisible()
-    expect(within(section).getByText('Warranty ends 25 November 2026')).toBeVisible()
-    const rows = within(section).getAllByRole('listitem').map(row => row.textContent ?? '')
-    expect(rows[0]).toContain('October electricity bill')
-    expect(rows.slice(1).map(row => row.slice(0, 5))).toEqual(['Fridg', 'Washi'])
-    expect(within(section).getAllByRole('link', { name: 'Open' }).map(link => link.getAttribute('href'))).toEqual([
-      '/app/documents/wd-fridge', '/app/documents/wd-washer',
-    ])
+    expect(await screen.findByRole('link', { name: '3 need your yes' })).toHaveAttribute('href', '/app')
+    expect(screen.queryByText('Fridge')).toBeNull()
     expect(getWarranties).not.toHaveBeenCalled()
   })
 
@@ -410,14 +608,14 @@ describe('warranties in Needs attention', () => {
     vi.mocked(getOverview).mockResolvedValue(ready({ attention: [ending('kettle', 'Kettle', '2026-11-20')] }))
     renderDashboard()
 
-    expect(await screen.findByText('Kettle')).toBeVisible()
+    expect(await screen.findByRole('link', { name: '1 needs your yes' })).toHaveAttribute('href', '/app')
     expect(screen.queryByText('Nothing needs your attention.')).not.toBeInTheDocument()
   })
 
   it('does not offer warranty rows as Status filter options', async () => {
     vi.mocked(getOverview).mockResolvedValue(ready({ attention: [ending('kettle', 'Kettle', '2026-11-20')] }))
     renderDashboard()
-    await screen.findByText('Warranty ends 20 November 2026')
+    await screen.findByRole('link', { name: '1 needs your yes' })
 
     await userEvent.click(screen.getByRole('button', { name: /^Filter by status/ }))
 
@@ -426,11 +624,11 @@ describe('warranties in Needs attention', () => {
     expect(options.some(option => /warrant/i.test(option))).toBe(false)
   })
 
-  it('says nothing needs attention when the overview has nothing', async () => {
+  it('omits the link at zero', async () => {
     renderDashboard()
 
-    expect(await screen.findByRole('heading', { name: 'Needs attention' })).toBeVisible()
-    expect(await screen.findByText('Nothing needs your attention.')).toBeVisible()
+    await screen.findByText('Ready')
+    expect(screen.queryByRole('link', { name: /your yes/ })).toBeNull()
   })
 })
 
@@ -446,7 +644,7 @@ describe('Documents after the Overview became home', () => {
     vi.mocked(getDocuments).mockResolvedValue({ documents: [doc({ id: 'b', title: 'Linkline bill', document_type: 'Bill' }), doc({ id: 'r', title: 'Kettle receipt', document_type: 'Receipt' })], total: 2 })
     renderDashboard('/app/documents?type=Bill')
     expect(await screen.findByText('Linkline bill')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Filter by type, 1 selected' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Filter by type: Bill' })).toBeInTheDocument()
     expect(screen.queryByText('Kettle receipt')).not.toBeInTheDocument()
   })
 
@@ -461,14 +659,14 @@ describe('Documents after the Overview became home', () => {
     expect(await screen.findByText('Laptop receipt')).toBeInTheDocument()
     expect(screen.getByText('Kettle receipt')).toBeInTheDocument()
     expect(screen.queryByText('Linkline bill')).not.toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Filter by type, 1 selected' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Filter by type: Receipt' }))
     expect(screen.getAllByRole('menuitemcheckbox').map(option => option.textContent)).toEqual(['Bill1', 'Receipt2', 'User Manual1'])
   })
 
-  it('removes Check now while keeping the Needs attention panel until PR 5', async () => {
+  it('leaves Check now and attention items on the Overview', async () => {
     renderDashboard()
-    expect(await screen.findByRole('heading', { name: 'Needs attention' })).toBeVisible()
-    expect(await screen.findByText('Nothing needs your attention.')).toBeVisible()
+    await screen.findByText('Ready')
+    expect(screen.queryByRole('heading', { name: 'Needs attention' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Check now' })).not.toBeInTheDocument()
   })
 

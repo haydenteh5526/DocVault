@@ -75,9 +75,33 @@ The assessed demo uses the existing hardware and local stack with **€0 planned
 
 [D1](plans/2026-11-22-dashboard-redesign-1-extraction.md#programme-shared-by-all-six-plans) supersedes decision 5 of the [DocBot redesign](plans/2026-11-21-docbot-redesign-1-takeover-and-landing.md). Signing in opens the Overview at `/app`. DocBot's thread lives at `/app/ask`. [D8, revised in Revision 3](plans/2026-11-22-dashboard-redesign-4-overview-home.md#decision-d8-revised-revision-3-1-december-docbots-mascot-inside-app), keeps the DocBot mascot inside `/app` alongside the status LED and text.
 
-On `feature/dashboard-redesign-4b3-ledger-rail`, based on `17d9dd6`, the shared overview response now supplies the 60-day ledger, recent activity and Vault index. The rail stacks below 1280 px and phones omit the index. Document links return to the Overview. Bill confirmation and reminder approval stay in the document panels.
+On `feature/dashboard-redesign-4b3-ledger-rail`, based on `17d9dd6`, the shared overview response now supplies the 60-day ledger, recent activity and Vault index. The rail stacks below 1280 px and phones omit the index. The Documents page filters older labels by kind so its results match the Vault index. Document links return to the Overview. Bill confirmation and reminder approval stay in the document panels.
 
-Local verification on the branch with synthetic accounts and a keyless stack passed type checks, lint, 783 frontend tests, the production build and 1,017 backend tests at 82.00% coverage. Headless Chromium showed the rail alongside approvals at 1280 and 1366 px, stacked at 1024 px and only recent activity below the ledger at 390 and 320 px. These are local results. Hosted checks and merge are pending.
+Local verification on the branch with synthetic accounts and a keyless stack passed type checks, lint, 804 frontend tests, the production build and 1,017 backend tests at 82.00% coverage. Headless Chromium showed the rail alongside approvals at 1280 and 1366 px, stacked at 1024 px and only recent activity below the ledger at 390 and 320 px. These are local results. Hosted checks and merge are pending.
+
+## Documents list, dashboard redesign PR 5, issue #48, 12 December 2026
+
+On `feature/dashboard-redesign-5-documents-list` at `7b63acb`, the [Documents redesign](plans/2026-11-22-dashboard-redesign-5-documents-density.md) links the full attention count to the Overview. The list shows the filtered count, names a single active filter and highlights only statuses that need action. The breadcrumb opens the matching kind for an older label such as Sales Receipt. Bulk deletion asks for confirmation, covers only visible selections and keeps the rows selected if the request fails.
+
+With the same twelve synthetic documents, whole rows visible went from 3 to 10 at 1366×768, 8 to 12 at 1920×1080, 7 to 12 at 820×1180, 1 to 4 at 390×844 and 0 to 2 at 320×700. Mouse rows measured 48 px. Both toolbar panels fit at all five sizes. Local screenshots and measurements are in `evaluation/visual-proof/feature-dashboard-redesign-5-documents-list/`, ignored by Git.
+
+Local checks on Windows with Node 24.11.1 and the keyless `docs5` stack passed both TypeScript checks, lint, 814 frontend tests, the production build and all 14 desktop and phone journeys. Headless Chromium passed 94 browser tests, including the daily reminder check and accessibility checks. Three optional screenshot recorders were off. A separate run without approval failed as intended because the reloaded Overview still listed the pending bill. The disposable stack was removed. Reviews and hosted checks are pending.
+
+After the first review, the owner approved the [Documents fixes](plans/2026-11-22-dashboard-redesign-5-documents-density.md#owner-decisions-approved-12-december) and left the layout of Descending, a tint for selected rows and the 14 px folder rename and delete icons for #57. At `42cb47b`, table titles wrap to two lines below 1280 px. At 820 px, two of twelve titles still need an ellipsis, down from eight. The toolbar labels and column headings line up. The first loading row and the first document now start at the same rounded pixel. All five row counts above held, and 1024×768 showed nine whole rows.
+
+An initial list failure hides the count and leaves space before Try again. An Overview failure hides the attention link and preserves known statuses. Other completed documents say “Status unavailable”. If the selection changes during confirmation, Documents explains why it cancelled the delete. A late list response can no longer restore a deleted row.
+
+The review fixes passed both TypeScript checks, lint, 816 frontend tests, the production build, 94 browser tests including the daily check, and all 14 desktop and phone journeys. Three optional recorders were off. Removing the Overview error check made the new refresh test fail on the stale link. The local proof table lists 49 fresh screenshots and the original 1920 px baseline.
+
+In round two on `1895476`, code review approved the changes and design review requested fixes. The owner approved narrower gutters and table padding at 1024–1279 px, the shorter search hint below 1280 px, a fresh list request after bulk deletion and a correction to the plan's status. The three items left for #57 are unchanged.
+
+At `b1d3608`, the 1024 px layout gives each title 80 px more room. Both bills show December 2026, the insurance renewal shows 2027 and the tenancy shows 14 Oak Street. Nine whole rows still fit. The five other Documents screenshots matched the previous captures byte for byte. A regression test checks that an upload appears even when deletion interrupted the earlier refresh.
+
+With `8490018` from main included, TypeScript, lint, 828 frontend tests and the production build passed. Headless Chromium passed 94 tests on the disposable `docs5` stack, including the 1024 px check. Three optional recording tests were off.
+
+On re-check of `6b7bf76`, design approved and code review found that deleting a second document in bulk could bring the first one back during Undo. The owner approved fixing that race and left single-delete failure handling and timing for the next PR. At `a08871a`, Documents checks every list response against pending deletions, keeps deleted IDs hidden and restores the latest copy once on Undo. Four tests with fake timers reproduced the problem before the fix and passed afterwards.
+
+On the disposable stack, the bulk refresh returned the pending document with a newer title. It stayed hidden. Without Undo, both documents returned 404 after five seconds. With Undo, the first appeared once with the new title and only the second returned 404. TypeScript, lint, 832 frontend tests, the production build and 94 browser tests passed. Three optional recorders were off.
 
 ## Bill workflow run, epic #4, 12 December 2026
 

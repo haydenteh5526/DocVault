@@ -12,7 +12,7 @@ On a confirmed bill, the Reminder panel lets the owner propose a reminder a numb
 
 ## How to get to it (user POV)
 
-- Open a bill from Documents, Needs attention or DocBot's card; the Reminder panel is on its Summary tab below Bill review and Bill split.
+- Open a bill from Documents, **Needs your yes** on the Overview or DocBot's card; the Reminder panel is on its Summary tab below Bill review and Bill split.
 - The panel appears once the bill is confirmed (`Confirmed · revision N`).
 
 ## Driving it with Playwright
