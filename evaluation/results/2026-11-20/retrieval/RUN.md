@@ -110,3 +110,6 @@ The owner rates every item alone; no classmate rates. `answers` still writes `se
 - No ratings exist yet. The owner fills `ratings_rater1.csv` with the rating page (Revision 1).
 - The summary (`summarise`), the floor in the product, the README and the current-state record are Task 8, which starts once `ratings_rater1.csv` exists.
 - Groq was not run.
+
+### 8. Revision 2: two model raters in place of the owner
+The owner asked on 12 December 2026, before any rating existed, for language models to rate the answers instead of rating them alone. Rater 1 is GPT-6.3 Astra at high effort; rater 2 is Claude Opus 5.5 at medium effort. No Gemini model rates, because one writer is a Gemini model. The owner settles every item where any mark differs. The rules were committed before either rater started (plan, Revision 2; README, "Rating"). This replaces deviation 6.
