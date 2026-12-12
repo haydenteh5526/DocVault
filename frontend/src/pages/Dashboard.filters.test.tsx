@@ -117,9 +117,9 @@ afterEach(() => {
 })
 
 describe('the Documents worklist', () => {
-  it('puts Needs attention above the toolbar', async () => {
+  it('puts the Overview link above the toolbar', async () => {
     renderDashboard()
-    const attention = await screen.findByRole('heading', { name: 'Needs attention' })
+    const attention = await screen.findByRole('link', { name: '2 need your yes' })
     const search = screen.getByRole('textbox', { name: 'Search documents' })
     expect(attention.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })

@@ -75,7 +75,7 @@ afterEach(() => {
 })
 
 describe('one count everywhere (acceptance check 1)', () => {
-  it('shows the same count in the nav status, the Documents panel and the bell badge', async () => {
+  it('shows the same count in the nav status, the Documents header and the bell badge', async () => {
     localStorage.setItem('docvault-analytics', 'hidden')
     vi.mocked(getDocuments).mockResolvedValue({ documents: [], total: 0 })
     vi.mocked(getOverview).mockResolvedValue(overviewFixture({
@@ -94,9 +94,7 @@ describe('one count everywhere (acceptance check 1)', () => {
     )
     const nav = screen.getByRole('navigation', { name: 'Main navigation' })
     expect(await within(nav).findByRole('button', { name: 'DocBot, 2 need your yes' })).toBeVisible()
-    const panel = (await screen.findByRole('heading', { name: 'Needs attention' })).closest('section')!
-    expect(await within(panel).findByText('October broadband bill')).toBeVisible()
-    expect(within(panel).getAllByRole('listitem')).toHaveLength(2)
+    expect(await screen.findByRole('link', { name: '2 need your yes' })).toHaveAttribute('href', '/app')
     const bell = screen.getByRole('button', { name: 'Notifications, 2 need your yes' })
     expect(bell).toHaveTextContent('2')
   })

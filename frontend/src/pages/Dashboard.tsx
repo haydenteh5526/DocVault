@@ -1,5 +1,5 @@
 import { useOverview } from '@/lib/useOverview'
-import { attentionReasonText, attentionTarget } from '@/lib/attention'
+import { needYourYes } from '@/lib/attention'
 import { useTransitionNavigate } from '@/lib/useTransitionNavigate'
 import { lazy, Suspense, useEffect, useState, useMemo, useRef } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
@@ -12,7 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { retryDocumentProcessing, getDocuments, searchDocuments, deleteDocument, bulkDeleteDocuments, getCategories, createCategory, renameCategory, deleteCategory, moveToCategory, toggleFavourite, renameDocument, KINDS, type AttentionItem, type Document } from '@/lib/api'
+import { retryDocumentProcessing, getDocuments, searchDocuments, deleteDocument, bulkDeleteDocuments, getCategories, createCategory, renameCategory, deleteCategory, moveToCategory, toggleFavourite, renameDocument, KINDS, type Document } from '@/lib/api'
 import { kindOf } from '@/lib/kinds'
 import { useToast } from '@/components/Toast'
 const AnalyticsWidgets = lazy(() => import('@/components/AnalyticsWidgets').then(({ AnalyticsWidgets }) => ({ default: AnalyticsWidgets })))
@@ -25,17 +25,8 @@ type SortDir = 'asc' | 'desc'
 type ViewMode = 'grid' | 'list'
 type FileFilter = 'all' | 'pdf' | 'image'
 
-const MAX_ATTENTION_ROWS = 3
-
 /** Older labels filter under their kind, so the list matches the Vault index's counts; unclassified labels stay as written. */
 const typeFacetOf = (doc: Document) => kindOf(doc.document_type) ?? doc.document_type
-
-/** The panel's action for an attention item (kept copy: docbot.spec.ts clicks "Open bill"). */
-function attentionAction(item: AttentionItem) {
-  if (item.kind === 'bill_unconfirmed') return 'Review and confirm'
-  if (item.kind === 'reminder_pending' || item.kind === 'split_stale') return 'Open bill'
-  return 'Open'
-}
 
 export default function Dashboard() {
   const [selected, setSelected] = useState<Set<string>>(new Set())
@@ -116,10 +107,10 @@ export default function Dashboard() {
 
   const search = useQuery({queryKey:['document-search', query], queryFn:() => searchDocuments(query), enabled:!!query})
   const excerpts = useMemo(() => new Map((search.data?.results ?? []).filter(r => r.similarity === 1 || r.chunk_text.toLocaleLowerCase().includes(query.toLocaleLowerCase())).map(r => [r.document_id, r.chunk_text.replace(/<\/?b>/gi,'')])), [search.data,query])
-  // Every status and every attention row come from the owner's overview, the same answer DocBot and the bell read.
+  // Statuses and the attention count come from the owner's overview, the same answer DocBot and the bell read.
   const overview = useOverview()
   const statusOf = (doc: Document) => overview.data?.statuses[doc.id]
-  const attention = (overview.data?.attention ?? []).slice(0, MAX_ATTENTION_ROWS)
+  const attentionCount = overview.isError ? 0 : overview.data?.attention_count ?? 0
   // The Warranties page shows each document's title, so a delete or rename must refresh it.
   const refreshWarranties = () => queryClient.invalidateQueries({ queryKey: ['warranties'] })
   // DocBot, Documents and the bell read the overview, so every write that changes it refreshes it.
@@ -394,23 +385,28 @@ export default function Dashboard() {
 
   return <div className="mx-auto h-full max-w-6xl overflow-y-auto px-4 py-6 sm:px-8 sm:py-9">
     <header className="mb-6 flex flex-wrap items-end justify-between gap-3">
-      <div><h1 className="text-2xl font-semibold tracking-tight max-lg:sr-only lg:text-3xl">{currentCategoryName || 'Documents'}</h1>
-        {/* The count waits for the list, in a placeholder of its height, rather than reading "0 documents" (design review M4). */}
-        {loading ? <Skeleton className="mt-1 h-5 w-40"/> : <p className="mt-1 text-sm text-muted-foreground">{totalDocs} {totalDocs === 1 ? 'document' : 'documents'} · {categories.length} {categories.length === 1 ? 'folder' : 'folders'}</p>}
+      <div className="min-w-0 flex-1">
+        <h1 className="break-words text-2xl font-semibold tracking-tight max-lg:sr-only lg:text-3xl">{currentCategoryName || 'Documents'}</h1>
+        <div className="mt-1 flex min-h-5 flex-wrap items-center gap-x-1.5 text-sm text-muted-foreground max-lg:min-h-11 max-sm:min-h-16">
+          {loading ? <Skeleton className="h-5 w-40"/> : <>
+            <span>{filtered || currentFolder
+              ? `${docsInFolder.length} of ${totalDocs} documents`
+              : `${totalDocs} ${totalDocs === 1 ? 'document' : 'documents'} · ${categories.length} ${categories.length === 1 ? 'folder' : 'folders'}`}</span>
+            {!error && attentionCount > 0 && <span className="inline-flex items-center gap-1.5">
+              <span aria-hidden="true">·</span>
+              <Link to="/app" className="inline-flex items-center gap-1.5 font-medium text-attention hover:underline max-lg:min-h-11">
+                <span aria-hidden="true" className="size-1.5 rounded-full bg-[var(--vault-led-amber)]"/>
+                {needYourYes(attentionCount)}
+              </Link>
+            </span>}
+          </>}
+        </div>
       </div>
       <div className="flex items-center gap-2">
         <Button onClick={() => navigate('/app/upload')}><Upload size={16}/> Upload</Button>
       </div>
     </header>
     <p className="sr-only" aria-live="polite">{announcement}</p>
-    {/* It reads the overview, not the list, so it shows while the list loads and the search row never jumps down (design review M4). */}
-    {!error && <section className="mb-6 rounded-lg border bg-card p-4" aria-labelledby="attention-title">
-      <h2 id="attention-title" className="font-semibold">Needs attention</h2>
-      {attention.length ? <ul className="mt-2 divide-y">{attention.map(item => <li key={item.kind + '-' + item.document_id + '-' + (item.proposal_id ?? '')} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
-        <span><strong className="block font-medium">{item.title}</strong><span className="text-attention">{attentionReasonText(item)}</span></span>
-        <Link className="underline underline-offset-4" to={attentionTarget(item)}>{attentionAction(item)}</Link>
-      </li>)}</ul> : <p className="mt-1 text-sm text-muted-foreground">{overview.data ? 'Nothing needs your attention.' : overview.isError ? 'Could not check document status.' : 'Checking documents…'}</p>}
-    </section>}
     <div className="mb-4 flex flex-wrap items-center gap-2">
       <div className="relative min-w-[min(100%,16rem)] flex-1 max-lg:basis-full"><Search className="absolute top-3 left-3 text-muted-foreground" size={18}/>
         <Input ref={searchRef} aria-label="Search documents" placeholder={phone ? 'Search documents' : "Search by name or by what's on the page"} className="pl-10" value={typedQuery} onChange={e => setTypedQuery(e.target.value)}/>
@@ -450,7 +446,6 @@ export default function Dashboard() {
       </div>)}
     </div>}
     {error && <div role="alert"><p>Could not load your documents. Check that DocVault is running, then try again.</p><Button variant="outline" onClick={() => docsQuery.refetch()}>Try again</Button></div>}
-    {query && docsInFolder.length > 0 && <p className="mb-3 text-sm text-muted-foreground">{docsInFolder.length} {docsInFolder.length === 1 ? 'document matches' : 'documents match'} "{query}"</p>}
     {!loading && !error && !docsInFolder.length && <div className="rounded-lg border border-dashed p-6">
       {filtered ? <><p>No documents match {query ? '"' + query + '"' : 'your filters'}. Check the spelling, or search the words printed on the page.</p><Button variant="outline" className="mt-3" onClick={() => {setTypedQuery('');setStatusFacet(new Set());setTypeFacet(new Set());setFileFilter('all')}}>Clear search</Button></>
       : <><p>{currentFolder ? 'This folder is empty' : 'Your bills, receipts and manuals will appear here.'}</p><Button className="mt-3" onClick={() => navigate('/app/upload')}>Upload a bill</Button></>}

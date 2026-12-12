@@ -46,6 +46,8 @@ Twelve synthetic documents, four needing attention. Captures and `baseline.json`
 - **R3.** The desktop table gets denser.
 - **R4.** No phone-only layouts or features. Small screens fit and work.
 
+**Architect's clarification, 12 December.** Removing the panel also changes step 7 of the daily check in `docbot.spec.ts` and one assertion in `NotificationCenter.test.tsx`. Step 7 now checks the Overview's loaded "Needs your yes" list. The step that opens the bill moves from step 5 to step 4. The Reminder panel checks and the approval do not change.
+
 ## Task 1: Attention becomes a link (R1)
 
 **Files:** `frontend/src/pages/Dashboard.tsx`, its tests, `frontend/e2e/docbot.spec.ts`.

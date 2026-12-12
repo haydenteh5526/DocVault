@@ -120,12 +120,14 @@ describe('Documents motion (plan PR 7, Revision 2)', () => {
   })
   afterEach(() => { window.matchMedia = media })
 
-  it('keeps the attention card in place and hides the count while the list loads, so nothing jumps (design review M4)', async () => {
+  it('reserves the count while loading and hides attention even when the overview arrives first', async () => {
     vi.mocked(getDocuments).mockImplementation(() => new Promise(() => {}))
+    vi.mocked(getOverview).mockResolvedValue(ready({ attention: [unconfirmed] }))
     renderDashboard()
-    expect(screen.getByRole('heading', { name: 'Needs attention' })).toBeInTheDocument()
+    await waitFor(() => expect(getOverview).toHaveBeenCalled())
+    expect(document.querySelector('header .skeleton')).toBeInTheDocument()
     expect(screen.queryByText(/0 documents/)).toBeNull()
-    expect(await screen.findByText('Nothing needs your attention.')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /your yes/ })).toBeNull()
   })
 
   it('shows row-shaped skeletons while the list loads, keeping the status for screen readers', () => {
@@ -185,7 +187,7 @@ describe('finding and reviewing household documents', () => {
     renderDashboard()
     const input = await screen.findByPlaceholderText("Search by name or by what's on the page")
     await userEvent.type(input, 'october')
-    expect(await screen.findByText('2 documents match "october"')).toBeVisible()
+    expect(await screen.findByText('2 of 12 documents')).toBeVisible()
     expect(screen.getByTitle('October 2026.pdf')).toBeVisible()
     await userEvent.clear(input)
     await userEvent.type(input,'zzzz')
@@ -194,11 +196,13 @@ describe('finding and reviewing household documents', () => {
     expect(input).toHaveValue('')
   })
 
-  it('identifies a bill to confirm from the overview', async () => {
-    vi.mocked(getOverview).mockResolvedValue(ready({ attention: [unconfirmed], statuses: { d1: statusFixture('Needs confirming', 'attention') } }))
-    renderDashboard()
-    expect(await screen.findByRole('heading',{name:'Needs attention'})).toBeVisible()
-    expect(await screen.findByRole('link',{name:'Review and confirm'})).toHaveAttribute('href','/app/documents/d1#bill-review-heading')
+  it('reports the filtered count alongside the whole vault attention count', async () => {
+    const documents = Array.from({ length: 12 }, (_, i) => doc({ id: String(i), document_type: i < 2 ? 'Receipt' : 'Bill' }))
+    vi.mocked(getDocuments).mockResolvedValue({ documents, total: 12 })
+    vi.mocked(getOverview).mockResolvedValue(ready({ attention: [unconfirmed] }))
+    renderDashboard('/app/documents?type=Receipt')
+    expect(await screen.findByText('2 of 12 documents')).toBeVisible()
+    expect(await screen.findByRole('link', { name: '1 needs your yes' })).toHaveAttribute('href', '/app')
   })
   it('offers an upload in an empty collection', async () => {
     vi.mocked(getDocuments).mockResolvedValue({documents:[],total:0})
@@ -236,17 +240,15 @@ function clientRender(client: QueryClient) {
 }
 
 describe('statuses and attention come from the overview (acceptance check 3)', () => {
-  it('shows a bill needing confirmation in the panel and its row, with no per-document request', async () => {
+  it('shows a bill needing confirmation only in its row, with no per-document request', async () => {
     localStorage.setItem('docvault-view', 'list')
     const fetches = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('no network in tests'))
     vi.mocked(getOverview).mockResolvedValue(ready({ attention: [unconfirmed], statuses: { d1: statusFixture('Needs confirming', 'attention') } }))
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const first = clientRender(client)
-    const section = (await screen.findByRole('heading', { name: 'Needs attention' })).closest('section')!
-    expect(await within(section).findByText('Needs confirming')).toBeVisible()
-    expect(within(section).getByText('October electricity bill')).toBeVisible()
-    const row = screen.getAllByRole('listitem').find(item => !section.contains(item) && item.textContent?.includes('October electricity bill'))!
-    expect(within(row).getByText('Needs confirming')).toBeVisible()
+    const row = await screen.findByRole('listitem')
+    expect(await within(row).findByText('Needs confirming')).toBeVisible()
+    expect(screen.getAllByText('October electricity bill')).toHaveLength(1)
     first.unmount()
     clientRender(client)
     await screen.findAllByText('October electricity bill')
@@ -256,7 +258,7 @@ describe('statuses and attention come from the overview (acceptance check 3)', (
     fetches.mockRestore()
   })
 
-  it('lists at most three items, each with its action', async () => {
+  it('links to all four items on the Overview without repeating them', async () => {
     vi.mocked(getOverview).mockResolvedValue(ready({ attention: [
       attentionFixture('reminder_pending', 'b2', 'November gas bill'),
       unconfirmed,
@@ -264,23 +266,24 @@ describe('statuses and attention come from the overview (acceptance check 3)', (
       attentionFixture('processing_failed', 'x1', 'Blurry scan'),
     ] }))
     renderDashboard()
-    const section = (await screen.findByRole('heading', { name: 'Needs attention' })).closest('section')!
-    await within(section).findByText('November gas bill')
-    expect(within(section).getAllByRole('listitem')).toHaveLength(3)
-    expect(within(section).getByText('Reminder awaiting approval')).toBeVisible()
-    expect(within(section).getByText('Split out of date')).toBeVisible()
-    expect(within(section).queryByText('Blurry scan')).not.toBeInTheDocument()
-    expect(within(section).getAllByRole('link').map(link => [link.textContent, link.getAttribute('href')])).toEqual([
-      ['Open bill', '/app/documents/b2#bill-reminder-heading'],
-      ['Review and confirm', '/app/documents/d1#bill-review-heading'],
-      ['Open bill', '/app/documents/b3#bill-split-heading'],
-    ])
+    expect(await screen.findByRole('link', { name: '4 need your yes' })).toHaveAttribute('href', '/app')
+    expect(screen.queryByText('November gas bill')).toBeNull()
+    expect(screen.queryByText('Blurry scan')).toBeNull()
   })
 
-  it('says it could not check when the overview fails', async () => {
+  it('hides attention when the list fails', async () => {
+    vi.mocked(getDocuments).mockRejectedValueOnce(new Error('offline'))
+    vi.mocked(getOverview).mockResolvedValue(ready({ attention: [unconfirmed] }))
+    renderDashboard()
+    await screen.findByRole('alert')
+    expect(screen.queryByRole('link', { name: /your yes/ })).toBeNull()
+  })
+
+  it('hides attention when the overview fails', async () => {
     vi.mocked(getOverview).mockRejectedValue(new Error('network'))
     renderDashboard()
-    expect(await screen.findByText('Could not check document status.')).toBeVisible()
+    await screen.findByText('Checking status')
+    expect(screen.queryByRole('link', { name: /your yes/ })).toBeNull()
   })
 })
 
@@ -385,24 +388,15 @@ describe('a warranty row follows its document', () => {
   })
 })
 
-describe('warranties in Needs attention', () => {
+describe('warranties in the attention count', () => {
   const ending = (id: string, title: string, date: string) => attentionFixture('warranty_ending', 'wd-' + id, title, { date })
 
-  it('lists the warranty rows the overview gives, after the bill rows, each opening its document', async () => {
+  it('counts warranties together with bills without fetching them separately', async () => {
     vi.mocked(getOverview).mockResolvedValue(ready({ attention: [unconfirmed, ending('fridge', 'Fridge', '2026-11-12'), ending('washer', 'Washing machine', '2026-11-25')] }))
     renderDashboard()
 
-    const section = (await screen.findByRole('heading', { name: 'Needs attention' })).closest('section')!
-    expect(await within(section).findByText('Fridge')).toBeVisible()
-    expect(within(section).getByText('Warranty ends 12 November 2026')).toBeVisible()
-    expect(within(section).getByText('Washing machine')).toBeVisible()
-    expect(within(section).getByText('Warranty ends 25 November 2026')).toBeVisible()
-    const rows = within(section).getAllByRole('listitem').map(row => row.textContent ?? '')
-    expect(rows[0]).toContain('October electricity bill')
-    expect(rows.slice(1).map(row => row.slice(0, 5))).toEqual(['Fridg', 'Washi'])
-    expect(within(section).getAllByRole('link', { name: 'Open' }).map(link => link.getAttribute('href'))).toEqual([
-      '/app/documents/wd-fridge', '/app/documents/wd-washer',
-    ])
+    expect(await screen.findByRole('link', { name: '3 need your yes' })).toHaveAttribute('href', '/app')
+    expect(screen.queryByText('Fridge')).toBeNull()
     expect(getWarranties).not.toHaveBeenCalled()
   })
 
@@ -410,14 +404,14 @@ describe('warranties in Needs attention', () => {
     vi.mocked(getOverview).mockResolvedValue(ready({ attention: [ending('kettle', 'Kettle', '2026-11-20')] }))
     renderDashboard()
 
-    expect(await screen.findByText('Kettle')).toBeVisible()
+    expect(await screen.findByRole('link', { name: '1 needs your yes' })).toHaveAttribute('href', '/app')
     expect(screen.queryByText('Nothing needs your attention.')).not.toBeInTheDocument()
   })
 
   it('does not offer warranty rows as Status filter options', async () => {
     vi.mocked(getOverview).mockResolvedValue(ready({ attention: [ending('kettle', 'Kettle', '2026-11-20')] }))
     renderDashboard()
-    await screen.findByText('Warranty ends 20 November 2026')
+    await screen.findByRole('link', { name: '1 needs your yes' })
 
     await userEvent.click(screen.getByRole('button', { name: /^Filter by status/ }))
 
@@ -426,11 +420,11 @@ describe('warranties in Needs attention', () => {
     expect(options.some(option => /warrant/i.test(option))).toBe(false)
   })
 
-  it('says nothing needs attention when the overview has nothing', async () => {
+  it('omits the link at zero', async () => {
     renderDashboard()
 
-    expect(await screen.findByRole('heading', { name: 'Needs attention' })).toBeVisible()
-    expect(await screen.findByText('Nothing needs your attention.')).toBeVisible()
+    await screen.findByText('Ready')
+    expect(screen.queryByRole('link', { name: /your yes/ })).toBeNull()
   })
 })
 
@@ -465,10 +459,10 @@ describe('Documents after the Overview became home', () => {
     expect(screen.getAllByRole('menuitemcheckbox').map(option => option.textContent)).toEqual(['Bill1', 'Receipt2', 'User Manual1'])
   })
 
-  it('removes Check now while keeping the Needs attention panel until PR 5', async () => {
+  it('leaves Check now and attention items on the Overview', async () => {
     renderDashboard()
-    expect(await screen.findByRole('heading', { name: 'Needs attention' })).toBeVisible()
-    expect(await screen.findByText('Nothing needs your attention.')).toBeVisible()
+    await screen.findByText('Ready')
+    expect(screen.queryByRole('heading', { name: 'Needs attention' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Check now' })).not.toBeInTheDocument()
   })
 
