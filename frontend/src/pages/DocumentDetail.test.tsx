@@ -3,7 +3,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { act, fireEvent, render, screen, cleanup, within, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Link, Routes, Route } from 'react-router-dom'
+import { MemoryRouter, Link, Routes, Route, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AuthProvider } from '@/lib/auth'
 import { ToastProvider } from '@/components/Toast'
@@ -112,6 +112,11 @@ function savedFor(documentId: string, total: string): BillSplit {
   }
 }
 
+function DocumentsLocation() {
+  const { pathname, search } = useLocation()
+  return <p>{pathname + search}</p>
+}
+
 function renderPage(startAt: string) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } })
   localStorage.setItem('token', token)
@@ -123,6 +128,7 @@ function renderPage(startAt: string) {
             <Link to="/app/documents/x">go to x</Link>
             <Link to="/app/documents/y">go to y</Link>
             <Routes>
+              <Route path="/app/documents" element={<DocumentsLocation />} />
               <Route path="/app/documents/:id" element={<DocumentDetail />} />
             </Routes>
           </MemoryRouter>
@@ -390,6 +396,21 @@ describe('DocumentDetail page head', () => {
     await user.click(await screen.findByRole('button', { name: 'Share' }))
     await waitFor(() => expect(screen.getByRole('status', { name: 'Share link' })).toHaveTextContent('Could not copy the link.'))
     expect(screen.getByRole('button', { name: 'Share' })).toBeInTheDocument()
+  })
+
+  it('opens the Receipt filter from the Sales Receipt breadcrumb', async () => {
+    vi.mocked(getDocument).mockResolvedValue({ ...bill('x', '45.00'), document_type: 'Sales Receipt' })
+    renderPage('/app/documents/x')
+    await userEvent.click(await screen.findByRole('button', { name: 'Sales Receipt' }))
+    expect(await screen.findByText('/app/documents?type=Receipt')).toBeVisible()
+  })
+
+  it('renders the unclassified User Manual breadcrumb as plain text', async () => {
+    vi.mocked(getDocument).mockResolvedValue({ ...bill('x', '45.00'), document_type: 'User Manual' })
+    renderPage('/app/documents/x')
+    const crumbs = (await screen.findByRole('button', { name: 'All Documents' })).parentElement!
+    expect(within(crumbs).getByText('User Manual')).toBeVisible()
+    expect(within(crumbs).queryByRole('button', { name: 'User Manual' })).toBeNull()
   })
 
   it("has one h1, the document's title, which wraps to two lines on phones and truncates on desktop (plan PR 7)", async () => {

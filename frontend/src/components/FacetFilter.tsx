@@ -23,7 +23,8 @@ export function FacetFilter({ label, options, selected, onChange }: {
   onChange: (next: Set<string>) => void
 }) {
   const count = selected.size
-  const name = 'Filter by ' + label.toLowerCase() + (count ? ', ' + count + ' selected' : '')
+  const single = count === 1 ? options.find(option => selected.has(option.value))?.label ?? [...selected][0] : null
+  const name = 'Filter by ' + label.toLowerCase() + (single ? ': ' + single : count ? ', ' + count + ' selected' : '')
   const toggle = (value: string, on: boolean) => {
     const next = new Set(selected)
     if (on) next.add(value)
@@ -33,16 +34,16 @@ export function FacetFilter({ label, options, selected, onChange }: {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" aria-label={name} className="h-10 border-dashed px-3">
+        <Button variant="outline" aria-label={name} className="h-10 max-w-full border-dashed px-3">
           <PlusCircle size={15} aria-hidden="true" />
           {label}
           {count > 0 && <>
             <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-border" />
-            <span aria-hidden="true" className="rounded-sm bg-muted px-1.5 text-xs font-medium tabular-nums">{count}</span>
+            <span aria-hidden="true" className="truncate rounded-sm bg-muted px-1.5 text-xs font-medium tabular-nums">{single ?? count}</span>
           </>}
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="min-w-52">
+      <DropdownMenuContent align="start" className="max-h-[var(--radix-dropdown-menu-content-available-height)] min-w-52 max-w-[calc(100vw-1rem)] overflow-y-auto [overflow-wrap:anywhere]">
         {options.filter(option => option.count > 0).map(option => (
           <DropdownMenuCheckboxItem
             key={option.value}

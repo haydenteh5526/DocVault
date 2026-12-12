@@ -365,7 +365,7 @@ export default function Dashboard() {
   function titleBlock(doc: Document, stacked: boolean) {
     return <div className="min-w-0 flex-1">
       {renamingDoc === doc.id ? <form onSubmit={e => {e.preventDefault();void handleRenameDoc(doc.id)}}><Input id={'rename-' + doc.id} aria-label="Document title" autoFocus value={renameValue} onChange={e => setRenameValue(e.target.value)} onKeyDown={e => {if(e.key === 'Escape')setRenamingDoc(null)}}/></form> :
-        <Link to={'/app/documents/' + doc.id} className={'font-medium hover:underline ' + (stacked ? 'flex min-h-11 min-w-0 items-center' : 'block truncate')} title={doc.title} onClick={e => {if (viewMode === 'grid' && e.detail > 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+        <Link to={'/app/documents/' + doc.id} className={'font-medium hover:underline ' + (stacked ? 'flex min-h-11 min-w-0 items-center' : 'block truncate text-[15px]')} title={doc.title} onClick={e => {if (viewMode === 'grid' && e.detail > 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
           e.preventDefault()
           clearTimeout(titleClick.current)
           if (e.detail === 1) titleClick.current = setTimeout(() => goTo('/app/documents/' + doc.id), 300)
@@ -425,7 +425,7 @@ export default function Dashboard() {
         <button className="mt-1 flex items-center gap-2 px-2 py-2 text-sm" onClick={() => setCreatingFolder(true)}><FolderPlus size={15}/>New Folder</button>
       </div></details>
       <details className="relative"><summary className="rounded-md border border-input px-3 py-2 text-sm">List options</summary><div className="absolute z-20 flex flex-col gap-2 rounded-md border bg-popover p-3 text-sm shadow-md">
-        <label>Sort by <select value={sortKey} onChange={e => toggleSort(e.target.value as SortKey)}>{['date','name','size','type'].map(k => <option key={k}>{k}</option>)}</select></label>
+        <label>Sort by <select value={sortKey} onChange={e => toggleSort(e.target.value as SortKey)}><option value="date">Date added</option><option value="name">Name</option><option value="size">Size</option><option value="type">Type</option></select></label>
         <button onClick={() => setSortDir(sortDir === 'asc' ? 'desc' : 'asc')}>{sortDir === 'asc' ? 'Ascending' : 'Descending'}</button>
         <label>File type <select value={fileFilter} onChange={e => setFileFilter(e.target.value as FileFilter)}><option value="all">All files</option><option value="pdf">PDF</option><option value="image">Image</option></select></label>
         <label>View <select value={viewMode} onChange={e => switchView(e.target.value as ViewMode)}><option value="list">List</option><option value="grid">Grid</option></select></label>
@@ -440,9 +440,9 @@ export default function Dashboard() {
     </form>}
     {loading && <div role="status" className="divide-y border-y">
       <span className="sr-only">Loading your files...</span>
-      {[0, 1, 2, 3, 4].map(i => <div key={i} className="flex items-center gap-3 px-2 py-3">
+      {[0, 1, 2, 3, 4].map(i => <div key={i} className="flex h-12 items-center gap-3 px-2 py-1.5 pointer-coarse:h-[57px]">
         <Skeleton className="size-4 shrink-0 rounded-sm"/>
-        <div className="flex-1 space-y-2"><Skeleton className="h-4 w-1/2"/><Skeleton className="h-3 w-1/4"/></div>
+        <div className="flex-1 space-y-1"><Skeleton className="h-4 w-1/2"/><Skeleton className="h-3 w-1/4"/></div>
       </div>)}
     </div>}
     {error && <div role="alert"><p>Could not load your documents. Check that DocVault is running, then try again.</p><Button variant="outline" onClick={() => docsQuery.refetch()}>Try again</Button></div>}
@@ -456,16 +456,16 @@ export default function Dashboard() {
         <TableHead>Document</TableHead><TableHead>Type</TableHead><TableHead>Added</TableHead><TableHead>Status</TableHead>
         <TableHead className="w-12"><span className="sr-only">Actions</span></TableHead>
       </TableRow></TableHeader>
-      <TableBody>{docsInFolder.map(doc => <TableRow key={doc.id} {...rowDrag(doc)} style={enter(doc.id).style} className={'transition-colors duration-150 hover:bg-accent/50 ' + (enter(doc.id).className ?? '')}>
+      <TableBody className="[&_td]:py-1.5 [&_td]:max-lg:px-2">{docsInFolder.map(doc => <TableRow key={doc.id} {...rowDrag(doc)} style={enter(doc.id).style} className={'h-12 transition-colors duration-150 hover:bg-accent/50 ' + (enter(doc.id).className ?? '')}>
         <TableCell><input type="checkbox" aria-label={'Select ' + doc.title} checked={selected.has(doc.id)} onChange={() => toggleSelect(doc.id)} /></TableCell>
         <TableCell className="max-w-0 w-full"><div className="flex min-w-0 items-center gap-2">
           {doc.is_favourite && <><Star size={14} className="shrink-0 fill-current text-muted-foreground" aria-hidden="true"/><span className="sr-only">Starred</span></>}
           {titleBlock(doc, false)}
         </div></TableCell>
         <TableCell className="whitespace-nowrap text-muted-foreground">{doc.document_type}</TableCell>
-        <TableCell className="whitespace-nowrap text-muted-foreground"><time dateTime={doc.created_at}>{dateOf(doc)}</time></TableCell>
-        <TableCell><div className="flex flex-wrap items-center gap-2"><DocumentStatus doc={doc} status={statusOf(doc)}/>{retryButton(doc)}</div></TableCell>
-        <TableCell className="text-right">{rowMenu(doc)}</TableCell>
+        <TableCell className="whitespace-nowrap tabular-nums text-muted-foreground"><time dateTime={doc.created_at}>{dateOf(doc)}</time></TableCell>
+        <TableCell><div className="flex items-center gap-2 whitespace-nowrap"><DocumentStatus doc={doc} status={statusOf(doc)}/>{retryButton(doc)}</div></TableCell>
+        <TableCell className="text-right"><div className="flex justify-end pointer-fine:-my-px">{rowMenu(doc)}</div></TableCell>
       </TableRow>)}</TableBody>
     </Table>) : <ul className={viewMode === 'grid' ? 'grid gap-3 sm:grid-cols-2 xl:grid-cols-3' : 'divide-y border-y'}>
       {docsInFolder.map(doc => <li key={doc.id} {...rowDrag(doc)} style={enter(doc.id).style}

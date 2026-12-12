@@ -440,7 +440,7 @@ describe('Documents after the Overview became home', () => {
     vi.mocked(getDocuments).mockResolvedValue({ documents: [doc({ id: 'b', title: 'Linkline bill', document_type: 'Bill' }), doc({ id: 'r', title: 'Kettle receipt', document_type: 'Receipt' })], total: 2 })
     renderDashboard('/app/documents?type=Bill')
     expect(await screen.findByText('Linkline bill')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Filter by type, 1 selected' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Filter by type: Bill' })).toBeInTheDocument()
     expect(screen.queryByText('Kettle receipt')).not.toBeInTheDocument()
   })
 
@@ -455,7 +455,7 @@ describe('Documents after the Overview became home', () => {
     expect(await screen.findByText('Laptop receipt')).toBeInTheDocument()
     expect(screen.getByText('Kettle receipt')).toBeInTheDocument()
     expect(screen.queryByText('Linkline bill')).not.toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Filter by type, 1 selected' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Filter by type: Receipt' }))
     expect(screen.getAllByRole('menuitemcheckbox').map(option => option.textContent)).toEqual(['Bill1', 'Receipt2', 'User Manual1'])
   })
 

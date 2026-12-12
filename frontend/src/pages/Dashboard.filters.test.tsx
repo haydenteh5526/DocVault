@@ -142,7 +142,22 @@ describe('the Documents worklist', () => {
     await choose(user, 'status', /Needs confirming/)
     expect(rows()).toHaveLength(1)
     expect(within(rows()[0]).getByRole('link')).toHaveTextContent('October electricity bill')
-    expect(screen.getByRole('button', { name: /^Filter by status, 1 selected$/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Filter by status: Needs confirming$/ })).toBeInTheDocument()
+  })
+
+  it('keeps Ready plain and Needs confirming in a single-line badge', async () => {
+    renderDashboard()
+    const ready = (await screen.findAllByText('Ready'))[0]
+    expect(ready).toHaveClass('text-sm', 'text-muted-foreground')
+    expect(ready).not.toHaveClass('rounded-md')
+    expect(screen.getByText('Needs confirming')).toHaveClass('rounded-md', 'whitespace-nowrap')
+  })
+
+  it('labels the sort choices', async () => {
+    renderDashboard()
+    await userEvent.click(screen.getByText('List options'))
+    const sort = screen.getByRole('combobox', { name: 'Sort by' })
+    expect(within(sort).getAllByRole('option').map(o => o.textContent)).toEqual(['Date added', 'Name', 'Size', 'Type'])
   })
 
   it('narrows by type', async () => {
@@ -176,6 +191,7 @@ describe('the Documents worklist', () => {
     await screen.findByRole('link', { name: 'Kettle receipt' })
     await choose(user, 'type', /^Contract/)
     await choose(user, 'type', /^Manual/)
+    expect(trigger('type')).toHaveAccessibleName('Filter by type, 2 selected')
     expect(rows()).toHaveLength(2)
   })
 
@@ -185,6 +201,8 @@ describe('the Documents worklist', () => {
     await screen.findByRole('link', { name: 'Kettle receipt' })
     await choose(user, 'type', /^Receipt/)
     expect(rows()).toHaveLength(2)
+    expect(trigger('type')).toHaveAccessibleName('Filter by type: Receipt')
+    expect(trigger('type')).toHaveTextContent('Receipt')
     await user.click(trigger('type'))
     await user.click(await screen.findByRole('menuitem', { name: 'Clear filter' }))
     await user.keyboard('{Escape}')
