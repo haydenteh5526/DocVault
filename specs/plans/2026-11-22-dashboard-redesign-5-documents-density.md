@@ -50,6 +50,16 @@ Twelve synthetic documents, four needing attention. Captures and `baseline.json`
 
 **Architect's clarification, 12 December.** Task 4 also changes `bulkDeleteDocuments` in `frontend/src/lib/api.ts`, which ignored failed responses, so a failed delete looked like a successful one.
 
+**First review, 12 December.** The owner approved these changes.
+
+- Allow two lines for table titles below 1280 px. Keep one line at 1280 px and above, ten whole rows at 1366×768, 44 px touch targets and Try again beside the failed status.
+- Centre Folders and List options, reserve the table heading space during loading, hide the separator before the attention link below 640 px and align headings with cells below 1024 px.
+- Hide the count if the initial list request fails. Leave 12 px before Try again. If the Overview fails, show “Status unavailable” only where no status has loaded. Test that a failed refresh hides a previously visible attention count.
+- If the selection changes during confirmation, delete nothing and say “The list changed. Check your selection and try again.” After a successful delete, cancel pending list requests before removing the rows. Test a late response.
+- Update the README and bill reminder guide to point to Needs your yes on the Overview.
+
+The owner left the layout of Descending, a tint for selected rows and the 14 px folder rename and delete icons for #57.
+
 ## Task 1: Attention becomes a link (R1)
 
 **Files:** `frontend/src/pages/Dashboard.tsx`, its tests, `frontend/e2e/docbot.spec.ts`.
