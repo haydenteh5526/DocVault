@@ -116,3 +116,10 @@ The owner asked on 12 December 2026, before any rating existed, for language mod
 
 ### 9. The owner's check of six agreed answers
 Added on 12 December 2026 at the owner's agreement (plan, R2-e). Rater 2 had already returned its marks. Rater 1 had returned none: its first attempt stopped at the provider's usage limit. So this rule was not in place before all rating, but no agreement between the raters could be known when it was written.
+
+### 10. Both raters returned, with no disagreement
+Rater 2 returned 31 of 31 on 12 December 2026. Rater 1 returned 31 of 31 later that day, at its second start. The first start stopped at the provider's usage limit and gave no ratings. Rater 1's activity log shows it read the brief and nothing else. Both files are in `raters/` as returned.
+
+All three marks match on all 31 items, so Cohen's kappa on the four-way rating is 1.00 and there is nothing for the owner to settle. Full agreement is not proof that the marks are right: both raters had the expected answer and the document text, and most items are short lookups.
+
+With no disagreements to mix in, the owner's list is only the six agreed answers, so the owner knows the raters agreed on them. The owner is not told the marks. Seed 20261212 gives, in this order: R020, R072, R015, R018, R012, R055. This was recorded before the owner rated any of them.
