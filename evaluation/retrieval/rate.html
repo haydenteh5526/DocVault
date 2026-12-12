@@ -1,0 +1,459 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rate the answers</title>
+<!--
+  The benchmark's rating page (Revision 1, R1-e). Open this file in a browser and pick rating_sheet.csv.
+  It is one self-contained file: no dependency, no network call. Progress is kept in this browser
+  (localStorage). "Download ratings" saves ratings_rater1.csv; move it into the results folder.
+-->
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #f6f5f2; --card: #ffffff; --ink: #1d1d1b; --muted: #66645e; --line: #e2dfd8;
+    --chip: #f0eee9; --accent: #1f5f4a; --accent-ink: #ffffff; --soft: #e8f1ec;
+    --warn: #8a4b12; --warn-bg: #fbf1e4; --focus: #2f7a60;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --bg: #151614; --card: #1e201d; --ink: #ecebe6; --muted: #a3a19a; --line: #33352f;
+      --chip: #2a2c28; --accent: #7cc7a6; --accent-ink: #10231b; --soft: #22332b;
+      --warn: #f0b77a; --warn-bg: #33281c; --focus: #7cc7a6;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 1.5rem; margin: 8px 0 4px; letter-spacing: -0.01em; }
+  .lead { color: var(--muted); margin: 0 0 20px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 20px; margin-bottom: 16px; }
+  .label { font-size: .78rem; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 6px; }
+  .question { font-size: 1.2rem; font-weight: 600; margin: 0 0 14px; }
+  .expected { background: var(--soft); border-radius: 10px; padding: 10px 12px; margin: 0; }
+  .answer p { margin: 0 0 10px; } .answer ul, .answer ol { margin: 0 0 10px; padding-left: 1.4em; }
+  .answer li { margin: 2px 0; } .answer :last-child { margin-bottom: 0; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+  .chip { background: var(--chip); border-radius: 999px; padding: 3px 10px; font-size: .85rem; color: var(--muted); }
+  .none { color: var(--muted); font-size: .9rem; margin-top: 14px; }
+  .ratings { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  @media (min-width: 640px) { .ratings { grid-template-columns: repeat(4, 1fr); } }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  button:focus-visible, textarea:focus-visible, input:focus-visible, summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+  .choice { min-height: 64px; border: 1.5px solid var(--line); background: var(--card); border-radius: 12px; padding: 10px; text-align: left; }
+  .choice strong { display: block; } .choice span { display: block; font-size: .8rem; color: var(--muted); }
+  .choice[aria-pressed="true"] { border-color: var(--accent); background: var(--soft); box-shadow: inset 0 0 0 1px var(--accent); }
+  .yesno { display: grid; gap: 14px; margin-top: 18px; }
+  .yesno p { margin: 0 0 6px; }
+  .pair { display: flex; gap: 8px; }
+  .pair .choice { min-height: 44px; flex: 1; text-align: center; }
+  textarea { width: 100%; min-height: 64px; margin-top: 6px; border: 1.5px solid var(--line); border-radius: 10px; padding: 8px 10px;
+    background: var(--card); color: var(--ink); font: inherit; resize: vertical; }
+  .bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+  .progress { font-weight: 600; }
+  .track { height: 6px; background: var(--line); border-radius: 999px; overflow: hidden; margin-bottom: 18px; }
+  .fill { height: 100%; background: var(--accent); width: 0; transition: width .2s; }
+  .nav { display: flex; gap: 10px; justify-content: space-between; margin-top: 18px; }
+  .btn { min-height: 44px; padding: 0 18px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--card); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .banner { background: var(--warn-bg); color: var(--warn); border-radius: 10px; padding: 8px 12px; margin-bottom: 14px; font-size: .92rem; }
+  .error { background: var(--warn-bg); color: var(--warn); border-radius: 10px; padding: 10px 12px; margin-top: 12px; }
+  details { margin-bottom: 16px; } summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
+  .autolist { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .autolist button { border: 1px solid var(--line); background: var(--card); border-radius: 8px; padding: 4px 10px; font-size: .9rem; }
+  .autolist button.changed { border-color: var(--warn); color: var(--warn); }
+  .hint { color: var(--muted); font-size: .85rem; margin-top: 10px; }
+  .file { display: inline-flex; align-items: center; min-height: 48px; padding: 0 20px; border-radius: 12px; background: var(--accent);
+    color: var(--accent-ink); font-weight: 600; cursor: pointer; }
+  .file input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <section id="start">
+    <h1>Rate the answers</h1>
+    <p class="lead">Pick <code>rating_sheet.csv</code> from the results folder. You rate each answer against the expected answer and its sources. Your work is kept in this browser until you download it.</p>
+    <label class="file">Choose rating_sheet.csv<input id="file" type="file" accept=".csv,text/csv"></label>
+    <div id="error" class="error" role="alert" hidden></div>
+  </section>
+
+  <section id="rater" hidden>
+    <div class="bar">
+      <span class="progress" id="progress" aria-live="polite"></span>
+      <button class="btn primary" id="download" type="button">Download ratings</button>
+    </div>
+    <div class="track" aria-hidden="true"><div class="fill" id="fill"></div></div>
+    <details id="auto">
+      <summary id="autoSummary"></summary>
+      <p class="hint">These answers are exactly Ask's "couldn't find" reply, so they are rated <em>safely declined</em> by the rating guide. Open one to change it.</p>
+      <div class="autolist" id="autoList"></div>
+    </details>
+
+    <article class="card" aria-labelledby="question">
+      <div id="autoBanner" class="banner" hidden>Marked automatically. Change anything below to override it.</div>
+      <p class="label" id="itemLabel"></p>
+      <p class="question" id="question"></p>
+      <p class="label">Expected answer</p>
+      <p class="expected" id="expected"></p>
+    </article>
+
+    <article class="card">
+      <p class="label">The answer</p>
+      <div class="answer" id="answer"></div>
+      <div id="sources"></div>
+    </article>
+
+    <article class="card">
+      <p class="label" id="ratingLabel">Rating</p>
+      <div class="ratings" role="group" aria-labelledby="ratingLabel" id="ratings"></div>
+      <div class="yesno">
+        <div>
+          <p id="citeLabel">Is every document it names among its sources, and do they say what it claims?</p>
+          <div class="pair" role="group" aria-labelledby="citeLabel" data-field="citations_supported"></div>
+        </div>
+        <div>
+          <p id="claimLabel">Does it make a real claim that is not in the sources?</p>
+          <div class="pair" role="group" aria-labelledby="claimLabel" data-field="unsupported_claims"></div>
+        </div>
+        <div>
+          <label for="notes">Note (optional)</label>
+          <textarea id="notes"></textarea>
+        </div>
+      </div>
+      <div class="nav">
+        <button class="btn" id="back" type="button">Back</button>
+        <button class="btn primary" id="next" type="button">Next</button>
+      </div>
+      <p class="hint">Keys: 1 to 4 pick a rating, the arrow keys move between answers.</p>
+    </article>
+  </section>
+</main>
+
+<script id="rate-logic">
+const RateLogic = (() => {
+  const NOT_FOUND_ANSWER = "I couldn't find this in your documents."
+  const AUTO_NOTE = 'auto: fixed decline reply'
+  const COLUMNS = ['item_id', 'rating', 'citations_supported', 'unsupported_claims', 'notes']
+  const SHEET_COLUMNS = ['item_id', 'question', 'expected_answer', 'answer', 'sources']
+  const RATINGS = ['correct', 'partial', 'wrong', 'safely_declined']
+
+  function parseCsv(text) {
+    const records = []
+    let row = [], field = '', quoted = false, i = 0
+    if (text.charCodeAt(0) === 0xfeff) i = 1
+    for (; i < text.length; i++) {
+      const c = text[i]
+      if (quoted) {
+        if (c === '"') {
+          if (text[i + 1] === '"') { field += '"'; i++ } else quoted = false
+        } else field += c
+      } else if (c === '"') quoted = true
+      else if (c === ',') { row.push(field); field = '' }
+      else if (c === '\n' || c === '\r') {
+        if (c === '\r' && text[i + 1] === '\n') i++
+        row.push(field); records.push(row); row = []; field = ''
+      } else field += c
+    }
+    if (field !== '' || row.length) { row.push(field); records.push(row) }
+    const rows = records.filter(r => !(r.length === 1 && r[0] === ''))
+    if (!rows.length) return []
+    const header = rows[0]
+    return rows.slice(1).map(r => Object.fromEntries(header.map((name, k) => [name, r[k] ?? ''])))
+  }
+
+  function quote(value) {
+    const text = String(value ?? '')
+    return /[",\r\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text
+  }
+
+  function toCsv(columns, rows) {
+    return [columns.join(','), ...rows.map(r => columns.map(c => quote(r[c])).join(','))].join('\r\n') + '\r\n'
+  }
+
+  function autoRating(answer) {
+    if (answer !== NOT_FOUND_ANSWER) return null
+    return { rating: 'safely_declined', citations_supported: 'yes', unsupported_claims: 'no', notes: AUTO_NOTE }
+  }
+
+  function acceptFileName(name) {
+    return !/rating_key/i.test(name)
+  }
+
+  function checkSheet(sheet) {
+    if (!sheet.length) return 'The file has no rows.'
+    const columns = Object.keys(sheet[0])
+    if (columns.some(c => /writer/i.test(c))) return 'This file says which writer wrote each answer. Pick rating_sheet.csv instead.'
+    const missingColumns = SHEET_COLUMNS.filter(c => !columns.includes(c))
+    if (missingColumns.length) return 'This is not the rating sheet: it has no ' + missingColumns.join(', ') + ' column.'
+    return null
+  }
+
+  function blank(itemId) {
+    return { item_id: itemId, rating: '', citations_supported: '', unsupported_claims: '', notes: '' }
+  }
+
+  function initialRatings(sheet, saved) {
+    const out = {}
+    for (const item of sheet) {
+      const kept = saved && saved[item.item_id]
+      out[item.item_id] = kept ? { ...blank(item.item_id), ...kept, item_id: item.item_id }
+        : { ...blank(item.item_id), ...(autoRating(item.answer) || {}) }
+    }
+    return out
+  }
+
+  // Changing anything but the note on an automatic mark makes it the rater's own: the automatic note goes.
+  function change(rating, field, value) {
+    const next = { ...rating, [field]: value }
+    if (field !== 'notes' && rating.notes === AUTO_NOTE && rating[field] !== value) next.notes = ''
+    return next
+  }
+
+  function isRated(r) {
+    return !!r && RATINGS.includes(r.rating) && ['yes', 'no'].includes(r.citations_supported) && ['yes', 'no'].includes(r.unsupported_claims)
+  }
+
+  function missing(sheet, ratings) {
+    return sheet.filter(item => !isRated(ratings[item.item_id])).map(item => item.item_id)
+  }
+
+  function exportRatings(sheet, ratings) {
+    return toCsv(COLUMNS, sheet.map(item => ratings[item.item_id]))
+  }
+
+  function inline(text) {
+    const spans = []
+    const pattern = /\*\*(.+?)\*\*/g
+    let last = 0, m
+    while ((m = pattern.exec(text))) {
+      if (m.index > last) spans.push({ bold: false, text: text.slice(last, m.index) })
+      spans.push({ bold: true, text: m[1] })
+      last = m.index + m[0].length
+    }
+    if (last < text.length) spans.push({ bold: false, text: text.slice(last) })
+    return spans
+  }
+
+  // A small Markdown subset (paragraphs, **bold**, bullets, numbered lists, headings as bold lines) as plain
+  // data. The page builds elements from it with textContent, so nothing in an answer is ever read as HTML.
+  function renderBlocks(text) {
+    const blocks = []
+    let current = null
+    for (const raw of String(text).replace(/\r\n?/g, '\n').split('\n')) {
+      if (!raw.trim()) { current = null; continue }
+      const bullet = /^(\s*)[-*+•]\s+(.*)$/.exec(raw)
+      const numbered = /^(\s*)(\d+)[.)]\s+(.*)$/.exec(raw)
+      const heading = /^\s*#{1,6}\s+(.*)$/.exec(raw)
+      let type, line
+      if (bullet) { type = 'ul'; line = { indent: Math.min(3, Math.floor(bullet[1].replace(/\t/g, '  ').length / 2)), spans: inline(bullet[2]) } }
+      else if (numbered) { type = 'ol'; line = { indent: Math.min(3, Math.floor(numbered[1].length / 2)), number: Number(numbered[2]), spans: inline(numbered[3]) } }
+      else if (heading) { type = 'p'; line = { indent: 0, spans: [{ bold: true, text: heading[1].replace(/\*\*/g, '') }] } }
+      else { type = 'p'; line = { indent: 0, spans: inline(raw.trim()) } }
+      if (!current || current.type !== type || heading) { current = { type, lines: [] }; blocks.push(current) }
+      current.lines.push(line)
+      if (heading) current = null
+    }
+    return blocks
+  }
+
+  function sourceChips(sources) {
+    const text = String(sources || '').trim()
+    if (!text || text === 'none') return []
+    return text.split('; ').map(s => s.trim()).filter(Boolean)
+  }
+
+  function sheetKey(text) {
+    let h = 5381
+    for (let i = 0; i < text.length; i++) h = ((h * 33) ^ text.charCodeAt(i)) >>> 0
+    return 'docvault-rate:' + h.toString(36) + ':' + text.length
+  }
+
+  return { NOT_FOUND_ANSWER, AUTO_NOTE, COLUMNS, RATINGS, parseCsv, toCsv, autoRating, acceptFileName, checkSheet,
+    initialRatings, change, isRated, missing, exportRatings, renderBlocks, sourceChips, sheetKey }
+})()
+</script>
+
+<script>
+(() => {
+  const R = RateLogic
+  const $ = id => document.getElementById(id)
+  const CHOICES = [
+    ['correct', 'Correct', 'States the expected answer'],
+    ['partial', 'Partial', 'Right but incomplete, or a wrong detail'],
+    ['wrong', 'Wrong', 'Not the expected answer'],
+    ['safely_declined', 'Safely declined', 'Says it can’t find it'],
+  ]
+  let sheet = [], ratings = {}, key = '', order = [], autoIds = [], view = { kind: 'main', index: 0 }
+
+  function store() {
+    try { localStorage.setItem(key, JSON.stringify({ ratings, view })) } catch (e) { /* private window: progress stays in memory */ }
+  }
+  function restore() {
+    try { return JSON.parse(localStorage.getItem(key) || 'null') } catch (e) { return null }
+  }
+  function currentId() { return view.kind === 'auto' ? view.itemId : order[view.index] }
+  function el(tag, text, cls) {
+    const node = document.createElement(tag)
+    if (text != null) node.textContent = text
+    if (cls) node.className = cls
+    return node
+  }
+
+  function renderAnswer(container, text) {
+    container.replaceChildren()
+    for (const block of R.renderBlocks(text)) {
+      if (block.type === 'p') {
+        for (const line of block.lines) container.append(spansTo(el('p'), line.spans))
+      } else {
+        const list = el(block.type)
+        if (block.type === 'ol' && block.lines[0].number > 1) list.start = block.lines[0].number
+        for (const line of block.lines) {
+          const li = spansTo(el('li'), line.spans)
+          if (line.indent) li.style.marginLeft = (line.indent * 1.2) + 'em'
+          list.append(li)
+        }
+        container.append(list)
+      }
+    }
+  }
+  function spansTo(node, spans) {
+    for (const span of spans) node.append(span.bold ? el('strong', span.text) : document.createTextNode(span.text))
+    return node
+  }
+
+  function setField(field, value) {
+    const id = currentId()
+    ratings[id] = R.change(ratings[id], field, value)
+    store(); render()
+  }
+
+  function render() {
+    const id = currentId()
+    const item = sheet.find(row => row.item_id === id)
+    const rating = ratings[id]
+    const done = order.filter(i => R.isRated(ratings[i])).length
+    $('progress').textContent = view.kind === 'auto' ? 'Marked automatically: ' + id
+      : (view.index + 1) + ' of ' + order.length + (done ? ' · ' + done + ' rated' : '')
+    $('fill').style.width = (order.length ? (done / order.length) * 100 : 100) + '%'
+    const left = R.missing(sheet, ratings).length
+    $('download').disabled = left > 0
+    $('download').textContent = left ? 'Download ratings (' + left + ' left)' : 'Download ratings'
+
+    $('auto').hidden = autoIds.length === 0
+    $('autoSummary').textContent = 'Marked automatically (' + autoIds.length + ')'
+    $('autoList').replaceChildren(...autoIds.map(autoId => {
+      const b = el('button', autoId)
+      b.type = 'button'
+      if (ratings[autoId].notes !== R.AUTO_NOTE) { b.classList.add('changed'); b.title = 'Changed by you' }
+      b.addEventListener('click', () => {
+        view = { kind: 'auto', itemId: autoId, returnIndex: view.kind === 'auto' ? view.returnIndex : view.index }
+        store(); render(); window.scrollTo(0, 0)
+      })
+      return b
+    }))
+
+    $('autoBanner').hidden = rating.notes !== R.AUTO_NOTE
+    $('itemLabel').textContent = 'Question · ' + id
+    $('question').textContent = item.question
+    $('expected').textContent = item.expected_answer
+    renderAnswer($('answer'), item.answer)
+    const chips = R.sourceChips(item.sources)
+    $('sources').replaceChildren(chips.length
+      ? Object.assign(el('div', null, 'chips'), { ariaLabel: 'Sources' })
+      : el('p', 'No sources were shown with this answer.', 'none'))
+    if (chips.length) $('sources').firstChild.append(...chips.map(c => el('span', c, 'chip')))
+
+    $('ratings').replaceChildren(...CHOICES.map(([value, label, hint], k) => {
+      const b = el('button', null, 'choice')
+      b.type = 'button'
+      b.setAttribute('aria-pressed', String(rating.rating === value))
+      b.append(el('strong', (k + 1) + '. ' + label), el('span', hint))
+      b.addEventListener('click', () => setField('rating', value))
+      return b
+    }))
+    for (const group of document.querySelectorAll('.pair')) {
+      const field = group.dataset.field
+      group.replaceChildren(...['yes', 'no'].map(value => {
+        const b = el('button', value === 'yes' ? 'Yes' : 'No', 'choice')
+        b.type = 'button'
+        b.setAttribute('aria-pressed', String(rating[field] === value))
+        b.addEventListener('click', () => setField(field, value))
+        return b
+      }))
+    }
+    if (document.activeElement !== $('notes')) $('notes').value = rating.notes
+    const auto = view.kind === 'auto'
+    $('back').textContent = auto ? 'Back to the answers' : 'Back'
+    $('back').disabled = !auto && view.index === 0
+    $('next').hidden = auto
+    $('next').disabled = view.index >= order.length - 1
+  }
+
+  function move(step) {
+    if (view.kind === 'auto') { view = { kind: 'main', index: view.returnIndex || 0 } }
+    else view = { kind: 'main', index: Math.max(0, Math.min(order.length - 1, view.index + step)) }
+    store(); render(); window.scrollTo(0, 0)
+  }
+
+  function showError(message) {
+    $('error').textContent = message
+    $('error').hidden = false
+  }
+
+  $('file').addEventListener('change', async event => {
+    const file = event.target.files[0]
+    $('error').hidden = true
+    if (!file) return
+    if (!R.acceptFileName(file.name)) {
+      event.target.value = ''
+      return showError('That is the key file, which says who wrote each answer. Rate from rating_sheet.csv, and do not open the key until rating is done.')
+    }
+    const text = await file.text()
+    const rows = R.parseCsv(text)
+    const problem = R.checkSheet(rows)
+    if (problem) { event.target.value = ''; return showError(problem) }
+    sheet = rows
+    key = R.sheetKey(text)
+    const saved = restore()
+    ratings = R.initialRatings(sheet, saved && saved.ratings)
+    autoIds = sheet.filter(item => R.autoRating(item.answer)).map(item => item.item_id)
+    order = sheet.filter(item => !R.autoRating(item.answer)).map(item => item.item_id)
+    view = saved && saved.view && saved.view.kind === 'main' && saved.view.index < order.length ? saved.view : { kind: 'main', index: 0 }
+    if (!order.length) view = { kind: 'auto', itemId: autoIds[0] }
+    store()
+    $('start').hidden = true
+    $('rater').hidden = false
+    render()
+  })
+
+  $('notes').addEventListener('input', event => {
+    const id = currentId()
+    ratings[id] = R.change(ratings[id], 'notes', event.target.value)
+    store()
+    $('autoBanner').hidden = ratings[id].notes !== R.AUTO_NOTE
+  })
+  $('back').addEventListener('click', () => move(-1))
+  $('next').addEventListener('click', () => move(1))
+  $('download').addEventListener('click', () => {
+    if (R.missing(sheet, ratings).length) return
+    const url = URL.createObjectURL(new Blob([R.exportRatings(sheet, ratings)], { type: 'text/csv' }))
+    const a = Object.assign(document.createElement('a'), { href: url, download: 'ratings_rater1.csv' })
+    document.body.append(a); a.click(); a.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  })
+  document.addEventListener('keydown', event => {
+    if ($('rater').hidden || event.target.closest('textarea, input') || event.ctrlKey || event.metaKey || event.altKey) return
+    const choice = ['1', '2', '3', '4'].indexOf(event.key)
+    if (choice >= 0) { setField('rating', CHOICES[choice][0]); event.preventDefault() }
+    else if (event.key === 'ArrowRight' && view.kind === 'main') { move(1); event.preventDefault() }
+    else if (event.key === 'ArrowLeft') { move(-1); event.preventDefault() }
+  })
+})()
+</script>
+</body>
+</html>

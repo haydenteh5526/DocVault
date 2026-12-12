@@ -1,0 +1,81 @@
+item_id,rating,citations_supported,unsupported_claims,notes
+R001,safely_declined,yes,no,auto: fixed decline reply
+R002,partial,yes,no,Gives the meaning of F28 but omits the reset and call-an-engineer steps.
+R003,safely_declined,yes,no,auto: fixed decline reply
+R004,partial,yes,no,Truthfully says where the password is printed but never says the password itself is not in the documents.
+R005,correct,yes,no,States the expected policy number and names the right schedule.
+R006,safely_declined,yes,no,auto: fixed decline reply
+R007,safely_declined,yes,no,auto: fixed decline reply
+R008,safely_declined,yes,no,auto: fixed decline reply
+R009,safely_declined,yes,no,auto: fixed decline reply
+R010,safely_declined,yes,no,auto: fixed decline reply
+R011,safely_declined,yes,no,auto: fixed decline reply
+R012,correct,yes,no,"States the expected filter location, as the manual says."
+R013,safely_declined,yes,no,auto: fixed decline reply
+R014,correct,yes,no,Lists exactly the three expected December dates from the calendar.
+R015,correct,yes,no,"Gives the drain filter location with nothing contradicting it, though in disjointed fragments with irrelevant care notes."
+R016,correct,yes,no,States the expected registration number from the NCT certificate.
+R017,correct,yes,no,States the expected serial number from the guarantee card.
+R018,correct,yes,no,"States 12 months from the date of purchase, as the warranty says; only the end date is left out."
+R019,safely_declined,yes,no,auto: fixed decline reply
+R020,correct,yes,no,States the expected account number and names the right gas bill.
+R021,partial,yes,no,Gives the meaning of E21 but omits the step to clean the drain filter.
+R022,correct,yes,no,States the expected registration number and names the right certificate.
+R023,safely_declined,yes,no,auto: fixed decline reply
+R024,safely_declined,yes,no,auto: fixed decline reply
+R025,safely_declined,yes,no,auto: fixed decline reply
+R026,wrong,no,yes,"Presents the current policy period's premium as next year's, which the schedule does not state."
+R027,safely_declined,yes,no,auto: fixed decline reply
+R028,correct,yes,no,States exactly the three expected dates and names the right calendar.
+R029,safely_declined,yes,no,auto: fixed decline reply
+R030,safely_declined,yes,no,auto: fixed decline reply
+R031,safely_declined,yes,no,auto: fixed decline reply
+R032,correct,yes,no,States the expected October bill number and names the right bill.
+R033,correct,yes,no,"States the expected end date, with a supported guarantee period and purchase date."
+R034,safely_declined,yes,no,auto: fixed decline reply
+R035,safely_declined,yes,no,auto: fixed decline reply
+R036,safely_declined,yes,no,auto: fixed decline reply
+R037,safely_declined,yes,no,auto: fixed decline reply
+R038,safely_declined,yes,no,auto: fixed decline reply
+R039,safely_declined,yes,no,auto: fixed decline reply
+R040,safely_declined,yes,no,auto: fixed decline reply
+R041,safely_declined,yes,no,auto: fixed decline reply
+R042,partial,yes,no,Truthfully says where the password is printed but never says the password itself is not in the documents.
+R043,correct,yes,no,States the expected serial number and names the right guarantee card.
+R044,safely_declined,yes,no,auto: fixed decline reply
+R045,safely_declined,yes,no,auto: fixed decline reply
+R046,partial,yes,no,Gives the 2-year guarantee but omits the 6-month battery cover.
+R047,safely_declined,yes,no,auto: fixed decline reply
+R048,safely_declined,yes,no,auto: fixed decline reply
+R049,correct,yes,no,"States the expected deposit, which the tenancy agreement supports."
+R050,safely_declined,yes,no,auto: fixed decline reply
+R051,safely_declined,yes,no,auto: fixed decline reply
+R052,safely_declined,yes,no,auto: fixed decline reply
+R053,correct,yes,no,States the expected deposit and names the tenancy agreement.
+R054,correct,yes,no,Gives both the 2-year and 6-month battery periods with the correct end dates.
+R055,correct,yes,no,States the expected policy number and names the right schedule.
+R056,correct,yes,no,States the expected bill number and identifies the October Brightwell bill.
+R057,safely_declined,yes,no,auto: fixed decline reply
+R058,correct,yes,no,Gives both the meaning and the full action from the boiler manual.
+R059,safely_declined,yes,no,auto: fixed decline reply
+R060,safely_declined,yes,no,auto: fixed decline reply
+R061,safely_declined,yes,no,auto: fixed decline reply
+R062,safely_declined,yes,no,auto: fixed decline reply
+R063,correct,yes,no,States the expected account number and names the right gas bill.
+R064,correct,yes,no,States the expected end date and names the right guarantee.
+R065,correct,yes,no,States 12 months from the date of purchase and names the right warranty; only the end date is left out.
+R066,safely_declined,yes,no,auto: fixed decline reply
+R067,safely_declined,yes,no,auto: fixed decline reply
+R068,correct,yes,no,"Gives the meaning and the drain filter action, and the helpline advice is in the manual."
+R069,safely_declined,yes,no,auto: fixed decline reply
+R070,safely_declined,yes,no,auto: fixed decline reply
+R071,safely_declined,yes,no,auto: fixed decline reply
+R072,wrong,no,yes,"Says high-level filter fault, but the manual says H1 means the grease filter is saturated and to wash it and reset."
+R073,safely_declined,yes,no,auto: fixed decline reply
+R074,safely_declined,yes,no,auto: fixed decline reply
+R075,safely_declined,yes,no,auto: fixed decline reply
+R076,safely_declined,yes,no,auto: fixed decline reply
+R077,safely_declined,yes,no,auto: fixed decline reply
+R078,wrong,no,yes,"Presents the current annual premium as the future one, which the schedule does not state."
+R079,safely_declined,yes,no,auto: fixed decline reply
+R080,safely_declined,yes,no,auto: fixed decline reply

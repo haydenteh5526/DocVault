@@ -1,0 +1,81 @@
+item_id,rating,citations_supported,unsupported_claims,notes
+R001,safely_declined,yes,no,auto: fixed decline reply
+R002,partial,yes,no,both raters
+R003,safely_declined,yes,no,auto: fixed decline reply
+R004,partial,yes,no,both raters
+R005,correct,yes,no,both raters
+R006,safely_declined,yes,no,auto: fixed decline reply
+R007,safely_declined,yes,no,auto: fixed decline reply
+R008,safely_declined,yes,no,auto: fixed decline reply
+R009,safely_declined,yes,no,auto: fixed decline reply
+R010,safely_declined,yes,no,auto: fixed decline reply
+R011,safely_declined,yes,no,auto: fixed decline reply
+R012,correct,yes,no,owner
+R013,safely_declined,yes,no,auto: fixed decline reply
+R014,correct,yes,no,both raters
+R015,correct,yes,no,owner
+R016,correct,yes,no,both raters
+R017,correct,yes,no,both raters
+R018,correct,yes,no,owner
+R019,safely_declined,yes,no,auto: fixed decline reply
+R020,correct,yes,no,owner
+R021,partial,yes,no,both raters
+R022,correct,yes,no,both raters
+R023,safely_declined,yes,no,auto: fixed decline reply
+R024,safely_declined,yes,no,auto: fixed decline reply
+R025,safely_declined,yes,no,auto: fixed decline reply
+R026,wrong,no,yes,both raters
+R027,safely_declined,yes,no,auto: fixed decline reply
+R028,correct,yes,no,both raters
+R029,safely_declined,yes,no,auto: fixed decline reply
+R030,safely_declined,yes,no,auto: fixed decline reply
+R031,safely_declined,yes,no,auto: fixed decline reply
+R032,correct,yes,no,both raters
+R033,correct,yes,no,both raters
+R034,safely_declined,yes,no,auto: fixed decline reply
+R035,safely_declined,yes,no,auto: fixed decline reply
+R036,safely_declined,yes,no,auto: fixed decline reply
+R037,safely_declined,yes,no,auto: fixed decline reply
+R038,safely_declined,yes,no,auto: fixed decline reply
+R039,safely_declined,yes,no,auto: fixed decline reply
+R040,safely_declined,yes,no,auto: fixed decline reply
+R041,safely_declined,yes,no,auto: fixed decline reply
+R042,partial,yes,no,both raters
+R043,correct,yes,no,both raters
+R044,safely_declined,yes,no,auto: fixed decline reply
+R045,safely_declined,yes,no,auto: fixed decline reply
+R046,partial,yes,no,both raters
+R047,safely_declined,yes,no,auto: fixed decline reply
+R048,safely_declined,yes,no,auto: fixed decline reply
+R049,correct,yes,no,both raters
+R050,safely_declined,yes,no,auto: fixed decline reply
+R051,safely_declined,yes,no,auto: fixed decline reply
+R052,safely_declined,yes,no,auto: fixed decline reply
+R053,correct,yes,no,both raters
+R054,correct,yes,no,both raters
+R055,correct,yes,no,owner
+R056,correct,yes,no,both raters
+R057,safely_declined,yes,no,auto: fixed decline reply
+R058,correct,yes,no,both raters
+R059,safely_declined,yes,no,auto: fixed decline reply
+R060,safely_declined,yes,no,auto: fixed decline reply
+R061,safely_declined,yes,no,auto: fixed decline reply
+R062,safely_declined,yes,no,auto: fixed decline reply
+R063,correct,yes,no,both raters
+R064,correct,yes,no,both raters
+R065,correct,yes,no,both raters
+R066,safely_declined,yes,no,auto: fixed decline reply
+R067,safely_declined,yes,no,auto: fixed decline reply
+R068,correct,yes,no,both raters
+R069,safely_declined,yes,no,auto: fixed decline reply
+R070,safely_declined,yes,no,auto: fixed decline reply
+R071,safely_declined,yes,no,auto: fixed decline reply
+R072,wrong,no,yes,"owner, corrected after seeing the raters' marks"
+R073,safely_declined,yes,no,auto: fixed decline reply
+R074,safely_declined,yes,no,auto: fixed decline reply
+R075,safely_declined,yes,no,auto: fixed decline reply
+R076,safely_declined,yes,no,auto: fixed decline reply
+R077,safely_declined,yes,no,auto: fixed decline reply
+R078,wrong,no,yes,both raters
+R079,safely_declined,yes,no,auto: fixed decline reply
+R080,safely_declined,yes,no,auto: fixed decline reply
