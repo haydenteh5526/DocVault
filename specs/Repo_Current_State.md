@@ -93,6 +93,12 @@ An initial list failure hides the count and leaves space before Try again. An Ov
 
 The review fixes passed both TypeScript checks, lint, 816 frontend tests, the production build, 94 browser tests including the daily check, and all 14 desktop and phone journeys. Three optional recorders were off. Removing the Overview error check made the new refresh test fail on the stale link. The local proof table lists 49 fresh screenshots and the original 1920 px baseline.
 
+In round two on `1895476`, code review approved the changes and design review requested fixes. The owner approved narrower gutters and table padding at 1024–1279 px, the shorter search hint below 1280 px, a fresh list request after bulk deletion and a correction to the plan's status. The three items left for #57 are unchanged.
+
+At `b1d3608`, the 1024 px layout gives each title 80 px more room. Both bills show December 2026, the insurance renewal shows 2027 and the tenancy shows 14 Oak Street. Nine whole rows still fit. The five other Documents screenshots matched the previous captures byte for byte. A regression test checks that an upload appears even when deletion interrupted the earlier refresh.
+
+With `8490018` from main included, TypeScript, lint, 828 frontend tests and the production build passed. Headless Chromium passed 94 tests on the disposable `docs5` stack, including the 1024 px check. Three optional recording tests were off.
+
 ## Bill workflow run, epic #4, 12 December 2026
 
 One synthetic bill went from upload to a single approved reminder on `main` at `c881742`, on desktop and phone, with stories #1, #2, #3 and #5 together. Approvals from another account, with changed details, of a cancelled proposal and of a stale one were refused. Two first approvals sent together saved one reminder. A bill with no due date could not be confirmed. No language model ran. "When do I have to pay …?" falls back to search instead of showing the bill's facts. The [run record](../evaluation/results/2026-12-12/bill-workflow/RUN.md) lists three failed attempts and two passing ones. Epic #4 stays open until #5 closes.

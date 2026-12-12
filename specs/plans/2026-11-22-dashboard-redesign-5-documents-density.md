@@ -1,6 +1,6 @@
 # Dashboard Redesign, PR 5 of 6: A Dense, Calm Documents List
 
-**Status:** approved by the owner on 12 December 2026 as Revision 2. It replaces the original of 22 November and Revision 1. Nothing is implemented. Shared diagnosis, decisions D1–D7 and global constraints: see `2026-11-22-dashboard-redesign-1-extraction.md`, section "Programme".
+**Status:** Revision 2 was approved by the owner on 12 December 2026 and is implemented on `feature/dashboard-redesign-5-documents-list`. It replaces the original of 22 November and Revision 1. See the "Programme" section of `2026-11-22-dashboard-redesign-1-extraction.md` for the shared diagnosis, decisions D1–D7 and global constraints.
 
 **Issue:** `Part of #48`.
 
@@ -59,6 +59,13 @@ Twelve synthetic documents, four needing attention. Captures and `baseline.json`
 - Update the README and bill reminder guide to point to Needs your yes on the Overview.
 
 The owner left the layout of Descending, a tint for selected rows and the 14 px folder rename and delete icons for #57.
+
+**Second review, 12 December.** The owner approved four fixes after the code review passed and the design review found that titles still lost details at 1024 px.
+
+- From 1024 to 1279 px, reduce the page gutters and the side padding on cells and headings. At 1024 px the browser test must show both bills' months, the insurance renewal year and the tenancy address within two lines. Linkline may shorten after "December 2026".
+- Use "Search documents" as the hint below 1280 px. Keep the accessible name at every width.
+- After a bulk delete, cancel the pending list request, remove the deleted rows and fetch the list again so a concurrent upload or retry appears.
+- Correct the implementation status and record the second review here and in the current state.
 
 ## Task 1: Attention becomes a link (R1)
 
