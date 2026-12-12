@@ -5,6 +5,7 @@ Use two independently revertible implementation commits in one PR, around 250 ch
 Reference #5 for answers and #48 for Documents without closing either. Do not mix this into the benchmark or Documents redesign.
 Start from this plan branch after bringing in the merged benchmark (#67) and Documents list changes.
 Check the final list and detail handlers against this baseline before editing. Return material differences to the architect.
+Revised 12 December with the Groq decision and the two findings left by #68.
 
 ## Baseline
 
@@ -42,31 +43,56 @@ The list sends DELETE at five seconds. Action toasts currently last six seconds.
 [Groq migration](https://console.groq.com/docs/deprecations) recommends GPT OSS 120B for the retired standard Llama 3.3 70B endpoint.
 These are compatibility choices. Neither is a new benchmark result.
 
-**Owner decision, 12 December.** Groq is removed instead of updated. Gemini is the hosted provider and a local model is the private one. The Groq steps above no longer apply.
+**Owner decision, 12 December. Built in `e971aa8`, `9841ec0` and `aafeab8`.** Groq is removed instead of updated. Gemini is the hosted provider and a local model is the private one. The Groq steps above no longer apply.
 
 ## Commit 2. Single-document deletion
+
+Revised 12 December after the Documents list (#68) merged. That PR added the `pendingDeletes` map in `Dashboard.tsx`:
+a row waiting on Undo is left out of every list response and its newest copy is kept. Build on that map.
+Its final code check left two Low findings for this PR, steps 5 and 6 below.
 
 1. Test first in `frontend/src/lib/documentErrors.test.ts`, `frontend/src/pages/Dashboard.test.tsx` and
    `frontend/src/pages/DocumentDetail.test.tsx`. Cover 204, 404, 500, network rejection, Undo, an unrelated
    newer row update, two pending deletes, logout and account replacement. Test the five-second boundary with fake timers.
+   Keep the pending-delete tests from #68 passing.
 2. In `frontend/src/lib/api.ts` keep `deleteDocument(id: string): Promise<void>` and `authorizedFetch`.
    Throw `await apiErrorFrom(res, 'Failed to delete document')` on non-2xx. Never parse a successful 204.
 3. In `DocumentDetail.tsx` use the existing confirmation and catch. On failure stay in place with
-   “Failed to delete document” in an error toast. Only success shows “Document deleted” and navigates to the origin.
+   "Failed to delete document" in an error toast. Only success shows "Document deleted" and navigates to the origin.
 4. In `Dashboard.tsx` keep `handleDelete(id: string)` and the five-second delay. Show `Deleting "{title}"`
-   with “Undo”. Give this toast a dismiss callback returned by `toast(...)` in `frontend/src/components/Toast.tsx`
-   and remove it when the request starts. Guard late clicks. Undo before dispatch cancels the write and restores the row once.
-   Keep other toast lifetimes and bulk actions unchanged. Update the old toast assertion in the Documents verification journey
-   and any matching browser tests. Wait for the loaded Delete document button before capturing the detail page.
-5. Catch delayed failures. Show the same error, reconcile the list from the server and keep a missing 404 row absent.
-   On network failure restore only the affected item if still missing, then revalidate. Preserve newer data and other pending deletes.
-   Check the initiating account and original cache entry before sending a delayed request or applying results.
-   Never repopulate a cleared cache. On success refresh documents, overview, warranties and relevant detail/search data.
+   with "Undo". `toast(...)` in `frontend/src/components/Toast.tsx` returns a dismiss function. Call it when the request
+   starts and ignore later clicks on Undo. Undo before that cancels the request and restores the row once.
+   Keep other toast lifetimes and bulk delete unchanged. Update the old toast assertion in the Documents verification
+   journey and any matching browser tests.
+5. Catch every failed delayed request and show "Failed to delete document" as an error toast.
+   - 404: the row stays out of the list, because the server no longer has it. Refresh the list.
+   - Any other failure: take the id out of `pendingDeletes`, put back the newest copy once if it is missing, then refresh.
+     This closes the first finding, where a refused delete stayed hidden while Documents was open.
+   - Keep newer data for other rows and other pending deletes.
+   - Check the account that started the delete before sending the request or applying its result.
+     Never fill a cache that logout has cleared.
+   - On success refresh documents, overview, warranties and any cached detail or search data for that document.
+     A delete that finishes after leaving Documents does the same.
+6. Leaving Documents must not cancel a list refresh that is still running. Stop reading `signal` in the `['documents']`
+   request, and keep a cancelled, older response from replacing the newest copy kept for Undo. Test it by leaving right
+   after a bulk delete and returning within 30 seconds with a new upload on the server.
+
+Anything else found in these files is reported to the architect, not fixed here.
 
 ## Verification and release
 
-Run backend Ruff and pytest with coverage on a disposable database. Run frontend typecheck, lint, Vitest, build,
-the Documents journey and Playwright. Prove normal deletion, cancellation, Undo, stale 404 and a failed request
-at both sizes in both themes. Use synthetic data and verify the resulting server state. List every capture and any
-required motion clips and frame strips in the proof table. Update `specs/Repo_Current_State.md` with verified results.
-Obtain fresh design and code reviews, present both in full, then apply only owner-approved fixes. Follow the normal merge gates.
+Run backend Ruff and pytest with coverage on a disposable database. Run frontend type check, lint, Vitest, build,
+all `verify-docvault` journeys and the full Playwright suite on the keyless stack.
+
+Prove each result against the server as well as the page, with synthetic data:
+
+| State | Sizes |
+| --- | --- |
+| List: `Deleting "{title}"` with Undo, restored after Undo, refused (500) with the row back, already gone (404) | 1366×768 in dark and light |
+| Detail: confirmation, refused delete staying on the page, success back on Documents | 1366×768 in dark and light |
+| List: refused delete with its toast, and detail: refused delete | 390×844, 820×1180 and 1920×1080 in dark |
+
+Wait for the loaded Delete document button before capturing the detail page. Use a long title in one toast capture.
+No new motion is expected. If the toast's removal adds any, record it. List every capture in the proof table.
+Update `specs/Repo_Current_State.md` with verified results, covering both commits.
+Obtain fresh code and design reviews, show both in full, then apply only owner-approved fixes. Follow the normal merge rule.
