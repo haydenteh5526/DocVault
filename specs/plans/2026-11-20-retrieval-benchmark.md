@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task by task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** approved by the owner on 20 November 2026, with decisions B1 to B5 and D6 to D10 as written. PR 1 merged as `e99f23c` (PR #36). Task 6 ran on 20–21 November on `feature/retrieval-benchmark-results` (`a4003f3`; record in `evaluation/results/2026-11-20/retrieval/RUN.md`). **Revision 1 (10 December, owner-approved):** a friendlier answer style written before rating, the answers asked again, one rater, declines marked automatically, and a rating page; see "Revision 1" below, which governs where it and the text after it differ.
+**Status:** approved by the owner on 20 November 2026, with decisions B1 to B5 and D6 to D10 as written. PR 1 merged as `e99f23c` (PR #36). Task 6 ran on 20–21 November on `feature/retrieval-benchmark-results` (`a4003f3`; record in `evaluation/results/2026-11-20/retrieval/RUN.md`). **Revision 1 (10 December, owner-approved):** a friendlier answer style written before rating, the answers asked again, one rater, declines marked automatically, and a rating page; see "Revision 1" below, which governs where it and the text after it differ. **Revision 2 (12 December, requested by the owner):** two language models rate the answers and the owner settles their disagreements; see "Revision 2" below, which replaces R1-c.
 
 **Issue:** [#33](https://github.com/haydenteh5526/DocVault/issues/33), opened on 20 November 2026 with the acceptance checks at the end of this plan.
 
@@ -20,6 +20,20 @@ This is the lecturer's priority (memory `lecturer-feedback-2026-11`) and researc
   - `build_retrieval_corpus.py` renders synthetic text documents into page images and seeded poor scans
   - `eval_retrieval.py` ingests them through the real OCR, chunking and embedding code into a disposable database, runs the frozen questions, calibrates the floor on one third, and reports on the other two thirds
 - **PR 1** holds the code, the corpus and the frozen protocol. **PR 2** holds the measured results, the calibrated floor and the documents.
+
+## Revision 2 (12 December): two model raters, the owner settles disagreements
+
+The owner decided this on 12 December 2026, before any rating existed. It replaces R1-c. The questions, answers, split, floor, metrics and rating guide do not change, and neither does R1-d.
+
+**R2-a. Raters.** Rater 1 is GPT-6.3 Astra (OpenAI) at high effort. Rater 2 is Claude Opus 5.5 (Anthropic) at medium effort. Neither company made a writer: the writers are `qwen3:8b` and `gemini-3.5-flash-lite`, so no Gemini model rates.
+
+**R2-b. What each rater sees.** The 31 answers that R1-d does not mark, in the sheet's order: the question, the expected answer, the answer, its sources, the full text of each cited document, and the rating guide word for word. Each rates alone in a fresh session. Neither sees the writer, `rating_key.csv`, the other's ratings or any result.
+
+**R2-c. The final ratings.** Where both raters give the same three marks, that is the final rating. Where any of the three differs, the owner decides from the same material, without being told which rater or writer gave what. Both raters' files are kept as they were returned. One pass each; a rater is asked again only if its output is incomplete or not in the required form, and `RUN.md` records it.
+
+**R2-d. Reporting.** `SUMMARY.md` says the raters were language models, names them, and gives Cohen's kappa on the four-way rating and the number of items the owner settled. Agreement covers the 31 rated items only, because the automatic marks would inflate it. The paper must describe the ratings the same way and never as the owner's or a person's.
+
+**Limit.** Two models can share a blind spot, and agreement between them is not agreement with a person.
 
 ## Revision 1 (10 December): friendlier answers before rating, one rater, a rating page
 
