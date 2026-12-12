@@ -61,10 +61,22 @@ export default function Dashboard() {
   const [confirm, confirmDialog] = useConfirm()
   const [deleting, setDeleting] = useState(false)
   const queryClient = useQueryClient()
+  // Keep the latest copy for Undo. A null entry blocks late responses after deletion succeeds.
+  const pendingDeletes = useRef(new Map<string, Document | null>())
 
   const docsQuery = useQuery({
     queryKey: ['documents'],
-    queryFn: async () => (await getDocuments()).documents,
+    queryFn: async ({ signal }) => {
+      const { documents } = await getDocuments()
+      // Check after the request, since a poll can start before the row is removed.
+      const pending = pendingDeletes.current
+      if (signal.aborted || !pending.size) return documents
+      return documents.filter(doc => {
+        if (!pending.has(doc.id)) return true
+        if (pending.get(doc.id)) pending.set(doc.id, doc)
+        return false
+      })
+    },
     // Poll every 3s while any document is still processing, otherwise stop.
     refetchInterval: (query) =>
       query.state.data?.some(
@@ -151,21 +163,32 @@ export default function Dashboard() {
 
   async function handleDelete(id: string) {
     const doc = allDocs.find(d => d.id === id)
-    // Optimistically remove from UI
+    if (!doc) return
+    const pending = pendingDeletes.current
+    pending.set(id, doc)
     setDocs(docs => docs.filter(d => d.id !== id))
     setSelected(prev => { const n = new Set(prev); n.delete(id); return n })
-    // Delay actual deletion — allow undo
-    let cancelled = false
     const timer = setTimeout(async () => {
-      if (!cancelled) {
+      try {
         await deleteDocument(id)
-        void refreshWarranties()
-        void refreshOverview()
+      } catch (error) {
+        pending.delete(id)
+        throw error
       }
+      pending.set(id, null)
+      void refreshWarranties()
+      void refreshOverview()
     }, 5000)
-    toast(`"${doc?.title || 'Document'}" deleted`, 'info', {
+    toast(`"${doc.title || 'Document'}" deleted`, 'info', {
       label: 'Undo',
-      onClick: () => { cancelled = true; clearTimeout(timer); if (doc) setDocs(docs => [...docs, doc]); void refreshOverview() },
+      onClick: () => {
+        clearTimeout(timer)
+        const latest = pending.get(id)
+        if (latest === null) return
+        pending.delete(id)
+        setDocs(docs => docs.some(d => d.id === id) ? docs : [...docs, latest ?? doc])
+        void refreshOverview()
+      },
     })
   }
 

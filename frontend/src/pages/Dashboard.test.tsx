@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import '@testing-library/jest-dom/vitest'
-import { fireEvent, render, screen, cleanup, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, cleanup, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -436,6 +436,101 @@ describe('deleting selected documents', () => {
     expect(await screen.findByText('Could not delete the documents. Try again.')).toBeVisible()
     expect(screen.getAllByRole('checkbox', { checked: true })).toHaveLength(2)
     expect(screen.getByText('2 selected')).toBeVisible()
+  })
+})
+
+describe('row deletion during list refreshes', () => {
+  const bill = doc()
+  const receipt = doc({ id: 'd2', title: 'Kettle receipt' })
+  const advance = (ms = 10) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+  const rows = () => screen.queryAllByRole('checkbox').map(box => box.getAttribute('aria-label'))
+
+  beforeEach(() => { vi.useFakeTimers() })
+  afterEach(() => { vi.useRealTimers() })
+
+  async function openList(second = receipt) {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    vi.mocked(getDocuments).mockResolvedValue({ documents: [bill, second], total: 2 })
+    clientRender(client)
+    await advance()
+    async function remove(row: Document) {
+      fireEvent.keyDown(screen.getByRole('button', { name: 'Actions for ' + row.title }), { key: 'Enter' })
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }))
+      await advance()
+    }
+    return { client, remove }
+  }
+
+  async function removeBillThenBulkDeleteReceipt() {
+    const { client, remove } = await openList()
+    await remove(bill)
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Kettle receipt' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete selected' }))
+    const updated = doc({ title: 'Updated bill' })
+    vi.mocked(getDocuments).mockResolvedValue({ documents: [updated], total: 1 })
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
+    await advance()
+    expect(bulkDeleteDocuments).toHaveBeenCalledWith([receipt.id])
+    expect(getDocuments).toHaveBeenCalledTimes(2)
+    expect(deleteDocument).not.toHaveBeenCalled()
+    return { client, updated }
+  }
+
+  it('keeps the bill hidden through bulk refresh and a response arriving after deletion', async () => {
+    const { client, updated } = await removeBillThenBulkDeleteReceipt()
+    expect.soft(rows()).toEqual([])
+    let respond!: () => void
+    vi.mocked(getDocuments).mockImplementationOnce(() => new Promise(resolve => {
+      respond = () => resolve({ documents: [updated], total: 1 })
+    }))
+    const late = client.invalidateQueries({ queryKey: ['documents'] })
+    await advance(5000)
+    expect(deleteDocument).toHaveBeenCalledWith(bill.id)
+    expect.soft(rows()).toEqual([])
+    respond()
+    await late
+    await advance()
+    expect(rows()).toEqual([])
+  })
+
+  it('restores exactly the refreshed bill on Undo after the bulk delete', async () => {
+    const { client, updated } = await removeBillThenBulkDeleteReceipt()
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    await advance(5000)
+    expect(rows()).toEqual(['Select Updated bill'])
+    expect(client.getQueryData(['documents'])).toEqual([updated])
+    expect(deleteDocument).not.toHaveBeenCalled()
+  })
+
+  it('keeps a bill out of a poll started before its row was deleted', async () => {
+    const { remove } = await openList(doc({ ...receipt, processing_status: 'processing' }))
+    let respond!: () => void
+    vi.mocked(getDocuments).mockImplementationOnce(() => new Promise(resolve => {
+      respond = () => resolve({ documents: [bill, receipt], total: 2 })
+    }))
+    await advance(3000)
+    expect(getDocuments).toHaveBeenCalledTimes(2)
+    await remove(bill)
+    respond()
+    await advance()
+    expect(rows()).toEqual(['Select Kettle receipt'])
+    expect(screen.queryByText('Reading the text')).toBeNull()
+    expect(deleteDocument).not.toHaveBeenCalled()
+  })
+
+  it('restores only the chosen row when two deletes are pending', async () => {
+    const { client, remove } = await openList()
+    await remove(bill)
+    await remove(receipt)
+    await client.invalidateQueries({ queryKey: ['documents'] })
+    await advance()
+    const toast = screen.getByText('"Kettle receipt" deleted').parentElement!
+    fireEvent.click(within(toast).getByRole('button', { name: 'Undo' }))
+    await advance()
+    expect(rows()).toEqual(['Select Kettle receipt'])
+    await advance(5000)
+    expect(deleteDocument).toHaveBeenCalledTimes(1)
+    expect(deleteDocument).toHaveBeenCalledWith(bill.id)
   })
 })
 
