@@ -1,0 +1,7 @@
+item_id,rating,citations_supported,unsupported_claims,notes
+R020,correct,yes,no,
+R072,wrong,yes,yes,
+R015,correct,yes,no,
+R018,correct,yes,no,
+R012,correct,yes,no,
+R055,correct,yes,no,

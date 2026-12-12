@@ -114,7 +114,7 @@ Answerable questions only for ranking. Documents are counted in the order their 
 - **Scopes.** Ranking metrics are reported for the 30 held-out answerable questions and, separately, for all 40 answerable questions. Everything that depends on the chosen floor is reported on held-out questions only.
 - **Profiles.** Every number is split by profile (`clean`, `poor`) where the profile applies, and the summary lists every question whose outcome differs between the two (a different RR for an answerable question, answered against declined for an unanswerable one).
 - **Answers,** per writer and for answerable and unanswerable questions separately, from rater 1: the shares of `correct`, `partial`, `wrong` and `safely_declined`; the grounded-citation rate (`citations_supported`); the unsupported-claim rate; and median and p95 latency by nearest rank (the smallest value at or above the percentile) over the questions where a writer was called. **A row that is invalid (`context truncated` or a writer failure) counts as `wrong` and as not grounded.**
-- **Agreement:** Cohen's kappa on the four-way rating over the second-rater sample, with the disagreements listed. Kappa is undefined, and reported as such, when both raters used one category throughout.
+- **Agreement:** Cohen's kappa on the four-way rating over the second-rater sample, with the disagreements listed. Kappa is undefined, and reported as such, when both raters used one category throughout. *Revision 1 (10 December 2026): the owner rates alone, so `summarise` reports agreement as "not measured: one rater".*
 
 ## The floor rule (B3)
 
@@ -146,6 +146,19 @@ Rating happens after both writers have answered and `answers` has written the sh
   - `citations_supported` (`yes` or `no`): every document the answer names is among its sources and says what the answer claims.
   - `unsupported_claims` (`yes` or `no`): any substantive claim not in the sources.
 
+**Revision 1 (10 December 2026, approved by the owner before any rating).** These change how the rating is done, not the guide. Each is a deviation in the run's `RUN.md`.
+
+- **One rater.** The owner rates all items. No classmate rates and `second_rater_sample.csv` is not used.
+- **Declines marked automatically.** An answer that is exactly Ask's reply `I couldn't find this in your documents.` is rated `safely_declined`, `citations_supported` `yes`, `unsupported_claims` `no`, note `auto: fixed decline reply`. That is the guide applied mechanically. Any other wording is rated by the owner. `summarise` refuses a rating noted as automatic that the rule would not give.
+- **The rating page.** Open [`rate.html`](rate.html) in a browser and pick `rating_sheet.csv`; it refuses any file named like `rating_key`. It shows one answer at a time with the question, the expected answer and the sources, groups the automatic items under "Marked automatically", keeps progress in that browser, and downloads `ratings_rater1.csv` with the columns above once every item is rated. It has no dependency and makes no network call.
+
+**Revision 2 (12 December 2026, requested by the owner before any rating).** This replaces Revision 1's single rater. The guide, the automatic marks and the metrics do not change.
+
+- **Two model raters.** Rater 1 is GPT-6.3 Astra at high effort and rater 2 is Claude Opus 5.5 at medium effort. Neither comes from a company that made a writer. Each rates the 31 answers that are not marked automatically, alone and in a fresh session, from the question, the expected answer, the answer, its sources, the full text of the cited documents and the guide above. Neither sees the writer, the key or the other's ratings.
+- **Final ratings.** `ratings_final.csv` holds the rating both gave when all three marks match. The owner decides every other item, blind to rater and writer. `ratings_rater1.csv` and `ratings_rater2.csv` stay as returned, with the automatic marks added.
+- **The owner's check.** The owner also rates six agreed answers, drawn with seed 20261212 and mixed unmarked among the disagreements. The owner's marks are final. If two or more of the six differ from the raters', the owner rates every remaining agreed answer. This rule was added after rater 2 had returned its marks and before rater 1 had rated.
+- **Reporting.** `summarise` scores `ratings_final.csv`, reports Cohen's kappa over the 31 rated items only, and says the raters were language models.
+
 ## Limits
 
-Synthetic documents, one machine, 60 questions (30 held out and answerable), one rater plus a 30% sample, one run per writer. Poor scans are simulated and cover ten documents. Results say nothing about real households' documents, other models, other prompts or other hardware. The corpus images are rendered in a single font, so OCR results are better than handwriting or phone photos would give.
+Synthetic documents, one machine, 60 questions (30 held out and answerable), two language models as raters, with the owner settling their disagreements (Revision 2; models can share a blind spot, and their agreement is not agreement with a person), one run per writer. The final answer wording was chosen after looking at replies to three held-out questions and a fourth close to one, so the answer results are not a clean held-out test (RUN.md, section 4). Poor scans are simulated and cover ten documents. Results say nothing about real households' documents, other models, other prompts or other hardware. The corpus images are rendered in a single font, so OCR results are better than handwriting or phone photos would give.

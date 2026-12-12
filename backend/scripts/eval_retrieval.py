@@ -8,6 +8,7 @@ evaluation/retrieval/README.md; nothing here is tuned after results are seen.
     python scripts/eval_retrieval.py retrieve --profile clean|poor --output DIR
     python scripts/eval_retrieval.py calibrate --output DIR
     python scripts/eval_retrieval.py answers  --writer ollama|groq|gemini --floor F --output DIR
+    python scripts/eval_retrieval.py finalise --output DIR
     python scripts/eval_retrieval.py summarise --output DIR
 
 Every command that touches the database refuses to run unless ALLOW_EVAL_SEED=true, which only the
@@ -39,6 +40,14 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SEED = 20261120
 MODES = ("keyword", "semantic", "hybrid", "hybrid_strict")
 RATINGS = ("correct", "partial", "wrong", "safely_declined")
+RATING_COLUMNS = ["item_id", "rating", "citations_supported", "unsupported_claims", "notes"]
+AUTO_NOTE = "auto: fixed decline reply"  # Revision 1, R1-d
+ONE_RATER = "not measured: one rater"  # Revision 1, R1-c
+MARKS = ("rating", "citations_supported", "unsupported_claims")
+MODEL_RATERS = ("GPT-6.3 Astra (high effort)", "Claude Opus 5.5 (medium effort)")  # Revision 2, R2-a
+OWNER_CHECK_SEED = 20261212  # Revision 2, R2-e: the owner rates six agreed items drawn with this seed
+OWNER_CHECK_SIZE = 6
+OWNER_CHECK_LIMIT = 2  # ... and with this many differences, every agreed item
 CANDIDATE_DEPTH = 20
 PASSAGE_LIMIT = 5
 OCR_HIT_RATIO = 0.8
@@ -305,6 +314,92 @@ def check_ratings(ratings: list[dict]) -> None:
         _flag(row.get("unsupported_claims", ""))
 
 
+def auto_rating(answer: str) -> dict | None:
+    """R1-d: Ask's fixed decline reply, and only that exact text, is rated safely_declined without the rater."""
+    from app.services.rag_service import NOT_FOUND_ANSWER
+
+    if answer != NOT_FOUND_ANSWER:
+        return None
+    return {"rating": "safely_declined", "citations_supported": "yes", "unsupported_claims": "no", "notes": AUTO_NOTE}
+
+
+def check_auto_marks(sheet: list[dict], ratings: list[dict]) -> None:
+    """Every rating noted as automatic must be exactly what R1-d gives for that item's answer."""
+    answer_of = {row["item_id"]: row["answer"] for row in sheet}
+    for row in ratings:
+        if row.get("notes", "").strip() != AUTO_NOTE:
+            continue
+        expected = auto_rating(answer_of.get(row["item_id"], ""))
+        actual = {name: row.get(name, "").strip() for name in ("rating", "citations_supported", "unsupported_claims", "notes")}
+        if expected != actual:
+            raise ValueError(f"{row['item_id']}: marked automatically, but R1-d does not give that rating for its answer")
+
+
+def owner_check_items(agreed: list[str]) -> list[str]:
+    """R2-e: the agreed items the owner must rate, drawn from the sorted ids with the frozen seed."""
+    return random.Random(OWNER_CHECK_SEED).sample(sorted(agreed), min(OWNER_CHECK_SIZE, len(agreed)))
+
+
+def _by_item(ratings: list[dict]) -> dict[str, dict]:
+    """Returned marks by item. A repeated item or a blank mark is refused, so neither can be scored by accident."""
+    check_ratings(ratings)
+    by_item: dict[str, dict] = {}
+    for row in ratings:
+        if row["item_id"] in by_item:
+            raise ValueError(f"{row['item_id']} is rated more than once in one file")
+        if any(row[mark] not in ("yes", "no") for mark in MARKS[1:]):
+            raise ValueError(f"{row['item_id']}: citations_supported and unsupported_claims must be yes or no")
+        by_item[row["item_id"]] = row
+    return by_item
+
+
+def final_ratings(
+    rater1: list[dict], rater2: list[dict], owner: list[dict], corrections: list[dict] | None = None,
+) -> tuple[list[dict], dict]:
+    """R2-c and R2-e: the marks both raters gave, and the owner's marks on every item the owner rated.
+
+    A correction the owner made after seeing the raters' marks sets the final mark. The check still counts
+    the owner's blind mark, so a correction never turns a difference into a match.
+    """
+    first, second, owned, corrected = (_by_item(ratings) for ratings in (rater1, rater2, owner, corrections or []))
+    unrated = sorted(corrected.keys() - owned.keys())
+    if unrated:
+        raise ValueError(f"corrected, but the owner never rated: {', '.join(unrated)}")
+    unmatched = sorted((first.keys() ^ second.keys()) | (owned.keys() - first.keys()))
+    if unmatched:
+        raise ValueError(f"not rated by both raters: {', '.join(unmatched)}")
+
+    agreed = [item for item in first if all(first[item][mark] == second[item][mark] for mark in MARKS)]
+    unsettled = sorted(first.keys() - set(agreed) - owned.keys())
+    if unsettled:
+        raise ValueError(f"the raters differ and the owner has not decided: {', '.join(unsettled)}")
+
+    undrawn = sorted(set(owner_check_items(agreed)) - owned.keys())
+    if undrawn:
+        raise ValueError(f"the owner has not rated these drawn items: {', '.join(undrawn)}")
+
+    checked = [item for item in agreed if item in owned]
+    differences = [
+        {"item_id": item, "mark": mark, "raters": first[item][mark], "owner": owned[item][mark]}
+        for item in checked for mark in MARKS if first[item][mark] != owned[item][mark]
+    ]
+    differing = {d["item_id"] for d in differences}
+    unchecked = sorted(set(agreed) - owned.keys())
+    if len(differing) >= OWNER_CHECK_LIMIT and unchecked:
+        raise ValueError(f"the owner differs on {len(differing)} agreed items and must rate the rest: {', '.join(unchecked)}")
+
+    final = []
+    for item, row in first.items():
+        source, note = (owned[item], "owner") if item in owned else (row, "both raters")
+        if item in corrected:
+            source, note = corrected[item], "owner, corrected after seeing the raters' marks"
+        final.append({"item_id": item, **{mark: source[mark] for mark in MARKS}, "notes": note})
+    return final, {
+        "settled": len(first) - len(agreed), "checked": len(checked), "matched": len(checked) - len(differing),
+        "corrected": sorted(corrected), "differences": differences,
+    }
+
+
 def _sources_text(sources: list[dict]) -> str:
     if not sources:
         return "none"
@@ -360,7 +455,7 @@ def _subset_summary(rows: list[dict]) -> dict:
 
 
 def summarise_answers(answers: list[dict], key: list[dict], ratings: list[dict], questions: list[dict]) -> dict:
-    """Rater 1's results per writer. An invalid row (truncated or failed) counts as a failure."""
+    """The results per writer. An invalid row (truncated or failed) counts as a failure."""
     check_ratings(ratings)
     category = {q["id"]: q["category"] for q in questions}
     writer_of = {row["item_id"]: row for row in key}
@@ -683,24 +778,61 @@ def _sha1(text: str) -> str:
     return hashlib.sha1(text.encode("utf-8")).hexdigest()  # noqa: S324 - an identifier, not security
 
 
-async def run_answers(writer: str, floor: float, questions: list[dict], output: Path, email_for=_email) -> list[dict]:
-    """Ask's own path for every held-out question on the clean profile, with the chosen writer."""
+def _rating_started(output: Path) -> bool:
+    """Revision 2's raters return their files to raters/ before finalise writes ratings_rater1.csv."""
+    return (output / "ratings_rater1.csv").exists() or any((output / "raters").glob("*-returned.csv"))
+
+
+def _write_answer_rows(output: Path, writer: str, rows: list[dict]) -> None:
+    output.mkdir(parents=True, exist_ok=True)
+    with (output / f"answers_{writer}.jsonl").open("w", encoding="utf-8", newline="\n") as handle:
+        for row in rows:
+            handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+
+async def run_answers(
+    writer: str, floor: float, questions: list[dict], output: Path, email_for=_email, pace_seconds: float = 0.0,
+    resume: bool = False,
+) -> list[dict]:
+    """Ask's own path for every held-out question on the clean profile, with the chosen writer.
+
+    `pace_seconds` waits between writer calls, outside the timed section, for a hosted writer's rate limit.
+    Each row is saved as soon as it is done. A daily-quota error stops the run at once with the finished rows
+    kept. With `resume`, rows that are valid, or were declined at the floor, are kept as they are and only the
+    missing and invalid ones are asked again.
+    """
     require_seed_flag()
     check_floor(output, floor)
-    if (output / "ratings_rater1.csv").exists():
+    if _rating_started(output):
         raise RuntimeError("Rating has started; answers are frozen. See RUN.md for a deviation.")
+    held_out = [q for q in questions if q["split"] == "test"]
+    existing: dict[str, dict] = {}
+    if resume:
+        path = output / f"answers_{writer}.jsonl"
+        if not path.exists():
+            raise RuntimeError(f"{path} does not exist; there is nothing to resume")
+        existing = {row["question_id"]: row for row in (json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x.strip())}
     from app.dependencies import async_session
     from app.services import rag_service
     from app.services.retrieval import retrieve
 
-    records = []
+    done: dict[str, dict] = dict(existing)  # question id -> row; rows still to be redone stay until replaced
+
+    def save() -> None:
+        _write_answer_rows(output, writer, [done[q["id"]] for q in held_out if q["id"] in done])
+
+    calls = 0
     async with async_session() as db:
         user_id = await _user_id(db, "clean", create=False, email_for=email_for)
         codes = await _document_codes(db, user_id)
-        for q in (q for q in questions if q["split"] == "test"):
+        for q in held_out:
+            kept = existing.get(q["id"])
+            if kept is not None and not (kept["answered"] and kept["invalid_reason"]):
+                continue
             result = await retrieve(db, user_id, q["question"], mode="hybrid", floor=floor)
             record = {"question_id": q["id"], "writer": writer, "answered": False, "sources": [],
                       "latency_ms": 0, "prompt_tokens": None, "invalid_reason": None, "model": None}
+            quota_error = None
             if result.outcome == "no_documents":
                 record["answer"] = "I don't have any documents to answer from."
             elif result.outcome == "not_found":
@@ -708,6 +840,9 @@ async def run_answers(writer: str, floor: float, questions: list[dict], output: 
             else:
                 top = [rag_service._passage_dict(p) for p in result.passages]
                 context = await rag_service.build_context(db, top)
+                if pace_seconds and calls:
+                    await asyncio.sleep(pace_seconds)
+                calls += 1
                 answer = await asyncio.to_thread(rag_service.generate_answer, q["question"], context, None, top, writer)
                 record.update(
                     answer=answer.text, answered=True, latency_ms=answer.latency_ms, prompt_tokens=answer.prompt_tokens,
@@ -718,11 +853,18 @@ async def run_answers(writer: str, floor: float, questions: list[dict], output: 
                         for p in result.passages
                     ],
                 )
-            records.append(record)
-    output.mkdir(parents=True, exist_ok=True)
-    with (output / f"answers_{writer}.jsonl").open("w", encoding="utf-8", newline="\n") as handle:
-        for record in records:
-            handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+                if "PerDay" in (answer.error_detail or ""):
+                    quota_error = answer.error_detail
+            if quota_error:
+                save()
+                finished = sum(1 for qid, row in done.items() if not (row["answered"] and row["invalid_reason"]))
+                raise RuntimeError(
+                    f"Daily quota exhausted at {q['id']} after {finished} finished rows (the failed row was not kept). "
+                    "The finished rows are saved; run again with --resume after the quota resets."
+                )
+            done[q["id"]] = record
+            save()
+    records = [done[q["id"]] for q in held_out]
     write_rating_files(output, questions)
     return records
 
@@ -735,8 +877,8 @@ def load_answers(output: Path) -> list[dict]:
 
 
 def write_rating_files(output: Path, questions: list[dict]) -> None:
-    if (output / "ratings_rater1.csv").exists():
-        print("ratings_rater1.csv exists; the rating sheet and key are left as they are.")
+    if _rating_started(output):
+        print("Rating has started; the rating sheet and key are left as they are.")
         return
     sheet, key, sample = build_rating_files(load_answers(output), questions)
     _write_csv(output / "rating_sheet.csv", ["item_id", "question", "expected_answer", "answer", "sources"], sheet)
@@ -751,13 +893,39 @@ def _read_csv(path: Path) -> list[dict]:
         return list(csv.DictReader(handle))
 
 
+def _returned(output: Path) -> tuple[list[dict], list[dict], list[dict], list[dict]]:
+    rater1, rater2, owner = (_read_csv(output / "raters" / f"{name}-returned.csv") for name in ("rater1", "rater2", "owner"))
+    corrections = output / "raters" / "owner-corrections.csv"
+    return rater1, rater2, owner, _read_csv(corrections) if corrections.exists() else []
+
+
+def finalise(output: Path) -> dict:
+    """Revision 2: add the automatic marks to each rater's returned file and write the final ratings."""
+    sheet = _read_csv(output / "rating_sheet.csv")
+    automatic = {row["item_id"]: {"item_id": row["item_id"], **mark} for row in sheet if (mark := auto_rating(row["answer"]))}
+    rater1, rater2, owner, corrections = _returned(output)
+    misplaced = sorted({row["item_id"] for row in sheet} - automatic.keys() ^ {row["item_id"] for row in rater1})
+    if misplaced:
+        raise ValueError(f"the raters must rate exactly the items that are not automatic: {', '.join(misplaced)}")
+    final, check = final_ratings(rater1, rater2, owner, corrections)
+    for name, ratings in (("rater1", rater1), ("rater2", rater2), ("final", final)):
+        rated = automatic | {row["item_id"]: row for row in ratings}
+        _write_csv(output / f"ratings_{name}.csv", RATING_COLUMNS, [rated[row["item_id"]] for row in sheet])
+    return check
+
+
 def summarise(output: Path, questions: list[dict]) -> dict:
+    from app.services.retrieval import SIMILARITY_FLOOR
+
     calibration = json.loads((output / "calibration.json").read_text(encoding="utf-8"))
     floor = calibration.get("chosen_floor")
     if floor is None:
         raise RuntimeError("Calibration chose no floor (see D8); there is nothing to summarise yet")
     rows = load_rows(output / "retrieval_rows.csv")
-    summary: dict = {"calibration": calibration, "retrieval": summarise_retrieval(rows, questions, floor)}
+    summary: dict = {"calibration": calibration, "retrieval": summarise_retrieval(rows, questions, floor),
+                     "app_floor": SIMILARITY_FLOOR}
+    if (output / "limits.md").exists():  # what a reader must know about this run, written by hand
+        summary["limits"] = (output / "limits.md").read_text(encoding="utf-8").strip()
 
     ingest_rows = _read_csv(output / "ingest.csv") if (output / "ingest.csv").exists() else []
     summary["ocr"] = {}
@@ -767,13 +935,25 @@ def summarise(output: Path, questions: list[dict]) -> dict:
             "documents": len(values), "median_wer": statistics.median(values), "max_wer": values[-1], "min_wer": values[0],
         }
 
-    if (output / "ratings_rater1.csv").exists():
+    final = (output / "ratings_final.csv").exists()
+    if final or (output / "ratings_rater1.csv").exists():
         key = _read_csv(output / "rating_key.csv")
-        ratings = _read_csv(output / "ratings_rater1.csv")
+        ratings = _read_csv(output / ("ratings_final.csv" if final else "ratings_rater1.csv"))
+        check_auto_marks(_read_csv(output / "rating_sheet.csv"), ratings)
         summary["answers"] = summarise_answers(load_answers(output), key, ratings, questions)
-        if (output / "ratings_rater2.csv").exists():
-            sample = [r["item_id"] for r in _read_csv(output / "second_rater_sample.csv")]
-            summary["agreement"] = agreement(ratings, _read_csv(output / "ratings_rater2.csv"), sample)
+    if final:
+        rater1, rater2, owner, corrections = _returned(output)
+        expected, check = final_ratings(rater1, rater2, owner, corrections)
+        scored = {row["item_id"]: row for row in ratings if row["notes"] != AUTO_NOTE}
+        wrong = sorted({row["item_id"] for row in expected if scored.get(row["item_id"]) != row} | (scored.keys() - {row["item_id"] for row in expected}))
+        if wrong:
+            raise ValueError(f"ratings_final.csv does not follow from the returned files: {', '.join(wrong)}")
+        # Over the items the raters rated: the automatic marks would inflate agreement (R2-d).
+        summary["agreement"] = agreement(rater1, rater2, [row["item_id"] for row in rater1])
+        summary["raters"] = list(MODEL_RATERS)
+        summary["owner_check"] = check
+    elif "answers" in summary:
+        summary["agreement"] = {"measured": False, "note": ONE_RATER}
     return summary
 
 
@@ -785,6 +965,8 @@ def render_markdown(summary: dict) -> str:
     retrieval = summary["retrieval"]
     lines = ["# Retrieval and answer results", "", f"Chosen floor: {retrieval['chosen_floor']:.2f} "
              f"(mode {summary['calibration'].get('mode', 'hybrid')}, calibration split, rule B3).", ""]
+    if summary["app_floor"] != retrieval["chosen_floor"]:
+        lines += [f"The app does not use this floor. Ask's floor is {summary['app_floor']:.2f}, and answers at that floor were not measured here.", ""]
     profiles = [p for p in ("clean", "poor") if p in retrieval]
     for profile in profiles:
         for scope, title in (("held_out", "held-out answerable questions"), ("all_answerable", "all answerable questions")):
@@ -812,8 +994,28 @@ def render_markdown(summary: dict) -> str:
         lines += ["## Questions whose outcome differs between clean and poor scans", "", "| Question | Mode | Clean | Poor |", "| --- | --- | --- | --- |"]
         lines += [f"| {d['question_id']} | {d['mode']} | {d['clean']} | {d['poor']} |" for d in retrieval["differences"]]
         lines.append("")
+    if "raters" in summary:
+        a, check = summary["agreement"], summary["owner_check"]
+        kappa = "undefined" if a["kappa"] is None else f"{a['kappa']:.2f}"
+        lines += [
+            "## How the answers were rated", "",
+            f"Both raters were language models: {' and '.join(summary['raters'])}. Each rated the same {a['n']} answers alone, without "
+            "seeing the writer or the other's marks. Answers that are exactly Ask's fixed decline were marked automatically.", "",
+            f"Cohen's kappa on the four-way rating is {kappa} over those {a['n']} answers. "
+            + (f"The raters' marks differed on {check['settled']}, which the owner settled." if check["settled"]
+               else "All three marks matched on every one, so there was nothing for the owner to settle."), "",
+            f"The owner's marks matched the raters' on {check['matched']} of {check['checked']} agreed answers drawn in advance by a fixed seed. "
+            "The owner's marks are final where they differ. This is a spot check, and too few to estimate a rate."
+            + ("" if check["settled"] else " With no disagreements to mix in, the owner knew the raters agreed on these answers, but not what they gave."), "",
+        ]
+        lines += [f"- {d['item_id']}, {d['mark'].replace('_', ' ')}: raters {d['raters']}, owner {d['owner']}" for d in check["differences"]]
+        if check["corrected"]:
+            lines += ["", f"After seeing the raters' marks, the owner corrected {', '.join(check['corrected'])}. The correction is the final "
+                      "mark, and the count above keeps the owner's earlier one."]
+        lines += ["", "Agreement between two models is not agreement with a person, and they can share a blind spot.", ""]
+    scored_by = "final ratings" if "raters" in summary else "rater 1"
     for writer, entry in summary.get("answers", {}).items():
-        lines += [f"## Answers from {writer} (rater 1)", "", "| Questions | n | Correct | Partial | Wrong | Safely declined | Grounded citations | Unsupported claims | Invalid |", "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+        lines += [f"## Answers from {writer} ({scored_by})", "", "| Questions | n | Correct | Partial | Wrong | Safely declined | Grounded citations | Unsupported claims | Invalid |", "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
         for subset in ("answerable", "unanswerable"):
             s = entry[subset]
             if s["n"]:
@@ -824,12 +1026,16 @@ def render_markdown(summary: dict) -> str:
             d = entry["d9"]
             lines.append(f"\nD9 bar: correct {_pct(d['correct_answerable'])} (needs 80%), unsupported {_pct(d['unsupported_answerable'])} (at most 10%), declined {_pct(d['declined_unanswerable'])} (needs 90%): **{'pass' if d['pass'] else 'fail'}**.")
         lines.append("")
-    if "agreement" in summary:
+    if summary.get("agreement", {}).get("measured") is False:
+        lines += [f"Agreement between raters: {summary['agreement']['note']}.", ""]
+    elif summary.get("agreement", {}).get("disagreements"):
         a = summary["agreement"]
         kappa = "undefined" if a["kappa"] is None else f"{a['kappa']:.3f}"
         lines += ["## Agreement between raters", "", f"{a['n']} items rated by both; Cohen's kappa {kappa}.", ""]
         lines += [f"- {d['item_id']}: rater 1 {d['rater1']}, rater 2 {d['rater2']}" for d in a["disagreements"]]
         lines.append("")
+    if "limits" in summary:
+        lines += ["## Limits", "", summary["limits"], ""]
     return "\n".join(lines) + "\n"
 
 
@@ -839,7 +1045,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--questions", type=Path, default=RETRIEVAL_DIR / "questions.json")
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("ingest", "retrieve", "calibrate", "answers", "summarise"):
+    for name in ("ingest", "retrieve", "calibrate", "answers", "finalise", "summarise"):
         command = sub.add_parser(name)
         command.add_argument("--output", type=Path, default=ROOT / "evaluation" / "results" / date.today().isoformat() / "retrieval")
         if name in ("ingest", "retrieve"):
@@ -851,6 +1057,14 @@ def main(argv: list[str] | None = None) -> int:
         if name == "answers":
             command.add_argument("--writer", choices=("ollama", "groq", "gemini"), required=True)
             command.add_argument("--floor", type=float, required=True)
+            command.add_argument(
+                "--resume", action="store_true",
+                help="keep valid and declined rows from an earlier run and ask only the missing and invalid ones",
+            )
+            command.add_argument(
+                "--pace-seconds", type=float, default=0.0,
+                help="wait this long between writer calls (a hosted writer's rate limit); default 0",
+            )
     args = parser.parse_args(argv)
     questions = load_questions(args.questions)
 
@@ -864,9 +1078,12 @@ def main(argv: list[str] | None = None) -> int:
     elif args.command == "calibrate":
         return calibrate(load_rows(args.output / "retrieval_rows.csv"), questions, args.output)
     elif args.command == "answers":
-        records = asyncio.run(run_answers(args.writer, args.floor, questions, args.output))
+        records = asyncio.run(run_answers(args.writer, args.floor, questions, args.output, pace_seconds=args.pace_seconds, resume=args.resume))
         invalid = sum(1 for r in records if r["invalid_reason"])
         print(f"Wrote {len(records)} answers from {args.writer} ({invalid} invalid).")
+    elif args.command == "finalise":
+        check = finalise(args.output)
+        print(f"Wrote ratings_final.csv; the owner settled {check['settled']} and matched {check['matched']} of {check['checked']} checked.")
     else:
         summary = summarise(args.output, questions)
         (args.output / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8", newline="\n")

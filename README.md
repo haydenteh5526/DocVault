@@ -74,7 +74,7 @@ When no queue is available, the API runs OCR and embedding itself. Account email
 1. **Capture.** `POST /api/v1/documents` stores the original file in S3-compatible storage and queues a processing job in Redis. If the queue is unavailable, the API processes the file within the request.
 2. **Read.** The ARQ worker extracts the text with Tesseract OCR. It splits the text into passages of about 500 characters, with a 50-character overlap.
 3. **Remember.** Each passage is stored once in PostgreSQL, with its text and a `nomic-embed-text` vector (pgvector). Keyword search uses PostgreSQL full-text matching on the text when a question is asked.
-4. **Answer.** A question is embedded with the same model. The keyword and vector rankings are fused with reciprocal rank fusion (k = 60). Without a language model key, the reply lists each passage with its document and, where it can be located, the OCR lines it covers. A question asked across all documents gets "I couldn't find this in your documents" when no passage reaches a similarity of 0.55 (provisional) and no keyword search matches.
+4. **Answer.** A question is embedded with the same model. The keyword and vector rankings are fused with reciprocal rank fusion (k = 60). Without a language model key, the reply lists each passage with its document and, where it can be located, the OCR lines it covers. A question asked across all documents gets "I couldn't find this in your documents" when no passage reaches a similarity of 0.55 and no keyword search matches.
 5. **Act.** In a chat, a keyword router picks one action from a fixed list by default. Splits and reminder proposals use only values the owner has confirmed; bill facts that are not yet confirmed are shown labelled as unconfirmed. The server works out splits in whole cents. A reminder is saved only when the owner approves the exact proposal; approving twice saves it once.
 
 **Design decisions:**
@@ -88,7 +88,8 @@ When no queue is available, the API runs OCR and embedding itself. Account email
 **Known limitations:**
 
 - OCR on a poor scan can give wrong text, so splits and reminders use only values the owner has confirmed.
-- Retrieval can rank the wrong document first, and the 0.55 cut-off is not yet calibrated. A retrieval benchmark is planned to calibrate it.
+- Retrieval can rank the wrong document first, and the 0.55 cut-off does not stop questions your documents cannot answer: in the retrieval benchmark it let passages through for all 10 such held-out questions, so declining is left to the answer model. The [benchmark](evaluation/results/2026-11-20/retrieval/SUMMARY.md) chose 0.68 on its calibration questions, but that declined 12 of 30 answerable held-out questions, so the app keeps 0.55.
+- In that benchmark, at 0.68, neither a local model (`qwen3:8b`, 13 of 30 correct) nor a hosted one (`gemini-3.5-flash-lite`, 10 of 30) reached the 80% bar set for a recommended answer model. Some of those questions were seen while the answer wording was chosen, and answers at 0.55 have not been measured.
 - No language model writes answers unless a Groq or Gemini key is set. Without one, the reply shows the matching passages.
 - The stack runs on a single machine and has not been load-tested.
 

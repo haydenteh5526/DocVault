@@ -400,6 +400,293 @@ def test_summary_reports_agreement_and_lists_disagreements():
     assert agreement["disagreements"] == [{"item_id": rater2[0]["item_id"], "rater1": "correct", "rater2": "wrong"}]
 
 
+# --- Revision 1: one rater, declines marked automatically -----------------------------------------
+
+def test_only_the_exact_decline_is_marked_automatically():
+    from app.services.rag_service import NOT_FOUND_ANSWER
+
+    assert ev.auto_rating(NOT_FOUND_ANSWER) == {
+        "rating": "safely_declined", "citations_supported": "yes", "unsupported_claims": "no",
+        "notes": "auto: fixed decline reply",
+    }
+    for near_miss in (
+        NOT_FOUND_ANSWER + " ",
+        NOT_FOUND_ANSWER.rstrip("."),
+        NOT_FOUND_ANSWER.lower(),
+        NOT_FOUND_ANSWER + " Try uploading the bill.",
+        "I don't have information about that in your documents.",
+        "",
+    ):
+        assert ev.auto_rating(near_miss) is None, near_miss
+
+
+def _sheet_and_ratings():
+    from app.services.rag_service import NOT_FOUND_ANSWER
+
+    sheet = [
+        {"item_id": "R001", "question": "Q?", "expected_answer": "A", "answer": NOT_FOUND_ANSWER, "sources": "none"},
+        {"item_id": "R002", "question": "Q?", "expected_answer": "A", "answer": "It is **EUR 90.63**.", "sources": "Doc"},
+    ]
+    ratings = [
+        {"item_id": "R001", **ev.auto_rating(NOT_FOUND_ANSWER)},
+        {"item_id": "R002", "rating": "correct", "citations_supported": "yes", "unsupported_claims": "no", "notes": ""},
+    ]
+    return sheet, ratings
+
+
+def test_auto_marks_must_match_the_rule_exactly():
+    sheet, ratings = _sheet_and_ratings()
+    ev.check_auto_marks(sheet, ratings)
+
+    # The owner may override an automatic mark: it then stops being one.
+    overridden = [dict(r) for r in ratings]
+    overridden[0].update(rating="wrong", notes="")
+    ev.check_auto_marks(sheet, overridden)
+
+    on_a_real_answer = [dict(r) for r in ratings]
+    on_a_real_answer[1].update(ev.auto_rating(sheet[0]["answer"]))
+    with pytest.raises(ValueError, match="R002"):
+        ev.check_auto_marks(sheet, on_a_real_answer)
+
+    changed_values = [dict(r) for r in ratings]
+    changed_values[0]["unsupported_claims"] = "yes"
+    with pytest.raises(ValueError, match="R001"):
+        ev.check_auto_marks(sheet, changed_values)
+
+
+def test_summarise_runs_with_one_rater(tmp_path):
+    import shutil
+
+    run1 = ROOT / "evaluation" / "results" / "2026-11-20" / "retrieval"
+    for name in ("calibration.json", "retrieval_rows.csv", "ingest.csv"):
+        shutil.copy(run1 / name, tmp_path / name)
+    questions = ev.load_questions()
+    answers = [
+        {"question_id": q["id"], "writer": "ollama", "answer": f"Answer {q['id']}", "answered": True, "sources": [],
+         "latency_ms": 900, "prompt_tokens": 300, "invalid_reason": None}
+        for q in questions if q["split"] == "test"
+    ]
+    (tmp_path / "answers_ollama.jsonl").write_text("".join(json.dumps(a) + "\n" for a in answers), encoding="utf-8")
+    ev.write_rating_files(tmp_path, questions)
+    key = ev._read_csv(tmp_path / "rating_key.csv")
+    ev._write_csv(tmp_path / "ratings_rater1.csv", ev.RATING_COLUMNS, _ratings(key, lambda row: "correct"))
+    assert not (tmp_path / "ratings_rater2.csv").exists()
+
+    summary = ev.summarise(tmp_path, questions)
+
+    assert summary["answers"]["ollama"]["answerable"]["n"] == 30
+    assert summary["agreement"] == {"measured": False, "note": "not measured: one rater"}
+    assert "Agreement between raters: not measured: one rater." in ev.render_markdown(summary)
+
+
+# --- Revision 2: two model raters, with the owner's marks final ------------------------------------
+
+def _mark(item_id, rating="correct", cited="yes", invented="no", notes=""):
+    return {"item_id": item_id, "rating": rating, "citations_supported": cited, "unsupported_claims": invented, "notes": notes}
+
+
+RATED = [_mark(f"R{i:03d}") for i in range(1, 11)]
+DRAWN = ev.owner_check_items([row["item_id"] for row in RATED])
+
+
+def _with(rows, *changes):
+    """The rows, with each changed mark in place of the one for its item."""
+    by_item = {row["item_id"]: row for row in changes}
+    return [by_item.get(row["item_id"], row) for row in rows]
+
+
+def _owner(*changes):
+    """The owner's marks on the six drawn items, all agreeing unless changed."""
+    return _with([_mark(item) for item in DRAWN], *changes)
+
+
+def test_the_owners_six_are_drawn_by_the_frozen_rule():
+    import random
+
+    items = [f"R{i:03d}" for i in range(31, 0, -1)]
+    assert ev.owner_check_items(items) == random.Random(20261212).sample(sorted(items), 6)
+    assert sorted(ev.owner_check_items(["R003", "R001"])) == ["R001", "R003"]  # fewer than six: all of them
+    # The committed draw (RUN.md, section 10), in any order.
+    returned = ROOT / "evaluation" / "results" / "2026-11-20" / "retrieval" / "raters"
+    rated = [row["item_id"] for row in ev._read_csv(returned / "rater1-returned.csv")]
+    assert set(ev.owner_check_items(rated)) == {"R020", "R072", "R015", "R018", "R012", "R055"}
+
+
+def test_final_ratings_keep_shared_marks_and_prefer_the_owner():
+    split, checked = "R099", DRAWN[0]
+    rater1, rater2 = RATED + [_mark(split)], RATED + [_mark(split, "partial")]
+
+    final, check = ev.final_ratings(rater1, rater2, _owner(_mark(checked, cited="no")) + [_mark(split, "wrong")])
+
+    marks = {row["item_id"]: row for row in final}
+    untouched = next(row["item_id"] for row in RATED if row["item_id"] not in DRAWN)
+    assert marks[untouched] == _mark(untouched, notes="both raters")
+    assert marks[split] == _mark(split, "wrong", notes="owner")
+    assert marks[checked] == _mark(checked, cited="no", notes="owner")
+    assert check == {"settled": 1, "checked": 6, "matched": 5, "corrected": [], "differences": [
+        {"item_id": checked, "mark": "citations_supported", "raters": "yes", "owner": "no"},
+    ]}
+
+
+def test_an_item_the_raters_mark_differently_needs_the_owner():
+    # The same four-way rating is not enough: any of the three marks may differ.
+    with pytest.raises(ValueError, match="R099"):
+        ev.final_ratings(RATED + [_mark("R099")], RATED + [_mark("R099", invented="yes")], _owner())
+
+
+def test_the_owner_must_rate_every_drawn_item():
+    with pytest.raises(ValueError, match="has not rated.*" + DRAWN[0]):
+        ev.final_ratings(RATED, RATED, _owner()[1:])
+    with pytest.raises(ValueError, match="has not rated"):
+        ev.final_ratings(RATED, RATED, [])
+
+
+def test_two_differences_in_the_owners_check_need_every_agreed_item():
+    one = _owner(_mark(DRAWN[0], "wrong", "no", "yes"))
+    assert ev.final_ratings(RATED, RATED, one)[1]["matched"] == 5
+
+    two = _with(one, _mark(DRAWN[1], "partial"))
+    rest = [row for row in RATED if row["item_id"] not in DRAWN]
+    with pytest.raises(ValueError, match=", ".join(row["item_id"] for row in rest)):
+        ev.final_ratings(RATED, RATED, two)
+    assert ev.final_ratings(RATED, RATED, two + rest)[1]["checked"] == 10
+
+
+def test_a_later_correction_changes_the_mark_but_not_the_blind_check():
+    item = DRAWN[0]
+    raters = _with(RATED, _mark(item, "wrong", "no", "yes"))
+    owner = _owner(_mark(item, "wrong", "yes", "yes"))
+
+    final, check = ev.final_ratings(raters, raters, owner, [_mark(item, "wrong", "no", "yes")])
+
+    assert next(r for r in final if r["item_id"] == item) == _mark(
+        item, "wrong", "no", "yes", notes="owner, corrected after seeing the raters' marks")
+    assert (check["checked"], check["matched"], check["corrected"]) == (6, 5, [item])
+    assert check["differences"] == [{"item_id": item, "mark": "citations_supported", "raters": "no", "owner": "yes"}]
+
+    never_rated = next(row["item_id"] for row in RATED if row["item_id"] not in DRAWN)
+    with pytest.raises(ValueError, match=never_rated):  # only an item the owner rated can be corrected
+        ev.final_ratings(raters, raters, owner, [_mark(never_rated, "wrong")])
+
+
+@pytest.mark.parametrize("who", ["rater1", "rater2", "owner", "corrections"])
+def test_a_returned_file_may_not_repeat_an_item_or_leave_a_mark_blank(who):
+    files = {"rater1": RATED, "rater2": RATED, "owner": _owner(), "corrections": [_mark(DRAWN[0])]}
+    assert ev.final_ratings(**files)[1]["checked"] == 6
+
+    with pytest.raises(ValueError, match="more than once"):
+        ev.final_ratings(**{**files, who: files[who] + [files[who][0]]})
+    for blank in ({"cited": ""}, {"invented": ""}):
+        item = files[who][0]["item_id"]
+        with pytest.raises(ValueError, match=item):
+            ev.final_ratings(**{**files, who: _with(files[who], _mark(item, **blank))})
+
+
+def test_raters_must_cover_the_same_items():
+    with pytest.raises(ValueError, match="R002"):
+        ev.final_ratings([_mark("R001"), _mark("R002")], [_mark("R001")], [])
+    with pytest.raises(ValueError, match="R009"):
+        ev.final_ratings([_mark("R001")], [_mark("R001")], [_mark("R009")])
+
+
+def _rated_run(tmp_path):
+    """A run with one automatic decline per unanswerable question and both raters' files as returned."""
+    import shutil
+
+    from app.services.rag_service import NOT_FOUND_ANSWER
+
+    run1 = ROOT / "evaluation" / "results" / "2026-11-20" / "retrieval"
+    for name in ("calibration.json", "retrieval_rows.csv", "ingest.csv"):
+        shutil.copy(run1 / name, tmp_path / name)
+    questions = ev.load_questions()
+    answers = [
+        {"question_id": q["id"], "writer": "ollama", "answered": True, "sources": [],
+         "answer": NOT_FOUND_ANSWER if q["category"] == "unanswerable" else f"Answer {q['id']}",
+         "latency_ms": 900, "prompt_tokens": 300, "invalid_reason": None}
+        for q in questions if q["split"] == "test"
+    ]
+    (tmp_path / "answers_ollama.jsonl").write_text("".join(json.dumps(a) + "\n" for a in answers), encoding="utf-8")
+    ev.write_rating_files(tmp_path, questions)
+    by_hand = [r["item_id"] for r in ev._read_csv(tmp_path / "rating_sheet.csv") if r["answer"] != NOT_FOUND_ANSWER]
+    (tmp_path / "raters").mkdir()
+    # A partial mark keeps chance agreement below 1, so kappa is defined.
+    marks = [_mark(by_hand[0], "partial")] + [_mark(item) for item in by_hand[1:]]
+    for name in ("rater1", "rater2"):
+        ev._write_csv(tmp_path / "raters" / f"{name}-returned.csv", ev.RATING_COLUMNS, marks)
+    drawn = ev.owner_check_items(by_hand)
+    changed = next(item for item in drawn if item != by_hand[0])
+    owner = [_mark(item, "wrong") if item == changed else next(m for m in marks if m["item_id"] == item) for item in drawn]
+    ev._write_csv(tmp_path / "raters" / "owner-returned.csv", ev.RATING_COLUMNS, owner)
+    return questions, by_hand
+
+
+def test_summary_scores_the_final_ratings_and_says_models_rated(tmp_path):
+    questions, by_hand = _rated_run(tmp_path)
+
+    ev.finalise(tmp_path)
+    summary = ev.summarise(tmp_path, questions)
+
+    assert len(by_hand) == 30
+    for name in ("ratings_rater1.csv", "ratings_rater2.csv", "ratings_final.csv"):
+        assert len(ev._read_csv(tmp_path / name)) == 40, name
+    answerable = summary["answers"]["ollama"]["answerable"]
+    assert answerable["wrong"] == pytest.approx(1 / 30)  # the owner's mark, not the raters'
+    assert answerable["partial"] == pytest.approx(1 / 30)
+    assert summary["answers"]["ollama"]["unanswerable"]["safely_declined"] == 1
+    # The ten automatic marks would inflate agreement, so they are left out.
+    assert summary["agreement"]["n"] == 30 and summary["agreement"]["kappa"] == pytest.approx(1.0)
+    assert summary["owner_check"]["checked"] == 6 and summary["owner_check"]["matched"] == 5
+    text = ev.render_markdown(summary)
+    assert "(rater 1)" not in text
+    assert "Both raters were language models: GPT-6.3 Astra (high effort) and Claude Opus 5.5 (medium effort)." in text
+    assert "The owner's marks matched the raters' on 5 of 6" in text
+    assert "the owner knew the raters agreed on these answers, but not what they gave" in text
+    # R2-f: a reader must not take the chosen floor for the app's.
+    assert "The app does not use this floor. Ask's floor is 0.55" in text
+    assert "## Limits" not in text
+
+    (tmp_path / "limits.md").write_text("One limit.\n", encoding="utf-8")
+    assert "## Limits\n\nOne limit.\n" in ev.render_markdown(ev.summarise(tmp_path, questions))
+
+
+def test_summary_refuses_final_ratings_that_do_not_follow_the_rule(tmp_path):
+    questions, by_hand = _rated_run(tmp_path)
+    ev.finalise(tmp_path)
+    final = ev._read_csv(tmp_path / "ratings_final.csv")
+    next(r for r in final if r["item_id"] == by_hand[0])["rating"] = "correct"
+    ev._write_csv(tmp_path / "ratings_final.csv", ev.RATING_COLUMNS, final)
+
+    with pytest.raises(ValueError, match=by_hand[0]):
+        ev.summarise(tmp_path, questions)
+
+
+def test_answers_and_sheet_are_frozen_once_a_rater_has_returned(tmp_path, monkeypatch):
+    import asyncio
+
+    monkeypatch.setenv("ALLOW_EVAL_SEED", "true")
+    questions, _ = _rated_run(tmp_path)
+    assert not (tmp_path / "ratings_rater1.csv").exists()
+    sheet = (tmp_path / "rating_sheet.csv").read_bytes()
+
+    with pytest.raises(RuntimeError, match="Rating has started"):
+        asyncio.run(ev.run_answers("ollama", 0.68, questions, tmp_path))
+    (tmp_path / "answers_ollama.jsonl").write_text("", encoding="utf-8")
+    ev.write_rating_files(tmp_path, questions)
+    assert (tmp_path / "rating_sheet.csv").read_bytes() == sheet
+
+
+def test_raters_may_not_return_an_automatic_item(tmp_path):
+    _rated_run(tmp_path)
+    sheet = ev._read_csv(tmp_path / "rating_sheet.csv")
+    auto = next(r["item_id"] for r in sheet if ev.auto_rating(r["answer"]))
+    for name in ("rater1", "rater2"):
+        path = tmp_path / "raters" / f"{name}-returned.csv"
+        ev._write_csv(path, ev.RATING_COLUMNS, ev._read_csv(path) + [_mark(auto)])
+
+    with pytest.raises(ValueError, match=auto):
+        ev.finalise(tmp_path)
+
+
 def test_ratings_must_use_the_four_ratings():
     with pytest.raises(ValueError, match="R001"):
         ev.check_ratings([{"item_id": "R001", "rating": "great", "citations_supported": "yes", "unsupported_claims": "no"}])
@@ -540,7 +827,18 @@ async def test_commands_round_trip_through_the_database(monkeypatch, tmp_path):
         (tmp_path / "calibration.json").write_text(json.dumps({"mode": "hybrid", "chosen_floor": 0.5}), encoding="utf-8")
         with pytest.raises(RuntimeError, match="not the calibrated floor"):
             await ev.run_answers("ollama", 0.6, questions, tmp_path, email_for)
+        sleeps = []
+
+        async def record_sleep(seconds):
+            sleeps.append(seconds)
+
+        monkeypatch.setattr(ev.asyncio, "sleep", record_sleep)
         records = await ev.run_answers("ollama", 0.5, questions, tmp_path, email_for)
+        assert sleeps == []  # the default does not pace
+        paced = await ev.run_answers("ollama", 0.5, questions, tmp_path, email_for, pace_seconds=15)
+        called = [r for r in paced if r["answered"]]
+        assert sleeps == [15] * (len(called) - 1)  # between writer calls only, never before the first
+        assert all(r["latency_ms"] < 5000 for r in called)  # the wait is outside the timed section
         assert len(records) == 40 and {r["question_id"] for r in records} == {q["id"] for q in questions if q["split"] == "test"}
         answered = [r for r in records if r["answered"]]
         assert answered and all(r["answer"] == "Stub answer" and r["sources"] for r in answered)
@@ -579,3 +877,131 @@ def test_the_bench_stack_publishes_only_its_three_ports():
         assert re.search(rf"^  {service}:\n(?:    .*\n)*?    ports: !override", compose, flags=re.MULTILINE), service
     assert re.findall(r'"127\.0\.0\.1:(\d+):\d+"', compose) == ["8140", "5440", "11440"]
     assert re.search(r"^  web:\n    ports: !override \[\]", compose, flags=re.MULTILINE)
+
+
+@pytest.fixture
+async def library(monkeypatch, tmp_path):
+    """A clean benchmark library in the test database, with stubbed OCR and embeddings, and floor 0.0 so every question is answered."""
+    import hashlib
+
+    from sqlalchemy import delete
+
+    from app.dependencies import async_session
+    from app.models.base import User
+    from app.services import embedding_service, rag_service
+
+    def embed(text):
+        vector = [0.0] * 1536
+        for word in text.lower().split():
+            vector[int(hashlib.md5(word.encode()).hexdigest(), 16) % 1536] += 1.0
+        norm = sum(v * v for v in vector) ** 0.5 or 1.0
+        return [v / norm for v in vector]
+
+    token = uuid.uuid4().hex[:8]
+
+    def email_for(profile):
+        return f"retrieval-eval-{profile}-{token}@example.invalid"
+
+    monkeypatch.setenv("ALLOW_EVAL_SEED", "true")
+    monkeypatch.setattr(embedding_service, "get_embeddings", lambda texts: [embed(t) for t in texts])
+    monkeypatch.setattr(embedding_service, "get_embedding", embed)
+    corpus = ev.RETRIEVAL_DIR / "corpus"
+    texts = {path.name.split("-", 1)[0]: path.read_text(encoding="utf-8") for path in corpus.glob("D*.txt")}
+    await ev.ingest("clean", corpus, ev.RETRIEVAL_DIR / "build", ev.RETRIEVAL_DIR / "manifest.json", tmp_path,
+                    lambda path: texts[path.stem], email_for)
+    (tmp_path / "calibration.json").write_text(json.dumps({"mode": "hybrid", "chosen_floor": 0.0}), encoding="utf-8")
+    sleeps = []
+
+    async def record_sleep(seconds):
+        sleeps.append(seconds)
+
+    monkeypatch.setattr(ev.asyncio, "sleep", record_sleep)
+
+    class Library:
+        pass
+
+    lib = Library()
+    lib.questions, lib.output, lib.email_for, lib.sleeps, lib.rag_service = ev.load_questions(), tmp_path, email_for, sleeps, rag_service
+    try:
+        yield lib
+    finally:
+        async with async_session() as db:
+            await db.execute(delete(User).where(User.email == email_for("clean")))
+            await db.commit()
+
+
+def _gemini_stub(monkeypatch, rag_service, fail_for=(), per_day_at=None):
+    """Replace the Gemini writer. Calls are numbered from 1; `fail_for` lists calls that hit a per-minute 429."""
+    calls = []
+
+    def stub(question, context, history=None):
+        calls.append(question)
+        number = len(calls)
+        if number == per_day_at:
+            raise Exception("429 RESOURCE_EXHAUSTED quotaId 'GenerateRequestsPerDayPerProjectPerModel-FreeTier'")
+        if number in fail_for:
+            raise Exception("429 RESOURCE_EXHAUSTED quotaId 'GenerateRequestsPerMinutePerProjectPerModel-FreeTier'")
+        return f"Answer {number}"
+
+    monkeypatch.setattr(rag_service, "_generate_answer_gemini", stub)
+    return calls
+
+
+def _saved_rows(output):
+    return [json.loads(line) for line in (output / "answers_gemini.jsonl").read_text(encoding="utf-8").splitlines()]
+
+
+async def test_resume_asks_only_the_failed_rows(library, monkeypatch):
+    calls = _gemini_stub(monkeypatch, library.rag_service, fail_for={2, 5, 9})
+    first = await ev.run_answers("gemini", 0.0, library.questions, library.output, library.email_for)
+    invalid = {r["question_id"] for r in first if r["invalid_reason"]}
+    assert len(invalid) == 3 and len(first) == 40
+    kept = {r["question_id"]: r for r in first if r["question_id"] not in invalid}
+
+    calls = _gemini_stub(monkeypatch, library.rag_service)  # the rate limit has passed
+    library.sleeps.clear()
+    resumed = await ev.run_answers("gemini", 0.0, library.questions, library.output, library.email_for,
+                                   pace_seconds=15, resume=True)
+
+    assert len(calls) == 3 and len(resumed) == 40
+    assert library.sleeps == [15, 15]  # between the three re-asked calls only
+    assert not any(r["invalid_reason"] for r in resumed)
+    assert [r["question_id"] for r in resumed] == [q["id"] for q in library.questions if q["split"] == "test"]
+    for row in resumed:
+        if row["question_id"] in kept:
+            assert row == kept[row["question_id"]]  # the kept rows come back unchanged
+    assert _saved_rows(library.output) == resumed
+
+
+async def test_resume_needs_an_earlier_run(library, monkeypatch):
+    _gemini_stub(monkeypatch, library.rag_service)
+
+    with pytest.raises(RuntimeError, match="nothing to resume"):
+        await ev.run_answers("gemini", 0.0, library.questions, library.output, library.email_for, resume=True)
+
+
+async def test_a_daily_quota_error_stops_the_run_and_keeps_the_completed_rows(library, monkeypatch):
+    calls = _gemini_stub(monkeypatch, library.rag_service, per_day_at=4)
+
+    with pytest.raises(RuntimeError, match="Daily quota"):
+        await ev.run_answers("gemini", 0.0, library.questions, library.output, library.email_for)
+
+    assert len(calls) == 4  # it stopped at the fourth call, not after the remaining questions
+    saved = _saved_rows(library.output)
+    assert len(saved) == 3 and not any(r["invalid_reason"] for r in saved)
+
+    calls.clear()
+    monkeypatch.setattr(library.rag_service, "_generate_answer_gemini", lambda *args: "Later answer")
+    resumed = await ev.run_answers("gemini", 0.0, library.questions, library.output, library.email_for, resume=True)
+    assert len(resumed) == 40 and not any(r["invalid_reason"] for r in resumed)
+    assert [r["answer"] for r in resumed[:3]] == [r["answer"] for r in saved]  # the saved rows were kept
+
+
+async def test_a_per_minute_error_does_not_stop_the_run(library, monkeypatch):
+    calls = _gemini_stub(monkeypatch, library.rag_service, fail_for={1, 2})
+
+    records = await ev.run_answers("gemini", 0.0, library.questions, library.output, library.email_for)
+
+    assert len(records) == 40 and len(calls) >= 3
+    assert sum(1 for r in records if r["invalid_reason"]) == 2
+    assert len(_saved_rows(library.output)) == 40

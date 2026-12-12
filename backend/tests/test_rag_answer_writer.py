@@ -12,13 +12,16 @@ from app.config import settings
 from app.services import rag_service, retry
 
 # Today's Groq and Gemini text, frozen here so the shared constant is checked word for word.
-PREVIOUS_SYSTEM_PROMPT = (
-    "You are a helpful assistant that answers questions based on the user's stored documents. "
-    "Only answer using information from the provided context. "
-    "If the answer is not in the context, say 'I don't have information about that in your documents.' "
-    "Cite which document the answer comes from. "
-    "Format your responses using markdown: use **bold** for emphasis, bullet points for lists, "
-    "and numbered lists for steps. Keep responses concise and well-structured."
+EXPECTED_SYSTEM_PROMPT = (
+    "You answer questions about the user's own household documents, using only the context provided. "
+    "Start with the direct answer, in one or two short sentences, with only the key fact (an amount, date, code or step) in **bold**, never the document name. "
+    "Name the document in plain words, such as its supplier and month, not its full title. "
+    "Most answers need nothing more. "
+    "Use a numbered list only when the user asks how to do something, and bullet points only for extra details the user asked about. "
+    "Never add filler such as \"see the manual for more details\". "
+    "Do not open with phrases like \"Based on your documents\", and do not repeat the question. "
+    "If the context does not contain the answer, reply with exactly: I couldn't find this in your documents. "
+    "Write in plain, friendly language, in at most about 80 words."
 )
 
 
@@ -51,8 +54,13 @@ def ollama(monkeypatch):
     return SimpleNamespace(bodies=bodies, respond=lambda fn: state.update(handler=fn))
 
 
-def test_the_system_prompt_is_todays_text():
-    assert rag_service.ANSWER_SYSTEM_PROMPT == PREVIOUS_SYSTEM_PROMPT
+def test_the_system_prompt_is_the_friendlier_text():
+    assert rag_service.ANSWER_SYSTEM_PROMPT == EXPECTED_SYSTEM_PROMPT
+
+
+def test_the_writer_declines_with_asks_not_found_reply():
+    decline = rag_service.ANSWER_SYSTEM_PROMPT.split("reply with exactly: ", 1)[1]
+    assert decline.startswith(rag_service.NOT_FOUND_ANSWER + " ")
 
 
 def test_all_writers_share_the_system_prompt(configured, ollama, monkeypatch):
@@ -331,3 +339,34 @@ def test_empty_gemini_reply_is_a_writer_failure(monkeypatch, reply):
     result = rag_service.generate_answer("Q", "Context", writer="gemini")
     assert result.text == "" and result.invalid_reason == "error: Gemini returned no text"
     assert isinstance(result.text, str)
+
+
+def test_thinking_is_only_turned_off_for_gemini_25_models(monkeypatch):
+    # gemini-3.x models reject thinking_budget (400 INVALID_ARGUMENT), and gemini-3.5-flash-lite does not think by default.
+    from app.services import categorisation_service
+
+    answer_calls, categorise_calls = [], []
+    client = SimpleNamespace(models=SimpleNamespace(generate_content=lambda **kw: (
+        answer_calls.append(kw) or SimpleNamespace(text="m")
+    )))
+    monkeypatch.setattr(retry, "with_retry", lambda fn, **kwargs: fn())
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "key")
+
+    class Models:
+        def generate_content(self, **kwargs):
+            categorise_calls.append(kwargs)
+            return SimpleNamespace(text='{"brand":"Sony","model":"A1","document_type":"Guide","suggested_title":"Sony A1"}')
+
+    for model, expected in [("gemini-2.5-flash", True), ("gemini-2.5-flash-lite", True), ("gemini-3.5-flash-lite", False)]:
+        answer_calls.clear()
+        categorise_calls.clear()
+        monkeypatch.setattr(settings, "GEMINI_MODEL", model)
+        monkeypatch.setattr(genai, "Client", lambda **kwargs: client)
+        rag_service._generate_answer_gemini("Q", "Context")
+        monkeypatch.setattr(genai, "Client", lambda **kwargs: SimpleNamespace(models=Models()))
+        categorisation_service._categorise_gemini("setup")
+
+        assert ("thinking_config" in answer_calls[0]["config"]) is expected, model
+        assert ("thinking_config" in categorise_calls[0]["config"]) is expected, model
+        assert answer_calls[0]["config"]["temperature"] == 0.0  # temperature 0 stays for every model
+        assert answer_calls[0]["config"]["max_output_tokens"] == rag_service.ANSWER_MAX_TOKENS

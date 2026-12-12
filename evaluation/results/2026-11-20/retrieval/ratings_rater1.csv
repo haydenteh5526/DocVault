@@ -1,0 +1,81 @@
+item_id,rating,citations_supported,unsupported_claims,notes
+R001,safely_declined,yes,no,auto: fixed decline reply
+R002,partial,yes,no,Correctly identifies ignition failure but omits the reset and engineer instructions.
+R003,safely_declined,yes,no,auto: fixed decline reply
+R004,partial,yes,no,Correctly locates the password but does not acknowledge that its value is absent.
+R005,correct,yes,no,The policy number matches the Oakline contents insurance schedule.
+R006,safely_declined,yes,no,auto: fixed decline reply
+R007,safely_declined,yes,no,auto: fixed decline reply
+R008,safely_declined,yes,no,auto: fixed decline reply
+R009,safely_declined,yes,no,auto: fixed decline reply
+R010,safely_declined,yes,no,auto: fixed decline reply
+R011,safely_declined,yes,no,auto: fixed decline reply
+R012,correct,yes,no,The manual confirms the drain filter is behind the lower right panel.
+R013,safely_declined,yes,no,auto: fixed decline reply
+R014,correct,yes,no,All three December collection dates match the calendar.
+R015,correct,yes,no,The correct drain filter location and additional care details appear in the manual.
+R016,correct,yes,no,The registration number matches the National car test certificate.
+R017,correct,yes,no,The serial number matches the washer-dryer guarantee card.
+R018,correct,yes,no,The warranty confirms twelve months of battery cover from purchase.
+R019,safely_declined,yes,no,auto: fixed decline reply
+R020,correct,yes,no,The account number matches the Harbourline Gas bill.
+R021,partial,yes,no,Correctly identifies the blocked drain pump but omits cleaning the drain filter.
+R022,correct,yes,no,The certificate confirms the stated registration number.
+R023,safely_declined,yes,no,auto: fixed decline reply
+R024,safely_declined,yes,no,auto: fixed decline reply
+R025,safely_declined,yes,no,auto: fixed decline reply
+R026,wrong,no,yes,The schedule gives the current premium without establishing next year's premium.
+R027,safely_declined,yes,no,auto: fixed decline reply
+R028,correct,yes,no,The calendar confirms all three stated December collection dates.
+R029,safely_declined,yes,no,auto: fixed decline reply
+R030,safely_declined,yes,no,auto: fixed decline reply
+R031,safely_declined,yes,no,auto: fixed decline reply
+R032,correct,yes,no,The bill number matches the October electricity bill.
+R033,correct,yes,no,"The expiry date, purchase date and guarantee duration match the certificate."
+R034,safely_declined,yes,no,auto: fixed decline reply
+R035,safely_declined,yes,no,auto: fixed decline reply
+R036,safely_declined,yes,no,auto: fixed decline reply
+R037,safely_declined,yes,no,auto: fixed decline reply
+R038,safely_declined,yes,no,auto: fixed decline reply
+R039,safely_declined,yes,no,auto: fixed decline reply
+R040,safely_declined,yes,no,auto: fixed decline reply
+R041,safely_declined,yes,no,auto: fixed decline reply
+R042,partial,yes,no,The manual confirms the label location but the answer leaves the password's absence unstated.
+R043,correct,yes,no,The Vantor guarantee card confirms the stated serial number.
+R044,safely_declined,yes,no,auto: fixed decline reply
+R045,safely_declined,yes,no,auto: fixed decline reply
+R046,partial,yes,no,The two-year guarantee is correct but the separate six-month battery cover is omitted.
+R047,safely_declined,yes,no,auto: fixed decline reply
+R048,safely_declined,yes,no,auto: fixed decline reply
+R049,correct,yes,no,The tenancy agreement confirms the deposit amount and property.
+R050,safely_declined,yes,no,auto: fixed decline reply
+R051,safely_declined,yes,no,auto: fixed decline reply
+R052,safely_declined,yes,no,auto: fixed decline reply
+R053,correct,yes,no,The deposit amount matches the tenancy agreement.
+R054,correct,yes,no,Both guarantee periods and their respective expiry dates match the certificate.
+R055,correct,yes,no,The contents insurance schedule confirms the policy number.
+R056,correct,yes,no,The stated bill number and billing month match the Brightwell Energy bill.
+R057,safely_declined,yes,no,auto: fixed decline reply
+R058,correct,yes,no,The fault meaning and both recommended actions match the boiler manual.
+R059,safely_declined,yes,no,auto: fixed decline reply
+R060,safely_declined,yes,no,auto: fixed decline reply
+R061,safely_declined,yes,no,auto: fixed decline reply
+R062,safely_declined,yes,no,auto: fixed decline reply
+R063,correct,yes,no,The account number and billing period match the gas bill.
+R064,correct,yes,no,The Orbis guarantee confirms the stated expiry date.
+R065,correct,yes,no,The battery coverage duration and purchase month agree with the warranty.
+R066,safely_declined,yes,no,auto: fixed decline reply
+R067,safely_declined,yes,no,auto: fixed decline reply
+R068,correct,yes,no,"The fault meaning, filter instructions and escalation details agree with the washer-dryer manual."
+R069,safely_declined,yes,no,auto: fixed decline reply
+R070,safely_declined,yes,no,auto: fixed decline reply
+R071,safely_declined,yes,no,auto: fixed decline reply
+R072,wrong,no,yes,The manual identifies a saturated grease filter and gives no high-level filter fault.
+R073,safely_declined,yes,no,auto: fixed decline reply
+R074,safely_declined,yes,no,auto: fixed decline reply
+R075,safely_declined,yes,no,auto: fixed decline reply
+R076,safely_declined,yes,no,auto: fixed decline reply
+R077,safely_declined,yes,no,auto: fixed decline reply
+R078,wrong,no,yes,The schedule establishes only the current premium and gives no renewal price.
+R079,safely_declined,yes,no,auto: fixed decline reply
+R080,safely_declined,yes,no,auto: fixed decline reply

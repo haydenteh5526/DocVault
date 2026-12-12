@@ -1,0 +1,345 @@
+{
+  "calibration": {
+    "mode": "hybrid",
+    "chosen_floor": 0.68,
+    "A": 9,
+    "U": 0
+  },
+  "retrieval": {
+    "chosen_floor": 0.68,
+    "paired": {
+      "clean": {
+        "hybrid_vs_keyword": {
+          "wins": 23,
+          "ties": 7,
+          "losses": 0,
+          "p": 2.384185791015625e-07
+        },
+        "hybrid_vs_semantic": {
+          "wins": 0,
+          "ties": 30,
+          "losses": 0,
+          "p": 1.0
+        }
+      },
+      "poor": {
+        "hybrid_vs_keyword": {
+          "wins": 23,
+          "ties": 7,
+          "losses": 0,
+          "p": 2.384185791015625e-07
+        },
+        "hybrid_vs_semantic": {
+          "wins": 0,
+          "ties": 30,
+          "losses": 0,
+          "p": 1.0
+        }
+      }
+    },
+    "clean": {
+      "held_out": {
+        "keyword": {
+          "n": 30,
+          "p_at_5": 0.04666666666666667,
+          "r_at_5": 0.23333333333333334,
+          "mrr": 0.23333333333333334,
+          "passage_hit_at_5": 0.23333333333333334
+        },
+        "semantic": {
+          "n": 30,
+          "p_at_5": 0.25333333333333335,
+          "r_at_5": 1.0,
+          "mrr": 0.95,
+          "passage_hit_at_5": 0.9
+        },
+        "hybrid": {
+          "n": 30,
+          "p_at_5": 0.25333333333333335,
+          "r_at_5": 1.0,
+          "mrr": 0.95,
+          "passage_hit_at_5": 0.9
+        },
+        "hybrid_strict": {
+          "n": 30,
+          "p_at_5": 0.25333333333333335,
+          "r_at_5": 1.0,
+          "mrr": 0.95,
+          "passage_hit_at_5": 0.9
+        }
+      },
+      "all_answerable": {
+        "keyword": {
+          "n": 40,
+          "p_at_5": 0.045,
+          "r_at_5": 0.225,
+          "mrr": 0.225,
+          "passage_hit_at_5": 0.225
+        },
+        "semantic": {
+          "n": 40,
+          "p_at_5": 0.25,
+          "r_at_5": 1.0,
+          "mrr": 0.95,
+          "passage_hit_at_5": 0.875
+        },
+        "hybrid": {
+          "n": 40,
+          "p_at_5": 0.25,
+          "r_at_5": 1.0,
+          "mrr": 0.9375,
+          "passage_hit_at_5": 0.875
+        },
+        "hybrid_strict": {
+          "n": 40,
+          "p_at_5": 0.25,
+          "r_at_5": 1.0,
+          "mrr": 0.9375,
+          "passage_hit_at_5": 0.875
+        }
+      },
+      "at_floor": {
+        "keyword": {
+          "no_answer_false_positive_rate": 0.0,
+          "answerable_refusal_rate": 0.7666666666666667,
+          "n_unanswerable": 10,
+          "n_answerable": 30
+        },
+        "semantic": {
+          "no_answer_false_positive_rate": 0.3,
+          "answerable_refusal_rate": 0.43333333333333335,
+          "n_unanswerable": 10,
+          "n_answerable": 30
+        },
+        "hybrid": {
+          "no_answer_false_positive_rate": 0.3,
+          "answerable_refusal_rate": 0.4,
+          "n_unanswerable": 10,
+          "n_answerable": 30
+        },
+        "hybrid_strict": {
+          "no_answer_false_positive_rate": 0.3,
+          "answerable_refusal_rate": 0.43333333333333335,
+          "n_unanswerable": 10,
+          "n_answerable": 30
+        }
+      }
+    },
+    "poor": {
+      "held_out": {
+        "keyword": {
+          "n": 30,
+          "p_at_5": 0.04666666666666667,
+          "r_at_5": 0.23333333333333334,
+          "mrr": 0.23333333333333334,
+          "passage_hit_at_5": 0.23333333333333334
+        },
+        "semantic": {
+          "n": 30,
+          "p_at_5": 0.25333333333333335,
+          "r_at_5": 1.0,
+          "mrr": 0.95,
+          "passage_hit_at_5": 0.9
+        },
+        "hybrid": {
+          "n": 30,
+          "p_at_5": 0.25333333333333335,
+          "r_at_5": 1.0,
+          "mrr": 0.95,
+          "passage_hit_at_5": 0.9
+        },
+        "hybrid_strict": {
+          "n": 30,
+          "p_at_5": 0.25333333333333335,
+          "r_at_5": 1.0,
+          "mrr": 0.95,
+          "passage_hit_at_5": 0.9
+        }
+      },
+      "all_answerable": {
+        "keyword": {
+          "n": 40,
+          "p_at_5": 0.045,
+          "r_at_5": 0.225,
+          "mrr": 0.225,
+          "passage_hit_at_5": 0.225
+        },
+        "semantic": {
+          "n": 40,
+          "p_at_5": 0.25,
+          "r_at_5": 1.0,
+          "mrr": 0.9625,
+          "passage_hit_at_5": 0.875
+        },
+        "hybrid": {
+          "n": 40,
+          "p_at_5": 0.25,
+          "r_at_5": 1.0,
+          "mrr": 0.95,
+          "passage_hit_at_5": 0.875
+        },
+        "hybrid_strict": {
+          "n": 40,
+          "p_at_5": 0.25,
+          "r_at_5": 1.0,
+          "mrr": 0.95,
+          "passage_hit_at_5": 0.875
+        }
+      },
+      "at_floor": {
+        "keyword": {
+          "no_answer_false_positive_rate": 0.0,
+          "answerable_refusal_rate": 0.7666666666666667,
+          "n_unanswerable": 10,
+          "n_answerable": 30
+        },
+        "semantic": {
+          "no_answer_false_positive_rate": 0.3,
+          "answerable_refusal_rate": 0.4666666666666667,
+          "n_unanswerable": 10,
+          "n_answerable": 30
+        },
+        "hybrid": {
+          "no_answer_false_positive_rate": 0.3,
+          "answerable_refusal_rate": 0.43333333333333335,
+          "n_unanswerable": 10,
+          "n_answerable": 30
+        },
+        "hybrid_strict": {
+          "no_answer_false_positive_rate": 0.3,
+          "answerable_refusal_rate": 0.4666666666666667,
+          "n_unanswerable": 10,
+          "n_answerable": 30
+        }
+      }
+    },
+    "differences": [
+      {
+        "question_id": "Q08",
+        "mode": "semantic",
+        "clean": "rr 0.50",
+        "poor": "rr 1.00"
+      },
+      {
+        "question_id": "Q08",
+        "mode": "hybrid",
+        "clean": "rr 0.50",
+        "poor": "rr 1.00"
+      },
+      {
+        "question_id": "Q08",
+        "mode": "hybrid_strict",
+        "clean": "rr 0.50",
+        "poor": "rr 1.00"
+      }
+    ]
+  },
+  "app_floor": 0.55,
+  "limits": "- **The held-out questions were not all unseen.** The final answer wording was chosen on 10 December 2026 after looking at `qwen3:8b`'s replies to three held-out questions, word for word (Q37, Q45 and Q52), and to a fourth that is close to Q40. No question, expected answer or floor was changed. The answer results are therefore not a clean held-out test. The ranking, floor and OCR results do not use the wording and are not affected.\n- **The wording costs some detail.** `gemini-3.5-flash-lite`'s three partial answers to answerable questions (Q23, Q40 and Q43) were complete with the earlier wording.\n- **The owner's check had two hints.** The owner knew the raters agreed on all six answers. Before giving the final marks for R072, the owner was told that at most one of the six could differ. The owner was not told what the raters gave.\n- **Hosted latency is not comparable.** The service was overloaded during this run, with a median of 8651 ms. The earlier run measured a median of 588 ms for `gemini-3.5-flash-lite` and 959 ms for `qwen3:8b`.",
+  "ocr": {
+    "clean": {
+      "documents": 30,
+      "median_wer": 0.0,
+      "max_wer": 0.0805,
+      "min_wer": 0.0
+    },
+    "poor": {
+      "documents": 30,
+      "median_wer": 0.021900000000000003,
+      "max_wer": 0.4615,
+      "min_wer": 0.0
+    }
+  },
+  "answers": {
+    "gemini": {
+      "answerable": {
+        "n": 30,
+        "invalid": 0,
+        "correct": 0.3333333333333333,
+        "partial": 0.1,
+        "wrong": 0.0,
+        "safely_declined": 0.5666666666666667,
+        "grounded_citation_rate": 1.0,
+        "unsupported_claim_rate": 0.0
+      },
+      "unanswerable": {
+        "n": 10,
+        "invalid": 0,
+        "correct": 0.0,
+        "partial": 0.1,
+        "wrong": 0.1,
+        "safely_declined": 0.8,
+        "grounded_citation_rate": 0.9,
+        "unsupported_claim_rate": 0.1
+      },
+      "latency_ms": {
+        "median": 8651,
+        "p95": 19536
+      },
+      "d9": {
+        "correct_answerable": 0.3333333333333333,
+        "unsupported_answerable": 0.0,
+        "declined_unanswerable": 0.8,
+        "pass": false
+      }
+    },
+    "ollama": {
+      "answerable": {
+        "n": 30,
+        "invalid": 0,
+        "correct": 0.43333333333333335,
+        "partial": 0.0,
+        "wrong": 0.03333333333333333,
+        "safely_declined": 0.5333333333333333,
+        "grounded_citation_rate": 0.9666666666666667,
+        "unsupported_claim_rate": 0.03333333333333333
+      },
+      "unanswerable": {
+        "n": 10,
+        "invalid": 0,
+        "correct": 0.0,
+        "partial": 0.1,
+        "wrong": 0.1,
+        "safely_declined": 0.8,
+        "grounded_citation_rate": 0.9,
+        "unsupported_claim_rate": 0.1
+      },
+      "latency_ms": {
+        "median": 1162,
+        "p95": 2447
+      },
+      "d9": {
+        "correct_answerable": 0.43333333333333335,
+        "unsupported_answerable": 0.03333333333333333,
+        "declined_unanswerable": 0.8,
+        "pass": false
+      }
+    }
+  },
+  "agreement": {
+    "n": 31,
+    "kappa": 1.0,
+    "agreement_rate": 1.0,
+    "disagreements": []
+  },
+  "raters": [
+    "GPT-6.3 Astra (high effort)",
+    "Claude Opus 5.5 (medium effort)"
+  ],
+  "owner_check": {
+    "settled": 0,
+    "checked": 6,
+    "matched": 5,
+    "corrected": [
+      "R072"
+    ],
+    "differences": [
+      {
+        "item_id": "R072",
+        "mark": "citations_supported",
+        "raters": "no",
+        "owner": "yes"
+      }
+    ]
+  }
+}
