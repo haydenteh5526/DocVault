@@ -15,11 +15,11 @@ Use these project rules in every worktree, even when provider defaults differ. P
 | Task | Model and effort | Scope |
 | --- | --- | --- |
 | Non-trivial planning | Claude Code Opus Medium | Turn the issue into one reviewable plan. Use Opus High for system design and architecture review. |
-| Build and fixes | GPT-6.3 Astra Medium | Routine UI components, standard features and review fixes. Use High only for hard debugging, complex interactions or animations, large refactors or migrations. |
+| Build and fixes | GPT-6.3 Astra High | Routine UI components, standard features and review fixes. |
 | Code review | Claude Code Opus Medium | A fresh `reviewer` checks the spec, backend rules, edge cases and fixes. Use Opus High as `reviewer-deep` for auth, ownership, reminder approval safety and database migrations. |
-| Visual UI review | GPT-6.3 Astra Medium | A fresh, read-only `design-reviewer` thread inspects screenshots and recording frame strips, even when Astra built the UI. Keep architectural decisions with Opus High. |
+| Visual UI review | GPT-6.3 Astra High | A fresh, read-only `design-reviewer` thread inspects screenshots and recording frame strips, even when Astra built the UI. Keep architectural decisions with Opus High. |
 | Optional investigation | Gemini 4 Neon Extra High | Bring in Neon only as needed for codebase research, PDF or media analysis, test scaffolding or performance profiling. |
-| Repository operations | Gemini 4 Neon Extra High | Group commits, PR management, CI troubleshooting and merging into one handoff. Fall back to Astra Medium. Keep application fixes in the build session. |
+| Repository operations | Gemini 4 Neon Extra High | Group commits, PR management, CI troubleshooting and merging into one handoff. Fall back to Astra High. Keep application fixes in the build session. |
 
 ### Quotas and evidence
 
