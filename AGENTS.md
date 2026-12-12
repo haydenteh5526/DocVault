@@ -9,14 +9,36 @@
 
 ## Workflow
 
-| Role | Where | Does | Must not |
-| --- | --- | --- | --- |
-| Architect | Root checkout. One session (Opus, medium effort; high only for complex architecture) that stays open until its PRs merge. | Turns an issue's acceptance checks into one plan in `specs/plans/`: files, names, signatures, exact copy, tests, owner decisions. Keeps each plan to one PR (about 250 lines max) and splits large redesigns into sequenced plans. Before a UI plan, captures every screen it touches at desktop and phone size (with `verify-docvault` where it exists, otherwise a headless Playwright script), saves the images under `evaluation/visual-proof/plan-<plan-name>/`, and lists the defects in the plan. Commits the plan on the feature branch and waits for approval. Once the owner asks, starts the Build session, then reviews and merges its PR under the merge rule and archives the Build session after the merge. | Change application code, commit to `main` other than by merging a PR under the merge rule, or start Build sessions unasked. |
-| Build / Issue / Redesign | Its own top-level worktree, cut from the branch holding the approved plan (Opus, medium effort). | Builds test first and runs the local gates. For a UI change, captures the [visual proof](#uiux-visual-proof), runs `design-reviewer` on it and shows the owner its full report. Calls `reviewer`, or `reviewer-deep` for auth or ownership, reminder-approval safety and DB migrations. Shows the owner the full report, applies only approved fixes, opens the PR and hands it to the Architect, which archives the session and its worktree after the merge. | Add scope, change the plan's decisions, filter the report, or merge. |
-| Reviewer | Read-only subagent (`reviewer` or `reviewer-deep`) with fresh context. | Checks the diff against the plan, the issue's acceptance checks, `gh pr checks` and, for a UI change, the visual proof. Reports a one-sentence verdict, then findings by severity, each in at most two lines with file, line, failure scenario and fix, then `APPROVE` or `CHANGES_REQUESTED`. | Edit code, push, comment, merge, or re-run full local suites. |
-| Design reviewer | Read-only subagent (`design-reviewer`) with fresh context. | Judges every screenshot and the frame strips from each recording against the plan, the design system and a premium product bar: layout, hierarchy, accessibility as seen, and motion. Reports a one-sentence verdict, then findings by severity, each in at most two lines with its fix, and gaps in the proof table, then `APPROVE` or `CHANGES_REQUESTED`. | Edit code, capture proof, push, comment, merge, or suggest copying another product's layout or branding. |
+Use these project rules in every worktree, even when provider defaults differ. Pass the matrix in the brief if a worktree has an older guide. The default development loop uses two models. Opus plans non-trivial work and reviews the result. Astra builds and applies approved fixes in the same build session. Skip separate planning for routine work with clear acceptance checks.
 
-- The owner approves the plan and decides which findings to fix. The owner has given standing approval for the Architect to merge any PR that meets the merge rule.
+| Task | Model and effort | Scope |
+| --- | --- | --- |
+| Non-trivial planning | Claude Code Opus Medium | Turn the issue into one reviewable plan. Use Opus High for system design and architecture review. |
+| Build and fixes | GPT-6.3 Astra Medium | Routine UI components, standard features and review fixes. Use High only for hard debugging, complex interactions or animations, large refactors or migrations. |
+| Code review | Claude Code Opus Medium | A fresh `reviewer` checks the spec, backend rules, edge cases and fixes. Use Opus High as `reviewer-deep` for auth, ownership, reminder approval safety and database migrations. |
+| Visual UI review | GPT-6.3 Astra Medium | A fresh, read-only `design-reviewer` thread inspects screenshots and recording frame strips, even when Astra built the UI. Keep architectural decisions with Opus High. |
+| Optional investigation | Gemini 4 Neon Extra High | Bring in Neon only as needed for codebase research, PDF or media analysis, test scaffolding or performance profiling. |
+| Repository operations | Gemini 4 Neon Extra High | Group commits, PR management, CI troubleshooting and merging into one handoff. Fall back to Astra Medium. Keep application fixes in the build session. |
+
+### Quotas and evidence
+
+- If Astra hits a UI or frontend cap, use Opus Medium. For visual review, keep the fresh thread and the same proof requirements.
+- Use Claude Code first for Opus. If its quota runs low or runs out, use Antigravity Opus at the same effort when available. If both routes are exhausted, assign review to a fresh thread on an available provider that did not write the code. Keep the same review scope and gates. If no independent provider is available, leave the review pending.
+- Require reproducible evidence from Neon. Cite files and lines or media pages and timestamps for research. Supply runnable tests or checks with commands, inputs, environment and results for technical claims. For performance work, measure a baseline and repeat the same bundle or query benchmark after the change under matching conditions. Report both values, units and failed runs. Opus or its independent review fallback signs off on spec compliance and edge cases.
+- Keep replies short. Lead with the decision or result, then evidence and any choice the owner needs to make. Name threads `Role | Scope`, including the work item where useful. Omit the project and model names.
+
+### Responsibilities and approvals
+
+- **Architect.** Keep one coordinating session in the root checkout until its PRs merge. For non-trivial work, write a plan in `specs/plans/` covering files, names, signatures, exact copy, tests and owner decisions. Limit each plan to one PR (about 250 lines) and sequence larger redesigns. Before a UI plan, capture each affected screen at desktop and phone sizes with `verify-docvault` where available or headless Playwright otherwise. Save captures in `evaluation/visual-proof/plan-<plan-name>/` and list defects in the plan. Have the plan committed on the feature branch and wait for owner approval. Start a build only when the owner asks. Leave application edits to the builder. Archive the build session and its worktree after merge.
+- **Builder.** Use a separate top-level worktree based on the approved plan branch, or the agreed base for routine work. Write tests first and run local gates. Stay within scope. For UI work, capture [visual proof](#uiux-visual-proof) and request visual review. Request the appropriate code review. Show the owner both applicable reports in full and apply only owner-approved fixes. Never merge from the build session.
+- **Code reviewer.** In a fresh read-only thread, check the diff against the plan where applicable, the issue's acceptance checks, PR checks when available and any visual proof. Do not rerun full local suites.
+- **Design reviewer.** Inspect every screenshot and each recording's timestamped frame strip against the brief, design system and a premium product standard. Check layout, hierarchy, visible accessibility and motion. Report proof gaps. Do not capture the proof yourself or suggest copying another product's layout or branding.
+- **Both reviewers.** Never edit, push, comment or merge. Start with a one-sentence verdict, then group findings by severity. Give the file and line or screenshot, failure scenario and fix in at most two lines per finding. End with `APPROVE` or `CHANGES_REQUESTED`.
+- **Repository operations.** Commit only on the feature branch. The owner's standing merge approval applies to the designated operator only under the merge rule below. Never bypass an independent review, decide which findings to fix or commit directly to `main`.
+
+### Review and merge rules
+
+- The owner approves plans and decides which findings to fix.
 - Review rounds: at most two full reviews per PR. Any later round only re-checks the fixes. Critical, High and Medium findings block the merge in every round, while new Low findings from round three on are recorded as left by the owner's decision. The Reviewer's re-check after updating a branch from `main` is not a round.
 - Merge rule: merge with a merge commit pinned to the reviewed head SHA (`gh pr merge <n> --merge --auto --match-head-commit <sha>`, so it lands once the checks pass) only when all hold:
   - The Reviewer's verdict on that exact head commit is `APPROVE`, nothing suspected is unresolved, and every earlier finding is recorded in the description as fixed or left by the owner's decision.
@@ -59,7 +81,7 @@ Check `/health/ready` first, and use disposable `DATABASE_URL` and storage setti
 - **Inspect, design-review, then show:**
   - View every image first and fix any layout, overflow or contrast defect yourself.
   - Save timestamped frame strips from each recording next to it.
-  - Run `design-reviewer` with the plan, the proof table, the screenshots and the frame strips.
+  - Give the fresh `design-reviewer` the plan or routine acceptance checks, the proof table, the screenshots and the frame strips.
   - Show the owner the screenshots, a short table of what each one proves, and the design reviewer's full report unedited. The owner decides which findings to fix.
 - **Proof table:** each row gives a screenshot's, recording's or frame strip's local path, its viewport and what it proves. A motion change lists each recording and its frame strip.
   - Put the table in the drafted PR description, and pass it to the Reviewer and the Design reviewer as part of the hand-off.
