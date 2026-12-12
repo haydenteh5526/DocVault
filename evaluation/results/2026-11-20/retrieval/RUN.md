@@ -108,7 +108,7 @@ The owner rates every item alone; no classmate rates. `answers` still writes `se
 ## Not done in this run
 
 - No rating existed when this run was recorded. Sections 8 to 11 cover the rating.
-- The summary was written on 12 December 2026, after the rating ([SUMMARY.md](SUMMARY.md)). The floor in the product is unchanged until the owner decides on it.
+- The summary was written on 12 December 2026, after the rating ([SUMMARY.md](SUMMARY.md)). The floor in the product stays at 0.55 by the owner's decision (section 13).
 - Groq was not run.
 
 ### 8. Revision 2: two model raters in place of the owner
@@ -131,6 +131,9 @@ Five of the six matched on all three marks. R072 differs on one mark: the raters
 
 ### 12. The owner corrected one mark after seeing the raters' marks
 After the results were shown, the owner said R072 was meant to be "wrong, no, yes", so citations supported changes from "yes" to "no" (`raters/owner-corrections.csv`). The correction is the final mark, because the owner's marks are final. The owner had seen by then that both raters gave "no", so it does not count as a blind match: the check stays at five of six, and `raters/owner-returned.csv` is unchanged. Only `qwen3:8b`'s grounded citations figure moves.
+
+### 13. The chosen floor is not adopted
+The plan (Task 8) was to set the product's floor to the calibrated value. After seeing the results, the owner decided on 12 December 2026 to keep 0.55, because 0.68 declined 12 of 30 answerable held-out questions. The benchmark result stands as reported: rule B3 chose 0.68, and the answers were measured at 0.68. No other floor was chosen from the held-out questions, since 0.55 was already in use before the benchmark. Answers at 0.55 have not been measured.
 
 ## Looked at after the results (not part of the protocol)
 The chosen floor of 0.68 passed 9 of 10 answerable calibration questions but only 18 of 30 held-out ones (clean scans, `hybrid`). These counts come from `retrieval_rows.csv` and were worked out after the results were known, so they cannot be used to choose a floor.

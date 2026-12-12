@@ -16,8 +16,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.services import embedding_service
 
 # Cosine similarity a chunk must reach when a question is asked across all
-# documents. Provisional (D1 of the issue 24 plan): the retrieval benchmark
-# calibrates it on a frozen set. A question scoped to one document has no floor.
+# documents. The retrieval benchmark chose 0.68 (rule B3), but that declined 12 of
+# 30 answerable held-out questions, so the owner kept 0.55
+# (evaluation/results/2026-11-20/retrieval). A question scoped to one document has no floor.
 SIMILARITY_FLOOR = 0.55
 
 # Reciprocal Rank Fusion constant; 60 is the conventional value.

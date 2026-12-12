@@ -38,6 +38,8 @@ The owner decided this on 12 December 2026, before any rating existed. It replac
 - If the owner's rating of two or more of the six differs from the raters' in any mark, the owner rates every remaining agreed item too.
 - `SUMMARY.md` reports how many of the six matched. Six is too few to estimate a rate, and the summary says so.
 
+**R2-f. The floor stays at 0.55.** Decided by the owner on 12 December 2026, after the results. Rule B3 chose 0.68, which declined 12 of 30 answerable held-out questions, so Task 8 does not change `SIMILARITY_FLOOR`. `SUMMARY.md` and the paper report 0.68 as the rule's result and say that the app does not use it. Measuring answers at 0.55 is later work with its own protocol.
+
 **Limit.** Two models can share a blind spot, and agreement between them is not agreement with a person.
 
 ## Revision 1 (10 December): friendlier answers before rating, one rater, a rating page
