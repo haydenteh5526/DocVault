@@ -384,7 +384,7 @@ export default function Dashboard() {
   function titleBlock(doc: Document, stacked: boolean) {
     return <div className="min-w-0 flex-1">
       {renamingDoc === doc.id ? <form onSubmit={e => {e.preventDefault();void handleRenameDoc(doc.id)}}><Input id={'rename-' + doc.id} aria-label="Document title" autoFocus value={renameValue} onChange={e => setRenameValue(e.target.value)} onKeyDown={e => {if(e.key === 'Escape')setRenamingDoc(null)}}/></form> :
-        <Link to={'/app/documents/' + doc.id} className={'font-medium hover:underline ' + (stacked ? 'flex min-h-11 min-w-0 items-center' : 'block truncate text-[15px]')} title={doc.title} onClick={e => {if (viewMode === 'grid' && e.detail > 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+        <Link to={'/app/documents/' + doc.id} className={'font-medium hover:underline ' + (stacked ? 'flex min-h-11 min-w-0 items-center' : 'block content-center truncate text-[15px] max-lg:min-h-11 pointer-coarse:min-h-11')} title={doc.title} onClick={e => {if (viewMode === 'grid' && e.detail > 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
           e.preventDefault()
           clearTimeout(titleClick.current)
           if (e.detail === 1) titleClick.current = setTimeout(() => goTo('/app/documents/' + doc.id), 300)
@@ -393,7 +393,7 @@ export default function Dashboard() {
     </div>
   }
 
-  const retryButton = (doc: Document) => doc.processing_status === 'failed' && <button className="text-sm underline" onClick={() => void retryProcessing(doc.id)}>Try again</button>
+  const retryButton = (doc: Document) => doc.processing_status === 'failed' && <button className="text-sm underline pointer-coarse:min-h-11" onClick={() => void retryProcessing(doc.id)}>Try again</button>
   const dateOf = (doc: Document) => new Date(doc.created_at).toLocaleDateString('en-IE',{day:'numeric',month:'short',year:'numeric'})
   const rowDrag = (doc: Document) => ({ draggable: true, onDragStart: () => handleDragStart(doc.id), onDragEnd: () => {setDragDocId(null);setDragOverFolder(null)} })
 
@@ -463,7 +463,7 @@ export default function Dashboard() {
         </details>
       </div>
       {currentFolder && <Button size="sm" variant="ghost" onClick={() => setSearchParams({})}>All Documents</Button>}
-      {visibleSelection.size > 0 && <div className="flex flex-wrap items-center gap-2 max-lg:basis-full"><span className="whitespace-nowrap text-sm">{visibleSelection.size} selected</span><Button size="sm" variant="destructive" disabled={deleting} onClick={handleBulkDelete}>Delete selected</Button><Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>Clear selection</Button></div>}
+      {visibleSelection.size > 0 && <div className="flex flex-wrap items-center gap-2 max-lg:basis-full pointer-coarse:[&_button]:min-h-11"><span className="whitespace-nowrap text-sm">{visibleSelection.size} selected</span><Button size="sm" variant="destructive" disabled={deleting} onClick={handleBulkDelete}>Delete selected</Button><Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>Clear selection</Button></div>}
     </div>
     {creatingFolder && <form className="my-3 flex flex-wrap gap-2" onSubmit={e => {e.preventDefault(); void handleCreateFolder()}}>
       <Input aria-label="Folder name" placeholder="Folder name..." value={newFolderName} onChange={e => setNewFolderName(e.target.value)} autoFocus/>
@@ -488,7 +488,11 @@ export default function Dashboard() {
         <TableHead className="w-12"><span className="sr-only">Actions</span></TableHead>
       </TableRow></TableHeader>
       <TableBody className="[&_td]:py-1.5 [&_td]:max-lg:px-2">{docsInFolder.map(doc => <TableRow key={doc.id} {...rowDrag(doc)} style={enter(doc.id).style} className={'h-12 transition-colors duration-150 hover:bg-accent/50 ' + (enter(doc.id).className ?? '')}>
-        <TableCell><input type="checkbox" aria-label={'Select ' + doc.title} checked={selected.has(doc.id)} onChange={() => toggleSelect(doc.id)} /></TableCell>
+        <TableCell>
+          <label className="flex items-center justify-center max-lg:-mx-2 max-lg:size-11 pointer-coarse:-mx-2 pointer-coarse:size-11">
+            <input type="checkbox" aria-label={'Select ' + doc.title} checked={selected.has(doc.id)} onChange={() => toggleSelect(doc.id)} />
+          </label>
+        </TableCell>
         <TableCell className="max-w-0 w-full"><div className="flex min-w-0 items-center gap-2">
           {doc.is_favourite && <><Star size={14} className="shrink-0 fill-current text-muted-foreground" aria-hidden="true"/><span className="sr-only">Starred</span></>}
           {titleBlock(doc, false)}

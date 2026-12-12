@@ -40,6 +40,14 @@ test('twelve documents fit and both toolbar panels stay on screen', async ({ bro
       const rows = view.locator('main [draggable="true"]');
       await expect(rows).toHaveCount(12);
       await view.evaluate(async () => { await document.fonts.ready; });
+      if (width === 820) {
+        const targets = await rows.first().evaluate(row => {
+          const box = row.querySelector('input')!;
+          return [box.closest('label') ?? box, row.querySelector('a')!, row.querySelector('button')!]
+            .map(el => Math.min(el.getBoundingClientRect().width, el.getBoundingClientRect().height));
+        });
+        expect(Math.min(...targets), 'touch targets in a table row').toBeGreaterThanOrEqual(44);
+      }
       const bottom = width < 1024 ? (await view.locator('.phone-tabbar').boundingBox())!.y : height;
       const visible = await rows.evaluateAll((elements, limit) => elements.filter(el => {
         const rect = el.getBoundingClientRect();
