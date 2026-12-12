@@ -45,7 +45,9 @@ AUTO_NOTE = "auto: fixed decline reply"  # Revision 1, R1-d
 ONE_RATER = "not measured: one rater"  # Revision 1, R1-c
 MARKS = ("rating", "citations_supported", "unsupported_claims")
 MODEL_RATERS = ("GPT-6.3 Astra (high effort)", "Claude Opus 5.5 (medium effort)")  # Revision 2, R2-a
-OWNER_CHECK_LIMIT = 2  # Revision 2, R2-e: this many differences and the owner rates every agreed item
+OWNER_CHECK_SEED = 20261212  # Revision 2, R2-e: the owner rates six agreed items drawn with this seed
+OWNER_CHECK_SIZE = 6
+OWNER_CHECK_LIMIT = 2  # ... and with this many differences, every agreed item
 CANDIDATE_DEPTH = 20
 PASSAGE_LIMIT = 5
 OCR_HIT_RATIO = 0.8
@@ -333,6 +335,24 @@ def check_auto_marks(sheet: list[dict], ratings: list[dict]) -> None:
             raise ValueError(f"{row['item_id']}: marked automatically, but R1-d does not give that rating for its answer")
 
 
+def owner_check_items(agreed: list[str]) -> list[str]:
+    """R2-e: the agreed items the owner must rate, drawn from the sorted ids with the frozen seed."""
+    return random.Random(OWNER_CHECK_SEED).sample(sorted(agreed), min(OWNER_CHECK_SIZE, len(agreed)))
+
+
+def _by_item(ratings: list[dict]) -> dict[str, dict]:
+    """Returned marks by item. A repeated item or a blank mark is refused, so neither can be scored by accident."""
+    check_ratings(ratings)
+    by_item: dict[str, dict] = {}
+    for row in ratings:
+        if row["item_id"] in by_item:
+            raise ValueError(f"{row['item_id']} is rated more than once in one file")
+        if any(row[mark] not in ("yes", "no") for mark in MARKS[1:]):
+            raise ValueError(f"{row['item_id']}: citations_supported and unsupported_claims must be yes or no")
+        by_item[row["item_id"]] = row
+    return by_item
+
+
 def final_ratings(
     rater1: list[dict], rater2: list[dict], owner: list[dict], corrections: list[dict] | None = None,
 ) -> tuple[list[dict], dict]:
@@ -341,10 +361,7 @@ def final_ratings(
     A correction the owner made after seeing the raters' marks sets the final mark. The check still counts
     the owner's blind mark, so a correction never turns a difference into a match.
     """
-    corrections = corrections or []
-    for ratings in (rater1, rater2, owner, corrections):
-        check_ratings(ratings)
-    first, second, owned, corrected = ({row["item_id"]: row for row in ratings} for ratings in (rater1, rater2, owner, corrections))
+    first, second, owned, corrected = (_by_item(ratings) for ratings in (rater1, rater2, owner, corrections or []))
     unrated = sorted(corrected.keys() - owned.keys())
     if unrated:
         raise ValueError(f"corrected, but the owner never rated: {', '.join(unrated)}")
@@ -356,6 +373,10 @@ def final_ratings(
     unsettled = sorted(first.keys() - set(agreed) - owned.keys())
     if unsettled:
         raise ValueError(f"the raters differ and the owner has not decided: {', '.join(unsettled)}")
+
+    undrawn = sorted(set(owner_check_items(agreed)) - owned.keys())
+    if undrawn:
+        raise ValueError(f"the owner has not rated these drawn items: {', '.join(undrawn)}")
 
     checked = [item for item in agreed if item in owned]
     differences = [
@@ -757,6 +778,11 @@ def _sha1(text: str) -> str:
     return hashlib.sha1(text.encode("utf-8")).hexdigest()  # noqa: S324 - an identifier, not security
 
 
+def _rating_started(output: Path) -> bool:
+    """Revision 2's raters return their files to raters/ before finalise writes ratings_rater1.csv."""
+    return (output / "ratings_rater1.csv").exists() or any((output / "raters").glob("*-returned.csv"))
+
+
 def _write_answer_rows(output: Path, writer: str, rows: list[dict]) -> None:
     output.mkdir(parents=True, exist_ok=True)
     with (output / f"answers_{writer}.jsonl").open("w", encoding="utf-8", newline="\n") as handle:
@@ -777,7 +803,7 @@ async def run_answers(
     """
     require_seed_flag()
     check_floor(output, floor)
-    if (output / "ratings_rater1.csv").exists():
+    if _rating_started(output):
         raise RuntimeError("Rating has started; answers are frozen. See RUN.md for a deviation.")
     held_out = [q for q in questions if q["split"] == "test"]
     existing: dict[str, dict] = {}
@@ -851,8 +877,8 @@ def load_answers(output: Path) -> list[dict]:
 
 
 def write_rating_files(output: Path, questions: list[dict]) -> None:
-    if (output / "ratings_rater1.csv").exists():
-        print("ratings_rater1.csv exists; the rating sheet and key are left as they are.")
+    if _rating_started(output):
+        print("Rating has started; the rating sheet and key are left as they are.")
         return
     sheet, key, sample = build_rating_files(load_answers(output), questions)
     _write_csv(output / "rating_sheet.csv", ["item_id", "question", "expected_answer", "answer", "sources"], sheet)
@@ -878,10 +904,10 @@ def finalise(output: Path) -> dict:
     sheet = _read_csv(output / "rating_sheet.csv")
     automatic = {row["item_id"]: {"item_id": row["item_id"], **mark} for row in sheet if (mark := auto_rating(row["answer"]))}
     rater1, rater2, owner, corrections = _returned(output)
-    final, check = final_ratings(rater1, rater2, owner, corrections)
-    misplaced = sorted({row["item_id"] for row in sheet} - automatic.keys() ^ {row["item_id"] for row in final})
+    misplaced = sorted({row["item_id"] for row in sheet} - automatic.keys() ^ {row["item_id"] for row in rater1})
     if misplaced:
         raise ValueError(f"the raters must rate exactly the items that are not automatic: {', '.join(misplaced)}")
+    final, check = final_ratings(rater1, rater2, owner, corrections)
     for name, ratings in (("rater1", rater1), ("rater2", rater2), ("final", final)):
         rated = automatic | {row["item_id"]: row for row in ratings}
         _write_csv(output / f"ratings_{name}.csv", RATING_COLUMNS, [rated[row["item_id"]] for row in sheet])
@@ -889,12 +915,17 @@ def finalise(output: Path) -> dict:
 
 
 def summarise(output: Path, questions: list[dict]) -> dict:
+    from app.services.retrieval import SIMILARITY_FLOOR
+
     calibration = json.loads((output / "calibration.json").read_text(encoding="utf-8"))
     floor = calibration.get("chosen_floor")
     if floor is None:
         raise RuntimeError("Calibration chose no floor (see D8); there is nothing to summarise yet")
     rows = load_rows(output / "retrieval_rows.csv")
-    summary: dict = {"calibration": calibration, "retrieval": summarise_retrieval(rows, questions, floor)}
+    summary: dict = {"calibration": calibration, "retrieval": summarise_retrieval(rows, questions, floor),
+                     "app_floor": SIMILARITY_FLOOR}
+    if (output / "limits.md").exists():  # what a reader must know about this run, written by hand
+        summary["limits"] = (output / "limits.md").read_text(encoding="utf-8").strip()
 
     ingest_rows = _read_csv(output / "ingest.csv") if (output / "ingest.csv").exists() else []
     summary["ocr"] = {}
@@ -934,6 +965,8 @@ def render_markdown(summary: dict) -> str:
     retrieval = summary["retrieval"]
     lines = ["# Retrieval and answer results", "", f"Chosen floor: {retrieval['chosen_floor']:.2f} "
              f"(mode {summary['calibration'].get('mode', 'hybrid')}, calibration split, rule B3).", ""]
+    if summary["app_floor"] != retrieval["chosen_floor"]:
+        lines += [f"The app does not use this floor. Ask's floor is {summary['app_floor']:.2f}, and answers at that floor were not measured here.", ""]
     profiles = [p for p in ("clean", "poor") if p in retrieval]
     for profile in profiles:
         for scope, title in (("held_out", "held-out answerable questions"), ("all_answerable", "all answerable questions")):
@@ -972,7 +1005,8 @@ def render_markdown(summary: dict) -> str:
             + (f"The raters' marks differed on {check['settled']}, which the owner settled." if check["settled"]
                else "All three marks matched on every one, so there was nothing for the owner to settle."), "",
             f"The owner's marks matched the raters' on {check['matched']} of {check['checked']} agreed answers drawn in advance by a fixed seed. "
-            "The owner's marks are final where they differ. This is a spot check, and too few to estimate a rate.", "",
+            "The owner's marks are final where they differ. This is a spot check, and too few to estimate a rate."
+            + ("" if check["settled"] else " With no disagreements to mix in, the owner knew the raters agreed on these answers, but not what they gave."), "",
         ]
         lines += [f"- {d['item_id']}, {d['mark'].replace('_', ' ')}: raters {d['raters']}, owner {d['owner']}" for d in check["differences"]]
         if check["corrected"]:
@@ -1000,6 +1034,8 @@ def render_markdown(summary: dict) -> str:
         lines += ["## Agreement between raters", "", f"{a['n']} items rated by both; Cohen's kappa {kappa}.", ""]
         lines += [f"- {d['item_id']}: rater 1 {d['rater1']}, rater 2 {d['rater2']}" for d in a["disagreements"]]
         lines.append("")
+    if "limits" in summary:
+        lines += ["## Limits", "", summary["limits"], ""]
     return "\n".join(lines) + "\n"
 
 

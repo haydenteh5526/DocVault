@@ -1,6 +1,6 @@
 # Retrieval and answer benchmark: run record (issue #33, Task 6)
 
-This is the record of the measured runs of the protocol in [`evaluation/retrieval/README.md`](../../../retrieval/README.md). It holds the environment, every command with its UTC times and exit status, and every deviation and failed run. It records **runs**, not interpretations: the ratings (Task 7) and the summary (Task 8) come later.
+This is the record of the measured runs of the protocol in [`evaluation/retrieval/README.md`](../../../retrieval/README.md). It holds the environment, every command with its UTC times and exit status, and every deviation and failed run. It records **runs**, not interpretations. The ratings (Task 7) and the summary (Task 8) followed on 12 December 2026; see sections 8 to 14 and [SUMMARY.md](SUMMARY.md).
 
 ## Frozen protocol
 
@@ -42,13 +42,13 @@ Nothing was run against `dvdemo` (3100), `dvfriday` (3700) or the owner's accoun
 | Answers, local | `docker compose -p dvbench exec -T -e ANSWER_MODEL=qwen3:8b api python scripts/eval_retrieval.py answers --writer ollama --floor 0.68 --output $out` | 2026-11-20T21:07:15Z | 21:08:46Z | 0 (40 rows, 0 invalid) |
 | Test call, hosted | the one-question call in the Deviations section, `gemini-3.5-flash-lite` | 2026-11-21T13:57:15Z | 13:57:17Z | 0 |
 | Answers, hosted | `docker compose -p dvbench exec -T -e GEMINI_API_KEY -e GEMINI_MODEL=gemini-3.5-flash-lite api python scripts/eval_retrieval.py answers --writer gemini --floor 0.68 --pace-seconds 5 --output $out` | 2026-11-21T13:57:17Z | 13:59:13Z | 0 (40 rows, 21 writer calls, 0 invalid, no 429) |
-| **Revision 1** (deviations 4 to 7), from `12352a5` | | | | |
+| **Revision 1** (deviations 4 to 7), from `207333e` | | | | |
 | Migrate | `alembic upgrade head` (018 to 020: household preferences, auth token version; neither touches documents or chunks) | 2026-12-10 about 16:03Z | | 0 |
 | Retrieve re-check, clean and poor | `… retrieve --profile clean --output /tmp/recheck`, then `--profile poor` | 2026-12-10T16:04:06Z | 16:05:03Z | 0 (3624 rows, identical to `retrieval_rows.csv` once sorted; both second passes matched) |
 | Answers, local, run 2 | `docker compose -p dvbench exec -T -e ANSWER_MODEL=qwen3:8b api python scripts/eval_retrieval.py answers --writer ollama --floor 0.68 --output $out` | 2026-12-10T16:38:43Z | 16:39:09Z | 0 (40 rows, 21 writer calls, 0 invalid) |
 | Answers, hosted, run 2 | `docker compose -p dvbench exec -T -e GEMINI_API_KEY -e GEMINI_MODEL=gemini-3.5-flash-lite api python scripts/eval_retrieval.py answers --writer gemini --floor 0.68 --pace-seconds 5 --output $out` | 2026-12-10T16:40:28Z | 16:44:54Z | 0 (40 rows, 21 writer calls, 0 invalid; some calls retried after HTTP 503, see deviation 5) |
 
-Word error rate against the source text (`ingest.csv`): clean pages median 0.0%, maximum 8.1%; the poor profile (20 clean and 10 poor-scan pages) median 2.4%, maximum 46.2%.
+Word error rate against the source text (`ingest.csv`): clean pages median 0.0%, maximum 8.1%; the poor profile (20 clean and 10 poor-scan pages) median 2.2%, maximum 46.2%.
 
 **Calibration** (`calibration.json`): mode `hybrid`, chosen floor **0.68**, `A = 9`, `U = 0` (calibration split, clean profile, rule B3). No floor was needed from `hybrid_strict`, so there was no D8 stop. For reference only (not used to choose anything): at 0.54 and below all 10 unanswerable calibration questions were answered, at 0.56 nine, at 0.66 one, and from 0.68 none. The full sweep is in `calibration.csv`.
 
@@ -56,11 +56,11 @@ Word error rate against the source text (`ingest.csv`): clean pages median 0.0%,
 
 **Hosted answers:** the same 21 questions reached the writer and the same 19 were declined at the floor. Median writer latency 588 ms, maximum 1242 ms.
 
-**Rating files** (`rating_sheet.csv`, `rating_key.csv`, `second_rater_sample.csv`): 80 items (R001 to R080), writers hidden, 24 items in the second-rater sample stratified by category (exact 5, paraphrase 5, confuser 4, cross_document 4, unanswerable 6). They were regenerated three times by `answers`: after the local run (40 items), after the first hosted attempt (80 items) and after the final hosted run (80 items). **Every regeneration happened before any rating existed** (`ratings_rater1.csv` and `ratings_rater2.csv` do not exist yet), and with the same seed, 20261120. The sheet is final only now.
+**Rating files** (`rating_sheet.csv`, `rating_key.csv`, `second_rater_sample.csv`): 80 items (R001 to R080), writers hidden, 24 items in the second-rater sample stratified by category (exact 5, paraphrase 5, confuser 4, cross_document 4, unanswerable 6). They were regenerated three times by `answers`: after the local run (40 items), after the first hosted attempt (80 items) and after the final hosted run (80 items). **Every regeneration happened before any rating existed** (the first rating was on 12 December 2026), and with the same seed, 20261120. The sheet is final only now.
 
 ## Deviations and failed runs
 
-None of these changes the questions, the split, the floor grid, the floor rule, the metrics or the rating rules.
+None of these changes the questions, the split, the floor grid, the floor rule, the metrics or the rating guide. Revisions 1 and 2 changed who rates and which answers are marked automatically (sections 6 to 9).
 
 ### 1. First attempt, wrong paths (failed run, 2026-11-20T21:03:00Z)
 I ran the steps from a Git Bash script, and Git Bash rewrote the container paths I passed (`/evaluation/...` became `C:/Program Files/Git/evaluation/...`). The checksum step wrote its images into a stray `backend/C:/…` directory, and `ingest --profile clean` then failed with `FileNotFoundError` after 2 seconds (exit 1). No data reached the database. I deleted the stray directory (40 generated images, gitignored), set `MSYS_NO_PATHCONV=1` and ran everything again from the checksum step. All rows above come from the second run. Not a defect in the scripts.
@@ -83,13 +83,18 @@ The product's `GEMINI_MODEL` default is still `gemini-2.5-flash`, which is depre
 
 ### 4. Revision 1, R1-a: a friendlier answer wording, so both writers answered again
 The owner decided on 10 December 2026, before any rating existed, that DocBot's answers should read like a good consumer assistant: the answer first, the key fact in bold, no preamble, no filler. The ratings should judge what users will see, so the wording changed before rating (plan, "Revision 1"). This is a product change to `ANSWER_SYSTEM_PROMPT`, made test first.
-- **Three wordings, each approved by the owner.** The first (plan `1ddcd8a`) led `qwen3:8b` to pad answers with up to four filler bullets and to open with the full document title (design review round 1). The second (plan `2c45fd5`) removed the filler but the bill answer still opened with the title (round 2). The third (plan `d909426`) adds "Start with the direct answer … never the document name". It is the wording both writers used in run 2 (`a853b10`).
-- **Left by the owner's decision.** On the final wording the design re-check found the bill reply no longer leads with the title, but `qwen3:8b` gave a partial answer and then appended the decline sentence in bold. The owner had ruled that no further wording changes would be made, so it is left as a model limitation for the rating to measure.
+- **Three wordings, each approved by the owner.** The first (plan `1ddcd8a`) led `qwen3:8b` to pad answers with up to four filler bullets and to open with the full document title (design review round 1). The second (plan `2c45fd5`) removed the filler but the bill answer still opened with the title (round 2). The third (plan `d909426`) adds "Start with the direct answer … never the document name". It is the wording both writers used in run 2 (`63f52c6`).
+- **Held-out questions seen while choosing the wording.** The proof replies used to judge the three wordings came from `qwen3:8b` and asked Q45 (September or October bill), Q37 (the washer-dryer filter) and Q52 (the microwave warranty) word for word, and a how-to question close to Q40 (error E21). All four are in the `test` split. This was not noticed until the review of 12 December. No other held-out question appears in the saved proof. The answer results are not a clean held-out test, and `SUMMARY.md` says so.
+- **Left by the owner's decision** (10 December, confirmed on 12 December). No further wording changes before the ratings are reported, because a new wording needs new answers and ratings. What the wording leaves:
+  - The bill reply is wrong, not partial: "72.33 was the September electricity bill", in bold, then the decline sentence. EUR 72.33 is the day-rate line; the bill is EUR 100.55.
+  - `qwen3:8b` often ignores the wording. 7 of its 21 written answers in run 2 are numbered lists (none in run 1), bold is not kept to one fact, and the filter question became bold fragments instead of a sentence.
+  - The how-to reply adds "Check the drain hose for blockages", which is not in the washer-dryer manual. Its amounts can lack a currency, and its steps do not name the manual.
+  - `gemini-3.5-flash-lite` leaves out useful detail. Q23, Q40 and Q43 were complete in run 1 and partial in run 2: it says what F28 and E21 mean but not what to do.
 - **Visual proof:** before and after screenshots of four DocBot replies (a bill, a manual, a how-to and a decline), at 1366 × 768 and 390 × 844, light and dark, with the raw replies in `transcript*.json`. Following `AGENTS.md`, they are kept out of Git in `evaluation/visual-proof/feature-retrieval-benchmark-pr2/answer-style/` on the build machine, and the rating page's screenshots are beside them in `rate-page/`. They were taken on `dvbench` only, with a temporary Compose override (web on 127.0.0.1:3140, `ANSWER_MODEL=qwen3:8b` in the api) that was removed before run 2. The account `docbot-proof@example.com` exists only in `dvbench`'s database and holds a copy of the clean profile's 30 documents and 94 chunks; the benchmark users and their rows were not changed.
 - The writer's decline is now word for word Ask's floor reply, `I couldn't find this in your documents.`
 
 ### 5. Revision 1, R1-b: the second run of both writers
-- **Same database, checked.** `dvbench_pgdata` still held both profiles. After migrating it to `main`'s head (018 to 020) a `retrieve` re-check of both profiles gave rows identical to `retrieval_rows.csv`, so ingest, retrieval and calibration were not repeated and the floor stays 0.68. Only the two `answers` commands ran again, from `12352a5`, with the same models (`qwen3:8b` digest `500a1f06…`, `nomic-embed-text` digest `0a109f42…`, Ollama 0.34.0) and the same settings as Task 6.
+- **Same database, checked.** `dvbench_pgdata` still held both profiles. After migrating it to `main`'s head (018 to 020) a `retrieve` re-check of both profiles gave rows identical to `retrieval_rows.csv`, so ingest, retrieval and calibration were not repeated and the floor stays 0.68. Only the two `answers` commands ran again, from `207333e`, with the same models (`qwen3:8b` digest `500a1f06…`, `nomic-embed-text` digest `0a109f42…`, Ollama 0.34.0) and the same settings as Task 6.
 - **Run 1 kept.** Run 1's `answers_*.jsonl`, `rating_sheet.csv`, `rating_key.csv` and `second_rater_sample.csv` moved to `superseded-prompt-v1/`. They stay in the record, unscored.
 - **Both runs reached the writer on the same 21 questions** as run 1; the other 19 were declined at the floor.
 - **Hosted writer under load.** Gemini answered some calls with HTTP 503 `UNAVAILABLE` ("high demand"); the client's own retry (up to 3 attempts) succeeded each time, so no row is invalid. Median writer latency was 8651 ms (maximum 22156 ms), against 588 ms in run 1. The service was under heavy load that day, so hosted latency from run 2 is not comparable with run 1 or with the local writer.
@@ -134,6 +139,9 @@ After the results were shown, the owner said R072 was meant to be "wrong, no, ye
 
 ### 13. The chosen floor is not adopted
 The plan (Task 8) was to set the product's floor to the calibrated value. After seeing the results, the owner decided on 12 December 2026 to keep 0.55, because 0.68 declined 12 of 30 answerable held-out questions. The benchmark result stands as reported: rule B3 chose 0.68, and the answers were measured at 0.68. No other floor was chosen from the held-out questions, since 0.55 was already in use before the benchmark. Answers at 0.55 have not been measured.
+
+### 14. Three commit messages reworded
+On 12 December 2026, before the merge, the messages of three merge commits from 10 December were reworded because they carried a tool's branch name. They and the commits after them got new hashes. Every file, author and date stayed the same, so the order of the rules, the answers and the ratings is unchanged. This record now cites the new hashes: `63f52c6` was `a853b10`, and `207333e` was `12352a5`. The earlier history is in PR #66.
 
 ## Looked at after the results (not part of the protocol)
 The chosen floor of 0.68 passed 9 of 10 answerable calibration questions but only 18 of 30 held-out ones (clean scans, `hybrid`). These counts come from `retrieval_rows.csv` and were worked out after the results were known, so they cannot be used to choose a floor.

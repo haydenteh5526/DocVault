@@ -485,52 +485,101 @@ def _mark(item_id, rating="correct", cited="yes", invented="no", notes=""):
     return {"item_id": item_id, "rating": rating, "citations_supported": cited, "unsupported_claims": invented, "notes": notes}
 
 
+RATED = [_mark(f"R{i:03d}") for i in range(1, 11)]
+DRAWN = ev.owner_check_items([row["item_id"] for row in RATED])
+
+
+def _with(rows, *changes):
+    """The rows, with each changed mark in place of the one for its item."""
+    by_item = {row["item_id"]: row for row in changes}
+    return [by_item.get(row["item_id"], row) for row in rows]
+
+
+def _owner(*changes):
+    """The owner's marks on the six drawn items, all agreeing unless changed."""
+    return _with([_mark(item) for item in DRAWN], *changes)
+
+
+def test_the_owners_six_are_drawn_by_the_frozen_rule():
+    import random
+
+    items = [f"R{i:03d}" for i in range(31, 0, -1)]
+    assert ev.owner_check_items(items) == random.Random(20261212).sample(sorted(items), 6)
+    assert sorted(ev.owner_check_items(["R003", "R001"])) == ["R001", "R003"]  # fewer than six: all of them
+    # The committed draw (RUN.md, section 10), in any order.
+    returned = ROOT / "evaluation" / "results" / "2026-11-20" / "retrieval" / "raters"
+    rated = [row["item_id"] for row in ev._read_csv(returned / "rater1-returned.csv")]
+    assert set(ev.owner_check_items(rated)) == {"R020", "R072", "R015", "R018", "R012", "R055"}
+
+
 def test_final_ratings_keep_shared_marks_and_prefer_the_owner():
-    rater1 = [_mark("R001", notes="one"), _mark("R002"), _mark("R003")]
-    rater2 = [_mark("R001", notes="two"), _mark("R002", "partial"), _mark("R003")]
-    owner = [_mark("R002", "wrong"), _mark("R003", cited="no")]
+    split, checked = "R099", DRAWN[0]
+    rater1, rater2 = RATED + [_mark(split)], RATED + [_mark(split, "partial")]
 
-    final, check = ev.final_ratings(rater1, rater2, owner)
+    final, check = ev.final_ratings(rater1, rater2, _owner(_mark(checked, cited="no")) + [_mark(split, "wrong")])
 
-    assert final == [
-        _mark("R001", notes="both raters"), _mark("R002", "wrong", notes="owner"), _mark("R003", cited="no", notes="owner"),
-    ]
-    assert check == {"settled": 1, "checked": 1, "matched": 0, "corrected": [], "differences": [
-        {"item_id": "R003", "mark": "citations_supported", "raters": "yes", "owner": "no"},
+    marks = {row["item_id"]: row for row in final}
+    untouched = next(row["item_id"] for row in RATED if row["item_id"] not in DRAWN)
+    assert marks[untouched] == _mark(untouched, notes="both raters")
+    assert marks[split] == _mark(split, "wrong", notes="owner")
+    assert marks[checked] == _mark(checked, cited="no", notes="owner")
+    assert check == {"settled": 1, "checked": 6, "matched": 5, "corrected": [], "differences": [
+        {"item_id": checked, "mark": "citations_supported", "raters": "yes", "owner": "no"},
     ]}
 
 
 def test_an_item_the_raters_mark_differently_needs_the_owner():
     # The same four-way rating is not enough: any of the three marks may differ.
-    with pytest.raises(ValueError, match="R001"):
-        ev.final_ratings([_mark("R001")], [_mark("R001", invented="yes")], [])
+    with pytest.raises(ValueError, match="R099"):
+        ev.final_ratings(RATED + [_mark("R099")], RATED + [_mark("R099", invented="yes")], _owner())
+
+
+def test_the_owner_must_rate_every_drawn_item():
+    with pytest.raises(ValueError, match="has not rated.*" + DRAWN[0]):
+        ev.final_ratings(RATED, RATED, _owner()[1:])
+    with pytest.raises(ValueError, match="has not rated"):
+        ev.final_ratings(RATED, RATED, [])
 
 
 def test_two_differences_in_the_owners_check_need_every_agreed_item():
-    raters = [_mark(f"R{i:03d}") for i in range(1, 9)]
-    checked = [_mark(f"R{i:03d}") for i in range(1, 7)]
+    one = _owner(_mark(DRAWN[0], "wrong", "no", "yes"))
+    assert ev.final_ratings(RATED, RATED, one)[1]["matched"] == 5
 
-    one = [_mark("R001", "wrong", "no", "yes")] + checked[1:]
-    assert ev.final_ratings(raters, raters, one)[1]["matched"] == 5
-
-    two = one[:1] + [_mark("R002", "partial")] + checked[2:]
-    with pytest.raises(ValueError, match="R007, R008"):
-        ev.final_ratings(raters, raters, two)
-    assert ev.final_ratings(raters, raters, two + raters[6:])[1]["checked"] == 8
+    two = _with(one, _mark(DRAWN[1], "partial"))
+    rest = [row for row in RATED if row["item_id"] not in DRAWN]
+    with pytest.raises(ValueError, match=", ".join(row["item_id"] for row in rest)):
+        ev.final_ratings(RATED, RATED, two)
+    assert ev.final_ratings(RATED, RATED, two + rest)[1]["checked"] == 10
 
 
 def test_a_later_correction_changes_the_mark_but_not_the_blind_check():
-    raters = [_mark("R001", "wrong", "no", "yes"), _mark("R002")]
-    owner = [_mark("R001", "wrong", "yes", "yes"), _mark("R002")]
+    item = DRAWN[0]
+    raters = _with(RATED, _mark(item, "wrong", "no", "yes"))
+    owner = _owner(_mark(item, "wrong", "yes", "yes"))
 
-    final, check = ev.final_ratings(raters, raters, owner, [_mark("R001", "wrong", "no", "yes")])
+    final, check = ev.final_ratings(raters, raters, owner, [_mark(item, "wrong", "no", "yes")])
 
-    assert final[0] == _mark("R001", "wrong", "no", "yes", notes="owner, corrected after seeing the raters' marks")
-    assert (check["checked"], check["matched"], check["corrected"]) == (2, 1, ["R001"])
-    assert check["differences"] == [{"item_id": "R001", "mark": "citations_supported", "raters": "no", "owner": "yes"}]
+    assert next(r for r in final if r["item_id"] == item) == _mark(
+        item, "wrong", "no", "yes", notes="owner, corrected after seeing the raters' marks")
+    assert (check["checked"], check["matched"], check["corrected"]) == (6, 5, [item])
+    assert check["differences"] == [{"item_id": item, "mark": "citations_supported", "raters": "no", "owner": "yes"}]
 
-    with pytest.raises(ValueError, match="R002"):  # only an item the owner rated can be corrected
-        ev.final_ratings(raters, raters, owner[:1], [_mark("R002", "wrong")])
+    never_rated = next(row["item_id"] for row in RATED if row["item_id"] not in DRAWN)
+    with pytest.raises(ValueError, match=never_rated):  # only an item the owner rated can be corrected
+        ev.final_ratings(raters, raters, owner, [_mark(never_rated, "wrong")])
+
+
+@pytest.mark.parametrize("who", ["rater1", "rater2", "owner", "corrections"])
+def test_a_returned_file_may_not_repeat_an_item_or_leave_a_mark_blank(who):
+    files = {"rater1": RATED, "rater2": RATED, "owner": _owner(), "corrections": [_mark(DRAWN[0])]}
+    assert ev.final_ratings(**files)[1]["checked"] == 6
+
+    with pytest.raises(ValueError, match="more than once"):
+        ev.final_ratings(**{**files, who: files[who] + [files[who][0]]})
+    for blank in ({"cited": ""}, {"invented": ""}):
+        item = files[who][0]["item_id"]
+        with pytest.raises(ValueError, match=item):
+            ev.final_ratings(**{**files, who: _with(files[who], _mark(item, **blank))})
 
 
 def test_raters_must_cover_the_same_items():
@@ -564,7 +613,10 @@ def _rated_run(tmp_path):
     marks = [_mark(by_hand[0], "partial")] + [_mark(item) for item in by_hand[1:]]
     for name in ("rater1", "rater2"):
         ev._write_csv(tmp_path / "raters" / f"{name}-returned.csv", ev.RATING_COLUMNS, marks)
-    ev._write_csv(tmp_path / "raters" / "owner-returned.csv", ev.RATING_COLUMNS, [_mark(by_hand[1], "wrong")] + marks[2:7])
+    drawn = ev.owner_check_items(by_hand)
+    changed = next(item for item in drawn if item != by_hand[0])
+    owner = [_mark(item, "wrong") if item == changed else next(m for m in marks if m["item_id"] == item) for item in drawn]
+    ev._write_csv(tmp_path / "raters" / "owner-returned.csv", ev.RATING_COLUMNS, owner)
     return questions, by_hand
 
 
@@ -588,6 +640,13 @@ def test_summary_scores_the_final_ratings_and_says_models_rated(tmp_path):
     assert "(rater 1)" not in text
     assert "Both raters were language models: GPT-6.3 Astra (high effort) and Claude Opus 5.5 (medium effort)." in text
     assert "The owner's marks matched the raters' on 5 of 6" in text
+    assert "the owner knew the raters agreed on these answers, but not what they gave" in text
+    # R2-f: a reader must not take the chosen floor for the app's.
+    assert "The app does not use this floor. Ask's floor is 0.55" in text
+    assert "## Limits" not in text
+
+    (tmp_path / "limits.md").write_text("One limit.\n", encoding="utf-8")
+    assert "## Limits\n\nOne limit.\n" in ev.render_markdown(ev.summarise(tmp_path, questions))
 
 
 def test_summary_refuses_final_ratings_that_do_not_follow_the_rule(tmp_path):
@@ -599,6 +658,21 @@ def test_summary_refuses_final_ratings_that_do_not_follow_the_rule(tmp_path):
 
     with pytest.raises(ValueError, match=by_hand[0]):
         ev.summarise(tmp_path, questions)
+
+
+def test_answers_and_sheet_are_frozen_once_a_rater_has_returned(tmp_path, monkeypatch):
+    import asyncio
+
+    monkeypatch.setenv("ALLOW_EVAL_SEED", "true")
+    questions, _ = _rated_run(tmp_path)
+    assert not (tmp_path / "ratings_rater1.csv").exists()
+    sheet = (tmp_path / "rating_sheet.csv").read_bytes()
+
+    with pytest.raises(RuntimeError, match="Rating has started"):
+        asyncio.run(ev.run_answers("ollama", 0.68, questions, tmp_path))
+    (tmp_path / "answers_ollama.jsonl").write_text("", encoding="utf-8")
+    ev.write_rating_files(tmp_path, questions)
+    assert (tmp_path / "rating_sheet.csv").read_bytes() == sheet
 
 
 def test_raters_may_not_return_an_automatic_item(tmp_path):

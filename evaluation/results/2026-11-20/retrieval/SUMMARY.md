@@ -2,6 +2,8 @@
 
 Chosen floor: 0.68 (mode hybrid, calibration split, rule B3).
 
+The app does not use this floor. Ask's floor is 0.55, and answers at that floor were not measured here.
+
 ## Ranking, clean scans, held-out answerable questions
 
 | Mode | n | P@5 | R@5 | MRR | Passage hit@5 |
@@ -91,7 +93,7 @@ Both raters were language models: GPT-6.3 Astra (high effort) and Claude Opus 5.
 
 Cohen's kappa on the four-way rating is 1.00 over those 31 answers. All three marks matched on every one, so there was nothing for the owner to settle.
 
-The owner's marks matched the raters' on 5 of 6 agreed answers drawn in advance by a fixed seed. The owner's marks are final where they differ. This is a spot check, and too few to estimate a rate.
+The owner's marks matched the raters' on 5 of 6 agreed answers drawn in advance by a fixed seed. The owner's marks are final where they differ. This is a spot check, and too few to estimate a rate. With no disagreements to mix in, the owner knew the raters agreed on these answers, but not what they gave.
 
 - R072, citations supported: raters no, owner yes
 
@@ -120,4 +122,11 @@ D9 bar: correct 33.3% (needs 80%), unsupported 0.0% (at most 10%), declined 80.0
 Latency (nearest rank): median 1162 ms, p95 2447 ms.
 
 D9 bar: correct 43.3% (needs 80%), unsupported 3.3% (at most 10%), declined 80.0% (needs 90%): **fail**.
+
+## Limits
+
+- **The held-out questions were not all unseen.** The final answer wording was chosen on 10 December 2026 after looking at `qwen3:8b`'s replies to three held-out questions, word for word (Q37, Q45 and Q52), and to a fourth that is close to Q40. No question, expected answer or floor was changed. The answer results are therefore not a clean held-out test. The ranking, floor and OCR results do not use the wording and are not affected.
+- **The wording costs some detail.** `gemini-3.5-flash-lite`'s three partial answers to answerable questions (Q23, Q40 and Q43) were complete with the earlier wording.
+- **The owner's check had two hints.** The owner knew the raters agreed on all six answers. Before giving the final marks for R072, the owner was told that at most one of the six could differ. The owner was not told what the raters gave.
+- **Hosted latency is not comparable.** The service was overloaded during this run, with a median of 8651 ms. The earlier run measured a median of 588 ms for `gemini-3.5-flash-lite` and 959 ms for `qwen3:8b`.
 

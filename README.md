@@ -88,8 +88,8 @@ When no queue is available, the API runs OCR and embedding itself. Account email
 **Known limitations:**
 
 - OCR on a poor scan can give wrong text, so splits and reminders use only values the owner has confirmed.
-- Retrieval can rank the wrong document first, and the 0.55 cut-off lets some passages through for questions your documents cannot answer. The [retrieval benchmark](evaluation/results/2026-11-20/retrieval/SUMMARY.md) chose 0.68 on its calibration questions, but that declined 12 of 30 answerable held-out questions, so the app keeps 0.55.
-- In that benchmark, at 0.68, neither a local model (`qwen3:8b`, 13 of 30 correct) nor a hosted one (`gemini-3.5-flash-lite`, 10 of 30) reached the 80% bar set for a recommended answer model. Answers at 0.55 have not been measured.
+- Retrieval can rank the wrong document first, and the 0.55 cut-off does not stop questions your documents cannot answer: in the retrieval benchmark it let passages through for all 10 such held-out questions, so declining is left to the answer model. The [benchmark](evaluation/results/2026-11-20/retrieval/SUMMARY.md) chose 0.68 on its calibration questions, but that declined 12 of 30 answerable held-out questions, so the app keeps 0.55.
+- In that benchmark, at 0.68, neither a local model (`qwen3:8b`, 13 of 30 correct) nor a hosted one (`gemini-3.5-flash-lite`, 10 of 30) reached the 80% bar set for a recommended answer model. Some of those questions were seen while the answer wording was chosen, and answers at 0.55 have not been measured.
 - No language model writes answers unless a Groq or Gemini key is set. Without one, the reply shows the matching passages.
 - The stack runs on a single machine and has not been load-tested.
 
