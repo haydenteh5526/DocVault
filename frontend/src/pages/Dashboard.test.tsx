@@ -331,6 +331,61 @@ describe('the page head (plan 0R-4, R13)', () => {
   })
 })
 
+describe('deleting selected documents', () => {
+  async function selectBoth() {
+    const documents = [doc(), doc({ id: 'd2', title: 'Kettle receipt', document_type: 'Receipt' })]
+    vi.mocked(getDocuments).mockResolvedValue({ documents, total: 2 })
+    renderDashboard()
+    const user = userEvent.setup()
+    for (const row of documents) await user.click(await screen.findByRole('checkbox', { name: 'Select ' + row.title }))
+    return user
+  }
+
+  it('cancels without deleting anything', async () => {
+    const user = await selectBoth()
+    await user.click(screen.getByRole('button', { name: 'Delete selected' }))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Delete 2 documents? This cannot be undone.' })
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    expect(bulkDeleteDocuments).not.toHaveBeenCalled()
+    expect(screen.getAllByRole('checkbox', { checked: true })).toHaveLength(2)
+  })
+
+  it('excludes a hidden selection from the count, request and local removal', async () => {
+    const user = await selectBoth()
+    await user.click(screen.getByRole('button', { name: 'Filter by type' }))
+    await user.click(await screen.findByRole('menuitemcheckbox', { name: /Receipt/ }))
+    await user.keyboard('{Escape}')
+    expect(screen.getByText('1 selected')).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Delete selected' }))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Delete 1 document? This cannot be undone.' })
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }))
+    expect(bulkDeleteDocuments).toHaveBeenCalledWith(['d2'])
+    await user.click(await screen.findByRole('button', { name: 'Clear search' }))
+    expect(screen.getByText('October electricity bill')).toBeVisible()
+    expect(screen.queryByText('Kettle receipt')).toBeNull()
+  })
+
+  it('does not delete if a pending search hides a row during confirmation', async () => {
+    const user = await selectBoth()
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search documents' }), { target: { value: 'Kettle' } })
+    await user.click(screen.getByRole('button', { name: 'Delete selected' }))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Delete 2 documents? This cannot be undone.' })
+    await screen.findByText('1 of 2 documents')
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }))
+    expect(bulkDeleteDocuments).not.toHaveBeenCalled()
+  })
+
+  it('keeps both rows selected when the delete fails', async () => {
+    const user = await selectBoth()
+    vi.mocked(bulkDeleteDocuments).mockRejectedValueOnce(new Error('Storage error'))
+    await user.click(screen.getByRole('button', { name: 'Delete selected' }))
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
+    expect(await screen.findByText('Could not delete the documents. Try again.')).toBeVisible()
+    expect(screen.getAllByRole('checkbox', { checked: true })).toHaveLength(2)
+    expect(screen.getByText('2 selected')).toBeVisible()
+  })
+})
+
 describe('a warranty row follows its document', () => {
   const warrantiesRefreshed = (invalidate: ReturnType<typeof vi.spyOn>) =>
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['warranties'] })
@@ -365,6 +420,7 @@ describe('a warranty row follows its document', () => {
     await userEvent.click(await screen.findByRole('checkbox', { name: 'Select October electricity bill' }))
     await userEvent.click(screen.getByRole('button', { name: 'Delete selected' }))
 
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
     await waitFor(() => expect(bulkDeleteDocuments).toHaveBeenCalledWith(['d1']))
 
     await waitFor(() => warrantiesRefreshed(invalidate))

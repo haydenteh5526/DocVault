@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { retryDocumentProcessing, getDocuments, searchDocuments, deleteDocument, bulkDeleteDocuments, getCategories, createCategory, renameCategory, deleteCategory, moveToCategory, toggleFavourite, renameDocument, KINDS, type Document } from '@/lib/api'
 import { kindOf } from '@/lib/kinds'
+import { useConfirm } from '@/components/ConfirmDialog'
 import { useToast } from '@/components/Toast'
 const AnalyticsWidgets = lazy(() => import('@/components/AnalyticsWidgets').then(({ AnalyticsWidgets }) => ({ default: AnalyticsWidgets })))
 import { DocumentPreviewModal } from '@/components/DocumentPreviewModal'
@@ -58,6 +59,8 @@ export default function Dashboard() {
   const navigate = useNavigate()
   const goTo = useTransitionNavigate()
   const { toast } = useToast()
+  const [confirm, confirmDialog] = useConfirm()
+  const [deleting, setDeleting] = useState(false)
   const queryClient = useQueryClient()
 
   const docsQuery = useQuery({
@@ -173,16 +176,6 @@ export default function Dashboard() {
       else next.add(id)
       return next
     })
-  }
-
-  async function handleBulkDelete() {
-    const ids = [...selected]
-    await bulkDeleteDocuments(ids)
-    void refreshWarranties()
-    void refreshOverview()
-    setDocs(docs => docs.filter(d => !selected.has(d.id)))
-    setSelected(new Set())
-    toast(`${ids.length} document${ids.length > 1 ? 's' : ''} deleted`)
   }
 
   async function handleCreateFolder() {
@@ -337,6 +330,30 @@ export default function Dashboard() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [baseDocs, statusFacet, typeFacet, sortKey, sortDir, overview.data])
   const totalDocs = allDocs.length
+  const visibleSelection = new Set(docsInFolder.filter(doc => selected.has(doc.id)).map(doc => doc.id))
+  const latestSelection = useRef(visibleSelection)
+  useEffect(() => { latestSelection.current = visibleSelection }, [visibleSelection])
+
+  async function handleBulkDelete() {
+    const ids = [...visibleSelection]
+    const count = `${ids.length} document${ids.length === 1 ? '' : 's'}`
+    if (!ids.length || !(await confirm(`Delete ${count}? This cannot be undone.`, 'Delete'))) return
+    // A search or status refresh can change the visible rows while the dialog is open.
+    if (ids.length !== latestSelection.current.size || ids.some(id => !latestSelection.current.has(id))) return
+    setDeleting(true)
+    try {
+      await bulkDeleteDocuments(ids)
+      setDocs(docs => docs.filter(doc => !visibleSelection.has(doc.id)))
+      setSelected(previous => new Set([...previous].filter(id => !visibleSelection.has(id))))
+      void refreshWarranties()
+      void refreshOverview()
+      toast(`${count} deleted`)
+    } catch {
+      toast('Could not delete the documents. Try again.', 'error')
+    } finally {
+      setDeleting(false)
+    }
+  }
 
   // Distinct document types present in the collection, capitalised as the old select did, in alphabetical order.
   const typeOptions = useMemo(() => {
@@ -444,7 +461,7 @@ export default function Dashboard() {
         </details>
       </div>
       {currentFolder && <Button size="sm" variant="ghost" onClick={() => setSearchParams({})}>All Documents</Button>}
-      {selected.size > 0 && <div className="flex flex-wrap items-center gap-2 max-lg:basis-full"><span className="whitespace-nowrap text-sm">{selected.size} selected</span><Button size="sm" variant="destructive" onClick={handleBulkDelete}>Delete selected</Button><Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>Clear selection</Button></div>}
+      {visibleSelection.size > 0 && <div className="flex flex-wrap items-center gap-2 max-lg:basis-full"><span className="whitespace-nowrap text-sm">{visibleSelection.size} selected</span><Button size="sm" variant="destructive" disabled={deleting} onClick={handleBulkDelete}>Delete selected</Button><Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>Clear selection</Button></div>}
     </div>
     {creatingFolder && <form className="my-3 flex flex-wrap gap-2" onSubmit={e => {e.preventDefault(); void handleCreateFolder()}}>
       <Input aria-label="Folder name" placeholder="Folder name..." value={newFolderName} onChange={e => setNewFolderName(e.target.value)} autoFocus/>
@@ -499,6 +516,7 @@ export default function Dashboard() {
       <button className="rounded-md px-2 py-2 text-sm text-muted-foreground underline underline-offset-4" aria-expanded={showAnalytics} onClick={() => {const next=!showAnalytics;setShowAnalytics(next);localStorage.setItem('docvault-analytics',next?'shown':'hidden')}}>Storage and activity</button>
       {showAnalytics && <Suspense fallback={<p role="status">Loading activity…</p>}><AnalyticsWidgets docs={allDocs} categories={categories}/></Suspense>}
     </div>}
+    {confirmDialog}
     {/* Kept mounted, so on a phone its sheet slides away rather than vanishing. */}
     <DocumentPreviewModal doc={previewDoc} onClose={() => setPreviewDoc(null)} />
   </div>

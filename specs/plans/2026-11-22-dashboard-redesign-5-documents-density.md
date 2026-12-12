@@ -48,6 +48,8 @@ Twelve synthetic documents, four needing attention. Captures and `baseline.json`
 
 **Architect's clarification, 12 December.** Removing the panel also changes step 7 of the daily check in `docbot.spec.ts` and one assertion in `NotificationCenter.test.tsx`. Step 7 now checks the Overview's loaded "Needs your yes" list. The step that opens the bill moves from step 5 to step 4. The Reminder panel checks and the approval do not change.
 
+**Architect's clarification, 12 December.** Task 4 also changes `bulkDeleteDocuments` in `frontend/src/lib/api.ts`, which ignored failed responses, so a failed delete looked like a successful one.
+
 ## Task 1: Attention becomes a link (R1)
 
 **Files:** `frontend/src/pages/Dashboard.tsx`, its tests, `frontend/e2e/docbot.spec.ts`.
