@@ -521,8 +521,12 @@ describe('DocBot filing suggestion', () => {
     if (change === 'switched') {
       localStorage.setItem('token', 'h.' + btoa(JSON.stringify({ sub: 'b2' })) + '.s')
       client.setQueryData(key, bill('x', '72.00'))
+    } else {
+      // Any render after the clear makes the page refetch. Cause it here, so the late move always meets a refilled cache.
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Preview' })) })
     }
-    const before = client.getQueryData(key)
+    const before = client.getQueryData<Document>(key)
+    expect(before?.category_id).toBeNull()
     await act(async () => finish())
     act(() => vi.advanceTimersByTime(1500))
     expect(client.getQueryData(key)).toBe(before)
