@@ -170,6 +170,11 @@ describe('vaultBrief', () => {
     })
   })
 
+  it('never calls a date before today this week', () => {
+    const early = upcoming({ title: 'Broadband', amount_due: '45.00', date: '2026-11-18' })
+    expect(vaultBrief(overviewFixture({ counts: { total: 1 }, upcoming: [early] }), thu).line2).toBe('Next: Broadband on\u00A0Wed 18 Nov.')
+  })
+
   it('appends or sets the processing suffix in any situation', () => {
     const calmOne = overviewFixture({ counts: { total: 1 }, processing: 1 })
     expect(vaultBrief(calmOne, thu)).toEqual({
