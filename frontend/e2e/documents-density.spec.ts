@@ -18,12 +18,19 @@ test('twelve documents fit and both toolbar panels stay on screen', async ({ bro
   const { id } = await folder.json();
   const ids: string[] = [];
   const longTitle = 'Household receipt for the washing machine and dishwasher in the rented house';
+  const titles = [
+    longTitle,
+    'Home insurance renewal 2027',
+    'Example Energy electricity bill, December 2026',
+    'Linkline Broadband bill, December 2026 Monthly Statement',
+    'Tenancy agreement, 14 Oak Street',
+  ];
   try {
     await page.setContent('<main style="font:40px Arial;padding:40px">Synthetic household receipt</main>');
     const buffer = await page.locator('main').screenshot();
     for (let i = 1; i <= 12; i++) {
       const upload = await request.post('/api/v1/documents', {
-        headers, multipart: { title: i === 1 ? longTitle : 'Household receipt ' + i, file: { name: i + '.png', mimeType: 'image/png', buffer } },
+        headers, multipart: { title: titles[i - 1] ?? 'Household receipt ' + i, file: { name: i + '.png', mimeType: 'image/png', buffer } },
       });
       expect(upload.status()).toBe(201);
       ids.push((await upload.json()).id);
@@ -31,7 +38,7 @@ test('twelve documents fit and both toolbar panels stay on screen', async ({ bro
     const filed = await request.post('/api/v1/documents/bulk/categorise', { headers, data: { document_ids: ids, category_id: id } });
     expect((await filed.json()).updated).toBe(12);
 
-    for (const [width, height, minimum] of [[320, 700, 0], [390, 844, 4], [820, 1180, 10], [1366, 768, 8], [1920, 1080, 12]]) {
+    for (const [width, height, minimum] of [[320, 700, 0], [390, 844, 4], [820, 1180, 10], [1024, 768, 9], [1366, 768, 8], [1920, 1080, 12]]) {
       const view = await browser.newPage({ viewport: { width, height }, hasTouch: width < 1024, reducedMotion: 'reduce' });
       await view.addInitScript(value => {
         localStorage.setItem('token', value);
@@ -41,7 +48,16 @@ test('twelve documents fit and both toolbar panels stay on screen', async ({ bro
       const hold = new Promise<void>(resolve => { release = resolve; });
       if (width >= 768) await view.route(/\/api\/v1\/documents\?/, async route => {
         await hold;
-        await route.continue();
+        if (width !== 1024) return route.continue();
+        // Reproduce the space taken by the star, longest type and inline retry in the proof.
+        const response = await route.fetch();
+        const data = await response.json();
+        for (const doc of data.documents) {
+          if (doc.id === ids[1]) doc.is_favourite = true;
+          if (doc.id === ids[5]) doc.document_type = 'Sales Receipt';
+          if (doc.id === ids[6]) doc.processing_status = 'failed';
+        }
+        await route.fulfill({ response, json: data });
       });
       await view.goto('/app/documents?folder=' + id);
       const placeholder = view.locator('main [role=status] > div.flex').first();
@@ -55,6 +71,22 @@ test('twelve documents fit and both toolbar panels stay on screen', async ({ bro
         const lines = await view.getByTitle(longTitle).locator('span').evaluate(span =>
           Math.round(span.getBoundingClientRect().height / parseFloat(getComputedStyle(span).lineHeight)));
         expect(lines).toBe(width < 1280 ? 2 : 1);
+      }
+      if (width === 1024) {
+        await expect(view.getByRole('button', { name: 'Try again' })).toBeVisible();
+        for (const title of titles.slice(1)) {
+          // A clamped link still has its whole accessible name. Measure the required text itself.
+          const fits = await view.getByTitle(title, { exact: true }).locator('span').evaluate((span, required) => {
+            const range = document.createRange();
+            range.setStart(span.firstChild!, 0);
+            range.setEnd(span.firstChild!, required.length);
+            const box = span.getBoundingClientRect();
+            const rects = Array.from(range.getClientRects());
+            return rects.length > 0 && rects.every(rect => rect.bottom <= box.bottom && rect.right <= box.right);
+          }, title.replace(' Monthly Statement', ''));
+          expect.soft(fits, title).toBe(true);
+        }
+        await expect(view.getByRole('textbox', { name: 'Search documents' })).toHaveAttribute('placeholder', 'Search documents');
       }
       if (width === 820) {
         const targets = await rows.first().evaluate(row => {

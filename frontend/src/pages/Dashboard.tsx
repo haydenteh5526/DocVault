@@ -31,8 +31,7 @@ const typeFacetOf = (doc: Document) => kindOf(doc.document_type) ?? doc.document
 
 export default function Dashboard() {
   const [selected, setSelected] = useState<Set<string>>(new Set())
-  // A shorter search placeholder on a phone, so it is never cut mid-word; the field keeps its full label.
-  const phone = useMediaQuery('not all and (min-width: 1024px)')
+  const shortHint = useMediaQuery('not all and (min-width: 1280px)')
   const [creatingFolder, setCreatingFolder] = useState(false)
   const [newFolderName, setNewFolderName] = useState('')
   const [editingFolder, setEditingFolder] = useState<string | null>(null)
@@ -415,7 +414,7 @@ export default function Dashboard() {
   const panel = 'absolute inset-x-0 top-full z-20 mt-1 max-h-[min(20rem,60dvh)] overflow-y-auto rounded-lg border bg-popover shadow-md md:left-auto md:w-56'
   const filtered = query !== '' || statusFacet.size > 0 || typeFacet.size > 0 || fileFilter !== 'all'
 
-  return <div className="mx-auto h-full max-w-6xl overflow-y-auto px-4 py-6 sm:px-8 sm:py-9">
+  return <div className="mx-auto h-full max-w-6xl overflow-y-auto px-4 py-6 sm:px-8 sm:py-9 lg:max-xl:px-4">
     <header className="mb-6 flex flex-wrap items-end justify-between gap-3">
       <div className="min-w-0 flex-1">
         <h1 className="break-words text-2xl font-semibold tracking-tight max-lg:sr-only lg:text-3xl">{currentCategoryName || 'Documents'}</h1>
@@ -441,7 +440,7 @@ export default function Dashboard() {
     <p className="sr-only" aria-live="polite">{announcement}</p>
     <div className="relative mb-4 flex flex-wrap items-center gap-2">
       <div className="relative min-w-[min(100%,16rem)] flex-1 max-lg:basis-full"><Search className="absolute top-3 left-3 text-muted-foreground" size={18}/>
-        <Input ref={searchRef} aria-label="Search documents" placeholder={phone ? 'Search documents' : "Search by name or by what's on the page"} className="pl-10" value={typedQuery} onChange={e => setTypedQuery(e.target.value)}/>
+        <Input ref={searchRef} aria-label="Search documents" placeholder={shortHint ? 'Search documents' : "Search by name or by what's on the page"} className="pl-10" value={typedQuery} onChange={e => setTypedQuery(e.target.value)}/>
       </div>
       <FacetFilter label="Status" options={statusOptions} selected={statusFacet} onChange={setStatusFacet}/>
       <FacetFilter label="Type" options={typeOptions} selected={typeFacet} onChange={setTypeFacet}/>
@@ -491,12 +490,12 @@ export default function Dashboard() {
       : <><p>{currentFolder ? 'This folder is empty' : 'Your bills, receipts and manuals will appear here.'}</p><Button className="mt-3" onClick={() => navigate('/app/upload')}>Upload a bill</Button></>}
     </div>}
     {viewMode === 'list' && wide ? (docsInFolder.length > 0 && <Table>
-      <TableHeader className="[&_th]:max-lg:px-2"><TableRow>
+      <TableHeader className="[&_th]:max-xl:px-2"><TableRow>
         <TableHead className="w-10"><span className="sr-only">Select</span></TableHead>
         <TableHead>Document</TableHead><TableHead>Type</TableHead><TableHead>Added</TableHead><TableHead>Status</TableHead>
         <TableHead className="w-12"><span className="sr-only">Actions</span></TableHead>
       </TableRow></TableHeader>
-      <TableBody className="[&_td]:py-1.5 [&_td]:max-lg:px-2">{docsInFolder.map(doc => <TableRow key={doc.id} {...rowDrag(doc)} style={enter(doc.id).style} className={'h-12 transition-colors duration-150 hover:bg-accent/50 ' + (enter(doc.id).className ?? '')}>
+      <TableBody className="[&_td]:py-1.5 [&_td]:max-xl:px-2">{docsInFolder.map(doc => <TableRow key={doc.id} {...rowDrag(doc)} style={enter(doc.id).style} className={'h-12 transition-colors duration-150 hover:bg-accent/50 ' + (enter(doc.id).className ?? '')}>
         <TableCell>
           <label className="flex items-center justify-center max-lg:-mx-2 max-lg:size-11 pointer-coarse:-mx-2 pointer-coarse:size-11">
             <input type="checkbox" aria-label={'Select ' + doc.title} checked={selected.has(doc.id)} onChange={() => toggleSelect(doc.id)} />
