@@ -107,8 +107,8 @@ The owner rates every item alone; no classmate rates. `answers` still writes `se
 
 ## Not done in this run
 
-- No ratings exist yet. The owner fills `ratings_rater1.csv` with the rating page (Revision 1).
-- The summary (`summarise`), the floor in the product, the README and the current-state record are Task 8, which starts once `ratings_rater1.csv` exists.
+- No rating existed when this run was recorded. Sections 8 to 11 cover the rating.
+- The summary was written on 12 December 2026, after the rating ([SUMMARY.md](SUMMARY.md)). The floor in the product is unchanged until the owner decides on it.
 - Groq was not run.
 
 ### 8. Revision 2: two model raters in place of the owner
@@ -123,3 +123,20 @@ Rater 2 returned 31 of 31 on 12 December 2026. Rater 1 returned 31 of 31 later t
 All three marks match on all 31 items, so Cohen's kappa on the four-way rating is 1.00 and there is nothing for the owner to settle. Full agreement is not proof that the marks are right: both raters had the expected answer and the document text, and most items are short lookups.
 
 With no disagreements to mix in, the owner's list is only the six agreed answers, so the owner knows the raters agreed on them. The owner is not told the marks. Seed 20261212 gives, in this order: R020, R072, R015, R018, R012, R055. This was recorded before the owner rated any of them.
+
+### 11. The owner's six marks
+The owner rated the six on 12 December 2026, without being told the raters' marks (`raters/owner-returned.csv`). For R072 the owner first wrote "partial/wrong, yes, not sure but leaning towards yes". Asked for one definite mark, with the guide's definitions and the same material, the owner gave "wrong, yes" and kept "yes" for citations. The owner was told then that at most one of the six could differ, but not what the raters gave.
+
+Five of the six matched on all three marks. R072 differs on one mark: the raters gave "no" for citations supported and the owner gave "yes", which is final. One difference is below the limit of two, so the owner rated no more. `finalise` built `ratings_rater1.csv`, `ratings_rater2.csv` and `ratings_final.csv` from the returned files.
+
+## Looked at after the results (not part of the protocol)
+The chosen floor of 0.68 passed 9 of 10 answerable calibration questions but only 18 of 30 held-out ones (clean scans, `hybrid`). These counts come from `retrieval_rows.csv` and were worked out after the results were known, so they cannot be used to choose a floor.
+
+| Floor | Held-out answerable questions given passages | Held-out unanswerable questions given passages |
+| --- | --- | --- |
+| 0.55 (the app today) | 30 of 30 | 10 of 10 |
+| 0.60 | 30 of 30 | 9 of 10 |
+| 0.64 | 24 of 30 | 5 of 10 |
+| 0.68 (chosen) | 18 of 30 | 3 of 10 |
+
+At 0.68 the floor itself declined 12 of the 30 held-out answerable questions. Given passages for the other 18, `gemini-3.5-flash-lite` answered 10 correctly and 3 partly and declined 5, and `qwen3:8b` answered 13 correctly and 1 wrongly and declined 4. Answers at 0.55 were not measured.
