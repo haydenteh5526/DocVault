@@ -479,6 +479,126 @@ def test_summarise_runs_with_one_rater(tmp_path):
     assert "Agreement between raters: not measured: one rater." in ev.render_markdown(summary)
 
 
+# --- Revision 2: two model raters, with the owner's marks final ------------------------------------
+
+def _mark(item_id, rating="correct", cited="yes", invented="no", notes=""):
+    return {"item_id": item_id, "rating": rating, "citations_supported": cited, "unsupported_claims": invented, "notes": notes}
+
+
+def test_final_ratings_keep_shared_marks_and_prefer_the_owner():
+    rater1 = [_mark("R001", notes="one"), _mark("R002"), _mark("R003")]
+    rater2 = [_mark("R001", notes="two"), _mark("R002", "partial"), _mark("R003")]
+    owner = [_mark("R002", "wrong"), _mark("R003", cited="no")]
+
+    final, check = ev.final_ratings(rater1, rater2, owner)
+
+    assert final == [
+        _mark("R001", notes="both raters"), _mark("R002", "wrong", notes="owner"), _mark("R003", cited="no", notes="owner"),
+    ]
+    assert check == {"settled": 1, "checked": 1, "matched": 0, "differences": [
+        {"item_id": "R003", "mark": "citations_supported", "raters": "yes", "owner": "no"},
+    ]}
+
+
+def test_an_item_the_raters_mark_differently_needs_the_owner():
+    # The same four-way rating is not enough: any of the three marks may differ.
+    with pytest.raises(ValueError, match="R001"):
+        ev.final_ratings([_mark("R001")], [_mark("R001", invented="yes")], [])
+
+
+def test_two_differences_in_the_owners_check_need_every_agreed_item():
+    raters = [_mark(f"R{i:03d}") for i in range(1, 9)]
+    checked = [_mark(f"R{i:03d}") for i in range(1, 7)]
+
+    one = [_mark("R001", "wrong", "no", "yes")] + checked[1:]
+    assert ev.final_ratings(raters, raters, one)[1]["matched"] == 5
+
+    two = one[:1] + [_mark("R002", "partial")] + checked[2:]
+    with pytest.raises(ValueError, match="R007, R008"):
+        ev.final_ratings(raters, raters, two)
+    assert ev.final_ratings(raters, raters, two + raters[6:])[1]["checked"] == 8
+
+
+def test_raters_must_cover_the_same_items():
+    with pytest.raises(ValueError, match="R002"):
+        ev.final_ratings([_mark("R001"), _mark("R002")], [_mark("R001")], [])
+    with pytest.raises(ValueError, match="R009"):
+        ev.final_ratings([_mark("R001")], [_mark("R001")], [_mark("R009")])
+
+
+def _rated_run(tmp_path):
+    """A run with one automatic decline per unanswerable question and both raters' files as returned."""
+    import shutil
+
+    from app.services.rag_service import NOT_FOUND_ANSWER
+
+    run1 = ROOT / "evaluation" / "results" / "2026-11-20" / "retrieval"
+    for name in ("calibration.json", "retrieval_rows.csv", "ingest.csv"):
+        shutil.copy(run1 / name, tmp_path / name)
+    questions = ev.load_questions()
+    answers = [
+        {"question_id": q["id"], "writer": "ollama", "answered": True, "sources": [],
+         "answer": NOT_FOUND_ANSWER if q["category"] == "unanswerable" else f"Answer {q['id']}",
+         "latency_ms": 900, "prompt_tokens": 300, "invalid_reason": None}
+        for q in questions if q["split"] == "test"
+    ]
+    (tmp_path / "answers_ollama.jsonl").write_text("".join(json.dumps(a) + "\n" for a in answers), encoding="utf-8")
+    ev.write_rating_files(tmp_path, questions)
+    by_hand = [r["item_id"] for r in ev._read_csv(tmp_path / "rating_sheet.csv") if r["answer"] != NOT_FOUND_ANSWER]
+    (tmp_path / "raters").mkdir()
+    # A partial mark keeps chance agreement below 1, so kappa is defined.
+    marks = [_mark(by_hand[0], "partial")] + [_mark(item) for item in by_hand[1:]]
+    for name in ("rater1", "rater2"):
+        ev._write_csv(tmp_path / "raters" / f"{name}-returned.csv", ev.RATING_COLUMNS, marks)
+    ev._write_csv(tmp_path / "raters" / "owner-returned.csv", ev.RATING_COLUMNS, [_mark(by_hand[1], "wrong")] + marks[2:7])
+    return questions, by_hand
+
+
+def test_summary_scores_the_final_ratings_and_says_models_rated(tmp_path):
+    questions, by_hand = _rated_run(tmp_path)
+
+    ev.finalise(tmp_path)
+    summary = ev.summarise(tmp_path, questions)
+
+    assert len(by_hand) == 30
+    for name in ("ratings_rater1.csv", "ratings_rater2.csv", "ratings_final.csv"):
+        assert len(ev._read_csv(tmp_path / name)) == 40, name
+    answerable = summary["answers"]["ollama"]["answerable"]
+    assert answerable["wrong"] == pytest.approx(1 / 30)  # the owner's mark, not the raters'
+    assert answerable["partial"] == pytest.approx(1 / 30)
+    assert summary["answers"]["ollama"]["unanswerable"]["safely_declined"] == 1
+    # The ten automatic marks would inflate agreement, so they are left out.
+    assert summary["agreement"]["n"] == 30 and summary["agreement"]["kappa"] == pytest.approx(1.0)
+    assert summary["owner_check"]["checked"] == 6 and summary["owner_check"]["matched"] == 5
+    text = ev.render_markdown(summary)
+    assert "(rater 1)" not in text
+    assert "Both raters were language models: GPT-6.3 Astra (high effort) and Claude Opus 5.5 (medium effort)." in text
+    assert "The owner's marks matched the raters' on 5 of 6" in text
+
+
+def test_summary_refuses_final_ratings_that_do_not_follow_the_rule(tmp_path):
+    questions, by_hand = _rated_run(tmp_path)
+    ev.finalise(tmp_path)
+    final = ev._read_csv(tmp_path / "ratings_final.csv")
+    next(r for r in final if r["item_id"] == by_hand[0])["rating"] = "correct"
+    ev._write_csv(tmp_path / "ratings_final.csv", ev.RATING_COLUMNS, final)
+
+    with pytest.raises(ValueError, match=by_hand[0]):
+        ev.summarise(tmp_path, questions)
+
+
+def test_raters_may_not_return_an_automatic_item(tmp_path):
+    _rated_run(tmp_path)
+    sheet = ev._read_csv(tmp_path / "rating_sheet.csv")
+    auto = next(r["item_id"] for r in sheet if ev.auto_rating(r["answer"]))
+    for name in ("rater1", "rater2"):
+        path = tmp_path / "raters" / f"{name}-returned.csv"
+        ev._write_csv(path, ev.RATING_COLUMNS, ev._read_csv(path) + [_mark(auto)])
+
+    with pytest.raises(ValueError, match=auto):
+        ev.finalise(tmp_path)
+
+
 def test_ratings_must_use_the_four_ratings():
     with pytest.raises(ValueError, match="R001"):
         ev.check_ratings([{"item_id": "R001", "rating": "great", "citations_supported": "yes", "unsupported_claims": "no"}])
