@@ -120,7 +120,8 @@ test('record the redesign screens', async ({ page }) => {
     await expect(page.getByRole('link', { name: OCTOBER_BILL }).first()).toBeVisible({ timeout: 30_000 });
     await expect(page.getByText('Checking status')).toHaveCount(0, { timeout: 60_000 });
   };
-  await shoot(page, 'home', '/app', async () => { await expect(page.getByRole('heading', {name:'DocBot', exact:true})).toBeVisible(); });
+  await shoot(page, 'home', '/app', async () => { await expect(page.getByRole('heading', { level: 1, name: /^Good (morning|afternoon|evening)/ })).toBeVisible(); });
+  await shoot(page, 'docbot', '/app/ask', async () => { await expect(page.getByRole('heading', { name: 'DocBot', exact: true })).toBeVisible(); });
   await shoot(page, 'documents', '/app/documents', listSettled);
   await shoot(page, 'documents-search', '/app/documents?q=october', listSettled);
   await shoot(page, 'documents-no-match', '/app/documents?q=octber');

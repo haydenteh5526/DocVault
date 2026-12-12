@@ -29,7 +29,7 @@ async function signIn(page: Page, email: string, password: string) {
   await page.getByRole('button', { name: /Continue with Email/i }).click();
   await page.getByPlaceholder('Password').fill(password);
   await submitSignIn(page);
-  await expect(page.getByRole('heading', { name: 'DocBot', exact: true })).toBeVisible({ timeout: 10000 });
+  await expect(page.getByRole('heading', { level: 1, name: /^Good (morning|afternoon|evening)/ })).toBeVisible({ timeout: 10000 });
 }
 
 /** Navigate inside the single-page app without reloading it. */
@@ -153,13 +153,15 @@ test.describe("DocBot's daily check", () => {
       await page.getByRole('button', { name: 'Save', exact: true }).click();
       await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
 
-      // 3. Press "Check now". DocBot says it checked; this bill's own row, below, shows what it proposed.
-      await goInApp(page, '/app/documents');
-      await expect(page.getByRole('heading', { name: 'Documents', exact: true })).toBeVisible();
+      // 3. Press "Check now" on the Overview. DocBot says it checked; this bill's own row on Documents shows what it proposed.
+      await goInApp(page, '/app');
+      await expect(page.getByRole('heading', { level: 1, name: /^Good (morning|afternoon|evening)/ })).toBeVisible();
       await page.getByRole('button', { name: 'Check now' }).click();
       await expect(page.getByText(/DocBot checked your bills: /).first()).toBeVisible({ timeout: 30_000 });
 
       // 4. The bill is under Needs attention with "Reminder awaiting approval".
+      await goInApp(page, '/app/documents');
+      await expect(page.getByRole('heading', { name: 'Documents', exact: true })).toBeVisible();
       const attention = page.getByRole('region', { name: 'Needs attention' });
       const row = attention.getByRole('listitem').filter({ hasText: title });
       await expect(row).toContainText('Reminder awaiting approval', { timeout: 30_000 });
@@ -178,12 +180,14 @@ test.describe("DocBot's daily check", () => {
       await expect(reminder.getByText(`Saved · reminder for ${remindOn}`, { exact: true })).toBeVisible({ timeout: 30_000 });
       await expect(reminder.getByRole('group', { name: 'History' }).getByText(/^Saved ·/)).toHaveCount(1);
 
-      // 7. A second "Check now" proposes nothing more for this bill: it still has its one proposal.
-      await goInApp(page, '/app/documents');
-      await expect(page.getByRole('heading', { name: 'Documents', exact: true })).toBeVisible();
+      // 7. A second "Check now" on the Overview proposes nothing more for this bill: it still has its one proposal.
+      await goInApp(page, '/app');
+      await expect(page.getByRole('heading', { level: 1, name: /^Good (morning|afternoon|evening)/ })).toBeVisible();
       await page.getByRole('button', { name: 'Check now' }).click();
       await expect(page.getByText(/DocBot checked your bills: /).first()).toBeVisible({ timeout: 30_000 });
       await expect.poll(() => proposalCount(page, documentId!)).toBe(1);
+      await goInApp(page, '/app/documents');
+      await expect(page.getByRole('heading', { name: 'Documents', exact: true })).toBeVisible();
       await expect(attention.getByRole('listitem').filter({ hasText: title })).toHaveCount(0);
     } finally {
       // The seeded account persists: leave no bill behind and no changed preference for the next scenario.

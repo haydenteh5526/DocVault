@@ -115,13 +115,23 @@ for (const phone of phones) {
     test('the tab bar sits at the bottom with no sideways scroll at 320, 360 and 390 px', async ({ page }) => {
       await open(page, '/app/documents');
       const tabBar = page.getByRole('navigation', { name: 'Main navigation' });
-      await expect(tabBar.getByRole('button', { name: 'Documents' })).toHaveAttribute('aria-current', 'page');
+      const tabs = tabBar.getByRole('button');
+      await expect(tabs).toHaveCount(4);
+      await expect(tabBar.getByRole('button', { name: 'Documents', exact: true })).toHaveAttribute('aria-current', 'page');
       for (const width of [320, 360, 390]) {
         await page.setViewportSize({ width, height: 800 });
         const box = (await tabBar.boundingBox())!;
         expect(Math.round(box.y + box.height), `tab bar bottom at ${width}`).toBe(800);
         expect(box.width).toBe(width);
         expect(await page.evaluate(() => document.documentElement.scrollWidth), `scroll width at ${width}`).toBeLessThanOrEqual(width);
+        if (width === 320) {
+          for (const tab of await tabs.all()) {
+            const tabBox = (await tab.boundingBox())!;
+            expect(tabBox.width, 'tab width at 320').toBeGreaterThanOrEqual(44);
+            const clipped = await tab.evaluate(el => [...el.querySelectorAll('.phone-tab-off')].some(node => node.scrollWidth > node.clientWidth + 1));
+            expect(clipped, 'tab label clipped at 320').toBe(false);
+          }
+        }
       }
     });
 
@@ -150,7 +160,7 @@ for (const phone of phones) {
 
     test("the browser's back closes an open sheet before it leaves the page", async ({ page }) => {
       await open(page, '/app/upload');
-      await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: 'Documents' }).click();
+      await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: 'Documents', exact: true }).click();
       await expect(page).toHaveURL(/\/app\/documents$/);
       await page.getByRole('button', { name: /^Account/ }).click();
       await expect(page.getByRole('dialog', { name: 'Account' })).toBeVisible();
@@ -162,6 +172,16 @@ for (const phone of phones) {
     });
 
     test('one visible title per screen: the top bar shows it, and the one h1 is read out but not shown', async ({ page }) => {
+      await open(page, '/app');
+      const overviewBar = page.locator('header.phone-navbar');
+      await expect(overviewBar.locator('.phone-navbar-title')).toContainText('Overview');
+      expect((await overviewBar.boundingBox())!.height).toBeLessThanOrEqual(49);
+      await expect(page.locator('h1')).toHaveCount(1);
+      const greetingHeading = page.getByRole('heading', { level: 1, name: /^Good (morning|afternoon|evening)/ });
+      await expect(greetingHeading).toBeVisible();
+      expect((await greetingHeading.boundingBox())!.width).toBeGreaterThan(1);
+      const overviewRepeats = page.locator('main').getByText('Overview', { exact: true });
+      for (const el of await overviewRepeats.all()) expect(await el.evaluate(e => e.getBoundingClientRect().width > 1 && e.closest('.sr-only, [class*="sr-only"]') === null), '/app: visible "Overview" in the page').toBe(false);
       for (const [path, title, h1] of [['/app/documents', 'Documents', 'Documents'], ['/app/upload', 'Upload', 'Upload Documents'], ['/app/ask', 'DocBot', 'DocBot']]) {
         await open(page, path);
         const bar = page.locator('header.phone-navbar');
@@ -272,7 +292,10 @@ for (const phone of phones) {
     });
 
     test('axe finds no WCAG A/AA violations on the phone screens and the open sheet', async ({ page }) => {
-      await open(page, '/app/documents');
+      await open(page, '/app');
+      await expect(page.getByRole('heading', { level: 1, name: /^Good (morning|afternoon|evening)/ })).toBeVisible();
+      await expectAxeClean(page);
+      await page.goto('/app/documents');
       await page.locator('a[href^="/app/documents/"]').first().waitFor();
       await expectAxeClean(page);
       await page.getByRole('button', { name: /^Account/ }).click();
@@ -286,7 +309,7 @@ for (const phone of phones) {
     });
 
     test('every control in the page content is at least 44×44 px to a finger', async ({ page }) => {
-      for (const path of ['/app/documents', '/app/ask', '/app/upload']) {
+      for (const path of ['/app', '/app/documents', '/app/ask', '/app/upload']) {
         await open(page, path);
         await page.locator('main h1').first().waitFor();
         await page.waitForTimeout(300);
@@ -297,12 +320,16 @@ for (const phone of phones) {
     });
 
     test('the menu marker sits centred on its tab, upright and in landscape', async ({ page }) => {
-      await open(page, '/app/upload');
-      await page.waitForTimeout(400);
-      expect(await markerOffset(page)).toBeLessThan(1);
-      await page.setViewportSize({ width: 844, height: 390 });
-      await page.waitForTimeout(400);
-      expect(await markerOffset(page)).toBeLessThan(1);
+      const upright = page.viewportSize()!;
+      for (const path of ['/app/upload', '/app/ask']) {
+        await page.setViewportSize(upright);
+        await open(page, path);
+        await page.waitForTimeout(400);
+        expect(await markerOffset(page), `${path} upright`).toBeLessThan(1);
+        await page.setViewportSize({ width: 844, height: 390 });
+        await page.waitForTimeout(400);
+        expect(await markerOffset(page), `${path} landscape`).toBeLessThan(1);
+      }
     });
 
     test("the document page's back button returns to Documents", async ({ page }) => {
@@ -314,6 +341,54 @@ for (const phone of phones) {
       await expect(back).toBeVisible();
       await back.click();
       await expect(page).toHaveURL(/\/app\/documents$/);
+    });
+
+    test('a document opened from the Overview goes back to the Overview while keeping Documents selected (S4)', async ({ page }) => {
+      test.setTimeout(90_000);
+      const headers = { Authorization: `Bearer ${token}` };
+      const fixture = await page.context().newPage();
+      let image: Buffer;
+      try {
+        await fixture.setViewportSize({ width: 1200, height: 500 });
+        await fixture.setContent(`
+          <main id="ocr-fixture" style="width:1100px;height:360px;padding:45px;background:#fff;color:#000;font:40px/1.5 Arial,sans-serif">
+            Electricity bill<br>
+            Total amount due: EUR 123.47<br>
+            Billing period: 1 October 2026 to 31 October 2026<br>
+            Payment due date: 23 November 2026
+          </main>
+        `);
+        image = await fixture.locator('#ocr-fixture').screenshot({ animations: 'disabled' });
+      } finally {
+        await fixture.close();
+      }
+      const created = await page.request.post('/api/v1/documents', {
+        headers,
+        multipart: { file: { name: `phone-overview-${Date.now()}.png`, mimeType: 'image/png', buffer: image } },
+      });
+      expect(created.status()).toBe(201);
+      const id = (await created.json()).id as string;
+      try {
+        await expect.poll(async () => (await (await page.request.get(`/api/v1/documents/${id}`, { headers })).json()).processing_status,
+          { timeout: 60_000, intervals: [1000, 2000] }).toBe('complete');
+        const title = ((await (await page.request.get(`/api/v1/documents/${id}`, { headers })).json()).title as string).trim();
+
+        await open(page, '/app');
+        const needsYes = page.getByRole('region', { name: 'Needs your yes' });
+        const strip = needsYes.getByRole('listitem').filter({ hasText: title });
+        await expect(strip).toBeVisible({ timeout: 30_000 });
+        await strip.getByRole('link', { name: 'Confirm bill' }).click();
+
+        await expect(page).toHaveURL(new RegExp(`/app/documents/${id}\\?tab=info#bill-review-heading$`));
+        const back = page.locator('header.phone-navbar').getByRole('button', { name: 'Back to Overview' });
+        await expect(back).toBeVisible();
+        const nav = page.getByRole('navigation', { name: 'Main navigation' });
+        await expect(nav.getByRole('button', { name: 'Documents', exact: true })).toHaveAttribute('aria-current', 'page');
+        await back.click();
+        await expect(page).toHaveURL(/\/app$/);
+      } finally {
+        await page.request.delete(`/api/v1/documents/${id}`, { headers });
+      }
     });
 
     test("a row's actions open as a sheet, and Cancel closes it", async ({ page }) => {
@@ -371,7 +446,13 @@ for (const phone of phones) {
     });
 
     test('Warranties, Search, Recent chats and Profile each have a back button and one title', async ({ page }) => {
-      for (const [path, title] of [['/app/warranties', 'Warranties'], ['/app/search', 'Search'], ['/app/chats', 'Recent chats'], ['/app/profile', 'Profile']]) {
+      const screens: [string, string, RegExp][] = [
+        ['/app/warranties', 'Warranties', /\/app$/],
+        ['/app/search', 'Search', /\/app$/],
+        ['/app/chats', 'Recent chats', /\/app\/ask$/],
+        ['/app/profile', 'Profile', /\/app$/],
+      ];
+      for (const [path, title, parent] of screens) {
         // Opened directly, so Back has nothing in-app to return to and goes to the screen's parent.
         await open(page, path);
         const bar = page.locator('header.phone-navbar');
@@ -379,7 +460,7 @@ for (const phone of phones) {
         await expect(page.locator('h1')).toHaveCount(1);
         await expect(page.locator('h1')).toHaveCSS('width', '1px');
         await bar.getByRole('button', { name: /^Back/ }).click();
-        await expect(page, `${path} goes back to the home screen`).toHaveURL(/\/app$/);
+        await expect(page, `${path} goes back to its parent`).toHaveURL(parent);
       }
     });
 

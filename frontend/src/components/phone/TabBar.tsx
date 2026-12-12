@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
-import { ASSISTANT_NAME } from '@/lib/assistant'
+import { ASSISTANT_NAME, DOCBOT_PATH } from '@/lib/assistant'
 import { markState, type LedState } from '@/lib/attention'
 import { useReducedMotion } from '@/lib/useReducedMotion'
 import { DocBotMark } from '../DocBotMark'
@@ -32,7 +32,7 @@ export function TabBar({ items, isCurrent, go, activity }: {
     </span>
     {items.map(({ label, path, icon: Icon }) => {
       const current = isCurrent(path)
-      const docBot = path === '/app'
+      const docBot = path === DOCBOT_PATH
       return <button key={path} aria-label={docBot ? `${ASSISTANT_NAME}, ${activity.status}` : label} aria-current={current ? 'page' : undefined}
         className="phone-tab press" onClick={() => go(path)}>
         {docBot
