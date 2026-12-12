@@ -156,6 +156,7 @@ Rating happens after both writers have answered and `answers` has written the sh
 
 - **Two model raters.** Rater 1 is GPT-6.3 Astra at high effort and rater 2 is Claude Opus 5.5 at medium effort. Neither comes from a company that made a writer. Each rates the 31 answers that are not marked automatically, alone and in a fresh session, from the question, the expected answer, the answer, its sources, the full text of the cited documents and the guide above. Neither sees the writer, the key or the other's ratings.
 - **Final ratings.** `ratings_final.csv` holds the rating both gave when all three marks match. The owner decides every other item, blind to rater and writer. `ratings_rater1.csv` and `ratings_rater2.csv` stay as returned, with the automatic marks added.
+- **The owner's check.** The owner also rates six agreed answers, drawn with seed 20261212 and mixed unmarked among the disagreements. The owner's marks are final. If two or more of the six differ from the raters', the owner rates every remaining agreed answer. This rule was added after rater 2 had returned its marks and before rater 1 had rated.
 - **Reporting.** `summarise` scores `ratings_final.csv`, reports Cohen's kappa over the 31 rated items only, and says the raters were language models.
 
 ## Limits

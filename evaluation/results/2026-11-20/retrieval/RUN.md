@@ -113,3 +113,6 @@ The owner rates every item alone; no classmate rates. `answers` still writes `se
 
 ### 8. Revision 2: two model raters in place of the owner
 The owner asked on 12 December 2026, before any rating existed, for language models to rate the answers instead of rating them alone. Rater 1 is GPT-6.3 Astra at high effort; rater 2 is Claude Opus 5.5 at medium effort. No Gemini model rates, because one writer is a Gemini model. The owner settles every item where any mark differs. The rules were committed before either rater started (plan, Revision 2; README, "Rating"). This replaces deviation 6.
+
+### 9. The owner's check of six agreed answers
+Added on 12 December 2026 at the owner's agreement (plan, R2-e). Rater 2 had already returned its marks. Rater 1 had returned none: its first attempt stopped at the provider's usage limit. So this rule was not in place before all rating, but no agreement between the raters could be known when it was written.
