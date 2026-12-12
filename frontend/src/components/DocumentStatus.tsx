@@ -19,6 +19,6 @@ export function statusLabel(doc: Document, status?: DocumentStatusInfo): string 
 
 export function DocumentStatus({ doc, status }: {doc: Document; status?: DocumentStatusInfo}) {
   const { label, tone } = statusOf(doc, status)
-  if (tone === 'neutral' || tone === 'positive') return <span className="text-sm text-muted-foreground">{label}</span>
+  if (!['attention', 'caution', 'danger'].includes(tone)) return <span className="text-sm text-muted-foreground">{label}</span>
   return <Badge variant={tone === 'danger' ? 'destructive' : 'attention'} className="whitespace-nowrap">{label}</Badge>
 }

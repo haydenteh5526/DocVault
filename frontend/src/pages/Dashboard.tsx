@@ -330,7 +330,9 @@ export default function Dashboard() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [baseDocs, statusFacet, typeFacet, sortKey, sortDir, overview.data])
   const totalDocs = allDocs.length
-  const visibleSelection = new Set(docsInFolder.filter(doc => selected.has(doc.id)).map(doc => doc.id))
+  const visibleSelection = useMemo(() => new Set(
+    docsInFolder.filter(doc => selected.has(doc.id)).map(doc => doc.id),
+  ), [docsInFolder, selected])
   const latestSelection = useRef(visibleSelection)
   useEffect(() => { latestSelection.current = visibleSelection }, [visibleSelection])
 
