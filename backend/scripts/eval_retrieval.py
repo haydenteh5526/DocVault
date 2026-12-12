@@ -8,6 +8,7 @@ evaluation/retrieval/README.md; nothing here is tuned after results are seen.
     python scripts/eval_retrieval.py retrieve --profile clean|poor --output DIR
     python scripts/eval_retrieval.py calibrate --output DIR
     python scripts/eval_retrieval.py answers  --writer ollama|groq|gemini --floor F --output DIR
+    python scripts/eval_retrieval.py finalise --output DIR
     python scripts/eval_retrieval.py summarise --output DIR
 
 Every command that touches the database refuses to run unless ALLOW_EVAL_SEED=true, which only the
@@ -42,6 +43,9 @@ RATINGS = ("correct", "partial", "wrong", "safely_declined")
 RATING_COLUMNS = ["item_id", "rating", "citations_supported", "unsupported_claims", "notes"]
 AUTO_NOTE = "auto: fixed decline reply"  # Revision 1, R1-d
 ONE_RATER = "not measured: one rater"  # Revision 1, R1-c
+MARKS = ("rating", "citations_supported", "unsupported_claims")
+MODEL_RATERS = ("GPT-6.3 Astra (high effort)", "Claude Opus 5.5 (medium effort)")  # Revision 2, R2-a
+OWNER_CHECK_LIMIT = 2  # Revision 2, R2-e: this many differences and the owner rates every agreed item
 CANDIDATE_DEPTH = 20
 PASSAGE_LIMIT = 5
 OCR_HIT_RATIO = 0.8
@@ -329,6 +333,39 @@ def check_auto_marks(sheet: list[dict], ratings: list[dict]) -> None:
             raise ValueError(f"{row['item_id']}: marked automatically, but R1-d does not give that rating for its answer")
 
 
+def final_ratings(rater1: list[dict], rater2: list[dict], owner: list[dict]) -> tuple[list[dict], dict]:
+    """R2-c and R2-e: the marks both raters gave, and the owner's marks on every item the owner rated."""
+    for ratings in (rater1, rater2, owner):
+        check_ratings(ratings)
+    first, second, owned = ({row["item_id"]: row for row in ratings} for ratings in (rater1, rater2, owner))
+    unmatched = sorted((first.keys() ^ second.keys()) | (owned.keys() - first.keys()))
+    if unmatched:
+        raise ValueError(f"not rated by both raters: {', '.join(unmatched)}")
+
+    agreed = [item for item in first if all(first[item][mark] == second[item][mark] for mark in MARKS)]
+    unsettled = sorted(first.keys() - set(agreed) - owned.keys())
+    if unsettled:
+        raise ValueError(f"the raters differ and the owner has not decided: {', '.join(unsettled)}")
+
+    checked = [item for item in agreed if item in owned]
+    differences = [
+        {"item_id": item, "mark": mark, "raters": first[item][mark], "owner": owned[item][mark]}
+        for item in checked for mark in MARKS if first[item][mark] != owned[item][mark]
+    ]
+    differing = {d["item_id"] for d in differences}
+    unchecked = sorted(set(agreed) - owned.keys())
+    if len(differing) >= OWNER_CHECK_LIMIT and unchecked:
+        raise ValueError(f"the owner differs on {len(differing)} agreed items and must rate the rest: {', '.join(unchecked)}")
+
+    final = []
+    for item, row in first.items():
+        source, note = (owned[item], "owner") if item in owned else (row, "both raters")
+        final.append({"item_id": item, **{mark: source[mark] for mark in MARKS}, "notes": note})
+    return final, {
+        "settled": len(first) - len(agreed), "checked": len(checked), "matched": len(checked) - len(differing), "differences": differences,
+    }
+
+
 def _sources_text(sources: list[dict]) -> str:
     if not sources:
         return "none"
@@ -384,7 +421,7 @@ def _subset_summary(rows: list[dict]) -> dict:
 
 
 def summarise_answers(answers: list[dict], key: list[dict], ratings: list[dict], questions: list[dict]) -> dict:
-    """Rater 1's results per writer. An invalid row (truncated or failed) counts as a failure."""
+    """The results per writer. An invalid row (truncated or failed) counts as a failure."""
     check_ratings(ratings)
     category = {q["id"]: q["category"] for q in questions}
     writer_of = {row["item_id"]: row for row in key}
@@ -817,6 +854,26 @@ def _read_csv(path: Path) -> list[dict]:
         return list(csv.DictReader(handle))
 
 
+def _returned(output: Path) -> tuple[list[dict], list[dict], list[dict]]:
+    rater1, rater2, owner = (_read_csv(output / "raters" / f"{name}-returned.csv") for name in ("rater1", "rater2", "owner"))
+    return rater1, rater2, owner
+
+
+def finalise(output: Path) -> dict:
+    """Revision 2: add the automatic marks to each rater's returned file and write the final ratings."""
+    sheet = _read_csv(output / "rating_sheet.csv")
+    automatic = {row["item_id"]: {"item_id": row["item_id"], **mark} for row in sheet if (mark := auto_rating(row["answer"]))}
+    rater1, rater2, owner = _returned(output)
+    final, check = final_ratings(rater1, rater2, owner)
+    misplaced = sorted({row["item_id"] for row in sheet} - automatic.keys() ^ {row["item_id"] for row in final})
+    if misplaced:
+        raise ValueError(f"the raters must rate exactly the items that are not automatic: {', '.join(misplaced)}")
+    for name, ratings in (("rater1", rater1), ("rater2", rater2), ("final", final)):
+        rated = automatic | {row["item_id"]: row for row in ratings}
+        _write_csv(output / f"ratings_{name}.csv", RATING_COLUMNS, [rated[row["item_id"]] for row in sheet])
+    return check
+
+
 def summarise(output: Path, questions: list[dict]) -> dict:
     calibration = json.loads((output / "calibration.json").read_text(encoding="utf-8"))
     floor = calibration.get("chosen_floor")
@@ -833,16 +890,25 @@ def summarise(output: Path, questions: list[dict]) -> dict:
             "documents": len(values), "median_wer": statistics.median(values), "max_wer": values[-1], "min_wer": values[0],
         }
 
-    if (output / "ratings_rater1.csv").exists():
+    final = (output / "ratings_final.csv").exists()
+    if final or (output / "ratings_rater1.csv").exists():
         key = _read_csv(output / "rating_key.csv")
-        ratings = _read_csv(output / "ratings_rater1.csv")
+        ratings = _read_csv(output / ("ratings_final.csv" if final else "ratings_rater1.csv"))
         check_auto_marks(_read_csv(output / "rating_sheet.csv"), ratings)
         summary["answers"] = summarise_answers(load_answers(output), key, ratings, questions)
-        if (output / "ratings_rater2.csv").exists():
-            sample = [r["item_id"] for r in _read_csv(output / "second_rater_sample.csv")]
-            summary["agreement"] = agreement(ratings, _read_csv(output / "ratings_rater2.csv"), sample)
-        else:
-            summary["agreement"] = {"measured": False, "note": ONE_RATER}
+    if final:
+        rater1, rater2, owner = _returned(output)
+        expected, check = final_ratings(rater1, rater2, owner)
+        scored = {row["item_id"]: row for row in ratings if row["notes"] != AUTO_NOTE}
+        wrong = sorted({row["item_id"] for row in expected if scored.get(row["item_id"]) != row} | (scored.keys() - {row["item_id"] for row in expected}))
+        if wrong:
+            raise ValueError(f"ratings_final.csv does not follow from the returned files: {', '.join(wrong)}")
+        # Over the items the raters rated: the automatic marks would inflate agreement (R2-d).
+        summary["agreement"] = agreement(rater1, rater2, [row["item_id"] for row in rater1])
+        summary["raters"] = list(MODEL_RATERS)
+        summary["owner_check"] = check
+    elif "answers" in summary:
+        summary["agreement"] = {"measured": False, "note": ONE_RATER}
     return summary
 
 
@@ -881,8 +947,24 @@ def render_markdown(summary: dict) -> str:
         lines += ["## Questions whose outcome differs between clean and poor scans", "", "| Question | Mode | Clean | Poor |", "| --- | --- | --- | --- |"]
         lines += [f"| {d['question_id']} | {d['mode']} | {d['clean']} | {d['poor']} |" for d in retrieval["differences"]]
         lines.append("")
+    if "raters" in summary:
+        a, check = summary["agreement"], summary["owner_check"]
+        kappa = "undefined" if a["kappa"] is None else f"{a['kappa']:.2f}"
+        lines += [
+            "## How the answers were rated", "",
+            f"Both raters were language models: {' and '.join(summary['raters'])}. Each rated the same {a['n']} answers alone, without "
+            "seeing the writer or the other's marks. Answers that are exactly Ask's fixed decline were marked automatically.", "",
+            f"Cohen's kappa on the four-way rating is {kappa} over those {a['n']} answers. "
+            + (f"The raters' marks differed on {check['settled']}, which the owner settled." if check["settled"]
+               else "All three marks matched on every one, so there was nothing for the owner to settle."), "",
+            f"The owner's marks matched the raters' on {check['matched']} of {check['checked']} agreed answers drawn in advance by a fixed seed. "
+            "The owner's marks are final where they differ. This is a spot check, and too few to estimate a rate.", "",
+        ]
+        lines += [f"- {d['item_id']}, {d['mark'].replace('_', ' ')}: raters {d['raters']}, owner {d['owner']}" for d in check["differences"]]
+        lines += ["", "Agreement between two models is not agreement with a person, and they can share a blind spot.", ""]
+    scored_by = "final ratings" if "raters" in summary else "rater 1"
     for writer, entry in summary.get("answers", {}).items():
-        lines += [f"## Answers from {writer} (rater 1)", "", "| Questions | n | Correct | Partial | Wrong | Safely declined | Grounded citations | Unsupported claims | Invalid |", "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+        lines += [f"## Answers from {writer} ({scored_by})", "", "| Questions | n | Correct | Partial | Wrong | Safely declined | Grounded citations | Unsupported claims | Invalid |", "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
         for subset in ("answerable", "unanswerable"):
             s = entry[subset]
             if s["n"]:
@@ -895,7 +977,7 @@ def render_markdown(summary: dict) -> str:
         lines.append("")
     if summary.get("agreement", {}).get("measured") is False:
         lines += [f"Agreement between raters: {summary['agreement']['note']}.", ""]
-    elif "agreement" in summary:
+    elif summary.get("agreement", {}).get("disagreements"):
         a = summary["agreement"]
         kappa = "undefined" if a["kappa"] is None else f"{a['kappa']:.3f}"
         lines += ["## Agreement between raters", "", f"{a['n']} items rated by both; Cohen's kappa {kappa}.", ""]
@@ -910,7 +992,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--questions", type=Path, default=RETRIEVAL_DIR / "questions.json")
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("ingest", "retrieve", "calibrate", "answers", "summarise"):
+    for name in ("ingest", "retrieve", "calibrate", "answers", "finalise", "summarise"):
         command = sub.add_parser(name)
         command.add_argument("--output", type=Path, default=ROOT / "evaluation" / "results" / date.today().isoformat() / "retrieval")
         if name in ("ingest", "retrieve"):
@@ -946,6 +1028,9 @@ def main(argv: list[str] | None = None) -> int:
         records = asyncio.run(run_answers(args.writer, args.floor, questions, args.output, pace_seconds=args.pace_seconds, resume=args.resume))
         invalid = sum(1 for r in records if r["invalid_reason"])
         print(f"Wrote {len(records)} answers from {args.writer} ({invalid} invalid).")
+    elif args.command == "finalise":
+        check = finalise(args.output)
+        print(f"Wrote ratings_final.csv; the owner settled {check['settled']} and matched {check['matched']} of {check['checked']} checked.")
     else:
         summary = summarise(args.output, questions)
         (args.output / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8", newline="\n")
