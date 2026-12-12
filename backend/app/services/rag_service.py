@@ -11,7 +11,6 @@ import httpx
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import GROQ_MODEL
 from app.logging_config import get_logger
 from app.services import embedding_service as embedding_service  # re-exported: tests patch it here
 from app.services.retrieval import Passage, retrieve
@@ -207,14 +206,12 @@ class AnswerResult:
     error_detail: str | None = None
 
 
-def _default_writer() -> Literal["ollama", "groq", "gemini"] | None:
-    """D7: a local model if one is configured on purpose, then Groq, then Gemini."""
+def _default_writer() -> Literal["ollama", "gemini"] | None:
+    """D7: a local model if one is configured on purpose, then Gemini."""
     from app.config import settings
 
     if settings.ANSWER_MODEL:
         return "ollama"
-    if settings.GROQ_API_KEY:
-        return "groq"
     if settings.GEMINI_API_KEY:
         return "gemini"
     return None
@@ -223,7 +220,7 @@ def _default_writer() -> Literal["ollama", "groq", "gemini"] | None:
 def _model_name(writer: str) -> str:
     from app.config import settings
 
-    return {"ollama": settings.ANSWER_MODEL, "groq": GROQ_MODEL, "gemini": settings.GEMINI_MODEL}[writer]
+    return {"ollama": settings.ANSWER_MODEL, "gemini": settings.GEMINI_MODEL}[writer]
 
 
 def generate_answer(
@@ -231,7 +228,7 @@ def generate_answer(
     context: str,
     history: list[ChatTurn] | None = None,
     passages: list[dict] | None = None,
-    writer: Literal["ollama", "groq", "gemini"] | None = None,
+    writer: Literal["ollama", "gemini"] | None = None,
 ) -> AnswerResult:
     """Write an answer from the retrieved context.
 
@@ -261,8 +258,6 @@ def generate_answer(
                 answer, prompt_tokens = _generate_answer_ollama(question, context, history)
                 if prompt_tokens is not None and prompt_tokens >= OLLAMA_NUM_CTX:
                     invalid_reason = "context truncated"
-            elif chosen == "groq":
-                answer = _generate_answer_groq(question, context, history)
             else:
                 answer = _generate_answer_gemini(question, context, history)
             record_output(answer)
@@ -331,34 +326,6 @@ def _generate_answer_ollama(
         response.raise_for_status()
         body = response.json()
     return body["message"]["content"], body.get("prompt_eval_count")
-
-
-def _generate_answer_groq(question: str, context: str, history: list[ChatTurn] | None = None) -> str:
-    from openai import OpenAI
-
-    from app.config import settings
-    from app.services.retry import with_retry
-
-    client = OpenAI(api_key=settings.GROQ_API_KEY, base_url="https://api.groq.com/openai/v1")
-
-    messages: list[dict] = [{"role": "system", "content": ANSWER_SYSTEM_PROMPT}]
-    if history:
-        for turn in history[-6:]:
-            if turn.role in ("user", "assistant"):
-                messages.append({"role": turn.role, "content": turn.content})
-    messages.append({
-        "role": "user",
-        "content": f"Context from my documents:\n\n{context}\n\n---\n\nQuestion: {question}",
-    })
-
-    response = with_retry(lambda: client.chat.completions.create(
-        model=GROQ_MODEL,
-        messages=messages,
-        temperature=ANSWER_TEMPERATURE,
-        max_tokens=ANSWER_MAX_TOKENS,
-    ), label="groq.chat")
-
-    return response.choices[0].message.content
 
 
 def gemini_thinking_config(model: str) -> dict:

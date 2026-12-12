@@ -49,7 +49,6 @@ module "compute" {
   # Sensitive app config → Secrets Manager (all optional)
   jwt_secret           = var.jwt_secret
   gemini_api_key       = var.gemini_api_key
-  groq_api_key         = var.groq_api_key
   mistral_api_key      = var.mistral_api_key
   resend_api_key       = var.resend_api_key
   google_client_id     = var.google_client_id

@@ -284,7 +284,7 @@ def test_nearest_rank_percentiles():
 
 # --- ratings --------------------------------------------------------------------------------------
 
-def _answers(writers=("ollama", "groq")):
+def _answers(writers=("ollama", "gemini")):
     counts = {"exact": 9, "paraphrase": 9, "confuser": 6, "cross_document": 6, "unanswerable": 10}
     questions, answers = [], []
     number = 21
@@ -311,7 +311,7 @@ def test_rating_sheet_hides_writer():
     assert len(sheet) == 80 and [row["item_id"] for row in sheet] == [f"R{i:03d}" for i in range(1, 81)]
     assert all("writer" not in row for row in sheet)
     assert {row["item_id"] for row in key} == {row["item_id"] for row in sheet}
-    assert {row["writer"] for row in key} == {"ollama", "groq"}
+    assert {row["writer"] for row in key} == {"ollama", "gemini"}
     assert set(sheet[0]) == {"item_id", "question", "expected_answer", "answer", "sources"}
     first_key = next(row for row in key if row["item_id"] == "R001")
     first_sheet = sheet[0]
@@ -854,13 +854,27 @@ async def test_commands_round_trip_through_the_database(monkeypatch, tmp_path):
 async def test_answers_are_frozen_once_rating_has_started(monkeypatch, tmp_path):
     monkeypatch.setenv("ALLOW_EVAL_SEED", "true")
     (tmp_path / "calibration.json").write_text(json.dumps({"mode": "hybrid", "chosen_floor": 0.5}), encoding="utf-8")
-    (tmp_path / "answers_groq.jsonl").write_text("original answers\n", encoding="utf-8")
+    (tmp_path / "answers_gemini.jsonl").write_text("original answers\n", encoding="utf-8")
     (tmp_path / "ratings_rater1.csv").write_text("item_id,rating\n", encoding="utf-8")
 
     with pytest.raises(RuntimeError, match=r"Rating has started; answers are frozen\. See RUN\.md for a deviation\."):
-        await ev.run_answers("groq", 0.5, ev.load_questions(), tmp_path)
+        await ev.run_answers("gemini", 0.5, ev.load_questions(), tmp_path)
 
-    assert (tmp_path / "answers_groq.jsonl").read_text(encoding="utf-8") == "original answers\n"
+    assert (tmp_path / "answers_gemini.jsonl").read_text(encoding="utf-8") == "original answers\n"
+
+
+def test_cli_rejects_removed_groq_writer(capsys):
+    with pytest.raises(SystemExit) as exc:
+        ev.main(["answers", "--writer", "groq", "--floor", "0.68"])
+    assert exc.value.code == 2
+    assert "invalid choice: 'groq'" in capsys.readouterr().err
+
+
+def test_summarise_reads_committed_retrieval_results():
+    run1 = ROOT / "evaluation" / "results" / "2026-11-20" / "retrieval"
+    expected = json.loads((run1 / "summary.json").read_text(encoding="utf-8"))
+    actual = ev.summarise(run1, ev.load_questions())
+    assert actual == expected
 
 
 def test_the_bench_stack_publishes_only_its_three_ports():

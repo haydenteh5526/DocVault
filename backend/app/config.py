@@ -2,7 +2,6 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _DEVELOPMENT_JWT_SECRET = "development-only-secret-replace-before-production-32chars"
 _INSECURE_JWT_SECRETS = frozenset({"change-me-in-production", _DEVELOPMENT_JWT_SECRET})
-GROQ_MODEL = "openai/gpt-oss-120b"
 
 
 class Settings(BaseSettings):
@@ -14,7 +13,6 @@ class Settings(BaseSettings):
     S3_BUCKET: str = "documents"
     GEMINI_API_KEY: str = ""
     GEMINI_MODEL: str = "gemini-3.5-flash-lite"
-    GROQ_API_KEY: str = ""
     MISTRAL_API_KEY: str = ""
     OCR_BACKEND: str = "tesseract"
     AWS_REGION: str = "eu-west-1"
@@ -25,7 +23,7 @@ class Settings(BaseSettings):
     VERIFICATION_EXPIRY_HOURS: int = 24
     VERIFICATION_RESEND_COOLDOWN_S: int = 60
     OLLAMA_URL: str = ""
-    ANSWER_MODEL: str = ""  # Ollama tag; empty: answers come from Groq, Gemini or the no-key reply
+    ANSWER_MODEL: str = ""  # Ollama tag; empty: answers come from Gemini or the no-key reply
     ASSISTANT_MODEL: str = ""  # empty: chat requests use the keyword router
     ASSISTANT_TIMEOUT_S: float = 20.0
     EMBEDDING_PROVIDER: str = "auto"  # auto | ollama | gemini — pin to keep vectors comparable
@@ -49,7 +47,7 @@ class Settings(BaseSettings):
     FRONTEND_URL: str = "http://localhost:3000"
     CORS_ORIGINS: list[str] = ["http://localhost:3000"]
 
-    model_config = SettingsConfigDict(env_file=".env")
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
 
 settings = Settings()

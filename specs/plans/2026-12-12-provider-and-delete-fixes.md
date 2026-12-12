@@ -42,6 +42,8 @@ The list sends DELETE at five seconds. Action toasts currently last six seconds.
 [Groq migration](https://console.groq.com/docs/deprecations) recommends GPT OSS 120B for the retired standard Llama 3.3 70B endpoint.
 These are compatibility choices. Neither is a new benchmark result.
 
+**Owner decision, 12 December.** Groq is removed instead of updated. Gemini is the hosted provider and a local model is the private one. The Groq steps above no longer apply.
+
 ## Commit 2. Single-document deletion
 
 1. Test first in `frontend/src/lib/documentErrors.test.ts`, `frontend/src/pages/Dashboard.test.tsx` and

@@ -4,8 +4,9 @@ Exercises the REAL pipeline over HTTP: register -> verify -> login -> upload
 -> background OCR/categorise/embed (worker) -> search -> AI ask.
 
 Prerequisites: the full docker compose stack running (api, worker, redis, db,
-storage, ollama) and AI keys configured in .env (GROQ/GEMINI for Q&A, MISTRAL for
-categorisation). Ollama must have `nomic-embed-text` pulled for embeddings.
+storage, ollama) and AI keys configured in .env (GEMINI for Q&A and
+categorisation, or MISTRAL for categorisation and summaries). Ollama must have
+`nomic-embed-text` pulled for embeddings.
 
 Usage:  docker compose exec -T api python scripts/e2e_smoke.py
 

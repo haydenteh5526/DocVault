@@ -75,7 +75,7 @@ The IaC now deploys the *real* app rather than an API-only skeleton:
 2. **Redis via ElastiCache** — `cache.t3.micro` in private subnets, reachable only
    from the ECS security group; `REDIS_URL` is wired into both services.
 3. **AI + secrets wired via Secrets Manager** — `DATABASE_URL`, `JWT_SECRET`,
-   `GEMINI_API_KEY`, `GROQ_API_KEY`, `MISTRAL_API_KEY`, `RESEND_API_KEY`, and the
+   `GEMINI_API_KEY`, `MISTRAL_API_KEY`, `RESEND_API_KEY`, and the
    Google OAuth pair are stored in one secret and injected as container `secrets`
    (never plaintext in the task definition). `EMBEDDING_PROVIDER=gemini` is set
    because Ollama isn't deployed on AWS, so embeddings use Gemini.

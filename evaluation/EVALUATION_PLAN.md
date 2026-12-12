@@ -41,7 +41,7 @@ after changing the embedding provider.
 1. Use a strong unique `JWT_SECRET` and a disposable evaluation account.
 2. Start the stack and confirm `/health/ready` is healthy.
 3. Pin `OCR_BACKEND` and `EMBEDDING_PROVIDER`.
-4. Configure Groq or Gemini before evaluating generated answers. If neither is
+4. Configure Gemini (or a local `ANSWER_MODEL`) before evaluating generated answers. If neither is
    configured, label the run retrieval-only.
 5. Run the checks in the [verification guide](../AGENTS.md#verification),
    including the 12-check full-stack smoke test.

@@ -39,7 +39,7 @@ Forecasting is an optional experiment that depends on having enough comparable b
 | File storage | S3 API, served locally by RustFS |
 | Background jobs | Redis, ARQ |
 | Document processing | Tesseract OCR, Ollama embeddings |
-| Answer generation | Groq or Gemini when a key is set. Local generation with Ollama is under evaluation in [#5](https://github.com/haydenteh5526/DocVault/issues/5). On 12 November, `qwen3:8b` was measured not feasible on the project laptop (tool selection 87.5%, answers 85.7%, against a 90% threshold), so answer generation is not local and no local model is integrated. On 18 November, tool selection for chat requests was measured on 30 synthetic cases (3 runs each): the keyword router, the default, passed 80.0%; `qwen3:8b` 76.7%, `llama3.1:8b` 56.7% and `qwen3.5:4b` 83.3%, each with 3 unsafe rows and none reaching the 90% threshold. The keyword router therefore stays the default and local model selection is not feasible on the project laptop with these models. See the [12 November run](evaluation/results/2026-11-12/RUN.md) and the [18 November run](evaluation/results/2026-11-18/RUN.md). |
+| Answer generation | Gemini when a key is set, or a local Ollama model when `ANSWER_MODEL` is set. Local generation with Ollama is under evaluation in [#5](https://github.com/haydenteh5526/DocVault/issues/5). On 12 November, `qwen3:8b` was measured not feasible on the project laptop (tool selection 87.5%, answers 85.7%, against a 90% threshold), so answer generation is not local and no local model is integrated. On 18 November, tool selection for chat requests was measured on 30 synthetic cases (3 runs each): the keyword router, the default, passed 80.0%; `qwen3:8b` 76.7%, `llama3.1:8b` 56.7% and `qwen3.5:4b` 83.3%, each with 3 unsafe rows and none reaching the 90% threshold. The keyword router therefore stays the default and local model selection is not feasible on the project laptop with these models. See the [12 November run](evaluation/results/2026-11-12/RUN.md) and the [18 November run](evaluation/results/2026-11-18/RUN.md). |
 | Local email | Mailpit |
 | Testing and CI | pytest, Ruff, Vitest, Playwright, GitHub Actions |
 | Runtime | Docker Compose |
@@ -83,14 +83,14 @@ When no queue is available, the API runs OCR and embedding itself. Account email
 - **Answers from retrieved passages.** Answers come from the user's own documents and show their evidence, following retrieval-augmented generation ([Lewis et al., 2020](https://arxiv.org/abs/2005.11401)).
 - **Bounded tool use.** The assistant chooses from allowlisted tools, as in reasoning-and-acting agents ([Yao et al., 2023](https://arxiv.org/abs/2210.03629)), but every value is checked and every change is approved on the server.
 - **Ownership and untrusted text.** Every read and write checks that the document belongs to the signed-in user. Document text never chooses an action: the router sees only the owner's message, bill titles and housemate names.
-- **Local, €0.** The default stack runs locally with local OCR and embeddings. Optional provider keys (Groq, Gemini, Mistral) and mobile push notifications call external services. The `terraform/` folder holds an optional AWS setup; no cloud deployment has been tested yet.
+- **Local, €0.** The default stack runs locally with local OCR and embeddings. Optional provider keys (Gemini, Mistral) and mobile push notifications call external services. The `terraform/` folder holds an optional AWS setup; no cloud deployment has been tested yet.
 
 **Known limitations:**
 
 - OCR on a poor scan can give wrong text, so splits and reminders use only values the owner has confirmed.
 - Retrieval can rank the wrong document first, and the 0.55 cut-off does not stop questions your documents cannot answer: in the retrieval benchmark it let passages through for all 10 such held-out questions, so declining is left to the answer model. The [benchmark](evaluation/results/2026-11-20/retrieval/SUMMARY.md) chose 0.68 on its calibration questions, but that declined 12 of 30 answerable held-out questions, so the app keeps 0.55.
 - In that benchmark, at 0.68, neither a local model (`qwen3:8b`, 13 of 30 correct) nor a hosted one (`gemini-3.5-flash-lite`, 10 of 30) reached the 80% bar set for a recommended answer model. Some of those questions were seen while the answer wording was chosen, and answers at 0.55 have not been measured.
-- No language model writes answers unless a Groq or Gemini key is set. Without one, the reply shows the matching passages.
+- No language model writes answers unless `GEMINI_API_KEY` or a local `ANSWER_MODEL` is set. Without either, the reply shows the matching passages.
 - The stack runs on a single machine and has not been load-tested.
 
 ---
@@ -165,8 +165,8 @@ Use [`.env.example`](.env.example) for the full local configuration.
 | --- | --- |
 | `OCR_BACKEND` | `tesseract` for local text extraction |
 | `EMBEDDING_PROVIDER` | `auto`. Set `ollama` to pin local embeddings for an evaluation run. |
-| `GROQ_API_KEY` or `GEMINI_API_KEY` | Optional. Enable generated Q&A and model-based categorisation (Groq uses `openai/gpt-oss-120b` and takes precedence over Gemini when both keys are set). Without a key, answers return retrieved excerpts. |
-| `GEMINI_MODEL` | `gemini-3.5-flash-lite`. The Gemini model used for answers and document categorisation. Existing environment or `.env` overrides win over this default. Setting `GEMINI_MODEL` does not select Gemini ahead of Groq or a configured local writer (`ANSWER_MODEL`). Only `gemini-2.5-*` overrides send `thinking_budget: 0` (2.5 Flash or Flash-Lite; 2.5 Pro cannot); `gemini-3.x` models omit `thinking_budget`. |
+| `GEMINI_API_KEY` | Optional. Enables generated Q&A and Gemini-based document categorisation. Without `ANSWER_MODEL` or `GEMINI_API_KEY`, answers return retrieved excerpts. |
+| `GEMINI_MODEL` | `gemini-3.5-flash-lite`. The Gemini model used for answers and document categorisation. Existing environment or `.env` overrides win over this default. Setting `GEMINI_MODEL` does not select Gemini ahead of a configured local writer (`ANSWER_MODEL`). Only `gemini-2.5-*` overrides send `thinking_budget: 0` (2.5 Flash or Flash-Lite; 2.5 Pro cannot); `gemini-3.x` models omit `thinking_budget`. |
 | `FRONTEND_URL` | `http://localhost:3000`. Used in verification and recovery links. |
 | `RESEND_API_KEY` or `SMTP_*` | Optional real email delivery. Without either, Docker Compose sends account email to Mailpit at `http://localhost:8025`. |
 | `VERIFICATION_EXPIRY_HOURS` | `24`. How long a verification link works. |

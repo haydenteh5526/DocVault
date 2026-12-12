@@ -224,7 +224,7 @@ async def test_process_document_marks_failure_in_fresh_transaction(monkeypatch):
 
 
 def test_no_key_stores_no_summary(monkeypatch):
-    for key in ("MISTRAL_API_KEY", "GROQ_API_KEY", "GEMINI_API_KEY"):
+    for key in ("MISTRAL_API_KEY", "GEMINI_API_KEY"):
         monkeypatch.setattr(settings, key, "")
     assert document_processor._generate_summary("text") is None
     assert document_processor._generate_summary("x" * 250) is None
@@ -448,7 +448,6 @@ _GEMINI_SUMMARY = "Linkline Broadband bill for November 2026. EUR 45.00 is due o
 
 
 def _keys(monkeypatch, *, gemini="", mistral=""):
-    monkeypatch.setattr(settings, "GROQ_API_KEY", "")
     monkeypatch.setattr(settings, "GEMINI_API_KEY", gemini)
     monkeypatch.setattr(settings, "MISTRAL_API_KEY", mistral)
 
