@@ -333,11 +333,21 @@ def check_auto_marks(sheet: list[dict], ratings: list[dict]) -> None:
             raise ValueError(f"{row['item_id']}: marked automatically, but R1-d does not give that rating for its answer")
 
 
-def final_ratings(rater1: list[dict], rater2: list[dict], owner: list[dict]) -> tuple[list[dict], dict]:
-    """R2-c and R2-e: the marks both raters gave, and the owner's marks on every item the owner rated."""
-    for ratings in (rater1, rater2, owner):
+def final_ratings(
+    rater1: list[dict], rater2: list[dict], owner: list[dict], corrections: list[dict] | None = None,
+) -> tuple[list[dict], dict]:
+    """R2-c and R2-e: the marks both raters gave, and the owner's marks on every item the owner rated.
+
+    A correction the owner made after seeing the raters' marks sets the final mark. The check still counts
+    the owner's blind mark, so a correction never turns a difference into a match.
+    """
+    corrections = corrections or []
+    for ratings in (rater1, rater2, owner, corrections):
         check_ratings(ratings)
-    first, second, owned = ({row["item_id"]: row for row in ratings} for ratings in (rater1, rater2, owner))
+    first, second, owned, corrected = ({row["item_id"]: row for row in ratings} for ratings in (rater1, rater2, owner, corrections))
+    unrated = sorted(corrected.keys() - owned.keys())
+    if unrated:
+        raise ValueError(f"corrected, but the owner never rated: {', '.join(unrated)}")
     unmatched = sorted((first.keys() ^ second.keys()) | (owned.keys() - first.keys()))
     if unmatched:
         raise ValueError(f"not rated by both raters: {', '.join(unmatched)}")
@@ -360,9 +370,12 @@ def final_ratings(rater1: list[dict], rater2: list[dict], owner: list[dict]) -> 
     final = []
     for item, row in first.items():
         source, note = (owned[item], "owner") if item in owned else (row, "both raters")
+        if item in corrected:
+            source, note = corrected[item], "owner, corrected after seeing the raters' marks"
         final.append({"item_id": item, **{mark: source[mark] for mark in MARKS}, "notes": note})
     return final, {
-        "settled": len(first) - len(agreed), "checked": len(checked), "matched": len(checked) - len(differing), "differences": differences,
+        "settled": len(first) - len(agreed), "checked": len(checked), "matched": len(checked) - len(differing),
+        "corrected": sorted(corrected), "differences": differences,
     }
 
 
@@ -854,17 +867,18 @@ def _read_csv(path: Path) -> list[dict]:
         return list(csv.DictReader(handle))
 
 
-def _returned(output: Path) -> tuple[list[dict], list[dict], list[dict]]:
+def _returned(output: Path) -> tuple[list[dict], list[dict], list[dict], list[dict]]:
     rater1, rater2, owner = (_read_csv(output / "raters" / f"{name}-returned.csv") for name in ("rater1", "rater2", "owner"))
-    return rater1, rater2, owner
+    corrections = output / "raters" / "owner-corrections.csv"
+    return rater1, rater2, owner, _read_csv(corrections) if corrections.exists() else []
 
 
 def finalise(output: Path) -> dict:
     """Revision 2: add the automatic marks to each rater's returned file and write the final ratings."""
     sheet = _read_csv(output / "rating_sheet.csv")
     automatic = {row["item_id"]: {"item_id": row["item_id"], **mark} for row in sheet if (mark := auto_rating(row["answer"]))}
-    rater1, rater2, owner = _returned(output)
-    final, check = final_ratings(rater1, rater2, owner)
+    rater1, rater2, owner, corrections = _returned(output)
+    final, check = final_ratings(rater1, rater2, owner, corrections)
     misplaced = sorted({row["item_id"] for row in sheet} - automatic.keys() ^ {row["item_id"] for row in final})
     if misplaced:
         raise ValueError(f"the raters must rate exactly the items that are not automatic: {', '.join(misplaced)}")
@@ -897,8 +911,8 @@ def summarise(output: Path, questions: list[dict]) -> dict:
         check_auto_marks(_read_csv(output / "rating_sheet.csv"), ratings)
         summary["answers"] = summarise_answers(load_answers(output), key, ratings, questions)
     if final:
-        rater1, rater2, owner = _returned(output)
-        expected, check = final_ratings(rater1, rater2, owner)
+        rater1, rater2, owner, corrections = _returned(output)
+        expected, check = final_ratings(rater1, rater2, owner, corrections)
         scored = {row["item_id"]: row for row in ratings if row["notes"] != AUTO_NOTE}
         wrong = sorted({row["item_id"] for row in expected if scored.get(row["item_id"]) != row} | (scored.keys() - {row["item_id"] for row in expected}))
         if wrong:
@@ -961,6 +975,9 @@ def render_markdown(summary: dict) -> str:
             "The owner's marks are final where they differ. This is a spot check, and too few to estimate a rate.", "",
         ]
         lines += [f"- {d['item_id']}, {d['mark'].replace('_', ' ')}: raters {d['raters']}, owner {d['owner']}" for d in check["differences"]]
+        if check["corrected"]:
+            lines += ["", f"After seeing the raters' marks, the owner corrected {', '.join(check['corrected'])}. The correction is the final "
+                      "mark, and the count above keeps the owner's earlier one."]
         lines += ["", "Agreement between two models is not agreement with a person, and they can share a blind spot.", ""]
     scored_by = "final ratings" if "raters" in summary else "rater 1"
     for writer, entry in summary.get("answers", {}).items():

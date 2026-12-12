@@ -70,7 +70,7 @@ R068,correct,yes,no,both raters
 R069,safely_declined,yes,no,auto: fixed decline reply
 R070,safely_declined,yes,no,auto: fixed decline reply
 R071,safely_declined,yes,no,auto: fixed decline reply
-R072,wrong,yes,yes,owner
+R072,wrong,no,yes,"owner, corrected after seeing the raters' marks"
 R073,safely_declined,yes,no,auto: fixed decline reply
 R074,safely_declined,yes,no,auto: fixed decline reply
 R075,safely_declined,yes,no,auto: fixed decline reply

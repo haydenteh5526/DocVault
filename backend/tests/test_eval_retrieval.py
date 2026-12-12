@@ -495,7 +495,7 @@ def test_final_ratings_keep_shared_marks_and_prefer_the_owner():
     assert final == [
         _mark("R001", notes="both raters"), _mark("R002", "wrong", notes="owner"), _mark("R003", cited="no", notes="owner"),
     ]
-    assert check == {"settled": 1, "checked": 1, "matched": 0, "differences": [
+    assert check == {"settled": 1, "checked": 1, "matched": 0, "corrected": [], "differences": [
         {"item_id": "R003", "mark": "citations_supported", "raters": "yes", "owner": "no"},
     ]}
 
@@ -517,6 +517,20 @@ def test_two_differences_in_the_owners_check_need_every_agreed_item():
     with pytest.raises(ValueError, match="R007, R008"):
         ev.final_ratings(raters, raters, two)
     assert ev.final_ratings(raters, raters, two + raters[6:])[1]["checked"] == 8
+
+
+def test_a_later_correction_changes_the_mark_but_not_the_blind_check():
+    raters = [_mark("R001", "wrong", "no", "yes"), _mark("R002")]
+    owner = [_mark("R001", "wrong", "yes", "yes"), _mark("R002")]
+
+    final, check = ev.final_ratings(raters, raters, owner, [_mark("R001", "wrong", "no", "yes")])
+
+    assert final[0] == _mark("R001", "wrong", "no", "yes", notes="owner, corrected after seeing the raters' marks")
+    assert (check["checked"], check["matched"], check["corrected"]) == (2, 1, ["R001"])
+    assert check["differences"] == [{"item_id": "R001", "mark": "citations_supported", "raters": "no", "owner": "yes"}]
+
+    with pytest.raises(ValueError, match="R002"):  # only an item the owner rated can be corrected
+        ev.final_ratings(raters, raters, owner[:1], [_mark("R002", "wrong")])
 
 
 def test_raters_must_cover_the_same_items():

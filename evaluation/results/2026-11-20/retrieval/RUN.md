@@ -129,6 +129,9 @@ The owner rated the six on 12 December 2026, without being told the raters' mark
 
 Five of the six matched on all three marks. R072 differs on one mark: the raters gave "no" for citations supported and the owner gave "yes", which is final. One difference is below the limit of two, so the owner rated no more. `finalise` built `ratings_rater1.csv`, `ratings_rater2.csv` and `ratings_final.csv` from the returned files.
 
+### 12. The owner corrected one mark after seeing the raters' marks
+After the results were shown, the owner said R072 was meant to be "wrong, no, yes", so citations supported changes from "yes" to "no" (`raters/owner-corrections.csv`). The correction is the final mark, because the owner's marks are final. The owner had seen by then that both raters gave "no", so it does not count as a blind match: the check stays at five of six, and `raters/owner-returned.csv` is unchanged. Only `qwen3:8b`'s grounded citations figure moves.
+
 ## Looked at after the results (not part of the protocol)
 The chosen floor of 0.68 passed 9 of 10 answerable calibration questions but only 18 of 30 held-out ones (clean scans, `hybrid`). These counts come from `retrieval_rows.csv` and were worked out after the results were known, so they cannot be used to choose a floor.
 
