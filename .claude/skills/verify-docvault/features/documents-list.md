@@ -1,6 +1,6 @@
 # Documents list
 
-The Documents page lists the user's documents with a Needs attention section, filters and folders. Each row has an actions control: a dropdown menu on desktop and an action sheet on a phone, with the same choices in the same order.
+The Documents page lists the user's documents with a count, filters and folders. Each row has an actions control: a dropdown menu on desktop and an action sheet on a phone, with the same choices in the same order.
 
 ## Sub-features
 
@@ -11,7 +11,8 @@ The Documents page lists the user's documents with a Needs attention section, fi
 - `row-star` `Star` / `Remove star` toggles the favourite.
 - `row-read-again` `Read details again` (complete documents only) re-runs extraction and toasts `Details updated.`
 - `row-delete` `Delete` removes the row at once with an `Undo` toast; the server delete follows about 5 seconds later.
-- `needs-attention` `Needs attention` shows up to three items from the overview (`Check now` moved to the Overview's `Needs your yes` section).
+- `needs-attention` The header links the full attention count to the Overview at `/app` when the count is positive and the list has loaded successfully. The Overview lists the items under `Needs your yes`.
+- `bulk-delete` Select rows and choose `Delete selected`. Only selections still visible after searching, filtering and choosing a folder count. Verify the number in `Delete {n} documents? This cannot be undone.` and choose `Cancel` to keep them or `Delete` to remove them. A failed request keeps the selection and shows `Could not delete the documents. Try again.`.
 
 ## How to get to it (user POV)
 
@@ -35,7 +36,7 @@ Preconditions:
 ## Gotchas
 
 - The phone sheet and the desktop menu use different roles: `button` in a `dialog` named for the title on a phone, `menuitem` on desktop.
-- Delete is delayed for Undo. Assert the server `DELETE` response, not only the row disappearing, and do not navigate away before it fires.
+- Single-row delete is delayed for Undo. Assert the server `DELETE` response, not only the row disappearing, and do not navigate away before it fires.
 - The title shown is the processed title, not the file name. Read it from the API before looking for its row.
 - `Read details again` appears only once `processing_status` is `complete`.
-- A seeded account starts empty, so Needs attention and the attention badges stay empty unless a journey confirms a bill due within 14 days.
+- A seeded account starts empty. An unconfirmed bill gives the header a `1 needs your yes` link. A filter changes the document count to `{shown} of {total} documents` and leaves the attention count unchanged.

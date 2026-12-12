@@ -75,9 +75,17 @@ The assessed demo uses the existing hardware and local stack with **€0 planned
 
 [D1](plans/2026-11-22-dashboard-redesign-1-extraction.md#programme-shared-by-all-six-plans) supersedes decision 5 of the [DocBot redesign](plans/2026-11-21-docbot-redesign-1-takeover-and-landing.md). Signing in opens the Overview at `/app`. DocBot's thread lives at `/app/ask`. [D8, revised in Revision 3](plans/2026-11-22-dashboard-redesign-4-overview-home.md#decision-d8-revised-revision-3-1-december-docbots-mascot-inside-app), keeps the DocBot mascot inside `/app` alongside the status LED and text.
 
-On `feature/dashboard-redesign-4b3-ledger-rail`, based on `17d9dd6`, the shared overview response now supplies the 60-day ledger, recent activity and Vault index. The rail stacks below 1280 px and phones omit the index. Document links return to the Overview. Bill confirmation and reminder approval stay in the document panels.
+On `feature/dashboard-redesign-4b3-ledger-rail`, based on `17d9dd6`, the shared overview response now supplies the 60-day ledger, recent activity and Vault index. The rail stacks below 1280 px and phones omit the index. The Documents page filters older labels by kind so its results match the Vault index. Document links return to the Overview. Bill confirmation and reminder approval stay in the document panels.
 
-Local verification on the branch with synthetic accounts and a keyless stack passed type checks, lint, 783 frontend tests, the production build and 1,017 backend tests at 82.00% coverage. Headless Chromium showed the rail alongside approvals at 1280 and 1366 px, stacked at 1024 px and only recent activity below the ledger at 390 and 320 px. These are local results. Hosted checks and merge are pending.
+Local verification on the branch with synthetic accounts and a keyless stack passed type checks, lint, 804 frontend tests, the production build and 1,017 backend tests at 82.00% coverage. Headless Chromium showed the rail alongside approvals at 1280 and 1366 px, stacked at 1024 px and only recent activity below the ledger at 390 and 320 px. These are local results. Hosted checks and merge are pending.
+
+## Documents list, dashboard redesign PR 5, issue #48, 12 December 2026
+
+On `feature/dashboard-redesign-5-documents-list` at `7b63acb`, the [Documents redesign](plans/2026-11-22-dashboard-redesign-5-documents-density.md) links the full attention count to the Overview. The list shows the filtered count, names a single active filter and highlights only statuses that need action. The breadcrumb opens the matching kind for an older label such as Sales Receipt. Bulk deletion asks for confirmation, covers only visible selections and keeps the rows selected if the request fails.
+
+With the same twelve synthetic documents, whole rows visible went from 3 to 10 at 1366×768, 8 to 12 at 1920×1080, 7 to 12 at 820×1180, 1 to 4 at 390×844 and 0 to 2 at 320×700. Mouse rows measured 48 px. Both toolbar panels fit at all five sizes. Local screenshots and measurements are in `evaluation/visual-proof/feature-dashboard-redesign-5-documents-list/`, ignored by Git.
+
+Local checks on Windows with Node 24.11.1 and the keyless `docs5` stack passed both TypeScript checks, lint, 814 frontend tests, the production build and all 14 desktop and phone journeys. Headless Chromium passed 94 browser tests, including the daily reminder check and accessibility checks. Three optional screenshot recorders were off. A separate run without approval failed as intended because the reloaded Overview still listed the pending bill. The disposable stack was removed. Reviews and hosted checks are pending.
 
 ## Bill workflow run, epic #4, 12 December 2026
 
