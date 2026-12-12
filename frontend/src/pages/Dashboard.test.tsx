@@ -373,6 +373,8 @@ describe('deleting selected documents', () => {
     expect(screen.getByText('1 selected')).toBeVisible()
     await user.click(screen.getByRole('button', { name: 'Delete selected' }))
     const dialog = await screen.findByRole('alertdialog', { name: 'Delete 1 document? This cannot be undone.' })
+    // Keep the post-delete refresh pending so the assertions check local removal.
+    vi.mocked(getDocuments).mockImplementation(() => new Promise(() => {}))
     await user.click(within(dialog).getByRole('button', { name: 'Delete' }))
     expect(bulkDeleteDocuments).toHaveBeenCalledWith(['d2'])
     await user.click(await screen.findByRole('button', { name: 'Clear search' }))
@@ -399,11 +401,30 @@ describe('deleting selected documents', () => {
     let respond!: (result: Awaited<ReturnType<typeof getDocuments>>) => void
     vi.mocked(getDocuments).mockImplementationOnce(() => new Promise(resolve => { respond = resolve }))
     const refresh = client.invalidateQueries({ queryKey: ['documents'] })
+    vi.mocked(getDocuments).mockResolvedValue({ documents: [], total: 0 })
     await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
     expect(await screen.findByText('1 document deleted')).toBeVisible()
     respond({ documents: [doc()], total: 1 })
     await refresh
     expect(client.getQueryData(['documents'])).toEqual([])
+    expect(screen.queryByText('October electricity bill')).toBeNull()
+  })
+
+  it('replaces an in-flight refresh after deleting so a new upload appears', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    clientRender(client)
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Select October electricity bill' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Delete selected' }))
+    vi.mocked(getDocuments).mockImplementationOnce(() => new Promise(() => {}))
+    const interrupted = client.invalidateQueries({ queryKey: ['documents'] })
+    expect(getDocuments).toHaveBeenCalledTimes(2)
+    const upload = doc({ id: 'd2', title: 'New upload' })
+    vi.mocked(getDocuments).mockResolvedValue({ documents: [upload], total: 1 })
+
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
+    await interrupted
+    expect(await screen.findByText('New upload')).toBeVisible()
+    expect(getDocuments).toHaveBeenCalledTimes(3)
     expect(screen.queryByText('October electricity bill')).toBeNull()
   })
 

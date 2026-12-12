@@ -352,6 +352,8 @@ export default function Dashboard() {
       await bulkDeleteDocuments(ids)
       await queryClient.cancelQueries({ queryKey: ['documents'] })
       setDocs(docs => docs.filter(doc => !visibleSelection.has(doc.id)))
+      // Replace any cancelled refresh so concurrent uploads and retries still reach the list.
+      void docsQuery.refetch()
       setSelected(previous => new Set([...previous].filter(id => !visibleSelection.has(id))))
       void refreshWarranties()
       void refreshOverview()
