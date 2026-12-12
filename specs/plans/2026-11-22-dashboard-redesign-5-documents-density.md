@@ -67,6 +67,10 @@ The owner left the layout of Descending, a tint for selected rows and the 14 px 
 - After a bulk delete, cancel the pending list request, remove the deleted rows and fetch the list again so a concurrent upload or retry appears.
 - Correct the implementation status and record the second review here and in the current state.
 
+**Re-check, 12 December.** Design approved `6b7bf76`. Code review found that a refresh during the five-second Undo window could bring back a row marked for deletion. Undo could then add a second copy. The owner approved fixing this finding only.
+
+Check pending IDs when each list request returns, including polls and requests already in flight. Keep a successfully deleted ID hidden from late responses. Undo restores one copy of the latest document and leaves other pending deletions alone. Keep the existing single-delete request, failure behaviour, timing and toast wording for the next PR.
+
 ## Task 1: Attention becomes a link (R1)
 
 **Files:** `frontend/src/pages/Dashboard.tsx`, its tests, `frontend/e2e/docbot.spec.ts`.

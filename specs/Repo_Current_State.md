@@ -99,6 +99,10 @@ At `b1d3608`, the 1024 px layout gives each title 80 px more room. Both bills sh
 
 With `8490018` from main included, TypeScript, lint, 828 frontend tests and the production build passed. Headless Chromium passed 94 tests on the disposable `docs5` stack, including the 1024 px check. Three optional recording tests were off.
 
+On re-check of `6b7bf76`, design approved and code review found that deleting a second document in bulk could bring the first one back during Undo. The owner approved fixing that race and left single-delete failure handling and timing for the next PR. At `a08871a`, Documents checks every list response against pending deletions, keeps deleted IDs hidden and restores the latest copy once on Undo. Four tests with fake timers reproduced the problem before the fix and passed afterwards.
+
+On the disposable stack, the bulk refresh returned the pending document with a newer title. It stayed hidden. Without Undo, both documents returned 404 after five seconds. With Undo, the first appeared once with the new title and only the second returned 404. TypeScript, lint, 832 frontend tests, the production build and 94 browser tests passed. Three optional recorders were off.
+
 ## Bill workflow run, epic #4, 12 December 2026
 
 One synthetic bill went from upload to a single approved reminder on `main` at `c881742`, on desktop and phone, with stories #1, #2, #3 and #5 together. Approvals from another account, with changed details, of a cancelled proposal and of a stale one were refused. Two first approvals sent together saved one reminder. A bill with no due date could not be confirmed. No language model ran. "When do I have to pay …?" falls back to search instead of showing the bill's facts. The [run record](../evaluation/results/2026-12-12/bill-workflow/RUN.md) lists three failed attempts and two passing ones. Epic #4 stays open until #5 closes.
