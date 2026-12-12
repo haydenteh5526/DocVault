@@ -2,13 +2,16 @@ import AxeBuilder from '@axe-core/playwright';
 import { test, expect, type APIRequestContext, type Browser, type Page } from '@playwright/test';
 
 const GREETING = /^Good (morning|afternoon|evening)/;
+// Keep the OCR fixture inside the live 60-day ledger, including across year boundaries.
+const due = new Date(Date.now() + 7 * 86400_000);
+const dueDate = due.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
 const BILL_LINES = [
   'EXAMPLE ENERGY',
   'Electricity bill',
   'Statement issued: 2 November 2026',
   'Billing period: 1 October 2026 to 31 October 2026',
   'Total amount due: EUR 123.47',
-  'Payment due date: 23 November 2026',
+  `Payment due date: ${dueDate}`,
 ];
 
 let token = '';
@@ -70,7 +73,7 @@ async function fetchOverview(request: APIRequestContext): Promise<OverviewPayloa
   return (await response.json()) as OverviewPayload;
 }
 
-test.describe('Overview home (4b-1 and 4b-2)', () => {
+test.describe('Overview home', () => {
   test.describe.configure({ mode: 'serial' });
 
   test.beforeAll(async ({ browser, request }) => {
@@ -118,6 +121,36 @@ test.describe('Overview home (4b-1 and 4b-2)', () => {
     });
   }
 
+  test('the ledger and rail share a row from 1280, stack at 1024 and end above the phone tabs', async ({ page }) => {
+    await openOverview(page);
+    const ledger = page.getByRole('region', { name: 'Coming up' });
+    const activity = page.getByRole('region', { name: 'Recent activity' });
+    const index = page.getByRole('region', { name: 'Vault index' });
+    await expect(ledger.getByRole('link').filter({ hasText: docTitle })).toContainText('€123.47');
+    await expect(activity.getByRole('link').filter({ hasText: docTitle })).toContainText('Due date flagged');
+    for (const width of [1366, 1280, 1024, 390, 320]) {
+      await page.setViewportSize({ width, height: width < 1024 ? 844 : 768 });
+      await expect(index).toHaveCount(width < 1024 ? 0 : 1);
+      const left = (await ledger.boundingBox())!;
+      const rail = (await activity.boundingBox())!;
+      if (width >= 1280) {
+        expect(rail.x).toBeGreaterThan(left.x + left.width);
+        expect(rail.y).toBeLessThan(left.y);
+      } else {
+        expect(rail.y).toBeGreaterThan(left.y + left.height);
+      }
+      const canvas = page.locator('.vault-canvas');
+      expect(await canvas.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
+      if (width < 1024) {
+        await canvas.evaluate(el => { el.scrollTop = el.scrollHeight; });
+        const bottom = await activity.evaluate(el => el.getBoundingClientRect().bottom);
+        const clearance = (await page.locator('.phone-tabbar').boundingBox())!.y - bottom;
+        // scrollHeight rounds fractional line boxes to whole CSS pixels.
+        expect(Math.abs(clearance - 16)).toBeLessThanOrEqual(0.5);
+      }
+    }
+  });
+
   test('a prompt chip hands its question to /app/ask as the first user message and never puts it in the URL', async ({ page }) => {
     test.setTimeout(60_000);
     await openOverview(page, 'dark');
@@ -159,7 +192,7 @@ test.describe('Overview home (4b-1 and 4b-2)', () => {
     const strip = needsYes.getByRole('listitem').filter({ hasText: docTitle });
     await expect(strip).toBeVisible();
     await expect(strip).toContainText('€123.47');
-    await expect(strip).toContainText('23 Nov');
+    await expect(strip).toContainText(dueDate.match(/^\d+ \w{3}/)![0]);
     await expect(strip).toContainText(`L${beforeItem!.source!.line} ${beforeItem!.source!.text}`);
 
     // Clicking the strip focuses #bill-review-heading and offers the Overview breadcrumb back to /app.

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { getProfile } from '@/lib/api'
 import { useOverview } from '@/lib/useOverview'
@@ -6,10 +6,32 @@ import { AgentHeader } from '@/components/overview/AgentHeader'
 import { CommandBar } from '@/components/overview/CommandBar'
 import { EmptyVault } from '@/components/overview/EmptyVault'
 import { NeedsYourYes } from '@/components/overview/NeedsYourYes'
+import { ComingUp } from '@/components/overview/ComingUp'
+import { RecentActivity } from '@/components/overview/RecentActivity'
+import { VaultIndex } from '@/components/overview/VaultIndex'
+import { Skeleton } from '@/components/ui/skeleton'
+import { usePhone } from '@/lib/useMediaQuery'
 import '@/components/vault/vault.css'
+
+function Section({ title, children, loadingClass = '' }: { title: string; children: ReactNode; loadingClass?: string }) {
+  const id = useId()
+  return (
+    <section aria-labelledby={id} className="space-y-3">
+      <h2 id={id} className="flex min-h-8 items-center text-base font-semibold tracking-[-0.01em]">{title}</h2>
+      {children ?? (
+        <div aria-busy="true" className={`space-y-5 py-2.5 ${loadingClass}`}>
+          <Skeleton className="h-3 w-5/6" />
+          <Skeleton className="h-3 w-2/3" />
+          <Skeleton className="h-3 w-3/4" />
+        </div>
+      )}
+    </section>
+  )
+}
 
 export default function Overview() {
   const query = useOverview()
+  const phone = usePhone()
   const profile = useQuery({ queryKey: ['profile'], queryFn: getProfile })
   const overview = query.data
   const isEmpty = Boolean(overview && overview.counts.total === 0)
@@ -39,7 +61,23 @@ export default function Overview() {
         {isEmpty ? <EmptyVault onAnnounce={announce} /> : (
           <>
             <CommandBar calm={isCalm} />
-            {!showError && <NeedsYourYes items={overview?.attention} statuses={overview?.statuses} isPending={!overview && query.isPending} isError={showError} onAnnounce={announce} />}
+            {!showError && (
+              <div className="grid gap-6 lg:gap-8 xl:grid-cols-12">
+                <div className="min-w-0 space-y-6 lg:space-y-8 xl:col-span-8">
+                  <NeedsYourYes items={overview?.attention} statuses={overview?.statuses} isPending={!overview && query.isPending} onAnnounce={announce} />
+                  <Section title="Coming up">
+                    {overview && <ComingUp items={overview.upcoming} next={overview.next_after_window} />}
+                  </Section>
+                </div>
+                <div className="min-w-0 space-y-6 lg:space-y-8 xl:col-span-4">
+                  {/* Reserve three 32 px chips, two 8 px gaps and the footer while the count is unknown. */}
+                  <Section title="Recent activity" loadingClass="lg:min-h-[156px] lg:space-y-7">
+                    {overview && <RecentActivity items={overview.recent} />}
+                  </Section>
+                  {!phone && <Section title="Vault index">{overview && <VaultIndex counts={overview.counts} />}</Section>}
+                </div>
+              </div>
+            )}
           </>
         )}
       </div>

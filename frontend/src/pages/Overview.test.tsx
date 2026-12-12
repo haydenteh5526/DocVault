@@ -247,6 +247,10 @@ describe('Overview (4b-1)', () => {
     expect(busy).toHaveAttribute('aria-busy', 'true')
     expect(busy.closest('header')).not.toBeNull()
     expect(busy.querySelectorAll('.skeleton')).toHaveLength(2)
+    for (const name of ['Coming up', 'Recent activity', 'Vault index']) {
+      const section = screen.getByRole('region', { name })
+      expect(section.querySelectorAll('[aria-busy="true"] .skeleton')).toHaveLength(3)
+    }
     expect(container.querySelector('.animate-spin')).toBeNull()
   })
 
@@ -260,6 +264,7 @@ describe('Overview (4b-1)', () => {
     expect(screen.getByText('Could not load your overview.')).toBeVisible()
     expect(screen.getByLabelText('Ask DocBot')).toBeVisible()
     expect(screen.queryByText('Nothing needs your yes.')).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Coming up' })).toBeNull()
 
     await user.click(screen.getByRole('button', { name: 'Try again' }))
     expect(await screen.findByText('All caught up')).toBeVisible()
@@ -604,5 +609,81 @@ describe('Overview (4b-2): Needs your yes, EmptyVault and calm state', () => {
 
     const section = (await screen.findByRole('heading', { level: 2, name: 'Needs your yes' })).closest('section')!
     expect(await within(section).findByRole('listitem')).not.toHaveClass('list-enter')
+  })
+})
+
+describe('Overview (4b-3)', () => {
+  const bill = { kind: 'bill_due', document_id: 'b', title: 'Broadband', date: '2026-11-22', amount_due: '45.00',
+    confirmed: false, source: { line: 6, text: 'Payment due date: 22 November 2026' } } as const
+  const recent = (id: string, outcome: OverviewData['recent'][number]['outcome'], outcome_label: string) =>
+    ({ id, title: 'Document ' + id, outcome, outcome_label, kind: null, created_at: '', processing_status: 'complete' })
+  beforeEach(() => vi.setSystemTime(new Date(2026, 10, 22, 16)))
+  afterEach(() => vi.useRealTimers())
+
+  it('groups local calendar dates across Sunday, preserves evidence and links back from each document', async () => {
+    vi.mocked(getOverview).mockResolvedValue(overviewFixture({ counts: { total: 4 }, upcoming: [
+      bill,
+      { ...bill, document_id: 'e', date: '2026-11-23', confirmed: true, source: null },
+      { ...bill, kind: 'warranty_end', title: 'Laptop', date: '2026-11-29', confirmed: true, amount_due: null, source: null },
+      { ...bill, kind: 'renewal', title: 'Home', date: '2026-11-30', amount_due: null, source: { line: 3, text: 'Renews 30 November' } },
+      { ...bill, kind: 'contract_end', title: 'Lease', date: '2026-12-01', amount_due: null, source: { line: 2, text: 'Ends 1 December' } },
+    ] }))
+    renderOverview()
+    const ledger = within(await screen.findByRole('region', { name: 'Coming up' }))
+    const week = await ledger.findByRole('list', { name: 'This week' })
+    const row = within(week).getByRole('link')
+    expect(row).toHaveTextContent(/Sun 22 Nov.*Broadband.*€45.00.*Due.*From document.*L6 Payment due date: 22 November/)
+    expect(row.closest('li')).toHaveClass('list-enter')
+    expect(ledger.getByRole('list', { name: 'Next week' })).toHaveTextContent(/Mon 23 Nov.*Confirmed.*Sun 29 Nov.*Warranty ends.*Saved/)
+    expect(ledger.getByRole('list', { name: 'Later' })).toHaveTextContent(/Renewal.*From document.*L3 Renews 30 November.*Term ends.*L2 Ends 1 December/)
+    expect(getOverview).toHaveBeenCalledTimes(1)
+    await userEvent.click(row)
+    expect(await screen.findByTestId('doc-path')).toHaveTextContent('/app/documents/b')
+    expect(screen.getByTestId('doc-from')).toHaveTextContent('overview')
+  })
+
+  it('shows the next date outside the window and the nonzero kinds in index order including the full total', async () => {
+    vi.mocked(getOverview).mockResolvedValue(overviewFixture({
+      counts: { total: 9, Other: 1, Warranty: 2, Contract: 0, Insurance: 1, Bill: 3 },
+      next_after_window: { ...bill, date: '2027-02-01' },
+    }))
+    renderOverview()
+    expect(await screen.findByText('No due dates, renewals or warranty ends in the next 60 days.')).toBeVisible()
+    expect(screen.getByRole('link', { name: 'Next: Broadband on 1 Feb 2027' })).toHaveAttribute('href', '/app/documents/b')
+    const links = within(screen.getByRole('region', { name: 'Vault index' })).getAllByRole('link')
+    expect(links.map(a => a.textContent)).toEqual(['Bills 3', 'Insurance 1', 'Warranties 2', 'Other 1', 'All documents 9'])
+    expect(links[0]).toHaveAttribute('href', '/app/documents?type=Bill')
+    expect(links[4]).toHaveAttribute('href', '/app/documents')
+  })
+
+  it('keeps outcome labels on phone and does not replay the entrance on a refetch', async () => {
+    setViewport(390)
+    vi.mocked(getOverview).mockResolvedValueOnce(overviewFixture({ counts: { total: 1 }, processing: 1,
+      recent: [recent('b', 'processing', 'Processing')] })).mockResolvedValue(overviewFixture({
+      counts: { total: 3 }, upcoming: [bill], recent: [recent('b', 'due_date_flagged', 'Due date flagged'),
+        recent('w', 'warranty_added', 'Warranty added'), recent('r', 'renewal_found', 'Renewal found')],
+    }))
+    const { client } = renderOverview()
+    await screen.findByText('Reading 1 document')
+    expect(screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent)).toEqual(['Needs your yes', 'Coming up', 'Recent activity'])
+    const activity = within(screen.getByRole('region', { name: 'Recent activity' }))
+    expect(activity.getByText('Processing').closest('li')).toHaveClass('list-enter')
+    expect(activity.getByRole('listitem').querySelector('.vault-led-pulse')).toBeTruthy()
+    await act(async () => { await client.refetchQueries({ queryKey: ['overview'] }) })
+    await activity.findByText('Due date flagged')
+    expect(activity.getByText('Warranty added').closest('li')).not.toHaveClass('list-enter')
+    expect(screen.getByRole('list', { name: 'This week' }).querySelector('.list-enter')).toBeNull()
+    expect(screen.queryByRole('list', { name: 'Later' })).toBeNull()
+    await userEvent.click(activity.getByRole('link', { name: /Renewal found/ }))
+    expect(await screen.findByTestId('doc-from')).toHaveTextContent('overview')
+  })
+
+  it('keeps ledger rows and processing chips still under reduced motion', async () => {
+    setViewport(390, true)
+    vi.mocked(getOverview).mockResolvedValue(overviewFixture({ counts: { total: 2 }, processing: 1,
+      upcoming: [bill], recent: [recent('p', 'processing', 'Processing')] }))
+    const { container } = renderOverview()
+    await screen.findByText('Processing')
+    expect(container.querySelector('.list-enter, .vault-led-pulse')).toBeNull()
   })
 })
