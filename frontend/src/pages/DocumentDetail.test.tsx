@@ -355,6 +355,25 @@ describe('DocumentDetail original beside the bill', () => {
 })
 
 describe('DocumentDetail page head', () => {
+  it.each([404, 500])('stays on the document after HTTP %i and leaves only on success', async status => {
+    const api = await vi.importActual<typeof import('@/lib/api')>('@/lib/api')
+    vi.mocked(deleteDocument).mockImplementationOnce(api.deleteDocument)
+    vi.mocked(getDocument).mockResolvedValue(bill('x', '123.47'))
+    const client = renderPage('/app/documents/x')
+    const confirmDelete = async () => {
+      await userEvent.click(await screen.findByRole('button', { name: 'Delete document' }))
+      await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
+    }
+    const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status }))
+    try { await confirmDelete() } finally { fetch.mockRestore() }
+    expect(await screen.findByText('Failed to delete document')).toBeVisible()
+    expect(screen.queryByText('Document deleted')).toBeNull()
+    await confirmDelete()
+    expect(await screen.findByText('/app/documents')).toBeVisible()
+    expect(screen.getByText('Document deleted')).toBeVisible()
+    expect(client.getQueryState(['document', 'x'])?.isInvalidated).toBe(true)
+  })
+
   it('names the icon-only delete button for a screen reader', async () => {
     vi.mocked(getDocument).mockResolvedValue(bill('x', '123.47') as Document)
     renderPage('/app/documents/x')

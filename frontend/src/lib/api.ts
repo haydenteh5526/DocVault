@@ -614,7 +614,8 @@ export async function cancelReminder(documentId: string, proposalId: string): Pr
 }
 
 export async function deleteDocument(id: string): Promise<void> {
-  await authorizedFetch(`${BASE}/documents/${id}`, { method: 'DELETE' })
+  const res = await authorizedFetch(`${BASE}/documents/${id}`, { method: 'DELETE' })
+  if (!res.ok) throw await apiErrorFrom(res, 'Failed to delete document')
 }
 
 export async function bulkDeleteDocuments(documentIds: string[]): Promise<void> {

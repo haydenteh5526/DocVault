@@ -152,15 +152,25 @@ export default function DocumentDetail() {
   }
 
   async function handleDelete() {
-    if (!doc || !(await confirm('Are you sure you want to delete this document?', 'Delete'))) return
+    if (!doc) return
+    const cache = queryClient.getQueryCache()
+    const queryKey = ['document', doc.id]
+    const original = cache.find({ queryKey })
+    const current = () => accountId && accountIdFromToken(localStorage.getItem('token')) === accountId
+      && original && cache.find({ queryKey }) === original
+    if (!(await confirm('Are you sure you want to delete this document?', 'Delete')) || !current()) return
     try {
       await deleteDocument(doc.id)
+      if (!current()) return
       toast('Document deleted', 'success')
       void queryClient.invalidateQueries({ queryKey: ['documents'] })
       void queryClient.invalidateQueries({ queryKey: ['overview'] })
+      void queryClient.invalidateQueries({ queryKey: ['warranties'] })
+      void queryClient.invalidateQueries({ queryKey: ['document-search'] })
+      void queryClient.invalidateQueries({ queryKey, refetchType: 'none' })
       navigate(fromOverview ? '/app' : '/app/documents')
     } catch {
-      toast('Failed to delete document', 'error')
+      if (current()) toast('Failed to delete document', 'error')
     }
   }
 

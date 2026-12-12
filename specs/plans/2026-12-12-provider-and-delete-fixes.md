@@ -55,6 +55,7 @@ Its final code check left two Low findings for this PR, steps 5 and 6 below.
    `frontend/src/pages/DocumentDetail.test.tsx`. Cover 204, 404, 500, network rejection, Undo, an unrelated
    newer row update, two pending deletes, logout and account replacement. Test the five-second boundary with fake timers.
    Keep the pending-delete tests from #68 passing.
+   The Undo test in `Dashboard.filters.test.tsx` needs a signed-in fixture because deletion now checks the account.
 2. In `frontend/src/lib/api.ts` keep `deleteDocument(id: string): Promise<void>` and `authorizedFetch`.
    Throw `await apiErrorFrom(res, 'Failed to delete document')` on non-2xx. Never parse a successful 204.
 3. In `DocumentDetail.tsx` use the existing confirmation and catch. On failure stay in place with

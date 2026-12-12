@@ -5,7 +5,7 @@ import { act, fireEvent, render, screen, cleanup, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { createCategory, moveToCategory, bulkDeleteDocuments, deleteDocument, getDocuments, getDocument, getOverview, getWarranties, searchDocuments, renameDocument, type Document, type Overview } from '@/lib/api'
+import { ApiError, createCategory, moveToCategory, bulkDeleteDocuments, deleteDocument, getDocuments, getDocument, getOverview, getWarranties, searchDocuments, renameDocument, type Document, type Overview } from '@/lib/api'
 import { attentionFixture, overviewFixture, statusFixture } from '@/lib/overviewFixture'
 import { ToastProvider } from '@/components/Toast'
 import Dashboard from './Dashboard'
@@ -14,7 +14,10 @@ vi.mock('@/lib/api', async importOriginal => {
   const actual = await importOriginal<typeof import('@/lib/api')>()
   return { ...actual, createCategory: vi.fn(), moveToCategory: vi.fn(), getDocuments: vi.fn(), getDocument: vi.fn(async () => doc()), searchDocuments: vi.fn(async () => ({results:[]})), getCategories: vi.fn(async () => []), renameDocument: vi.fn(), deleteDocument: vi.fn(async () => undefined), bulkDeleteDocuments: vi.fn(async () => undefined), getWarranties: vi.fn(async () => []), getOverview: vi.fn() }
 })
-vi.mock('@/lib/auth', () => ({ useAuth: () => ({ accountId: 'a1' }) }))
+vi.mock('@/lib/auth', async importOriginal => ({
+  ...await importOriginal<typeof import('@/lib/auth')>(), useAuth: () => ({ accountId: 'a1' }),
+}))
+const token = (sub: string) => `h.${btoa(JSON.stringify({ sub }))}.s`
 
 const ready = (extra: Partial<Overview> = {}) => overviewFixture({ statuses: { d1: statusFixture('Ready') }, counts: { total: 1 }, ...extra })
 const unconfirmed = attentionFixture('bill_unconfirmed', 'd1', 'October electricity bill', { amount_due: '123.47' })
@@ -60,6 +63,7 @@ function renderDashboard(at = '/app/documents') {
 }
 
 beforeEach(() => {
+  localStorage.setItem('token', token('a1'))
   vi.mocked(getDocuments).mockResolvedValue({ documents: [doc()], total: 1 })
   vi.mocked(getOverview).mockResolvedValue(ready())
 })
@@ -428,6 +432,25 @@ describe('deleting selected documents', () => {
     expect(screen.queryByText('October electricity bill')).toBeNull()
   })
 
+  it('finishes the bulk refresh while away so a quick return shows the new upload', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } })
+    const view = clientRender(client)
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Select October electricity bill' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Delete selected' }))
+    let finish!: () => void
+    vi.mocked(getDocuments).mockImplementationOnce(() => new Promise(resolve => {
+      finish = () => resolve({ documents: [doc({ id: 'new', title: 'New upload' })], total: 1 })
+    }))
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
+    expect(await screen.findByText('1 document deleted')).toBeVisible()
+    view.unmount()
+    finish()
+    await waitFor(() => expect(client.isFetching()).toBe(0))
+    clientRender(client)
+    expect(await screen.findByText('New upload')).toBeVisible()
+    expect(getDocuments).toHaveBeenCalledTimes(2)
+  })
+
   it('keeps both rows selected when the delete fails', async () => {
     const user = await selectBoth()
     vi.mocked(bulkDeleteDocuments).mockRejectedValueOnce(new Error('Storage error'))
@@ -451,15 +474,99 @@ describe('row deletion during list refreshes', () => {
   async function openList(second = receipt) {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     vi.mocked(getDocuments).mockResolvedValue({ documents: [bill, second], total: 2 })
-    clientRender(client)
+    const view = clientRender(client)
     await advance()
     async function remove(row: Document) {
       fireEvent.keyDown(screen.getByRole('button', { name: 'Actions for ' + row.title }), { key: 'Enter' })
       fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }))
       await advance()
     }
-    return { client, remove }
+    return { client, remove, view }
   }
+
+  it('ends Undo at five seconds even while the delete is still in flight', async () => {
+    const { remove } = await openList()
+    vi.mocked(deleteDocument).mockImplementationOnce(() => new Promise(() => {}))
+    await remove(bill)
+    await advance(4989) // remove already advanced 10 ms
+    expect(deleteDocument).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeVisible()
+    await advance(1)
+    expect(deleteDocument).toHaveBeenCalledOnce()
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
+  })
+
+  it.each([new ApiError(500, 'refused'), new TypeError('offline')])('restores only the latest row on %s', async error => {
+    const { client, remove } = await openList()
+    await remove(bill)
+    const updated = [doc({ title: 'New title' }), { ...receipt, is_favourite: true }]
+    vi.mocked(getDocuments).mockResolvedValueOnce({ documents: updated, total: 2 })
+    await client.invalidateQueries({ queryKey: ['documents'] })
+    vi.mocked(getDocuments).mockImplementationOnce(() => new Promise(() => {}))
+    vi.mocked(deleteDocument).mockRejectedValueOnce(error)
+    await advance(5000)
+    expect(screen.getByText('Failed to delete document')).toBeVisible()
+    expect(client.getQueryData(['documents'])).toEqual([updated[1], updated[0]])
+    expect(getDocuments).toHaveBeenCalledTimes(3)
+  })
+
+  it('reports a 404 and refreshes without restoring either pending row', async () => {
+    const { remove } = await openList()
+    await remove(bill)
+    await advance(1000)
+    await remove(receipt)
+    vi.mocked(deleteDocument).mockRejectedValueOnce(new ApiError(404, 'gone'))
+    await advance(4000)
+    expect(screen.getByText('Failed to delete document')).toBeVisible()
+    expect(getDocuments).toHaveBeenCalledTimes(2)
+    expect(rows()).toEqual([])
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeVisible()
+  })
+
+  it.each(['logout', 'switch'])('does not send a delayed delete after %s', async change => {
+    const { client, remove, view } = await openList()
+    await remove(bill)
+    view.unmount()
+    if (change === 'logout') client.clear()
+    else localStorage.setItem('token', token('a2'))
+    await advance(5000)
+    expect(deleteDocument).not.toHaveBeenCalled()
+  })
+
+  it('does not refill a cleared cache from Undo', async () => {
+    const { client, remove } = await openList()
+    await remove(bill)
+    client.clear()
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(client.getQueryData(['documents'])).toBeUndefined()
+  })
+
+  it('ignores a refusal after logout without recreating the list', async () => {
+    const { client, remove } = await openList()
+    let fail!: (error: Error) => void
+    vi.mocked(deleteDocument).mockImplementationOnce(() => new Promise((_, reject) => { fail = reject }))
+    await remove(bill)
+    await advance(5000)
+    client.clear()
+    localStorage.removeItem('token')
+    fail(new Error('offline'))
+    await advance()
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
+    expect(screen.queryByText('Failed to delete document')).toBeNull()
+    expect(client.getQueryData(['documents'])).toBeUndefined()
+  })
+
+  it('invalidates list, detail and search on success after leaving Documents', async () => {
+    const { client, remove, view } = await openList()
+    client.setQueryData(['document', bill.id], bill)
+    client.setQueryData(['document-search', 'bill'], { results: [{ document_id: bill.id }] })
+    await remove(bill)
+    view.unmount()
+    await advance(5000)
+    for (const key of [['documents'], ['document', bill.id], ['document-search', 'bill']]) {
+      expect(client.getQueryState(key)?.isInvalidated).toBe(true)
+    }
+  })
 
   async function removeBillThenBulkDeleteReceipt() {
     const { client, remove } = await openList()
@@ -493,6 +600,26 @@ describe('row deletion during list refreshes', () => {
     expect(rows()).toEqual([])
   })
 
+  it('ignores a cancelled response when restoring the latest copy on Undo', async () => {
+    const { client, remove } = await openList()
+    await remove(bill)
+    let finish!: () => void
+    vi.mocked(getDocuments).mockImplementationOnce(() => new Promise(resolve => {
+      finish = () => resolve({ documents: [bill], total: 1 })
+    }))
+    const old = client.invalidateQueries({ queryKey: ['documents'] })
+    vi.mocked(getDocuments).mockResolvedValueOnce({ documents: [doc({ title: 'Updated bill' })], total: 1 })
+    await client.invalidateQueries({ queryKey: ['documents'] })
+    finish()
+    await old
+    await advance(4989)
+    expect(screen.getByText('Deleting "October electricity bill"')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    await advance()
+    expect(rows()).toEqual(['Select Updated bill'])
+    expect(deleteDocument).not.toHaveBeenCalled()
+  })
+
   it('restores exactly the refreshed bill on Undo after the bulk delete', async () => {
     const { client, updated } = await removeBillThenBulkDeleteReceipt()
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
@@ -524,7 +651,7 @@ describe('row deletion during list refreshes', () => {
     await remove(receipt)
     await client.invalidateQueries({ queryKey: ['documents'] })
     await advance()
-    const toast = screen.getByText('"Kettle receipt" deleted').parentElement!
+    const toast = screen.getByText('Deleting "Kettle receipt"').parentElement!
     fireEvent.click(within(toast).getByRole('button', { name: 'Undo' }))
     await advance()
     expect(rows()).toEqual(['Select Kettle receipt'])
