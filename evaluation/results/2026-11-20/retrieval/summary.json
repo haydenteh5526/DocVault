@@ -289,7 +289,7 @@
         "partial": 0.0,
         "wrong": 0.03333333333333333,
         "safely_declined": 0.5333333333333333,
-        "grounded_citation_rate": 1.0,
+        "grounded_citation_rate": 0.9666666666666667,
         "unsupported_claim_rate": 0.03333333333333333
       },
       "unanswerable": {
@@ -328,6 +328,9 @@
     "settled": 0,
     "checked": 6,
     "matched": 5,
+    "corrected": [
+      "R072"
+    ],
     "differences": [
       {
         "item_id": "R072",

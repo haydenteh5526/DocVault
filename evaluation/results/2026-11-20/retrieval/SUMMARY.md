@@ -95,6 +95,8 @@ The owner's marks matched the raters' on 5 of 6 agreed answers drawn in advance 
 
 - R072, citations supported: raters no, owner yes
 
+After seeing the raters' marks, the owner corrected R072. The correction is the final mark, and the count above keeps the owner's earlier one.
+
 Agreement between two models is not agreement with a person, and they can share a blind spot.
 
 ## Answers from gemini (final ratings)
@@ -112,7 +114,7 @@ D9 bar: correct 33.3% (needs 80%), unsupported 0.0% (at most 10%), declined 80.0
 
 | Questions | n | Correct | Partial | Wrong | Safely declined | Grounded citations | Unsupported claims | Invalid |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| answerable | 30 | 43.3% | 0.0% | 3.3% | 53.3% | 100.0% | 3.3% | 0 |
+| answerable | 30 | 43.3% | 0.0% | 3.3% | 53.3% | 96.7% | 3.3% | 0 |
 | unanswerable | 10 | 0.0% | 10.0% | 10.0% | 80.0% | 90.0% | 10.0% | 0 |
 
 Latency (nearest rank): median 1162 ms, p95 2447 ms.
