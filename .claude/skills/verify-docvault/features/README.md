@@ -42,4 +42,5 @@ Each feature page starts with an H1 title and one paragraph describing what the 
 - [Documents list](./documents-list.md): the list and each row's actions (Open, Preview, Rename, Star, Read details again, Delete with Undo). Journey: `documents-list`.
 - [DocBot ask](./docbot-ask.md): asking DocBot about a bill, and its reminder approval card, which saves nothing. Journey: `docbot-ask`.
 - [Bill reminder approval](./bill-reminder.md): proposing a reminder in the bill's panel and saving it only on approval of that exact proposal. Journey: `bill-reminder`.
+- [Bill workflow](./bill-workflow.md): one bill from upload to a single approved reminder, with every refusal checked (epic #4). Journey: `bill-workflow`.
 - [Warranties](./warranties.md): warranties detected from a receipt or manual, listed with their expiry. Journey: `warranties`.

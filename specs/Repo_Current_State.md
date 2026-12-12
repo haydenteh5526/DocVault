@@ -79,6 +79,10 @@ On `feature/dashboard-redesign-4b3-ledger-rail`, based on `17d9dd6`, the shared 
 
 Local verification on the branch with synthetic accounts and a keyless stack passed type checks, lint, 783 frontend tests, the production build and 1,017 backend tests at 82.00% coverage. Headless Chromium showed the rail alongside approvals at 1280 and 1366 px, stacked at 1024 px and only recent activity below the ledger at 390 and 320 px. These are local results. Hosted checks and merge are pending.
 
+## Bill workflow run, epic #4, 12 December 2026
+
+One synthetic bill went from upload to a single approved reminder on `main` at `c881742`, on desktop and phone, with stories #1, #2, #3 and #5 together. An unclear bill, another account, a printed instruction, repeated approvals, a cancelled proposal and a stale one saved nothing they should not. "When do I have to pay …?" falls back to search instead of showing the bill's facts. The [run record](../evaluation/results/2026-12-12/bill-workflow/RUN.md) lists three failed attempts before the passing one. Epic #4 stays open until #5 closes.
+
 ## Remaining evidence and limits
 
 - Offline reads of API data no longer work: the service worker stopped storing API responses so one account's data cannot be served to another on the same browser. Static assets are still cached.
