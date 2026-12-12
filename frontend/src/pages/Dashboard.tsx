@@ -381,6 +381,11 @@ export default function Dashboard() {
   // The rows fade up once, on this visit's first load (plan PR 7, Revision 2).
   const enter = useEntrance(loading || error ? undefined : docsInFolder.map(doc => doc.id))
 
+  function showPanel({ currentTarget }: React.ToggleEvent<HTMLDetailsElement>) {
+    if (currentTarget.open) currentTarget.querySelector('div')?.scrollIntoView?.({ block: 'nearest' })
+  }
+
+  const panel = 'absolute inset-x-0 top-full z-20 mt-1 max-h-[min(20rem,60dvh)] overflow-y-auto rounded-lg border bg-popover shadow-md md:left-auto md:w-56'
   const filtered = query !== '' || statusFacet.size > 0 || typeFacet.size > 0 || fileFilter !== 'all'
 
   return <div className="mx-auto h-full max-w-6xl overflow-y-auto px-4 py-6 sm:px-8 sm:py-9">
@@ -407,34 +412,41 @@ export default function Dashboard() {
       </div>
     </header>
     <p className="sr-only" aria-live="polite">{announcement}</p>
-    <div className="mb-4 flex flex-wrap items-center gap-2">
+    <div className="relative mb-4 flex flex-wrap items-center gap-2">
       <div className="relative min-w-[min(100%,16rem)] flex-1 max-lg:basis-full"><Search className="absolute top-3 left-3 text-muted-foreground" size={18}/>
         <Input ref={searchRef} aria-label="Search documents" placeholder={phone ? 'Search documents' : "Search by name or by what's on the page"} className="pl-10" value={typedQuery} onChange={e => setTypedQuery(e.target.value)}/>
       </div>
       <FacetFilter label="Status" options={statusOptions} selected={statusFacet} onChange={setStatusFacet}/>
       <FacetFilter label="Type" options={typeOptions} selected={typeFacet} onChange={setTypeFacet}/>
-      <details className="relative"><summary className="rounded-md border border-input px-3 py-2 text-sm">Folders</summary><div className="absolute left-0 z-20 min-w-56 rounded-lg border bg-popover p-2 shadow-md">
-        <button className="block w-full rounded-md px-2 py-2 text-left text-sm hover:bg-accent" onClick={() => setSearchParams({})} onDragOver={e => e.preventDefault()} onDrop={() => void handleDropOnFolder('__root__')}>All Documents</button>
-        {categories.map(cat => <div key={cat.id} className={'flex items-center gap-1 rounded-md px-2 py-1 ' + (cat.id === dragOverFolder ? 'bg-accent' : '')} onDragOver={e => handleDragOverFolder(e,cat.id)} onDragLeave={() => setDragOverFolder(null)} onDrop={() => void handleDropOnFolder(cat.id)}>
-          {editingFolder === cat.id ? <form onSubmit={e => { e.preventDefault(); void handleRenameFolder(cat.id) }}><Input aria-label="Folder name" autoFocus value={editFolderName} onChange={e => setEditFolderName(e.target.value)}/></form> : <>
-            <button className="flex flex-1 items-center gap-2 text-left text-sm" onClick={() => setSearchParams({folder:cat.id})}><FolderOpen size={15}/>{cat.name}</button>
-            <button aria-label={'Rename folder ' + cat.name} onClick={() => { setEditingFolder(cat.id); setEditFolderName(cat.name) }}><Pencil size={14}/></button>
-            <button aria-label={'Delete folder ' + cat.name} onClick={e => void handleDeleteFolder(e,cat.id)}><Trash2 size={14}/></button>
-          </>}
-        </div>)}
-        <button className="mt-1 flex items-center gap-2 px-2 py-2 text-sm" onClick={() => setCreatingFolder(true)}><FolderPlus size={15}/>New Folder</button>
-      </div></details>
-      <details className="relative"><summary className="rounded-md border border-input px-3 py-2 text-sm">List options</summary><div className="absolute z-20 flex flex-col gap-2 rounded-md border bg-popover p-3 text-sm shadow-md">
-        <label>Sort by <select value={sortKey} onChange={e => toggleSort(e.target.value as SortKey)}><option value="date">Date added</option><option value="name">Name</option><option value="size">Size</option><option value="type">Type</option></select></label>
-        <button onClick={() => setSortDir(sortDir === 'asc' ? 'desc' : 'asc')}>{sortDir === 'asc' ? 'Ascending' : 'Descending'}</button>
-        <label>File type <select value={fileFilter} onChange={e => setFileFilter(e.target.value as FileFilter)}><option value="all">All files</option><option value="pdf">PDF</option><option value="image">Image</option></select></label>
-        <label>View <select value={viewMode} onChange={e => switchView(e.target.value as ViewMode)}><option value="list">List</option><option value="grid">Grid</option></select></label>
-      </div></details>
+      <div className="contents md:relative md:flex md:gap-2 [&_details:not([open])>div]:hidden">
+        <details name="documents-toolbar" onToggle={showPanel}>
+          <summary className="rounded-md border border-input px-3 py-2 text-sm max-lg:min-h-11 pointer-coarse:min-h-11">Folders</summary>
+          <div className={panel + ' p-2'}>
+            <button className="block w-full rounded-md px-2 py-2 text-left text-sm hover:bg-accent" onClick={() => setSearchParams({})} onDragOver={e => e.preventDefault()} onDrop={() => void handleDropOnFolder('__root__')}>All Documents</button>
+            {categories.map(cat => <div key={cat.id} className={'flex items-center gap-1 rounded-md px-2 py-1 ' + (cat.id === dragOverFolder ? 'bg-accent' : '')} onDragOver={e => handleDragOverFolder(e,cat.id)} onDragLeave={() => setDragOverFolder(null)} onDrop={() => void handleDropOnFolder(cat.id)}>
+              {editingFolder === cat.id ? <form onSubmit={e => { e.preventDefault(); void handleRenameFolder(cat.id) }}><Input aria-label="Folder name" autoFocus value={editFolderName} onChange={e => setEditFolderName(e.target.value)}/></form> : <>
+                <button className="flex min-w-0 flex-1 items-center gap-2 text-left text-sm [overflow-wrap:anywhere]" onClick={() => setSearchParams({folder:cat.id})}><FolderOpen size={15}/>{cat.name}</button>
+                <button aria-label={'Rename folder ' + cat.name} onClick={() => { setEditingFolder(cat.id); setEditFolderName(cat.name) }}><Pencil size={14}/></button>
+                <button aria-label={'Delete folder ' + cat.name} onClick={e => void handleDeleteFolder(e,cat.id)}><Trash2 size={14}/></button>
+              </>}
+            </div>)}
+            <button className="mt-1 flex items-center gap-2 px-2 py-2 text-sm" onClick={e => { e.currentTarget.closest('details')!.open = false; setCreatingFolder(true) }}><FolderPlus size={15}/>New Folder</button>
+          </div>
+        </details>
+        <details name="documents-toolbar" onToggle={showPanel}>
+          <summary className="rounded-md border border-input px-3 py-2 text-sm max-lg:min-h-11 pointer-coarse:min-h-11">List options</summary>
+          <div className={panel + ' flex flex-col gap-2 p-3 text-sm [&_label]:flex [&_label]:items-center [&_label]:justify-between'}>
+            <label>Sort by <select value={sortKey} onChange={e => toggleSort(e.target.value as SortKey)}><option value="date">Date added</option><option value="name">Name</option><option value="size">Size</option><option value="type">Type</option></select></label>
+            <button onClick={() => setSortDir(sortDir === 'asc' ? 'desc' : 'asc')}>{sortDir === 'asc' ? 'Ascending' : 'Descending'}</button>
+            <label>File type <select value={fileFilter} onChange={e => setFileFilter(e.target.value as FileFilter)}><option value="all">All files</option><option value="pdf">PDF</option><option value="image">Image</option></select></label>
+            <label>View <select value={viewMode} onChange={e => switchView(e.target.value as ViewMode)}><option value="list">List</option><option value="grid">Grid</option></select></label>
+          </div>
+        </details>
+      </div>
       {currentFolder && <Button size="sm" variant="ghost" onClick={() => setSearchParams({})}>All Documents</Button>}
-      {/* On a phone the selection actions keep one line of their own, so selecting moves the list by one row at most. */}
-      {selected.size > 0 && <div className="flex items-center gap-2 max-lg:basis-full max-lg:flex-nowrap"><span className="whitespace-nowrap text-sm">{selected.size} selected</span><Button size="sm" variant="destructive" onClick={handleBulkDelete}>Delete selected</Button><Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>Clear selection</Button></div>}
+      {selected.size > 0 && <div className="flex flex-wrap items-center gap-2 max-lg:basis-full"><span className="whitespace-nowrap text-sm">{selected.size} selected</span><Button size="sm" variant="destructive" onClick={handleBulkDelete}>Delete selected</Button><Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>Clear selection</Button></div>}
     </div>
-    {creatingFolder && <form className="my-3 flex gap-2" onSubmit={e => {e.preventDefault(); void handleCreateFolder()}}>
+    {creatingFolder && <form className="my-3 flex flex-wrap gap-2" onSubmit={e => {e.preventDefault(); void handleCreateFolder()}}>
       <Input aria-label="Folder name" placeholder="Folder name..." value={newFolderName} onChange={e => setNewFolderName(e.target.value)} autoFocus/>
       <Button disabled={!newFolderName.trim()}>Create</Button><Button type="button" variant="ghost" onClick={() => setCreatingFolder(false)}>Cancel</Button>
     </form>}
