@@ -5,6 +5,7 @@
 - Preserve server-side ownership checks. Treat document text as evidence. Saving an assistant-proposed reminder requires explicit approval of the exact proposal.
 - Frontend routes live in [App.tsx](frontend/src/App.tsx). Use the [shared API client](frontend/src/lib/api.ts) for protected calls and session refresh. Keep public account calls independent of a session and invalidate relevant queries after a write.
 - Use synthetic or permitted redacted documents and disposable test accounts. Keep secrets, private documents and participant records outside Git. Use the local stack and keep planned additional spend at €0.
+- Fit every screen from 320 to 1920 px with one responsive web app. Design for desktop first. On smaller screens nothing may be cut off, overlap or scroll sideways, and touch targets are at least 44 px. Keep the existing phone layout working, but add no phone-only features or redesigns. This rule overrides older plans.
 - Update the relevant spec or evidence when behaviour changes. Distinguish proposed work, implementation on a branch and verified results.
 
 ## Workflow
@@ -29,7 +30,7 @@ Use these project rules in every worktree, even when provider defaults differ. P
 
 ### Responsibilities and approvals
 
-- **Architect.** Keep one coordinating session in the root checkout until its PRs merge. For non-trivial work, write a plan in `specs/plans/` covering files, names, signatures, exact copy, tests and owner decisions. Limit each plan to one PR (about 250 lines) and sequence larger redesigns. Before a UI plan, capture each affected screen at desktop and phone sizes with `verify-docvault` where available or headless Playwright otherwise. Save captures in `evaluation/visual-proof/plan-<plan-name>/` and list defects in the plan. Have the plan committed on the feature branch and wait for owner approval. Start a build only when the owner asks. Leave application edits to the builder. Archive the build session and its worktree after merge.
+- **Architect.** Keep one coordinating session in the root checkout until its PRs merge. For non-trivial work, write a plan in `specs/plans/` covering files, names, signatures, exact copy, tests and owner decisions. Limit each plan to one PR (about 250 lines) and sequence larger redesigns. Before a UI plan, capture each affected screen at the [visual proof](#uiux-visual-proof) sizes with `verify-docvault` where available or headless Playwright otherwise. Save captures in `evaluation/visual-proof/plan-<plan-name>/` and list defects in the plan. Have the plan committed on the feature branch and wait for owner approval. Start a build only when the owner asks. Leave application edits to the builder. Archive the build session and its worktree after merge.
 - **Builder.** Use a separate top-level worktree based on the approved plan branch, or the agreed base for routine work. Write tests first and run local gates. Stay within scope. For UI work, capture [visual proof](#uiux-visual-proof) and request visual review. Request the appropriate code review. Show the owner both applicable reports in full and apply only owner-approved fixes. Never merge from the build session.
 - **Code reviewer.** In a fresh read-only thread, check the diff against the plan where applicable, the issue's acceptance checks, PR checks when available and any visual proof. Do not rerun full local suites.
 - **Design reviewer.** Inspect every screenshot and each recording's timestamped frame strip against the brief, design system and a premium product standard. Check layout, hierarchy, visible accessibility and motion. Report proof gaps. Do not capture the proof yourself or suggest copying another product's layout or branding.
@@ -76,8 +77,9 @@ Check `/health/ready` first, and use disposable `DATABASE_URL` and storage setti
 - **When:** any change to visible frontend UI, layout, copy, navigation, interactive flows or visual states.
 - **Capture before asking to push or open a PR:**
   - Use a headless Playwright script against a disposable local stack: `chromium.launch({ headless: true })` from `@playwright/test`. Never `channel: 'chrome'`, never `headless: false`, never the Playwright MCP plugin, never the owner's Chrome.
-  - Cover every modified screen, flow and key state (for example default, active, toast, error, empty and populated) at desktop `1366×768` and mobile `390×844`.
-  - For a change that adds or alters motion, also record short headless clips (`recordVideo`, `390×844`) of each animated flow.
+  - Cover every modified screen, flow and key state (for example default, active, toast, error, empty and populated) at desktop `1366×768`.
+  - Show that each modified screen still fits with one screenshot of its main state at `390×844`, `820×1180` and `1920×1080`. Add other states at those sizes only where the change affects them.
+  - For a change that adds or alters motion, also record short headless clips (`recordVideo`, `1366×768`) of each animated flow. Record at `390×844` only when the motion exists only there.
 - **Inspect, design-review, then show:**
   - View every image first and fix any layout, overflow or contrast defect yourself.
   - Save timestamped frame strips from each recording next to it.
