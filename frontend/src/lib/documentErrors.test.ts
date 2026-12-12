@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, afterEach, vi } from 'vitest'
-import { deleteConversation, shareDocument, detailMessage, forgotPassword, loginUser, renameDocument, resetPassword, verify2FA } from './api'
+import { getCategories, createCategory, moveToCategory, deleteConversation, shareDocument, detailMessage, forgotPassword, loginUser, renameDocument, resetPassword, verify2FA } from './api'
 
 function reply(status: number, body: unknown) {
   return vi.fn().mockResolvedValue(
@@ -9,6 +9,17 @@ function reply(status: number, body: unknown) {
 }
 
 afterEach(() => vi.unstubAllGlobals())
+
+describe('filing', () => {
+  it.each([
+    ['read', () => getCategories()],
+    ['create', () => createCategory('Bill')],
+    ['move', () => moveToCategory('d1', 'c1')],
+  ] as const)('rejects a failed HTTP %s even with a JSON body', async (_, request) => {
+    vi.stubGlobal('fetch', reply(403, { detail: 'Forbidden' }))
+    await expect(request()).rejects.toMatchObject({ status: 403 })
+  })
+})
 
 describe('renameDocument', () => {
   it('throws the API message when the title is blank', async () => {

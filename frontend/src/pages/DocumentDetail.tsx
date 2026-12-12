@@ -1,16 +1,18 @@
-import { useCallback, useEffect, useState, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useState, useRef } from 'react'
 import { ASSISTANT_NAME } from '@/lib/assistant'
 import { useConfirm } from '@/components/ConfirmDialog'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useParams, useNavigate, useLocation } from 'react-router-dom'
-import { ArrowLeft, FileText, Info, Eye, MessageSquare, Send, Bot, Check, Share2, X, Plus, Tag as TagIcon, Loader2, FolderOpen, Download, Star, Trash2, User, Sparkles, AlertTriangle, BookOpen, Zap, Hash, ChevronLeft, ChevronRight } from 'lucide-react'
+import { ArrowLeft, FileText, Info, Eye, MessageSquare, Send, Bot, Check, Share2, X, Plus, Tag as TagIcon, Loader2, Download, Star, Trash2, User, Sparkles, AlertTriangle, BookOpen, Zap, Hash, ChevronLeft, ChevronRight } from 'lucide-react'
 import Markdown from 'react-markdown'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent } from '@/components/ui/card'
-import { getDocument, askQuestion, shareDocument, findSimilarDocuments, getTags, createTag, addTagToDocument, removeTagFromDocument, deleteDocument, toggleFavourite, listConversations, createConversation, getConversation, sendMessage as sendConversationMessage, type Document, type Tag, type SimilarDocument } from '@/lib/api'
+import { getDocument, askQuestion, shareDocument, findSimilarDocuments, getTags, createTag, addTagToDocument, removeTagFromDocument, deleteDocument, toggleFavourite, listConversations, createConversation, getConversation, sendMessage as sendConversationMessage, getCategories, createCategory, moveToCategory, type Document, type Tag, type SimilarDocument } from '@/lib/api'
 import { useToast } from '@/components/Toast'
+import { DocBotMark } from '@/components/DocBotMark'
+import { StatusLed } from '@/components/vault/StatusLed'
 import { BillReviewPanel } from '@/components/BillReview'
 import { BillSplitPanel } from '@/components/BillSplit'
 import { BillReminderPanel } from '@/components/BillReminder'
@@ -18,11 +20,12 @@ import { ApiError, addHousemate, removeHousemate, previewBillSplit, saveBillSpli
 import { confirmBillAndRefresh, reloadDocument } from '@/lib/billConfirm'
 import { storeReminderProposal } from '@/lib/billReminder'
 import { refreshBillData, storeHousemates, storeSavedSplit } from '@/lib/billSplit'
-import { useAuth } from '@/lib/auth'
+import { accountIdFromToken, useAuth } from '@/lib/auth'
 import { isGeneratedSummary } from '@/lib/summary'
 import { useHousemates } from '@/lib/housemates'
 import { useHouseholdPreferences } from '@/lib/householdPreferences'
 import { useMediaQuery } from '@/lib/useMediaQuery'
+import { useReducedMotion } from '@/lib/useReducedMotion'
 
 /**
  * Wraps occurrences of meaningful query words (≥4 chars) in <mark> so a document
@@ -87,6 +90,7 @@ export default function DocumentDetail() {
   const [pendingQuestion, setPendingQuestion] = useState<string | undefined>()
   const stablePreview = useRef<{ documentId: string; url: string } | null>(null)
   const { toast } = useToast()
+  const content = useRef<HTMLDivElement>(null)
   const wide = useMediaQuery('(min-width: 1200px)')
 
   function setTab(newTab: 'preview' | 'info' | 'ask') {
@@ -153,7 +157,7 @@ export default function DocumentDetail() {
       toast('Document deleted', 'success')
       void queryClient.invalidateQueries({ queryKey: ['documents'] })
       void queryClient.invalidateQueries({ queryKey: ['overview'] })
-      navigate('/app')
+      navigate(fromOverview ? '/app' : '/app/documents')
     } catch {
       toast('Failed to delete document', 'error')
     }
@@ -174,8 +178,7 @@ export default function DocumentDetail() {
   return (
     <div className="flex flex-col h-full overflow-hidden bg-muted/10">
       {/* Hero Section */}
-      <div className="relative border-b border-border/40 bg-background  overflow-hidden shrink-0 z-10">
-                <div className="relative px-4 sm:px-8 pt-6 pb-4">
+      <div className="group/hero relative shrink-0 bg-background px-4 pt-6 sm:px-8">
           {/* On a phone the title takes the full width and the actions wrap below it. */}
           <div className="flex items-start gap-5 max-lg:flex-wrap max-lg:gap-y-3">
             <Button variant="ghost" size="icon" onClick={() => fromOverview ? navigate('/app') : navigate(-1)} className="shrink-0 rounded-full hover:bg-accent max-lg:hidden" aria-label={fromOverview ? 'Back to Overview' : 'Go back'}>
@@ -200,7 +203,7 @@ export default function DocumentDetail() {
               <div className="flex flex-wrap items-center gap-2 mt-2">
                 {doc.brand && <Badge variant="secondary">{doc.brand}</Badge>}
                 {doc.document_type && <Badge variant="outline">{doc.document_type}</Badge>}
-                {doc.category_id && <Badge variant="outline" className="bg-primary/[0.03] text-primary border-primary/20">Categorised</Badge>}
+                {doc.category_id && <Badge variant="outline" className="bg-primary/[0.03] text-primary border-primary/20 group-has-[[data-filing]]/hero:hidden">Categorised</Badge>}
                 <span className="text-xs text-muted-foreground font-medium pl-1">
                   {formatFileSize(doc.file_size)} • Uploaded {new Date(doc.created_at).toLocaleDateString()}
                 </span>
@@ -243,33 +246,18 @@ export default function DocumentDetail() {
             </div>
           )}
 
-          {/* Folder suggestion inline */}
-          {!isProcessing && doc.document_type && !doc.category_id && (
-            <div className="mt-5 flex items-center gap-3 rounded-xl border border-amber-500/20 bg-amber-500/5 px-4 py-3 max-sm:flex-wrap">
-              <div className="w-8 h-8 rounded-lg bg-amber-500/10 flex items-center justify-center shrink-0">
-                <FolderOpen size={16} className="text-amber-600" />
-              </div>
-              <p className="text-sm flex-1 text-amber-900/80 dark:text-amber-200/80 max-sm:min-w-[calc(100%-3rem)]">AI suggests moving this to <span className="font-semibold text-amber-900 dark:text-amber-200">{doc.document_type}</span></p>
-              <Button size="sm" className="shrink-0 h-8 text-xs bg-amber-500 hover:bg-amber-400 text-amber-950 border-0 shadow-sm" onClick={async () => {
-                const { createCategory, moveToCategory, getCategories } = await import('@/lib/api')
-                const cats = await getCategories()
-                let cat = cats.find((c: { name: string }) => c.name === doc.document_type)
-                if (!cat) cat = await createCategory(doc.document_type!)
-                await moveToCategory(doc.id, cat.id)
-                setDoc({ ...doc, category_id: cat.id })
-              }}>Move</Button>
-              <Button size="sm" variant="ghost" className="shrink-0 h-8 text-xs text-amber-800 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-200 hover:bg-amber-500/10" onClick={() => setDoc({ ...doc, document_type: null })}>Dismiss</Button>
-            </div>
+          {!isProcessing && doc.document_type && (
+            <FilingSuggestion key={`${accountId}-${doc.id}`} doc={doc} content={content} />
           )}
+      </div>
 
+      <div ref={content} className="flex min-h-0 flex-1 flex-col">
           {/* Tabs */}
-          <div className="flex gap-1 mt-6 -mb-4">
+          <div className="flex shrink-0 gap-1 border-b border-border/40 bg-background px-4 pt-6 sm:px-8">
             <TabButton active={tab === 'info'} onClick={() => setTab('info')} icon={<FileText size={14} />} label="Summary" />
             <TabButton active={tab === 'preview'} onClick={() => setTab('preview')} icon={<Eye size={14} />} label="Preview" />
             <TabButton active={tab === 'ask'} onClick={() => setTab('ask')} icon={<MessageSquare size={14} />} label="Ask AI" />
           </div>
-        </div>
-      </div>
 
       {/* Main Content Area */}
       {tab === 'ask' && (
@@ -457,7 +445,117 @@ export default function DocumentDetail() {
         </div>
       </div>
 
+      </div>
       {confirmDialog}
+    </div>
+  )
+}
+
+function FilingSuggestion({ doc, content }: { doc: Document; content: React.RefObject<HTMLDivElement | null> }) {
+  const [phase, setPhase] = useState<'suggest' | 'filing' | 'filed' | 'hidden'>('suggest')
+  const [leaving, setLeaving] = useState(false)
+  const [minHeight, setMinHeight] = useState<number>()
+  const strip = useRef<HTMLDivElement>(null)
+  const previousTop = useRef<number | undefined>(undefined)
+  const still = useReducedMotion()
+  const { accountId } = useAuth()
+  const queryClient = useQueryClient()
+  const { toast } = useToast()
+
+  // Only presentation depends on these timers. A successful move is already in the cache.
+  useEffect(() => {
+    if (phase !== 'filed') return
+    const timer = setTimeout(() => setLeaving(true), 1000)
+    return () => clearTimeout(timer)
+  }, [phase])
+
+  useLayoutEffect(() => {
+    if (!leaving) return
+    if (still) { setPhase('hidden'); return }
+    const timer = setTimeout(() => {
+      previousTop.current = content.current?.getBoundingClientRect().top
+      setPhase('hidden')
+    }, 210)
+    return () => clearTimeout(timer)
+  }, [leaving, still, content])
+
+  // Move the existing tabs and scroll container together from their pre-removal position.
+  useLayoutEffect(() => {
+    const node = content.current
+    if (phase !== 'hidden' || still || !node || previousTop.current === undefined) return
+    const dy = previousTop.current - node.getBoundingClientRect().top
+    const animation = node.animate?.([{ transform: `translateY(${dy}px)` }, { transform: 'none' }],
+      { duration: 200, easing: 'cubic-bezier(.2, 0, 0, 1)' })
+    return () => animation?.cancel()
+  }, [phase, still, content])
+
+  if (phase === 'hidden' || !doc.document_type || (doc.category_id && phase === 'suggest')) return null
+  const type = doc.document_type
+  const filing = phase === 'filing'
+  const disabled = phase !== 'suggest' || leaving
+
+  function preserveFocus() {
+    if (strip.current?.contains(document.activeElement)) {
+      content.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus({ preventScroll: true })
+    }
+  }
+
+  async function handleFile() {
+    if (disabled) return
+    const queryKey = ['document', doc.id]
+    const cache = queryClient.getQueryCache()
+    const original = cache.find({ queryKey })
+    // A login or logout can replace the cache between any two requests, even for the same key.
+    const current = () => accountId && accountIdFromToken(localStorage.getItem('token')) === accountId
+      && original && cache.find({ queryKey }) === original && queryClient.getQueryData<Document>(queryKey)?.id === doc.id
+    if (!current()) return
+    preserveFocus()
+    setMinHeight(strip.current?.getBoundingClientRect().height)
+    setPhase('filing')
+    try {
+      const existing = (await getCategories()).find(c => c.name === type)
+      if (!current()) return
+      const cat = existing ?? await createCategory(type)
+      if (!current()) return
+      if (!existing) void queryClient.invalidateQueries({ queryKey: ['categories'] })
+      await moveToCategory(doc.id, cat.id)
+      if (!current()) return
+      setPhase('filed')
+      queryClient.setQueryData<Document>(queryKey, latest =>
+        latest?.id === doc.id ? { ...latest, category_id: cat.id } : undefined)
+      void queryClient.invalidateQueries({ queryKey: ['documents'] })
+      void queryClient.invalidateQueries({ queryKey: ['overview'] })
+    } catch {
+      if (!current()) return
+      setPhase('suggest')
+      setMinHeight(undefined)
+      toast('Could not file this document. Try again.', 'error')
+    }
+  }
+
+  function handleDismiss() {
+    if (disabled) return
+    preserveFocus()
+    setLeaving(true)
+  }
+
+  return (
+    <div ref={strip} style={{ minHeight }} data-filing={phase === 'filed' || undefined}
+      className={`vault-well mt-4 flex items-center gap-3 rounded-2xl px-4 py-3 max-sm:flex-wrap ${leaving ? 'vault-suggest-exit' : 'vault-suggest-enter'}`}>
+      <DocBotMark variant="head" size={22} state={filing ? 'working' : 'idle'} />
+      {phase === 'filed' ? (
+        <p role="status" className="flex min-w-0 flex-1 items-center gap-2 text-sm text-[var(--vault-ink)]"><StatusLed state="clear" />Filed under {type}.</p>
+      ) : (
+        <>
+          <p className="min-w-0 flex-1 text-sm text-[var(--vault-ink-2)] max-sm:min-w-[calc(100%-3rem)]">
+            I can file this under <strong className="font-semibold text-[var(--vault-ink)]">{type}</strong> for you.
+          </p>
+          <div className="flex shrink-0 items-center gap-2 max-sm:w-full">
+            <button type="button" disabled={disabled} onClick={() => void handleFile()} className="press inline-flex min-h-11 items-center justify-center rounded-full bg-[var(--vault-ink)] px-3.5 text-xs font-medium text-[var(--vault-canvas)] hover:opacity-90 disabled:opacity-50 lg:min-h-9">{filing ? 'Filing…' : `File in ${type}`}</button>
+            <button type="button" disabled={disabled} onClick={handleDismiss} className="press inline-flex min-h-11 items-center justify-center rounded-full px-3 text-xs font-medium text-[var(--vault-ink-2)] hover:bg-accent/50 hover:text-[var(--vault-ink)] disabled:opacity-50 lg:min-h-9">Not now</button>
+          </div>
+        </>
+      )}
     </div>
   )
 }
@@ -479,7 +577,7 @@ function formatFileSize(bytes: number | null): string {
 
 function TabButton({ active, onClick, icon, label }: { active: boolean; onClick: () => void; icon: React.ReactNode; label: string }) {
   return (
-    <button onClick={onClick} className="relative px-5 py-2.5 text-sm font-semibold transition-colors duration-200 group flex items-center gap-2 whitespace-nowrap max-sm:px-3">
+    <button aria-pressed={active} onClick={onClick} className="relative px-5 py-2.5 text-sm font-semibold transition-colors duration-200 group flex items-center gap-2 whitespace-nowrap max-sm:px-3">
       <span className={`relative z-10 flex items-center gap-2 ${active ? 'text-foreground' : 'text-muted-foreground group-hover:text-foreground/80'}`}>
         <span className={active ? 'text-primary' : ''}>{icon}</span>
         {label}

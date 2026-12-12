@@ -657,11 +657,13 @@ export async function askQuestion(question: string, documentId?: string, history
 
 export async function getCategories(): Promise<{ id: string; name: string }[]> {
   const res = await authorizedFetch(`${BASE}/categories`)
+  if (!res.ok) throw await apiErrorFrom(res, 'Could not load folders.')
   return res.json()
 }
 
 export async function createCategory(name: string): Promise<{ id: string; name: string }> {
   const res = await authorizedFetch(`${BASE}/categories`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) })
+  if (!res.ok) throw await apiErrorFrom(res, 'Could not create folder.')
   return res.json()
 }
 
@@ -675,7 +677,8 @@ export async function deleteCategory(id: string): Promise<void> {
 }
 
 export async function moveToCategory(documentId: string, categoryId: string | null): Promise<void> {
-  await authorizedFetch(`${BASE}/documents/${documentId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ category_id: categoryId }) })
+  const res = await authorizedFetch(`${BASE}/documents/${documentId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ category_id: categoryId }) })
+  if (!res.ok) throw await apiErrorFrom(res, 'Could not move document.')
 }
 
 // === 2FA ===

@@ -23,8 +23,8 @@ export function StatusLed({ state, className = '' }: { state: LedState; classNam
       {previous && <circle data-part="led-prev" cx="8" cy="8" r="8" fill={fills[previous]} />}
       <g key={state} className={previous ? 'vault-led-fade' : undefined}>
         <circle cx="8" cy="8" r="8" fill={fills[state]} />
-        {state === 'clear' && <path data-part="led-tick" d="M5 8.4l2.1 2.1L11 6" fill="none" stroke="#0B0B0C" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />}
-        {state === 'attention' && <path data-part="led-bar" d="M8 4.5v7" stroke="#0B0B0C" strokeWidth="2" strokeLinecap="round" />}
+        {state === 'clear' && <path data-part="led-tick" d="M5 8.4l2.1 2.1L11 6" fill="none" stroke="var(--vault-led-glyph)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />}
+        {state === 'attention' && <path data-part="led-bar" d="M8 4.5v7" stroke="var(--vault-led-glyph)" strokeWidth="2" strokeLinecap="round" />}
       </g>
     </svg>
   )

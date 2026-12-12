@@ -93,7 +93,7 @@ test('verification and password reset arrive in the local inbox and allow sign-i
     const login = await submitSignIn(page, true);
     expect(login.status()).toBe(200);
     accessToken = (await login.json()).access_token;
-    await expect(page.getByRole('heading', { name: 'DocBot', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: /^Good (morning|afternoon|evening)/ })).toBeVisible();
 
     const oldLogin = await signIn(request, email, originalPassword);
     expect(oldLogin.status()).toBe(401);

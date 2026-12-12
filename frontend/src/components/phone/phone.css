@@ -68,6 +68,7 @@
 .phone .phone-tab[aria-current] .phone-tab-off { opacity: 0; transition: opacity var(--dur-base) var(--ease-out-soft); }
 .phone .phone-tab-marker[data-motion="none"] { transition: none; }
 .phone .phone-main { padding-bottom: var(--phone-tabbar-height); }
+.phone .overview-page { padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right)); }
 /* The menu sits out of the page cross-fade, so its live marker slides instead of ghosting. */
 .phone .phone-tabbar { view-transition-name: phone-tabbar; }
 ::view-transition-old(phone-tabbar) { display: none; }
