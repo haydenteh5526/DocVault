@@ -112,7 +112,8 @@ export default function Dashboard() {
   const excerpts = useMemo(() => new Map((search.data?.results ?? []).filter(r => r.similarity === 1 || r.chunk_text.toLocaleLowerCase().includes(query.toLocaleLowerCase())).map(r => [r.document_id, r.chunk_text.replace(/<\/?b>/gi,'')])), [search.data,query])
   // Statuses and the attention count come from the owner's overview, the same answer DocBot and the bell read.
   const overview = useOverview()
-  const statusOf = (doc: Document) => overview.data?.statuses[doc.id]
+  const statusOf = (doc: Document) => overview.data?.statuses[doc.id] ??
+    (overview.isError ? { label: 'Status unavailable', tone: 'neutral' as const, bill: null } : undefined)
   const attentionCount = overview.isError ? 0 : overview.data?.attention_count ?? 0
   // The Warranties page shows each document's title, so a delete or rename must refresh it.
   const refreshWarranties = () => queryClient.invalidateQueries({ queryKey: ['warranties'] })
@@ -293,7 +294,8 @@ export default function Dashboard() {
   // The text of a document's status, as a filter value: "Confirmed · revision 2" counts as "Confirmed", and a document still being checked has none.
   const statusFacetOf = (doc: Document): string | null => {
     const label = statusLabel(doc, statusOf(doc))
-    return label === 'Checking status' ? null : label.startsWith('Confirmed') ? 'Confirmed' : label
+    if (label === 'Checking status' || label === 'Status unavailable') return null
+    return label.startsWith('Confirmed') ? 'Confirmed' : label
   }
   const statusCounts = new Map<string, number>()
   const typeCounts = new Map<string, number>()
@@ -341,10 +343,14 @@ export default function Dashboard() {
     const count = `${ids.length} document${ids.length === 1 ? '' : 's'}`
     if (!ids.length || !(await confirm(`Delete ${count}? This cannot be undone.`, 'Delete'))) return
     // A search or status refresh can change the visible rows while the dialog is open.
-    if (ids.length !== latestSelection.current.size || ids.some(id => !latestSelection.current.has(id))) return
+    if (ids.length !== latestSelection.current.size || ids.some(id => !latestSelection.current.has(id))) {
+      toast('The list changed. Check your selection and try again.', 'error')
+      return
+    }
     setDeleting(true)
     try {
       await bulkDeleteDocuments(ids)
+      await queryClient.cancelQueries({ queryKey: ['documents'] })
       setDocs(docs => docs.filter(doc => !visibleSelection.has(doc.id)))
       setSelected(previous => new Set([...previous].filter(id => !visibleSelection.has(id))))
       void refreshWarranties()
@@ -412,7 +418,7 @@ export default function Dashboard() {
       <div className="min-w-0 flex-1">
         <h1 className="break-words text-2xl font-semibold tracking-tight max-lg:sr-only lg:text-3xl">{currentCategoryName || 'Documents'}</h1>
         <div className="mt-1 flex min-h-5 flex-wrap items-center gap-x-1.5 text-sm text-muted-foreground max-lg:min-h-11 max-sm:min-h-16">
-          {loading ? <Skeleton className="h-5 w-40"/> : <>
+          {loading ? <Skeleton className="h-5 w-40"/> : (!error || docsQuery.data) && <>
             <span>{filtered || currentFolder
               ? `${docsInFolder.length} of ${totalDocs} documents`
               : `${totalDocs} ${totalDocs === 1 ? 'document' : 'documents'} · ${categories.length} ${categories.length === 1 ? 'folder' : 'folders'}`}</span>
@@ -476,7 +482,7 @@ export default function Dashboard() {
         <div className="flex-1 space-y-1"><Skeleton className="h-4 w-1/2"/><Skeleton className="h-3 w-1/4"/></div>
       </div>)}
     </div>}
-    {error && <div role="alert"><p>Could not load your documents. Check that DocVault is running, then try again.</p><Button variant="outline" onClick={() => docsQuery.refetch()}>Try again</Button></div>}
+    {error && <div role="alert"><p>Could not load your documents. Check that DocVault is running, then try again.</p><Button className="mt-3" variant="outline" onClick={() => docsQuery.refetch()}>Try again</Button></div>}
     {!loading && !error && !docsInFolder.length && <div className="rounded-lg border border-dashed p-6">
       {filtered ? <><p>No documents match {query ? '"' + query + '"' : 'your filters'}. Check the spelling, or search the words printed on the page.</p><Button variant="outline" className="mt-3" onClick={() => {setTypedQuery('');setStatusFacet(new Set());setTypeFacet(new Set());setFileFilter('all')}}>Clear search</Button></>
       : <><p>{currentFolder ? 'This folder is empty' : 'Your bills, receipts and manuals will appear here.'}</p><Button className="mt-3" onClick={() => navigate('/app/upload')}>Upload a bill</Button></>}

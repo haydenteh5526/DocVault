@@ -276,14 +276,29 @@ describe('statuses and attention come from the overview (acceptance check 3)', (
     vi.mocked(getOverview).mockResolvedValue(ready({ attention: [unconfirmed] }))
     renderDashboard()
     await screen.findByRole('alert')
+    expect(screen.queryByText(/0 documents/)).toBeNull()
     expect(screen.queryByRole('link', { name: /your yes/ })).toBeNull()
   })
 
   it('hides attention when the overview fails', async () => {
-    vi.mocked(getOverview).mockRejectedValue(new Error('network'))
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    vi.mocked(getOverview).mockResolvedValueOnce(ready({ attention: [unconfirmed] }))
+    clientRender(client)
+    expect(await screen.findByRole('link', { name: '1 needs your yes' })).toBeVisible()
+    vi.mocked(getOverview).mockRejectedValueOnce(new Error('network'))
+    await client.invalidateQueries({ queryKey: ['overview'] })
+    await waitFor(() => expect(screen.queryByRole('link', { name: /your yes/ })).toBeNull())
+    expect(screen.getByText('Ready')).toBeVisible()
+  })
+
+  it('distinguishes an unavailable status from a pending overview', async () => {
+    let fail!: (reason: Error) => void
+    vi.mocked(getOverview).mockImplementationOnce(() => new Promise((_, reject) => { fail = reject }))
     renderDashboard()
-    await screen.findByText('Checking status')
-    expect(screen.queryByRole('link', { name: /your yes/ })).toBeNull()
+    expect(await screen.findByText('Checking status')).toBeVisible()
+    fail(new Error('network'))
+    expect(await screen.findByText('Status unavailable')).toBeVisible()
+    expect(screen.queryByText('Checking status')).toBeNull()
   })
 })
 
@@ -372,7 +387,24 @@ describe('deleting selected documents', () => {
     const dialog = await screen.findByRole('alertdialog', { name: 'Delete 2 documents? This cannot be undone.' })
     await screen.findByText('1 of 2 documents')
     await user.click(within(dialog).getByRole('button', { name: 'Delete' }))
+    expect(await screen.findByText('The list changed. Check your selection and try again.')).toBeVisible()
     expect(bulkDeleteDocuments).not.toHaveBeenCalled()
+  })
+
+  it('ignores a late list response after a successful delete', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    clientRender(client)
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Select October electricity bill' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Delete selected' }))
+    let respond!: (result: Awaited<ReturnType<typeof getDocuments>>) => void
+    vi.mocked(getDocuments).mockImplementationOnce(() => new Promise(resolve => { respond = resolve }))
+    const refresh = client.invalidateQueries({ queryKey: ['documents'] })
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
+    expect(await screen.findByText('1 document deleted')).toBeVisible()
+    respond({ documents: [doc()], total: 1 })
+    await refresh
+    expect(client.getQueryData(['documents'])).toEqual([])
+    expect(screen.queryByText('October electricity bill')).toBeNull()
   })
 
   it('keeps both rows selected when the delete fails', async () => {
