@@ -390,11 +390,11 @@ export default function Dashboard() {
   function titleBlock(doc: Document, stacked: boolean) {
     return <div className="min-w-0 flex-1">
       {renamingDoc === doc.id ? <form onSubmit={e => {e.preventDefault();void handleRenameDoc(doc.id)}}><Input id={'rename-' + doc.id} aria-label="Document title" autoFocus value={renameValue} onChange={e => setRenameValue(e.target.value)} onKeyDown={e => {if(e.key === 'Escape')setRenamingDoc(null)}}/></form> :
-        <Link to={'/app/documents/' + doc.id} className={'font-medium hover:underline ' + (stacked ? 'flex min-h-11 min-w-0 items-center' : 'block content-center truncate text-[15px] max-lg:min-h-11 pointer-coarse:min-h-11')} title={doc.title} onClick={e => {if (viewMode === 'grid' && e.detail > 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+        <Link to={'/app/documents/' + doc.id} className={'font-medium hover:underline ' + (stacked ? 'flex min-h-11 min-w-0 items-center' : 'block content-center text-[15px] max-lg:min-h-11 pointer-coarse:min-h-11')} title={doc.title} onClick={e => {if (viewMode === 'grid' && e.detail > 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
           e.preventDefault()
           clearTimeout(titleClick.current)
           if (e.detail === 1) titleClick.current = setTimeout(() => goTo('/app/documents/' + doc.id), 300)
-        }}} onDoubleClick={e => {if(viewMode === 'grid'){e.preventDefault();clearTimeout(titleClick.current);setRenamingDoc(doc.id);setRenameValue(doc.title)}}}><span className={stacked ? 'truncate max-lg:whitespace-normal max-lg:line-clamp-2' : undefined}><Highlight text={doc.title} query={query}/></span></Link>}
+        }}} onDoubleClick={e => {if(viewMode === 'grid'){e.preventDefault();clearTimeout(titleClick.current);setRenamingDoc(doc.id);setRenameValue(doc.title)}}}><span className={stacked ? 'truncate max-lg:whitespace-normal max-lg:line-clamp-2' : 'line-clamp-2 leading-5 [overflow-wrap:anywhere] xl:block xl:truncate'}><Highlight text={doc.title} query={query}/></span></Link>}
       {query && excerpts.get(doc.id) && <p className="truncate text-sm text-muted-foreground"><Highlight text={excerpts.get(doc.id)!} query={query}/></p>}
     </div>
   }
@@ -423,7 +423,7 @@ export default function Dashboard() {
               ? `${docsInFolder.length} of ${totalDocs} documents`
               : `${totalDocs} ${totalDocs === 1 ? 'document' : 'documents'} · ${categories.length} ${categories.length === 1 ? 'folder' : 'folders'}`}</span>
             {!error && attentionCount > 0 && <span className="inline-flex items-center gap-1.5">
-              <span aria-hidden="true">·</span>
+              <span aria-hidden="true" className="max-sm:hidden">·</span>
               <Link to="/app" className="inline-flex items-center gap-1.5 font-medium text-attention hover:underline max-lg:min-h-11">
                 <span aria-hidden="true" className="size-1.5 rounded-full bg-[var(--vault-led-amber)]"/>
                 {needYourYes(attentionCount)}
@@ -445,7 +445,7 @@ export default function Dashboard() {
       <FacetFilter label="Type" options={typeOptions} selected={typeFacet} onChange={setTypeFacet}/>
       <div className="contents md:relative md:flex md:gap-2 [&_details:not([open])>div]:hidden">
         <details name="documents-toolbar" onToggle={showPanel}>
-          <summary className="rounded-md border border-input px-3 py-2 text-sm max-lg:min-h-11 pointer-coarse:min-h-11">Folders</summary>
+          <summary className="content-center rounded-md border border-input px-3 py-2 text-sm max-lg:min-h-11 pointer-coarse:min-h-11">Folders</summary>
           <div className={panel + ' p-2'}>
             <button className="block w-full rounded-md px-2 py-2 text-left text-sm hover:bg-accent" onClick={() => setSearchParams({})} onDragOver={e => e.preventDefault()} onDrop={() => void handleDropOnFolder('__root__')}>All Documents</button>
             {categories.map(cat => <div key={cat.id} className={'flex items-center gap-1 rounded-md px-2 py-1 ' + (cat.id === dragOverFolder ? 'bg-accent' : '')} onDragOver={e => handleDragOverFolder(e,cat.id)} onDragLeave={() => setDragOverFolder(null)} onDrop={() => void handleDropOnFolder(cat.id)}>
@@ -459,7 +459,7 @@ export default function Dashboard() {
           </div>
         </details>
         <details name="documents-toolbar" onToggle={showPanel}>
-          <summary className="rounded-md border border-input px-3 py-2 text-sm max-lg:min-h-11 pointer-coarse:min-h-11">List options</summary>
+          <summary className="content-center rounded-md border border-input px-3 py-2 text-sm max-lg:min-h-11 pointer-coarse:min-h-11">List options</summary>
           <div className={panel + ' flex flex-col gap-2 p-3 text-sm [&_label]:flex [&_label]:items-center [&_label]:justify-between'}>
             <label>Sort by <select value={sortKey} onChange={e => toggleSort(e.target.value as SortKey)}><option value="date">Date added</option><option value="name">Name</option><option value="size">Size</option><option value="type">Type</option></select></label>
             <button onClick={() => setSortDir(sortDir === 'asc' ? 'desc' : 'asc')}>{sortDir === 'asc' ? 'Ascending' : 'Descending'}</button>
@@ -477,6 +477,7 @@ export default function Dashboard() {
     </form>}
     {loading && <div role="status" className="divide-y border-y">
       <span className="sr-only">Loading your files...</span>
+      {viewMode === 'list' && wide && <div className="h-9" aria-hidden="true"/>}
       {[0, 1, 2, 3, 4].map(i => <div key={i} className="flex h-12 items-center gap-3 px-2 py-1.5 pointer-coarse:h-[57px]">
         <Skeleton className="size-4 shrink-0 rounded-sm"/>
         <div className="flex-1 space-y-1"><Skeleton className="h-4 w-1/2"/><Skeleton className="h-3 w-1/4"/></div>
@@ -488,7 +489,7 @@ export default function Dashboard() {
       : <><p>{currentFolder ? 'This folder is empty' : 'Your bills, receipts and manuals will appear here.'}</p><Button className="mt-3" onClick={() => navigate('/app/upload')}>Upload a bill</Button></>}
     </div>}
     {viewMode === 'list' && wide ? (docsInFolder.length > 0 && <Table>
-      <TableHeader><TableRow>
+      <TableHeader className="[&_th]:max-lg:px-2"><TableRow>
         <TableHead className="w-10"><span className="sr-only">Select</span></TableHead>
         <TableHead>Document</TableHead><TableHead>Type</TableHead><TableHead>Added</TableHead><TableHead>Status</TableHead>
         <TableHead className="w-12"><span className="sr-only">Actions</span></TableHead>

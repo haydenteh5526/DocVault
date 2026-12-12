@@ -17,12 +17,13 @@ test('twelve documents fit and both toolbar panels stay on screen', async ({ bro
   expect(folder.ok()).toBeTruthy();
   const { id } = await folder.json();
   const ids: string[] = [];
+  const longTitle = 'Household receipt for the washing machine and dishwasher in the rented house';
   try {
     await page.setContent('<main style="font:40px Arial;padding:40px">Synthetic household receipt</main>');
     const buffer = await page.locator('main').screenshot();
     for (let i = 1; i <= 12; i++) {
       const upload = await request.post('/api/v1/documents', {
-        headers, multipart: { title: 'Household receipt ' + i, file: { name: i + '.png', mimeType: 'image/png', buffer } },
+        headers, multipart: { title: i === 1 ? longTitle : 'Household receipt ' + i, file: { name: i + '.png', mimeType: 'image/png', buffer } },
       });
       expect(upload.status()).toBe(201);
       ids.push((await upload.json()).id);
@@ -36,10 +37,25 @@ test('twelve documents fit and both toolbar panels stay on screen', async ({ bro
         localStorage.setItem('token', value);
         localStorage.setItem('docvault-onboarding-done', '1');
       }, token);
+      let release!: () => void;
+      const hold = new Promise<void>(resolve => { release = resolve; });
+      if (width >= 768) await view.route(/\/api\/v1\/documents\?/, async route => {
+        await hold;
+        await route.continue();
+      });
       await view.goto('/app/documents?folder=' + id);
+      const placeholder = view.locator('main [role=status] > div.flex').first();
+      const loadingTop = width >= 768 ? (await placeholder.boundingBox())!.y : 0;
+      release();
       const rows = view.locator('main [draggable="true"]');
       await expect(rows).toHaveCount(12);
       await view.evaluate(async () => { await document.fonts.ready; });
+      if (width >= 768) {
+        expect(Math.round((await rows.first().boundingBox())!.y)).toBe(Math.round(loadingTop));
+        const lines = await view.getByTitle(longTitle).locator('span').evaluate(span =>
+          Math.round(span.getBoundingClientRect().height / parseFloat(getComputedStyle(span).lineHeight)));
+        expect(lines).toBe(width < 1280 ? 2 : 1);
+      }
       if (width === 820) {
         const targets = await rows.first().evaluate(row => {
           const box = row.querySelector('input')!;
