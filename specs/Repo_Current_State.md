@@ -81,7 +81,7 @@ Local verification on the branch with synthetic accounts and a keyless stack pas
 
 ## Bill workflow run, epic #4, 12 December 2026
 
-One synthetic bill went from upload to a single approved reminder on `main` at `c881742`, on desktop and phone, with stories #1, #2, #3 and #5 together. An unclear bill, another account, a printed instruction, repeated approvals, a cancelled proposal and a stale one saved nothing they should not. "When do I have to pay …?" falls back to search instead of showing the bill's facts. The [run record](../evaluation/results/2026-12-12/bill-workflow/RUN.md) lists three failed attempts before the passing one. Epic #4 stays open until #5 closes.
+One synthetic bill went from upload to a single approved reminder on `main` at `c881742`, on desktop and phone, with stories #1, #2, #3 and #5 together. Approvals from another account, with changed details, of a cancelled proposal and of a stale one were refused. Two first approvals sent together saved one reminder. A bill with no due date could not be confirmed. No language model ran. "When do I have to pay …?" falls back to search instead of showing the bill's facts. The [run record](../evaluation/results/2026-12-12/bill-workflow/RUN.md) lists three failed attempts and two passing ones. Epic #4 stays open until #5 closes.
 
 ## Remaining evidence and limits
 

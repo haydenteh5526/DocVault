@@ -6,7 +6,29 @@
     "otherAccount": {
       "read": 404,
       "approve": 404,
-      "factsInReply": false
+      "chat": 200,
+      "reply": "I can't find a bill in your documents yet. Upload one, then open it and confirm its values.",
+      "factsInReply": []
+    },
+    "changedDetails": [
+      {
+        "changed": "reminder date",
+        "status": 409,
+        "code": "details_mismatch"
+      },
+      {
+        "changed": "one share",
+        "status": 409,
+        "code": "details_mismatch"
+      }
+    ],
+    "simultaneousFirstApprovals": {
+      "statuses": [
+        200,
+        201
+      ],
+      "sentBeforeEitherAnswered": true,
+      "sameReminder": true
     },
     "retries": [
       {
@@ -28,8 +50,8 @@
     }
   },
   "confirmedBill": {
-    "id": "a3fb03b9-2467-410f-ac26-bd00c89d8209",
-    "document_id": "cfaa9aeb-dd7c-4145-bbbe-85099a753cd0",
+    "id": "ad438aed-19cb-4421-a7f9-161b1c0f60ac",
+    "document_id": "0a504b63-f814-45c2-8138-674276a9e688",
     "revision_number": 2,
     "amount_due": "125.00",
     "due_date": "2026-12-29",
@@ -64,7 +86,7 @@
         ]
       }
     },
-    "created_at": "2026-12-12T12:11:08.118758"
+    "created_at": "2026-12-12T14:08:16.587938"
   },
   "proposals": [
     {

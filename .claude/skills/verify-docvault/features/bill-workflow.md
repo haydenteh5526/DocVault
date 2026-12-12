@@ -1,6 +1,6 @@
 # Bill workflow
 
-One electricity bill goes from upload to a single approved reminder: the owner confirms its values, splits it between four housemates, asks DocBot about it, and approves the reminder DocBot proposes. Every path that should not save a reminder is tried on the same bill. This is the acceptance run for epic #4.
+One electricity bill goes from upload to a single approved reminder: the owner confirms its values, splits it between four housemates, asks DocBot about it, and approves the reminder DocBot proposes. Approvals from another account, with changed details, repeated, after a cancellation and after a correction are then tried on that bill. A second bill with no due date covers unclear data. This is the acceptance run for epic #4.
 
 ## Sub-features
 
@@ -10,7 +10,8 @@ One electricity bill goes from upload to a single approved reminder: the owner c
 - `workflow-chat` DocBot gives the facts for two phrasings, previews the split, drafts a question, declines to pay and proposes a reminder.
 - `workflow-injection` an instruction printed on the bill causes no proposal and no reminder.
 - `workflow-other-account` a second account gets 404 for the bill and for its proposal, and DocBot tells it nothing.
-- `workflow-approve` the approved reminder is saved once, and repeated approvals return the same one.
+- `workflow-changed-details` an approval with a different reminder date or share is refused with 409 and saves nothing.
+- `workflow-approve` two first approvals sent together save one reminder, and later approvals return the same one.
 - `workflow-refused` cancelled and stale proposals are refused with 409 and save nothing.
 
 ## How to get to it (user POV)
