@@ -642,6 +642,16 @@ describe('Overview (4b-3)', () => {
     expect(screen.getByTestId('doc-from')).toHaveTextContent('overview')
   })
 
+  it('keeps a date before the browser\'s today in This week, when Dublin is still on the day before', async () => {
+    vi.mocked(getOverview).mockResolvedValue(overviewFixture({ counts: { total: 2 }, upcoming: [
+      { ...bill, date: '2026-11-21' }, { ...bill, document_id: 'e', date: '2026-11-22' },
+    ] }))
+    renderOverview()
+    const ledger = within(await screen.findByRole('region', { name: 'Coming up' }))
+    expect(await ledger.findByRole('list', { name: 'This week' })).toHaveTextContent(/Sat 21 Nov.*Sun 22 Nov/)
+    expect(ledger.queryByRole('list', { name: 'Later' })).toBeNull()
+  })
+
   it('shows the next date outside the window and the nonzero kinds in index order including the full total', async () => {
     vi.mocked(getOverview).mockResolvedValue(overviewFixture({
       counts: { total: 9, Other: 1, Warranty: 2, Contract: 0, Insurance: 1, Bill: 3 },

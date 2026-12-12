@@ -13,12 +13,15 @@ export const fmtDayMonth = (iso: string) => { const d = parseDate(iso); return `
 export const fmtWeekdayDate = (iso: string) => { const d = parseDate(iso); return `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}` }
 export const fmtFullDate = (iso: string) => { const d = parseDate(iso); return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}` }
 
+const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate())
+
+/** The server dates by Dublin, so a browser a day ahead can be sent yesterday; that stays in This week. */
 export function ledgerWeek(iso: string, today: Date) {
-  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate())
-  const end = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 6 - ((start.getDay() + 6) % 7))
+  const end = startOfDay(today)
+  end.setDate(end.getDate() + 6 - ((end.getDay() + 6) % 7))
   const t = parseDate(iso).getTime()
-  if (t >= start.getTime() && t <= end.getTime()) return 'This week'
-  if (t > end.getTime() && t <= end.setDate(end.getDate() + 7)) return 'Next week'
+  if (t <= end.getTime()) return 'This week'
+  if (t <= end.setDate(end.getDate() + 7)) return 'Next week'
   return 'Later'
 }
 
@@ -33,7 +36,7 @@ function itemPhrase(item: AttentionItem): string {
 }
 
 function upcomingLine(upcoming: UpcomingItem[], today: Date): string {
-  const week = upcoming.filter(item => ledgerWeek(item.date, today) === 'This week')
+  const week = upcoming.filter(item => parseDate(item.date) >= startOfDay(today) && ledgerWeek(item.date, today) === 'This week')
   if (week.length > 0) {
     const [first] = week
     const amount = first.amount_due ? ` €${first.amount_due}` : ''

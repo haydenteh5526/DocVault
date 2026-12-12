@@ -13,6 +13,7 @@ import { useMediaQuery } from '@/lib/useMediaQuery'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { retryDocumentProcessing, getDocuments, searchDocuments, deleteDocument, bulkDeleteDocuments, getCategories, createCategory, renameCategory, deleteCategory, moveToCategory, toggleFavourite, renameDocument, KINDS, type AttentionItem, type Document } from '@/lib/api'
+import { kindOf } from '@/lib/kinds'
 import { useToast } from '@/components/Toast'
 const AnalyticsWidgets = lazy(() => import('@/components/AnalyticsWidgets').then(({ AnalyticsWidgets }) => ({ default: AnalyticsWidgets })))
 import { DocumentPreviewModal } from '@/components/DocumentPreviewModal'
@@ -25,6 +26,9 @@ type ViewMode = 'grid' | 'list'
 type FileFilter = 'all' | 'pdf' | 'image'
 
 const MAX_ATTENTION_ROWS = 3
+
+/** Older labels filter under their kind, so the list matches the Vault index's counts; unclassified labels stay as written. */
+const typeFacetOf = (doc: Document) => kindOf(doc.document_type) ?? doc.document_type
 
 /** The panel's action for an attention item (kept copy: docbot.spec.ts clicks "Open bill"). */
 function attentionAction(item: AttentionItem) {
@@ -312,7 +316,8 @@ export default function Dashboard() {
   for (const d of baseDocs) {
     const status = statusFacetOf(d)
     if (status) statusCounts.set(status, (statusCounts.get(status) ?? 0) + 1)
-    if (d.document_type) typeCounts.set(d.document_type, (typeCounts.get(d.document_type) ?? 0) + 1)
+    const type = typeFacetOf(d)
+    if (type) typeCounts.set(type, (typeCounts.get(type) ?? 0) + 1)
   }
   const statusOptions = ['Needs confirming', 'Reminder awaiting approval', 'Split out of date', 'Confirmed', 'Ready', 'Reading the text', 'Could not read this file']
     .map(value => ({ value, label: value, count: statusCounts.get(value) ?? 0 }))
@@ -321,7 +326,7 @@ export default function Dashboard() {
     let docs = baseDocs
     // Within a facet the options combine with OR; the facets combine with AND.
     if (statusFacet.size) docs = docs.filter(d => { const status = statusFacetOf(d); return status !== null && statusFacet.has(status) })
-    if (typeFacet.size) docs = docs.filter(d => d.document_type !== null && d.document_type !== undefined && typeFacet.has(d.document_type))
+    if (typeFacet.size) docs = docs.filter(d => { const type = typeFacetOf(d); return !!type && typeFacet.has(type) })
 
     // Sort (favourites always first)
     docs = [...docs].sort((a, b) => {
@@ -345,7 +350,7 @@ export default function Dashboard() {
   // Distinct document types present in the collection, capitalised as the old select did, in alphabetical order.
   const typeOptions = useMemo(() => {
     const set = new Set<string>()
-    allDocs.forEach(d => { if (d.document_type) set.add(d.document_type) })
+    allDocs.forEach(d => { const type = typeFacetOf(d); if (type) set.add(type) })
     return Array.from(set).sort().map(value => ({ value, label: value.charAt(0).toUpperCase() + value.slice(1), count: typeCounts.get(value) ?? 0 }))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [allDocs, baseDocs])

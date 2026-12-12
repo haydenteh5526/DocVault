@@ -450,6 +450,21 @@ describe('Documents after the Overview became home', () => {
     expect(screen.queryByText('Kettle receipt')).not.toBeInTheDocument()
   })
 
+  it('shows an older label under the kind the Vault index counts it as', async () => {
+    vi.mocked(getDocuments).mockResolvedValue({ documents: [
+      doc({ id: 'r', title: 'Kettle receipt', document_type: 'Receipt' }),
+      doc({ id: 's', title: 'Laptop receipt', document_type: 'Sales Receipt' }),
+      doc({ id: 'b', title: 'Linkline bill', document_type: 'Bill' }),
+      doc({ id: 'm', title: 'Drill booklet', document_type: 'User Manual' }),
+    ], total: 4 })
+    renderDashboard('/app/documents?type=Receipt')
+    expect(await screen.findByText('Laptop receipt')).toBeInTheDocument()
+    expect(screen.getByText('Kettle receipt')).toBeInTheDocument()
+    expect(screen.queryByText('Linkline bill')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Filter by type, 1 selected' }))
+    expect(screen.getAllByRole('menuitemcheckbox').map(option => option.textContent)).toEqual(['Bill1', 'Receipt2', 'User Manual1'])
+  })
+
   it('removes Check now while keeping the Needs attention panel until PR 5', async () => {
     renderDashboard()
     expect(await screen.findByRole('heading', { name: 'Needs attention' })).toBeVisible()
