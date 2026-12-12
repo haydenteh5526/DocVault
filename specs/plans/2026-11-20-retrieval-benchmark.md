@@ -33,6 +33,11 @@ The owner decided this on 12 December 2026, before any rating existed. It replac
 
 **R2-d. Reporting.** `SUMMARY.md` says the raters were language models, names them, and gives Cohen's kappa on the four-way rating and the number of items the owner settled. Agreement covers the 31 rated items only, because the automatic marks would inflate it. The paper must describe the ratings the same way and never as the owner's or a person's.
 
+**R2-e. The owner's check of agreed answers.** Added later on 12 December, after rater 2 had returned its marks and before rater 1 had rated anything. The owner also rates six answers on which both raters agree, to test that agreement against a person. Sort the agreed item ids, draw six with Python's `random.Random(20261212).sample`, then shuffle them with the disagreements using the same generator. The owner rates this one list without being told which items are agreed. If there are fewer than six agreed items, use them all.
+- The owner's marks are final for every item the owner rates.
+- If the owner's rating of two or more of the six differs from the raters' in any mark, the owner rates every remaining agreed item too.
+- `SUMMARY.md` reports how many of the six matched. Six is too few to estimate a rate, and the summary says so.
+
 **Limit.** Two models can share a blind spot, and agreement between them is not agreement with a person.
 
 ## Revision 1 (10 December): friendlier answers before rating, one rater, a rating page
