@@ -171,6 +171,7 @@ def _categorise_gemini(text: str) -> DocumentMetadata:
     """Use Gemini for metadata extraction."""
     from google import genai
 
+    from app.services.rag_service import gemini_thinking_config
     from app.services.retry import with_retry
 
     prompt = f"{EXTRACTION_PROMPT}\n\n{text[:EXTRACTION_TEXT_LIMIT]}"
@@ -183,8 +184,7 @@ def _categorise_gemini(text: str) -> DocumentMetadata:
             config={
                 "temperature": 0,
                 "response_mime_type": "application/json",
-                # gemini-2.5 models think by default; this is a short extraction, so skip it.
-                "thinking_config": {"thinking_budget": 0},
+                **gemini_thinking_config(settings.GEMINI_MODEL),
             },
         ), label="gemini.categorise", attempts=2)
 

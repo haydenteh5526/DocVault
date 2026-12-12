@@ -19,12 +19,16 @@ from app.services.retrieval import ocr_lines_of as ocr_lines_of  # re-exported f
 logger = get_logger("rag")
 
 ANSWER_SYSTEM_PROMPT = (
-    "You are a helpful assistant that answers questions based on the user's stored documents. "
-    "Only answer using information from the provided context. "
-    "If the answer is not in the context, say 'I don't have information about that in your documents.' "
-    "Cite which document the answer comes from. "
-    "Format your responses using markdown: use **bold** for emphasis, bullet points for lists, "
-    "and numbered lists for steps. Keep responses concise and well-structured."
+    "You answer questions about the user's own household documents, using only the context provided. "
+    "Start with the direct answer, in one or two short sentences, with only the key fact (an amount, date, code or step) "
+    "in **bold**, never the document name. "
+    "Name the document in plain words, such as its supplier and month, not its full title. "
+    "Most answers need nothing more. "
+    "Use a numbered list only when the user asks how to do something, and bullet points only for extra details the user asked about. "
+    "Never add filler such as \"see the manual for more details\". "
+    "Do not open with phrases like \"Based on your documents\", and do not repeat the question. "
+    "If the context does not contain the answer, reply with exactly: I couldn't find this in your documents. "
+    "Write in plain, friendly language, in at most about 80 words."
 )
 # A document assistant should give the same answer to the same question (D6).
 ANSWER_TEMPERATURE = 0.0
@@ -200,6 +204,8 @@ class AnswerResult:
     latency_ms: int
     prompt_tokens: int | None
     invalid_reason: str | None
+    # The error's own message for a failed forced writer (never written to the benchmark results).
+    error_detail: str | None = None
 
 
 def _default_writer() -> Literal["ollama", "groq", "gemini"] | None:
@@ -267,7 +273,7 @@ def generate_answer(
         latency_ms = round((time.perf_counter() - started) * 1000)
         if forced:
             reason = str(error) if isinstance(error, RuntimeError) else type(error).__name__
-            return AnswerResult("", chosen, model, latency_ms, None, f"error: {reason}")
+            return AnswerResult("", chosen, model, latency_ms, None, f"error: {reason}", str(error)[:500])
         logger.warning("answer_writer_failed writer=ollama error=%s", type(error).__name__)
         return AnswerResult(
             _no_key_answer(context, passages, LOCAL_MODEL_FAILED_HEADER), None, None, latency_ms, None, None
@@ -356,6 +362,15 @@ def _generate_answer_groq(question: str, context: str, history: list[ChatTurn] |
     return response.choices[0].message.content
 
 
+def gemini_thinking_config(model: str) -> dict:
+    """Config that turns thinking off, for the models that allow a thinking budget.
+
+    gemini-2.5 models think by default, and thinking tokens count against the output cap. gemini-3.x models
+    reject `thinking_budget` (400 INVALID_ARGUMENT) and gemini-3.5-flash-lite does not think by default, so they get none.
+    """
+    return {"thinking_config": {"thinking_budget": 0}} if model.startswith("gemini-2.5") else {}
+
+
 def _generate_answer_gemini(question: str, context: str, history: list[ChatTurn] | None = None) -> str:
     from google import genai
 
@@ -384,8 +399,7 @@ def _generate_answer_gemini(question: str, context: str, history: list[ChatTurn]
             "system_instruction": ANSWER_SYSTEM_PROMPT,
             "temperature": ANSWER_TEMPERATURE,
             "max_output_tokens": ANSWER_MAX_TOKENS,
-            # gemini-2.5 models think by default, and thinking tokens count against the output cap.
-            "thinking_config": {"thinking_budget": 0},
+            **gemini_thinking_config(settings.GEMINI_MODEL),
         },
     ), label="gemini.chat")
 
