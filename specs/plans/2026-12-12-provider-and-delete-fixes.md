@@ -1,6 +1,6 @@
 # Update hosted model defaults and report single-document delete failures
 
-Proposed 12 December 2026. The owner requested one small follow-up plan. Await approval before building.
+Proposed 12 December 2026. The owner requested one small follow-up plan. Approved by the owner on 12 December 2026.
 Use two independently revertible implementation commits in one PR, around 250 changed lines total.
 Reference #5 for answers and #48 for Documents without closing either. Do not mix this into the benchmark or Documents redesign.
 Start from this plan branch after bringing in the merged benchmark (#67) and Documents list changes.

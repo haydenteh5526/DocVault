@@ -11,6 +11,7 @@ import httpx
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import GROQ_MODEL
 from app.logging_config import get_logger
 from app.services import embedding_service as embedding_service  # re-exported: tests patch it here
 from app.services.retrieval import Passage, retrieve
@@ -34,8 +35,6 @@ ANSWER_SYSTEM_PROMPT = (
 ANSWER_TEMPERATURE = 0.0
 ANSWER_MAX_TOKENS = 500
 OLLAMA_NUM_CTX = 8192
-
-GROQ_MODEL = "llama-3.3-70b-versatile"
 
 NOT_FOUND_ANSWER = "I couldn't find this in your documents."
 LOCAL_MODEL_FAILED_HEADER = "The local model couldn't write an answer. These passages match your question:"

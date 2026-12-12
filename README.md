@@ -165,8 +165,8 @@ Use [`.env.example`](.env.example) for the full local configuration.
 | --- | --- |
 | `OCR_BACKEND` | `tesseract` for local text extraction |
 | `EMBEDDING_PROVIDER` | `auto`. Set `ollama` to pin local embeddings for an evaluation run. |
-| `GROQ_API_KEY` or `GEMINI_API_KEY` | Optional. Enable generated Q&A. Without a key, development mode returns retrieved excerpts. |
-| `GEMINI_MODEL` | `gemini-2.5-flash`. The Gemini model used for answers and for document categorisation. Every call turns thinking off, so the model must allow that (2.5 Flash or Flash-Lite; 2.5 Pro cannot). |
+| `GROQ_API_KEY` or `GEMINI_API_KEY` | Optional. Enable generated Q&A and model-based categorisation (Groq uses `openai/gpt-oss-120b` and takes precedence over Gemini when both keys are set). Without a key, answers return retrieved excerpts. |
+| `GEMINI_MODEL` | `gemini-3.5-flash-lite`. The Gemini model used for answers and document categorisation. Existing environment or `.env` overrides win over this default. Setting `GEMINI_MODEL` does not select Gemini ahead of Groq or a configured local writer (`ANSWER_MODEL`). Only `gemini-2.5-*` overrides send `thinking_budget: 0` (2.5 Flash or Flash-Lite; 2.5 Pro cannot); `gemini-3.x` models omit `thinking_budget`. |
 | `FRONTEND_URL` | `http://localhost:3000`. Used in verification and recovery links. |
 | `RESEND_API_KEY` or `SMTP_*` | Optional real email delivery. Without either, Docker Compose sends account email to Mailpit at `http://localhost:8025`. |
 | `VERIFICATION_EXPIRY_HOURS` | `24`. How long a verification link works. |

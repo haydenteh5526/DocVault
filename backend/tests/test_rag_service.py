@@ -339,9 +339,10 @@ def test_generate_answer_records_groq_output(monkeypatch):
 
     @contextmanager
     def trace_generation(**kwargs):
-        assert kwargs["model"] == "llama-3.3-70b-versatile"
+        assert kwargs["model"] == "openai/gpt-oss-120b"
         yield outputs.append
 
+    monkeypatch.setattr(settings, "ANSWER_MODEL", "")
     monkeypatch.setattr(settings, "GROQ_API_KEY", "key")
     monkeypatch.setattr(settings, "GEMINI_API_KEY", "key")
     monkeypatch.setattr(observability, "trace_generation", trace_generation)
@@ -356,9 +357,11 @@ def test_generate_answer_records_gemini_output(monkeypatch):
 
     @contextmanager
     def trace_generation(**kwargs):
-        assert kwargs["model"] == settings.GEMINI_MODEL
+        assert kwargs["model"] == "gemini-3.5-flash-lite"
         yield outputs.append
 
+    monkeypatch.setattr(settings, "ANSWER_MODEL", "")
+    monkeypatch.setattr(settings, "GEMINI_MODEL", settings.__class__.model_fields["GEMINI_MODEL"].default)
     monkeypatch.setattr(settings, "GROQ_API_KEY", "")
     monkeypatch.setattr(settings, "GEMINI_API_KEY", "key")
     monkeypatch.setattr(observability, "trace_generation", trace_generation)
@@ -386,10 +389,28 @@ def test_generate_answer_groq_builds_grounded_history(monkeypatch):
     result = rag_service._generate_answer_groq("Current", "Document context", history)
 
     assert result == "Answer"
-    assert captured["model"] == "llama-3.3-70b-versatile"
+    assert captured["model"] == "openai/gpt-oss-120b"
     assert all(message["role"] != "system" for message in captured["messages"][1:-1])
     assert [message["content"] for message in captured["messages"][1:-1]] == [f"question-{i}" for i in range(1, 7)]
     assert "Document context" in captured["messages"][-1]["content"]
+
+
+def test_generate_answer_groq_reads_only_final_message_content(monkeypatch):
+    captured = {}
+    message = SimpleNamespace(content="Due **23 November 2026**.", reasoning="Let me inspect the bill lines first.")
+    response = SimpleNamespace(choices=[SimpleNamespace(message=message)])
+    client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(
+        create=lambda **kwargs: captured.update(kwargs) or response
+    )))
+    monkeypatch.setattr(openai, "OpenAI", lambda **kwargs: client)
+    monkeypatch.setattr(retry, "with_retry", lambda fn, **kwargs: fn())
+    monkeypatch.setattr(settings, "GROQ_API_KEY", "key")
+
+    result = rag_service._generate_answer_groq("When is it due?", "Bill context")
+
+    assert captured["model"] == "openai/gpt-oss-120b"
+    assert result == "Due **23 November 2026**."
+    assert "Let me inspect" not in result
 
 
 def test_generate_answer_gemini_maps_assistant_history(monkeypatch):
@@ -402,6 +423,7 @@ def test_generate_answer_gemini_maps_assistant_history(monkeypatch):
 
     monkeypatch.setattr(genai, "Client", lambda **kwargs: SimpleNamespace(models=Models()))
     monkeypatch.setattr(retry, "with_retry", lambda fn, **kwargs: fn())
+    monkeypatch.setattr(settings, "GEMINI_MODEL", settings.__class__.model_fields["GEMINI_MODEL"].default)
     monkeypatch.setattr(settings, "GEMINI_API_KEY", "key")
     history = [
         rag_service.ChatTurn("user", "Earlier question"),
@@ -412,5 +434,7 @@ def test_generate_answer_gemini_maps_assistant_history(monkeypatch):
     result = rag_service._generate_answer_gemini("Current", "Context", history)
 
     assert result == "Gemini answer"
+    assert captured["model"] == "gemini-3.5-flash-lite"
+    assert "thinking_config" not in captured["config"]
     assert [item["role"] for item in captured["contents"]] == ["user", "model", "user"]
     assert captured["config"]["temperature"] == rag_service.ANSWER_TEMPERATURE

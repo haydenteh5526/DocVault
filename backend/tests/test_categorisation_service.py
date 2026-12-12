@@ -144,10 +144,13 @@ def test_groq_returns_structured_metadata(monkeypatch):
     _run_without_retry_delay(monkeypatch)
     captured = {}
     response = SimpleNamespace(
-        choices=[SimpleNamespace(message=SimpleNamespace(content=(
-            '{"brand":"Dreo","model":"DR-1","kind":"Manual",'
-            '"title":"Dreo DR-1 Manual","summary":"A manual for the Dreo DR-1."}'
-        )))]
+        choices=[SimpleNamespace(message=SimpleNamespace(
+            content=(
+                '{"brand":"Dreo","model":"DR-1","kind":"Manual",'
+                '"title":"Dreo DR-1 Manual","summary":"A manual for the Dreo DR-1."}'
+            ),
+            reasoning="Hidden chain of thought about the Dreo manual",
+        ))]
     )
 
     class Client:
@@ -163,9 +166,48 @@ def test_groq_returns_structured_metadata(monkeypatch):
 
     assert _metadata_tuple(metadata) == ("Dreo", "DR-1", "Manual", "Dreo DR-1 Manual")
     assert metadata.summary == "A manual for the Dreo DR-1."
+    assert metadata.kind_source == "model"
+    assert captured["model"] == "openai/gpt-oss-120b"
+    assert captured["response_format"] == {"type": "json_object"}
     assert len(captured["messages"][1]["content"]) == 6000
     assert captured["messages"][0]["content"] == categorisation_service.EXTRACTION_PROMPT
     assert captured["temperature"] == 0
+    assert all("Hidden chain of thought" not in (value or "") for value in (
+        metadata.brand, metadata.model, metadata.document_type, metadata.title, metadata.summary
+    ))
+
+
+@pytest.mark.parametrize(
+    "content",
+    [None, "", "   \n", '{"brand":"Dreo","model":"DR-1","kind":"Manual'],
+)
+def test_groq_empty_or_truncated_output_uses_fallback_without_reasoning(monkeypatch, content):
+    _configure(monkeypatch, groq="key")
+    _run_without_retry_delay(monkeypatch)
+    captured = {}
+    response = SimpleNamespace(
+        choices=[SimpleNamespace(message=SimpleNamespace(
+            content=content,
+            reasoning='{"brand":"WrongBrand","kind":"Insurance","title":"Leaked","summary":"Private reasoning"}',
+        ))]
+    )
+
+    class Client:
+        def __init__(self):
+            self.chat = SimpleNamespace(completions=SimpleNamespace(create=self.create))
+
+        def create(self, **kwargs):
+            captured.update(kwargs)
+            return response
+
+    monkeypatch.setattr(OpenAI, "__new__", lambda cls, **kwargs: Client())
+    metadata = categorisation_service._categorise_groq("Apple warranty card\nWarranty period: 24 months")
+
+    assert captured["model"] == "openai/gpt-oss-120b"
+    assert captured["response_format"] == {"type": "json_object"}
+    assert _metadata_tuple(metadata) == ("Apple", None, "Warranty", None)
+    assert metadata.summary is None
+    assert metadata.kind_source == "fallback"
 
 
 def test_groq_failure_uses_fallback(monkeypatch):
@@ -184,6 +226,7 @@ def test_groq_failure_uses_fallback(monkeypatch):
 def test_gemini_returns_structured_metadata(monkeypatch):
     _configure(monkeypatch, gemini="key")
     _run_without_retry_delay(monkeypatch)
+    monkeypatch.setattr(settings, "GEMINI_MODEL", settings.__class__.model_fields["GEMINI_MODEL"].default)
     captured = {}
 
     class Models:
@@ -199,8 +242,47 @@ def test_gemini_returns_structured_metadata(monkeypatch):
 
     assert _metadata_tuple(metadata) == ("Sony", "A1", "Receipt", "Sony A1 receipt")
     assert metadata.summary == "A receipt for a Sony A1."
+    assert metadata.kind_source == "model"
+    assert captured["model"] == "gemini-3.5-flash-lite"
+    assert "thinking_config" not in captured["config"]
     assert categorisation_service.EXTRACTION_PROMPT in captured["contents"]
     assert captured["config"]["response_mime_type"] == "application/json"
+
+
+def test_gemini_categorisation_honours_explicit_25_override(monkeypatch):
+    _configure(monkeypatch, gemini="key")
+    _run_without_retry_delay(monkeypatch)
+    monkeypatch.setattr(settings, "GEMINI_MODEL", "gemini-2.5-flash")
+    captured = {}
+
+    class Models:
+        def generate_content(self, **kwargs):
+            captured.update(kwargs)
+            return SimpleNamespace(text=(
+                '{"brand":"Sony","model":"A1","kind":"Sales Receipt",'
+                '"title":"Sony A1 receipt.pdf","summary":"A receipt for a Sony A1."}'
+            ))
+
+    monkeypatch.setattr(genai, "Client", lambda **kwargs: SimpleNamespace(models=Models()))
+    metadata = categorisation_service._categorise_gemini("setup")
+
+    assert _metadata_tuple(metadata) == ("Sony", "A1", "Receipt", "Sony A1 receipt")
+    assert captured["model"] == "gemini-2.5-flash"
+    assert captured["config"]["thinking_config"] == {"thinking_budget": 0}
+    assert captured["config"]["response_mime_type"] == "application/json"
+
+
+def test_setting_gemini_model_preserves_categorisation_precedence_and_no_key_fallback(monkeypatch):
+    monkeypatch.setattr(settings, "GEMINI_MODEL", "gemini-2.5-flash")
+    _configure(monkeypatch)
+    metadata = categorisation_service.categorise_document("Samsung user manual")
+    assert _metadata_tuple(metadata) == ("Samsung", None, "Manual", None)
+    assert metadata.kind_source == "fallback"
+
+    monkeypatch.setattr(categorisation_service, "_categorise_groq", lambda text: "groq")
+    monkeypatch.setattr(categorisation_service, "_categorise_gemini", lambda text: "gemini")
+    _configure(monkeypatch, groq="g", gemini="x")
+    assert categorisation_service.categorise_document("text") == "groq"
 
 
 def test_gemini_failure_uses_fallback(monkeypatch):

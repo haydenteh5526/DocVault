@@ -2,7 +2,7 @@ import json
 import re
 from typing import Literal
 
-from app.config import settings
+from app.config import GROQ_MODEL, settings
 from app.services.bill_review import BILL_LABELS
 
 KINDS: tuple[str, ...] = ("Bill", "Receipt", "Warranty", "Insurance", "Manual", "Contract", "Other")
@@ -142,7 +142,7 @@ def categorise_document(text: str) -> DocumentMetadata:
 
 
 def _categorise_groq(text: str) -> DocumentMetadata:
-    """Use Groq (Llama 3.3 70B) for metadata extraction."""
+    """Use Groq for metadata extraction."""
     from openai import OpenAI
 
     from app.services.retry import with_retry
@@ -152,7 +152,7 @@ def _categorise_groq(text: str) -> DocumentMetadata:
 
         def _call():
             return client.chat.completions.create(
-                model="llama-3.3-70b-versatile",
+                model=GROQ_MODEL,
                 messages=[
                     {"role": "system", "content": EXTRACTION_PROMPT},
                     {"role": "user", "content": text[:EXTRACTION_TEXT_LIMIT]},
