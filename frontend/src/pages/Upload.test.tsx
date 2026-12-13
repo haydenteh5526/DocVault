@@ -4,7 +4,7 @@ import '@testing-library/jest-dom/vitest'
 import { fireEvent, render, screen, cleanup, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query'
 import { uploadDocument, type Document } from '@/lib/api'
 import { ToastProvider } from '@/components/Toast'
 import { EmptyVault } from '@/components/overview/EmptyVault'
@@ -51,6 +51,26 @@ afterEach(() => {
 })
 
 describe('UploadPage', () => {
+  it.each(['away', 'active'])('replaces a slow first list load after uploading while %s', async state => {
+    const client = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000 } } })
+    let finish!: () => void
+    const queryFn = vi.fn(async () => ['doc-1']).mockImplementationOnce(() => new Promise(resolve => {
+      finish = () => resolve([])
+    }))
+    const list = new QueryObserver(client, { queryKey: ['documents'], queryFn })
+    const leave = list.subscribe(() => {})
+    if (state === 'away') leave()
+    const { container } = renderUpload(client)
+    await uploadOneFile(container)
+    finish()
+    await waitFor(() => expect(client.isFetching()).toBe(0))
+    const unsubscribe = list.subscribe(() => {})
+    await waitFor(() => expect(list.getCurrentResult().data).toEqual(['doc-1']))
+    expect(list.getCurrentResult().fetchStatus).toBe('idle')
+    unsubscribe()
+    leave()
+  })
+
   it('view documents opens the documents list', async () => {
     const { container } = renderUpload()
     await uploadOneFile(container)

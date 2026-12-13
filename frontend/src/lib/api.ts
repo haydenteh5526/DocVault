@@ -1,4 +1,8 @@
+import { accountIdFromToken } from './auth'
+
 const BASE = '/api/v1'
+
+const storedAccount = () => accountIdFromToken(localStorage.getItem('token'))
 
 function getHeaders(): HeadersInit {
   const headers: HeadersInit = {}
@@ -13,14 +17,14 @@ function clearSessionAndRedirect() {
   window.location.href = '/login'
 }
 
-// De-duplicate concurrent refreshes: if many requests 401 at once, they all
-// await the same single refresh call instead of hammering /auth/refresh.
-let refreshPromise: Promise<boolean> | null = null
+// Share a refresh only among requests from the same account.
+const refreshes = new Map<string, Promise<boolean>>()
 
-async function tryRefresh(): Promise<boolean> {
+async function tryRefresh(account: string): Promise<boolean> {
   const refreshToken = localStorage.getItem('refresh_token')
   if (!refreshToken) return false
 
+  let refreshPromise = refreshes.get(account)
   if (!refreshPromise) {
     refreshPromise = (async () => {
       try {
@@ -31,6 +35,7 @@ async function tryRefresh(): Promise<boolean> {
         })
         if (!res.ok) return false
         const data = await res.json()
+        if (storedAccount() !== account || accountIdFromToken(data.access_token) !== account) return false
         if (data.access_token) localStorage.setItem('token', data.access_token)
         if (data.refresh_token) localStorage.setItem('refresh_token', data.refresh_token)
         return !!data.access_token
@@ -38,7 +43,8 @@ async function tryRefresh(): Promise<boolean> {
         return false
       }
     })()
-    refreshPromise.finally(() => { refreshPromise = null })
+    refreshes.set(account, refreshPromise)
+    refreshPromise.finally(() => refreshes.delete(account))
   }
   return refreshPromise
 }
@@ -52,17 +58,16 @@ async function tryRefresh(): Promise<boolean> {
 async function authorizedFetch(input: string, init: RequestInit = {}): Promise<Response> {
   const run = () => fetch(input, { ...init, headers: { ...getHeaders(), ...(init.headers || {}) } })
 
-  let res = await run()
-  if (res.status === 401) {
-    const refreshed = await tryRefresh()
-    if (refreshed) {
-      res = await run()
-    }
-    if (res.status === 401) {
-      clearSessionAndRedirect()
-    }
-  }
-  return res
+  const account = storedAccount()
+  const first = await run()
+  if (first.status !== 401 || !account || storedAccount() !== account) return first
+
+  const refreshed = await tryRefresh(account)
+  if (storedAccount() !== account) return first
+  const response = refreshed ? await run() : first
+  if (storedAccount() !== account) return first
+  if (response.status === 401) clearSessionAndRedirect()
+  return response
 }
 
 export interface Tag {

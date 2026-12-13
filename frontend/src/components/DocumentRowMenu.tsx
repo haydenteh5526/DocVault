@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { MoreHorizontal } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
+import { refreshDocuments } from '@/lib/refreshDocuments'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -34,7 +35,7 @@ export function DocumentRowMenu({ doc, onPreview, onRename, onToggleFavourite, o
     try {
       await refreshDocumentDetails(doc.id)
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['documents'] }),
+        refreshDocuments(queryClient),
         queryClient.invalidateQueries({ queryKey: ['document', doc.id] }),
         queryClient.invalidateQueries({ queryKey: ['overview'] }),
         queryClient.invalidateQueries({ queryKey: ['warranties'] }),

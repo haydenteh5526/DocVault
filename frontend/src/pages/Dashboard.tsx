@@ -5,6 +5,7 @@ import { lazy, Suspense, useEffect, useState, useMemo, useRef } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { replaceEqualDeep, useQuery, useQueryClient } from '@tanstack/react-query'
 import { accountIdFromToken, useAuth } from '@/lib/auth'
+import { refreshDocuments } from '@/lib/refreshDocuments'
 import { Trash2, FolderOpen, FolderPlus, Upload, Pencil, Star, Search } from 'lucide-react'
 import { DocumentStatus, statusLabel } from '@/components/DocumentStatus'
 import { DocumentRowMenu } from '@/components/DocumentRowMenu'
@@ -194,15 +195,17 @@ export default function Dashboard() {
         await deleteDocument(id)
       } catch (error) {
         if (!current()) return
-        if (error instanceof ApiError && error.status === 404) pending.set(id, null)
-        else restore()
-        toast('Failed to delete document', 'error')
-        void queryClient.invalidateQueries({ queryKey: ['documents'] })
-        return
+        if (!(error instanceof ApiError && error.status === 404)) {
+          restore()
+          toast('Failed to delete document', 'error')
+          void refreshDocuments(queryClient)
+          return
+        }
+        toast('This document has already been deleted.', 'error')
       }
       if (!current()) return
       pending.set(id, null)
-      void queryClient.invalidateQueries({ queryKey: ['documents'] })
+      void refreshDocuments(queryClient)
       void queryClient.invalidateQueries({ queryKey: ['document', id] })
       void queryClient.invalidateQueries({ queryKey: ['document-search'] })
       void refreshWarranties()

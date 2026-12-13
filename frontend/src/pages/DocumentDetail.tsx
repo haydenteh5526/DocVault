@@ -22,6 +22,7 @@ import { confirmBillAndRefresh, reloadDocument } from '@/lib/billConfirm'
 import { storeReminderProposal } from '@/lib/billReminder'
 import { refreshBillData, storeHousemates, storeSavedSplit } from '@/lib/billSplit'
 import { accountIdFromToken, useAuth } from '@/lib/auth'
+import { refreshDocuments } from '@/lib/refreshDocuments'
 import { isGeneratedSummary } from '@/lib/summary'
 import { useHousemates } from '@/lib/housemates'
 import { useHouseholdPreferences } from '@/lib/householdPreferences'
@@ -163,14 +164,15 @@ export default function DocumentDetail() {
       await deleteDocument(doc.id)
       if (!current()) return
       toast('Document deleted', 'success')
-      void queryClient.invalidateQueries({ queryKey: ['documents'] })
+      void refreshDocuments(queryClient)
       void queryClient.invalidateQueries({ queryKey: ['overview'] })
       void queryClient.invalidateQueries({ queryKey: ['warranties'] })
       void queryClient.invalidateQueries({ queryKey: ['document-search'] })
       void queryClient.invalidateQueries({ queryKey, refetchType: 'none' })
       navigate(fromOverview ? '/app' : '/app/documents')
-    } catch {
-      if (current()) toast('Failed to delete document', 'error')
+    } catch (error) {
+      if (current()) toast(error instanceof ApiError && error.status === 404
+        ? 'This document has already been deleted.' : 'Failed to delete document', 'error')
     }
   }
 
@@ -540,7 +542,7 @@ function FilingSuggestion({ doc, content }: { doc: Document; content: React.RefO
       setPhase('filed')
       queryClient.setQueryData<Document>(queryKey, latest =>
         latest?.id === doc.id ? { ...latest, category_id: cat.id } : undefined)
-      void queryClient.invalidateQueries({ queryKey: ['documents'] })
+      void refreshDocuments(queryClient)
       void queryClient.invalidateQueries({ queryKey: ['overview'] })
     } catch {
       if (!current()) return

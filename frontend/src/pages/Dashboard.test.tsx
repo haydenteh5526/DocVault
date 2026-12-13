@@ -511,13 +511,17 @@ describe('row deletion during list refreshes', () => {
   })
 
   it('reports a 404 and refreshes without restoring either pending row', async () => {
-    const { remove } = await openList()
+    const { client, remove } = await openList()
+    const invalidate = vi.spyOn(client, 'invalidateQueries')
     await remove(bill)
     await advance(1000)
     await remove(receipt)
     vi.mocked(deleteDocument).mockRejectedValueOnce(new ApiError(404, 'gone'))
     await advance(4000)
-    expect(screen.getByText('Failed to delete document')).toBeVisible()
+    for (const queryKey of [['overview'], ['warranties'], ['document', bill.id], ['document-search']]) {
+      expect(invalidate).toHaveBeenCalledWith({ queryKey })
+    }
+    expect(screen.getByText('This document has already been deleted.')).toBeVisible()
     expect(getDocuments).toHaveBeenCalledTimes(2)
     expect(rows()).toEqual([])
     expect(screen.getByRole('button', { name: 'Undo' })).toBeVisible()

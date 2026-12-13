@@ -355,18 +355,65 @@ describe('DocumentDetail original beside the bill', () => {
 })
 
 describe('DocumentDetail page head', () => {
+  const switchAccount = () => localStorage.setItem('token', `h.${btoa(JSON.stringify({ sub: 'a2' }))}.s`)
+  async function confirmDelete(beforeConfirm?: () => void) {
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete document' }))
+    const dialog = await screen.findByRole('alertdialog')
+    beforeConfirm?.()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
+  }
+
+  it('discards a slow list response that predates a detail delete', async () => {
+    const doc = bill('x', '123.47')
+    vi.mocked(getDocument).mockResolvedValue(doc)
+    const client = renderPage('/app/documents/x')
+    const queryKey = ['documents']
+    client.setQueryData(queryKey, [doc])
+    let finish!: () => void
+    const old = client.prefetchQuery({ queryKey, staleTime: 0, queryFn: () => new Promise(resolve => {
+      finish = () => resolve([doc])
+    }) })
+    await confirmDelete()
+    await screen.findByText('/app/documents')
+    finish()
+    await old
+    const remaining = [bill('y', '12.00')]
+    expect(await client.fetchQuery({ queryKey, queryFn: async () => remaining })).toEqual(remaining)
+  })
+
+  it('sends nothing if the account changes during delete confirmation', async () => {
+    vi.mocked(getDocument).mockResolvedValue(bill('x', '123.47'))
+    renderPage('/app/documents/x')
+    await confirmDelete(switchAccount)
+    expect(deleteDocument).not.toHaveBeenCalled()
+  })
+
+  it.each(['success', 'failure'])('ignores delete %s after the account changes in flight', async result => {
+    vi.mocked(getDocument).mockResolvedValue(bill('x', '123.47'))
+    let finish!: () => void
+    vi.mocked(deleteDocument).mockImplementationOnce(() => new Promise((resolve, reject) => {
+      finish = () => result === 'success' ? resolve() : reject(new Error('offline'))
+    }))
+    const client = renderPage('/app/documents/x')
+    await confirmDelete()
+    expect(deleteDocument).toHaveBeenCalledWith('x')
+    switchAccount()
+    const invalidate = vi.spyOn(client, 'invalidateQueries')
+    await act(async () => finish())
+    expect(invalidate).not.toHaveBeenCalled()
+    expect(screen.getByRole('heading', { name: 'Bill x' })).toBeVisible()
+    expect(screen.queryByText('/app/documents')).toBeNull()
+    expect(document.querySelector('.toast-stack')).toBeEmptyDOMElement()
+  })
+
   it.each([404, 500])('stays on the document after HTTP %i and leaves only on success', async status => {
     const api = await vi.importActual<typeof import('@/lib/api')>('@/lib/api')
     vi.mocked(deleteDocument).mockImplementationOnce(api.deleteDocument)
     vi.mocked(getDocument).mockResolvedValue(bill('x', '123.47'))
     const client = renderPage('/app/documents/x')
-    const confirmDelete = async () => {
-      await userEvent.click(await screen.findByRole('button', { name: 'Delete document' }))
-      await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
-    }
     const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status }))
     try { await confirmDelete() } finally { fetch.mockRestore() }
-    expect(await screen.findByText('Failed to delete document')).toBeVisible()
+    expect(await screen.findByText(status === 404 ? 'This document has already been deleted.' : 'Failed to delete document')).toBeVisible()
     expect(screen.queryByText('Document deleted')).toBeNull()
     await confirmDelete()
     expect(await screen.findByText('/app/documents')).toBeVisible()

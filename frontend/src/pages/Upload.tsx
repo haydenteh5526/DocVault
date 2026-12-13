@@ -5,6 +5,7 @@ import { ArrowRight, Camera, CheckCircle, FileText, Upload as UploadIcon, X } fr
 import { useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { uploadDocument } from '@/lib/api'
+import { refreshDocuments } from '@/lib/refreshDocuments'
 import { useToast } from '@/components/Toast'
 
 interface UploadItem {
@@ -79,7 +80,7 @@ export default function UploadPage() {
         try {
           const doc = await uploadDocument(item.file)
           setQueue(prev => prev.map(row => row.id === item.id ? {...row,status:'done',docId:doc.id} : row))
-          await Promise.all([client.invalidateQueries({queryKey:['documents']}), client.invalidateQueries({queryKey:['overview']})])
+          await Promise.all([refreshDocuments(client), client.invalidateQueries({queryKey:['overview']})])
         } catch {
           setQueue(prev => prev.map(row => row.id === item.id ? {...row,status:'error'} : row))
         }
