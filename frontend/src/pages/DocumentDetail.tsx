@@ -159,20 +159,25 @@ export default function DocumentDetail() {
     const original = cache.find({ queryKey })
     const current = () => accountId && accountIdFromToken(localStorage.getItem('token')) === accountId
       && original && cache.find({ queryKey }) === original
-    if (!(await confirm('Are you sure you want to delete this document?', 'Delete')) || !current()) return
-    try {
-      await deleteDocument(doc.id)
-      if (!current()) return
-      toast('Document deleted', 'success')
+    function refreshAfterDelete() {
       void refreshDocuments(queryClient)
       void queryClient.invalidateQueries({ queryKey: ['overview'] })
       void queryClient.invalidateQueries({ queryKey: ['warranties'] })
       void queryClient.invalidateQueries({ queryKey: ['document-search'] })
       void queryClient.invalidateQueries({ queryKey, refetchType: 'none' })
+    }
+    if (!(await confirm('Are you sure you want to delete this document?', 'Delete')) || !current()) return
+    try {
+      await deleteDocument(doc.id)
+      if (!current()) return
+      toast('Document deleted', 'success')
+      refreshAfterDelete()
       navigate(fromOverview ? '/app' : '/app/documents')
     } catch (error) {
-      if (current()) toast(error instanceof ApiError && error.status === 404
-        ? 'This document has already been deleted.' : 'Failed to delete document', 'error')
+      if (!current()) return
+      const alreadyDeleted = error instanceof ApiError && error.status === 404
+      toast(alreadyDeleted ? 'This document has already been deleted.' : 'Failed to delete document', 'error')
+      if (alreadyDeleted) refreshAfterDelete()
     }
   }
 

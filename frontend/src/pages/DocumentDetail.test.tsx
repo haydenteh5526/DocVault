@@ -406,6 +406,28 @@ describe('DocumentDetail page head', () => {
     expect(document.querySelector('.toast-stack')).toBeEmptyDOMElement()
   })
 
+  it('refreshes the deleted document and related lists on 404 without leaving the page', async () => {
+    vi.mocked(getDocument).mockResolvedValue(bill('x', '123.47'))
+    vi.mocked(deleteDocument).mockRejectedValueOnce(new ApiError(404, 'Not found'))
+    const client = renderPage('/app/documents/x')
+    const cancel = vi.spyOn(client, 'cancelQueries')
+    const invalidate = vi.spyOn(client, 'invalidateQueries')
+
+    await confirmDelete()
+    expect(await screen.findByText('This document has already been deleted.')).toBeVisible()
+    expect(screen.getByRole('heading', { name: 'Bill x' })).toBeVisible()
+    expect(screen.queryByText('/app/documents')).toBeNull()
+    expect(invalidate).toHaveBeenCalledTimes(5)
+    expect(invalidate.mock.calls).toEqual(expect.arrayContaining([
+      [{ queryKey: ['documents'] }],
+      [{ queryKey: ['overview'] }],
+      [{ queryKey: ['warranties'] }],
+      [{ queryKey: ['document-search'] }],
+      [{ queryKey: ['document', 'x'], refetchType: 'none' }],
+    ]))
+    expect(cancel.mock.calls).toEqual([[{ queryKey: ['documents'] }]])
+  })
+
   it.each([404, 500])('stays on the document after HTTP %i and leaves only on success', async status => {
     const api = await vi.importActual<typeof import('@/lib/api')>('@/lib/api')
     vi.mocked(deleteDocument).mockImplementationOnce(api.deleteDocument)
