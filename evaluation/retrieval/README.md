@@ -163,4 +163,4 @@ Rating happens after both writers have answered and `answers` has written the sh
 
 Synthetic documents, one machine, 60 questions (30 held out and answerable), two language models as raters, with the owner settling their disagreements (Revision 2; models can share a blind spot, and their agreement is not agreement with a person), one run per writer. The final answer wording was chosen after looking at replies to three held-out questions and a fourth close to one, so the answer results are not a clean held-out test (RUN.md, section 4). Poor scans are simulated and cover ten documents. Results say nothing about real households' documents, other models, other prompts or other hardware. The corpus images are rendered in a single font, so OCR results are better than handwriting or phone photos would give.
 
-*Note (12 December 2026): The app no longer supports Groq, and no Groq run was made.*
+*Note (12 December 2026): The app no longer supports Groq, and no Groq run was made. The default Gemini model is now `gemini-3.5-flash-lite`.*
