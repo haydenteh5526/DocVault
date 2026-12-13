@@ -37,13 +37,6 @@ variable "gemini_api_key" {
   sensitive   = true
 }
 
-variable "groq_api_key" {
-  description = "Groq API key (Q&A)"
-  type        = string
-  default     = ""
-  sensitive   = true
-}
-
 variable "mistral_api_key" {
   description = "Mistral API key (categorisation + Mistral OCR)"
   type        = string

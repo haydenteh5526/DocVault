@@ -1,6 +1,7 @@
 import { Fragment, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
+import { refreshDocuments } from '@/lib/refreshDocuments'
 import { ApiError, checkBillsNow, retryDocumentProcessing, type AttentionItem, type DocumentStatusInfo } from '@/lib/api'
 import { ASSISTANT_NAME } from '@/lib/assistant'
 import { useEntrance } from '@/lib/useEntrance'
@@ -73,7 +74,11 @@ export function NeedsYourYes({ items, statuses, isPending, isError, onAnnounce }
       toast(message, 'error')
     }
     onAnnounce?.(message)
-    await Promise.all(['documents', 'overview', 'document'].map(k => queryClient.invalidateQueries({ queryKey: [k] })))
+    await Promise.all([
+      refreshDocuments(queryClient),
+      queryClient.invalidateQueries({ queryKey: ['overview'] }),
+      queryClient.invalidateQueries({ queryKey: ['document'] }),
+    ])
     setChecking(false)
   }
 
@@ -83,7 +88,11 @@ export function NeedsYourYes({ items, statuses, isPending, isError, onAnnounce }
     onAnnounce?.('')
     try {
       await retryDocumentProcessing(item.document_id)
-      await Promise.all([['overview'], ['documents'], ['document', item.document_id]].map(queryKey => queryClient.invalidateQueries({ queryKey })))
+      await Promise.all([
+        refreshDocuments(queryClient),
+        queryClient.invalidateQueries({ queryKey: ['overview'] }),
+        queryClient.invalidateQueries({ queryKey: ['document', item.document_id] }),
+      ])
       onAnnounce?.(`Reading ${item.title} again.`)
     } catch {
       toast('Could not retry processing. Try again.', 'error')

@@ -12,10 +12,10 @@ interface Toast {
 }
 
 interface ToastContextType {
-  toast: (message: string, type?: ToastType, action?: { label: string; onClick: () => void }) => void
+  toast: (message: string, type?: ToastType, action?: Toast['action']) => () => void
 }
 
-const ToastContext = createContext<ToastContextType>({ toast: () => {} })
+const ToastContext = createContext<ToastContextType>({ toast: () => () => {} })
 
 export function useToast() {
   return useContext(ToastContext)
@@ -24,14 +24,15 @@ export function useToast() {
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([])
 
-  const addToast = useCallback((message: string, type: ToastType = 'success', action?: { label: string; onClick: () => void }) => {
-    const id = Math.random().toString(36).slice(2)
-    setToasts(prev => [...prev, { id, message, type, action }])
-  }, [])
-
   const removeToast = useCallback((id: string) => {
     setToasts(prev => prev.filter(t => t.id !== id))
   }, [])
+
+  const addToast = useCallback((message: string, type: ToastType = 'success', action?: Toast['action']) => {
+    const id = Math.random().toString(36).slice(2)
+    setToasts(prev => [...prev, { id, message, type, action }])
+    return () => removeToast(id)
+  }, [removeToast])
 
   return (
     <ToastContext.Provider value={{ toast: addToast }}>
@@ -62,7 +63,7 @@ function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: (id: string)
   return (
     <div className={'pointer-events-auto flex items-center gap-3 bg-background border border-border/60 shadow-lg rounded-xl px-4 py-3 lg:min-w-[280px] max-w-sm' + (still ? '' : ' toast-enter')}>
       {icons[toast.type]}
-      <p className="text-sm flex-1">{toast.message}</p>
+      <p className="text-sm flex-1 wrap-anywhere">{toast.message}</p>
       {toast.action && (
         <button onClick={() => { toast.action!.onClick(); onDismiss(toast.id) }} className="-my-3 min-h-11 shrink-0 rounded-lg px-3 text-xs font-medium text-primary hover:underline">
           {toast.action.label}

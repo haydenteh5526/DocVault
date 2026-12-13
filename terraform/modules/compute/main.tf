@@ -18,10 +18,6 @@ variable "gemini_api_key" {
   sensitive = true
   default   = ""
 }
-variable "groq_api_key" {
-  sensitive = true
-  default   = ""
-}
 variable "mistral_api_key" {
   sensitive = true
   default   = ""
@@ -193,7 +189,6 @@ resource "aws_secretsmanager_secret_version" "app" {
     DATABASE_URL         = local.database_url
     JWT_SECRET           = var.jwt_secret
     GEMINI_API_KEY       = var.gemini_api_key
-    GROQ_API_KEY         = var.groq_api_key
     MISTRAL_API_KEY      = var.mistral_api_key
     RESEND_API_KEY       = var.resend_api_key
     GOOGLE_CLIENT_ID     = var.google_client_id
@@ -292,7 +287,6 @@ locals {
     { name = "DATABASE_URL", valueFrom = "${aws_secretsmanager_secret.app.arn}:DATABASE_URL::" },
     { name = "JWT_SECRET", valueFrom = "${aws_secretsmanager_secret.app.arn}:JWT_SECRET::" },
     { name = "GEMINI_API_KEY", valueFrom = "${aws_secretsmanager_secret.app.arn}:GEMINI_API_KEY::" },
-    { name = "GROQ_API_KEY", valueFrom = "${aws_secretsmanager_secret.app.arn}:GROQ_API_KEY::" },
     { name = "MISTRAL_API_KEY", valueFrom = "${aws_secretsmanager_secret.app.arn}:MISTRAL_API_KEY::" },
     { name = "RESEND_API_KEY", valueFrom = "${aws_secretsmanager_secret.app.arn}:RESEND_API_KEY::" },
     { name = "GOOGLE_CLIENT_ID", valueFrom = "${aws_secretsmanager_secret.app.arn}:GOOGLE_CLIENT_ID::" },

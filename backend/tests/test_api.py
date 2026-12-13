@@ -158,13 +158,25 @@ async def test_oauth_callback_bad_state_redirects_with_error():
 
 
 @pytest.mark.asyncio
-async def test_ai_status_reports_providers():
+async def test_ai_status_reports_providers(monkeypatch):
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "")
+    monkeypatch.setattr(settings, "OLLAMA_URL", "")
     async with AsyncClient(transport=ASGITransport(app=app), base_url=BASE) as c:
-        res = await c.get("/api/v1/ai/status")
-    assert res.status_code == 200
-    body = res.json()
-    for key in ("groq", "gemini", "ollama", "ocr_backend", "mode"):
-        assert key in body
+        fallback = (await c.get("/api/v1/ai/status")).json()
+        monkeypatch.setattr(settings, "OLLAMA_URL", "http://ollama.test")
+        ollama = (await c.get("/api/v1/ai/status")).json()
+        monkeypatch.setattr(settings, "GEMINI_API_KEY", "key")
+        gemini = (await c.get("/api/v1/ai/status")).json()
+
+    for body in (fallback, ollama, gemini):
+        assert "groq" not in body
+        for key in ("gemini", "ollama", "ocr_backend", "assistant_selector", "assistant_model", "mode"):
+            assert key in body
+    assert (fallback["gemini"], fallback["ollama"], fallback["mode"]) == (False, False, "dev-fallback")
+    assert (ollama["gemini"], ollama["ollama"], ollama["mode"]) == (False, True, "ollama")
+    assert (gemini["gemini"], gemini["ollama"], gemini["mode"]) == (True, True, "gemini")
 
 
 @pytest.mark.asyncio

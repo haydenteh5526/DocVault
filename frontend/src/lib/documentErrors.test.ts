@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { describe, it, expect, afterEach, vi } from 'vitest'
-import { bulkDeleteDocuments, getCategories, createCategory, moveToCategory, deleteConversation, shareDocument, detailMessage, forgotPassword, loginUser, renameDocument, resetPassword, verify2FA } from './api'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { bulkDeleteDocuments, deleteDocument, getCategories, createCategory, moveToCategory, deleteConversation, shareDocument, detailMessage, forgotPassword, loginUser, renameDocument, resetPassword, verify2FA } from './api'
 
 function reply(status: number, body: unknown) {
   return vi.fn().mockResolvedValue(
@@ -9,6 +9,70 @@ function reply(status: number, body: unknown) {
 }
 
 afterEach(() => vi.unstubAllGlobals())
+
+describe('account changes during a protected request', () => {
+  const token = (sub: string) => `h.${btoa(JSON.stringify({ sub }))}.s`
+  const signIn = (id: string) => {
+    localStorage.setItem('token', token(id))
+    localStorage.setItem('refresh_token', 'refresh-' + id)
+  }
+  beforeEach(() => {
+    signIn('a1')
+    vi.stubGlobal('window', { location: { href: '/app' } })
+  })
+  afterEach(() => localStorage.clear())
+
+  it.each(['request', 'refresh'])('keeps the replacement session when switched during the %s', async phase => {
+    const fetch = vi.fn()
+      .mockImplementationOnce(async () => {
+        if (phase === 'request') signIn('a2')
+        return Response.json({ detail: 'First response' }, { status: 401 })
+      })
+      .mockImplementationOnce(async () => {
+        signIn('a2')
+        return Response.json({ access_token: token('a1'), refresh_token: 'rotated' })
+      })
+      .mockResolvedValue(new Response(null, { status: 204 }))
+    vi.stubGlobal('fetch', fetch)
+    await expect(deleteDocument('d1')).rejects.toMatchObject({ status: 401, message: 'First response' })
+    expect(fetch).toHaveBeenCalledTimes(phase === 'request' ? 1 : 2)
+    expect(localStorage.getItem('token')).toBe(token('a2'))
+    expect(localStorage.getItem('refresh_token')).toBe('refresh-a2')
+    expect(window.location.href).toBe('/app')
+  })
+
+  it('retries once with the refreshed token for the same account', async () => {
+    const next = token('a1') + '2'
+    const fetch = vi.fn().mockResolvedValueOnce(new Response(null, { status: 401 }))
+      .mockResolvedValueOnce(Response.json({ access_token: next, refresh_token: 'rotated' }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+    vi.stubGlobal('fetch', fetch)
+    await expect(deleteDocument('d1')).resolves.toBeUndefined()
+    expect(fetch).toHaveBeenCalledTimes(3)
+    expect(fetch.mock.calls[2][1].headers.Authorization).toBe('Bearer ' + next)
+    expect(localStorage.getItem('refresh_token')).toBe('rotated')
+  })
+
+  it('clears the session and redirects when its refresh token expires', async () => {
+    const fetch = reply(401, {})
+    vi.stubGlobal('fetch', fetch)
+    await expect(deleteDocument('d1')).rejects.toMatchObject({ status: 401 })
+    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(localStorage.getItem('token')).toBeNull()
+    expect(localStorage.getItem('refresh_token')).toBeNull()
+    expect(window.location.href).toBe('/login')
+  })
+
+  it('does not refresh or redirect for a public login failure', async () => {
+    const fetch = reply(401, { detail: 'Rejected' })
+    vi.stubGlobal('fetch', fetch)
+    await expect(loginUser('a@example.test', 'wrong')).rejects.toThrow('Rejected')
+    expect(fetch).toHaveBeenCalledOnce()
+    expect(fetch.mock.calls[0][1].headers.Authorization).toBeUndefined()
+    expect(localStorage.getItem('token')).toBe(token('a1'))
+    expect(window.location.href).toBe('/app')
+  })
+})
 
 describe('filing', () => {
   it.each([
@@ -33,6 +97,15 @@ describe('renameDocument', () => {
     vi.stubGlobal('fetch', reply(200, { id: 'd1', title: 'October bill' }))
     await expect(renameDocument('d1', 'October bill')).resolves.toMatchObject({ title: 'October bill' })
   })
+})
+
+it.each([404, 500])('deletes without reading a 204 body and rejects HTTP %i', async status => {
+  const ok = new Response(null, { status: 204 })
+  const json = vi.spyOn(ok, 'json')
+  vi.stubGlobal('fetch', reply(status, {}).mockResolvedValueOnce(ok))
+  await expect(deleteDocument('d1')).resolves.toBeUndefined()
+  expect(json).not.toHaveBeenCalled()
+  await expect(deleteDocument('d1')).rejects.toMatchObject({ status, message: 'Failed to delete document' })
 })
 
 it('bulk deletion rejects an HTTP failure and resolves on success', async () => {

@@ -132,39 +132,11 @@ def categorise_document(text: str) -> DocumentMetadata:
     if not text:
         return DocumentMetadata()
 
-    if settings.GROQ_API_KEY:
-        return _categorise_groq(text)
     if settings.GEMINI_API_KEY:
         return _categorise_gemini(text)
     if settings.MISTRAL_API_KEY:
         return _categorise_mistral(text)
     return _fallback_categorise(text)
-
-
-def _categorise_groq(text: str) -> DocumentMetadata:
-    """Use Groq (Llama 3.3 70B) for metadata extraction."""
-    from openai import OpenAI
-
-    from app.services.retry import with_retry
-
-    try:
-        client = OpenAI(api_key=settings.GROQ_API_KEY, base_url="https://api.groq.com/openai/v1")
-
-        def _call():
-            return client.chat.completions.create(
-                model="llama-3.3-70b-versatile",
-                messages=[
-                    {"role": "system", "content": EXTRACTION_PROMPT},
-                    {"role": "user", "content": text[:EXTRACTION_TEXT_LIMIT]},
-                ],
-                temperature=0,
-                response_format={"type": "json_object"},
-            )
-
-        response = with_retry(_call, label="groq.categorise", attempts=2)
-        return _from_model_json(json.loads(response.choices[0].message.content), text)
-    except Exception:
-        return _fallback_categorise(text)
 
 
 def _categorise_gemini(text: str) -> DocumentMetadata:

@@ -1,15 +1,16 @@
 """The answer writers: one prompt, temperature 0, and a local model chosen by ANSWER_MODEL (issue 33, Task 2)."""
 import json
 import logging
+from contextlib import contextmanager
 from types import SimpleNamespace
 
 import httpx
-import openai
 import pytest
 from google import genai
 
+from app import config
 from app.config import settings
-from app.services import rag_service, retry
+from app.services import observability, rag_service, retry
 
 # Today's Groq and Gemini text, frozen here so the shared constant is checked word for word.
 EXPECTED_SYSTEM_PROMPT = (
@@ -33,7 +34,6 @@ def _ollama_reply(content="Local answer", prompt_eval_count=900):
 def configured(monkeypatch):
     monkeypatch.setattr(settings, "ANSWER_MODEL", "test-model")
     monkeypatch.setattr(settings, "OLLAMA_URL", "http://ollama.test")
-    monkeypatch.setattr(settings, "GROQ_API_KEY", "")
     monkeypatch.setattr(settings, "GEMINI_API_KEY", "")
 
 
@@ -64,45 +64,33 @@ def test_the_writer_declines_with_asks_not_found_reply():
 
 
 def test_all_writers_share_the_system_prompt(configured, ollama, monkeypatch):
-    groq_calls, gemini_calls = [], []
-    groq_client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=lambda **kw: (
-        groq_calls.append(kw) or SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content="g"))])
-    ))))
+    gemini_calls = []
     gemini_client = SimpleNamespace(models=SimpleNamespace(generate_content=lambda **kw: (
         gemini_calls.append(kw) or SimpleNamespace(text="m")
     )))
-    monkeypatch.setattr(openai, "OpenAI", lambda **kwargs: groq_client)
     monkeypatch.setattr(genai, "Client", lambda **kwargs: gemini_client)
     monkeypatch.setattr(retry, "with_retry", lambda fn, **kwargs: fn())
 
     rag_service._generate_answer_ollama("Q", "Context")
-    rag_service._generate_answer_groq("Q", "Context")
     rag_service._generate_answer_gemini("Q", "Context")
 
     assert ollama.bodies[0]["messages"][0] == {"role": "system", "content": rag_service.ANSWER_SYSTEM_PROMPT}
-    assert groq_calls[0]["messages"][0] == {"role": "system", "content": rag_service.ANSWER_SYSTEM_PROMPT}
     assert gemini_calls[0]["config"]["system_instruction"] == rag_service.ANSWER_SYSTEM_PROMPT
 
 
 def test_answer_temperature_is_zero_for_every_writer(configured, ollama, monkeypatch):
-    groq_calls, gemini_calls = [], []
-    groq_client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=lambda **kw: (
-        groq_calls.append(kw) or SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content="g"))])
-    ))))
+    gemini_calls = []
     gemini_client = SimpleNamespace(models=SimpleNamespace(generate_content=lambda **kw: (
         gemini_calls.append(kw) or SimpleNamespace(text="m")
     )))
-    monkeypatch.setattr(openai, "OpenAI", lambda **kwargs: groq_client)
     monkeypatch.setattr(genai, "Client", lambda **kwargs: gemini_client)
     monkeypatch.setattr(retry, "with_retry", lambda fn, **kwargs: fn())
 
     rag_service._generate_answer_ollama("Q", "Context")
-    rag_service._generate_answer_groq("Q", "Context")
     rag_service._generate_answer_gemini("Q", "Context")
 
     assert rag_service.ANSWER_TEMPERATURE == 0.0
     assert ollama.bodies[0]["options"]["temperature"] == 0
-    assert groq_calls[0]["temperature"] == 0.0
     assert gemini_calls[0]["config"]["temperature"] == 0.0
 
 
@@ -157,20 +145,17 @@ def test_a_complete_ollama_answer_is_valid(configured, ollama):
 
 
 @pytest.mark.parametrize(
-    ("answer_model", "groq_key", "gemini_key", "expected"),
+    ("answer_model", "gemini_key", "expected"),
     [
-        ("local", "groq", "gemini", "ollama"),
-        ("", "groq", "gemini", "groq"),
-        ("", "", "gemini", "gemini"),
-        ("", "", "", None),
+        ("local", "gemini", "ollama"),
+        ("", "gemini", "gemini"),
+        ("", "", None),
     ],
 )
-def test_writer_precedence(monkeypatch, answer_model, groq_key, gemini_key, expected):
+def test_writer_precedence(monkeypatch, answer_model, gemini_key, expected):
     monkeypatch.setattr(settings, "ANSWER_MODEL", answer_model)
-    monkeypatch.setattr(settings, "GROQ_API_KEY", groq_key)
     monkeypatch.setattr(settings, "GEMINI_API_KEY", gemini_key)
     monkeypatch.setattr(rag_service, "_generate_answer_ollama", lambda *args: ("from ollama", 10))
-    monkeypatch.setattr(rag_service, "_generate_answer_groq", lambda *args: "from groq")
     monkeypatch.setattr(rag_service, "_generate_answer_gemini", lambda *args: "from gemini")
 
     result = rag_service.generate_answer("Q", "Context")
@@ -222,12 +207,25 @@ def test_ollama_without_a_url_fails_cleanly(monkeypatch):
 
 
 def test_a_forced_hosted_writer_is_traced_and_timed(monkeypatch):
-    monkeypatch.setattr(rag_service, "_generate_answer_groq", lambda *args: "forced groq")
+    traced = []
 
-    result = rag_service.generate_answer("Q", "Context", writer="groq")
+    @contextmanager
+    def trace_generation(**kwargs):
+        traced.append(kwargs)
+        yield lambda output: traced.append(output)
 
-    assert (result.text, result.writer, result.model) == ("forced groq", "groq", "llama-3.3-70b-versatile")
+    monkeypatch.setattr(settings, "GEMINI_MODEL", settings.__class__.model_fields["GEMINI_MODEL"].default)
+    monkeypatch.setattr(observability, "trace_generation", trace_generation)
+    monkeypatch.setattr(rag_service, "_generate_answer_gemini", lambda *args: "forced gemini")
+
+    result = rag_service.generate_answer("Q", "Context", writer="gemini")
+
+    assert (result.text, result.writer, result.model) == ("forced gemini", "gemini", "gemini-3.5-flash-lite")
     assert result.invalid_reason is None and result.prompt_tokens is None
+    assert traced[0]["model"] == "gemini-3.5-flash-lite" and traced[1] == "forced gemini"
+    assert not hasattr(rag_service, "_generate_answer_groq")
+    with pytest.raises(KeyError):
+        rag_service.generate_answer("Q", "Context", writer="groq")
 
 
 async def test_build_context_labels_passages_and_appends_warranty_rows():
@@ -265,10 +263,9 @@ def test_gemini_model_comes_from_settings(monkeypatch):
     monkeypatch.setattr(retry, "with_retry", lambda fn, **kwargs: fn())
     monkeypatch.setattr(settings, "GEMINI_MODEL", "test-gemini-model")
     monkeypatch.setattr(settings, "ANSWER_MODEL", "")
-    monkeypatch.setattr(settings, "GROQ_API_KEY", "")
     monkeypatch.setattr(settings, "GEMINI_API_KEY", "key")
 
-    assert settings.__class__.model_fields["GEMINI_MODEL"].default == "gemini-2.5-flash"
+    assert settings.__class__.model_fields["GEMINI_MODEL"].default == "gemini-3.5-flash-lite"
     rag_service._generate_answer_gemini("Q", "Context")
     result = rag_service.generate_answer("Q", "Context")
 
@@ -308,6 +305,7 @@ def test_gemini_calls_disable_thinking(monkeypatch):
     )))
     monkeypatch.setattr(genai, "Client", lambda **kwargs: client)
     monkeypatch.setattr(retry, "with_retry", lambda fn, **kwargs: fn())
+    monkeypatch.setattr(settings, "GEMINI_MODEL", "gemini-2.5-flash")
 
     rag_service._generate_answer_gemini("Q", "Context")
 
@@ -320,6 +318,8 @@ def test_gemini_calls_disable_thinking(monkeypatch):
     monkeypatch.setattr(settings, "GEMINI_API_KEY", "key")
     categorisation_service._categorise_gemini("setup")
 
+    assert answer_calls[0]["model"] == "gemini-2.5-flash"
+    assert categorise_calls[0]["model"] == "gemini-2.5-flash"
     assert answer_calls[0]["config"]["thinking_config"] == {"thinking_budget": 0}
     assert answer_calls[0]["config"]["max_output_tokens"] == rag_service.ANSWER_MAX_TOKENS
     assert categorise_calls[0]["config"]["thinking_config"] == {"thinking_budget": 0}
@@ -370,3 +370,60 @@ def test_thinking_is_only_turned_off_for_gemini_25_models(monkeypatch):
         assert ("thinking_config" in categorise_calls[0]["config"]) is expected, model
         assert answer_calls[0]["config"]["temperature"] == 0.0  # temperature 0 stays for every model
         assert answer_calls[0]["config"]["max_output_tokens"] == rag_service.ANSWER_MAX_TOKENS
+
+
+def test_settings_ignores_legacy_groq_key_in_env_file(tmp_path, monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("GEMINI_MODEL", raising=False)
+    env_file = tmp_path / ".env"
+    env_file.write_text("GROQ_API_KEY=legacy-key\nGEMINI_API_KEY=gemini-key\n", encoding="utf-8")
+
+    assert config.Settings.model_config.get("extra") == "ignore"
+    loaded = config.Settings(_env_file=env_file)
+
+    assert not hasattr(config, "GROQ_MODEL")
+    assert not hasattr(loaded, "GROQ_API_KEY")
+    assert loaded.GEMINI_API_KEY == "gemini-key"
+    assert loaded.GEMINI_MODEL == "gemini-3.5-flash-lite"
+
+
+def test_default_gemini_model_omits_thinking_config(monkeypatch):
+    calls = []
+    client = SimpleNamespace(models=SimpleNamespace(generate_content=lambda **kw: (
+        calls.append(kw) or SimpleNamespace(text="Gemini answer")
+    )))
+    monkeypatch.setattr(genai, "Client", lambda **kwargs: client)
+    monkeypatch.setattr(retry, "with_retry", lambda fn, **kwargs: fn())
+    monkeypatch.setattr(settings, "GEMINI_MODEL", settings.__class__.model_fields["GEMINI_MODEL"].default)
+    monkeypatch.setattr(settings, "ANSWER_MODEL", "")
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "key")
+
+    result = rag_service.generate_answer("Q", "Context")
+
+    assert calls[0]["model"] == "gemini-3.5-flash-lite"
+    assert "thinking_config" not in calls[0]["config"]
+    assert (result.writer, result.model, result.text) == ("gemini", "gemini-3.5-flash-lite", "Gemini answer")
+
+
+@pytest.mark.parametrize(
+    ("answer_model", "gemini_key", "expected_writer", "expected_model"),
+    [
+        ("local", "gemini", "ollama", "local"),
+        ("", "gemini", "gemini", "gemini-2.5-flash"),
+        ("", "", None, None),
+    ],
+)
+def test_setting_gemini_model_does_not_change_writer_precedence(
+    monkeypatch, answer_model, gemini_key, expected_writer, expected_model
+):
+    monkeypatch.setattr(settings, "GEMINI_MODEL", "gemini-2.5-flash")
+    monkeypatch.setattr(settings, "ANSWER_MODEL", answer_model)
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", gemini_key)
+    monkeypatch.setattr(rag_service, "_generate_answer_ollama", lambda *args: ("from ollama", 10))
+    monkeypatch.setattr(rag_service, "_generate_answer_gemini", lambda *args: "from gemini")
+
+    result = rag_service.generate_answer("Q", "Context")
+
+    assert (result.writer, result.model) == (expected_writer, expected_model)
+    if expected_writer is None:
+        assert result.text.startswith(rag_service.NO_KEY_HEADER)

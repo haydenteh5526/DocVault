@@ -103,6 +103,24 @@ On re-check of `6b7bf76`, design approved and code review found that deleting a 
 
 On the disposable stack, the bulk refresh returned the pending document with a newer title. It stayed hidden. Without Undo, both documents returned 404 after five seconds. With Undo, the first appeared once with the new title and only the second returned 404. TypeScript, lint, 832 frontend tests, the production build and 94 browser tests passed. Three optional recorders were off.
 
+## Hosted answers and single-document deletion, issues #5 and #48, 12 December 2026
+
+On `feature/hosted-models-and-delete-errors`, `e971aa8`, `9841ec0` and `aafeab8` removed Groq and set the Gemini default for answers and document categorisation to `gemini-3.5-flash-lite`. Stub tests checked the default, explicit overrides and the local writer's precedence. No live model ran.
+
+At `9b1370f`, Undo ends when the five-second timer sends DELETE. On the keyless `delerr` stack, Undo sent no request. A second request removed the document first in the 404 case. The list reported the failure and kept the row out. With storage offline, DELETE returned 500. The list restored one row, the detail page stayed open and the original file was readable when storage returned. A successful detail delete returned 204 and took the owner back to Documents. Tests also covered account changes, a network failure and a new upload arriving after a bulk delete while the owner was away.
+
+Ruff passed and 1,049 backend tests passed at 82.09% coverage on a separate test database. TypeScript, lint, 847 frontend tests and the build passed. All 14 desktop and phone journeys passed after restarting the web container to clear stale modules. Playwright passed 93 scenarios and skipped three optional recorders. The remaining password reset scenario hit the sign-in limit (429). Both tests in that file passed when run alone a minute later, bringing the total to 94 distinct passes. The 20 [planned](plans/2026-12-12-provider-and-delete-fixes.md) screenshots, API checks and failed runs are in `evaluation/visual-proof/feature-hosted-models-and-delete-errors/`.
+
+### First review fixes, 13 December 2026
+
+The owner approved all six fixes from the first review. At `6c090aa`, leaving Documents lets a list request finish. A write cancels any older list request before refreshing the list. On `delerr`, Playwright held the first list response until an upload succeeded. The upload appeared once. In a second check, a refresh arrived after the owner deleted a document from its detail page. The row stayed out of the list.
+
+Both pages now say "This document has already been deleted." on 404. The detail page stays open and the list refreshes the same queries as on success. A 401 can trigger a retry only for the original account. Seven tests failed before the fixes. Three more failed with the account check removed from the detail page, covering a switch during confirmation and both outcomes of a pending delete. The retrieval record's closing note now names the current Gemini default.
+
+TypeScript, lint, the build, 858 tests across 76 frontend files and all 14 journeys passed. Playwright passed 94 tests and skipped three optional recorders. The two password reset tests ran separately to stay within the sign-in limit. The backend was unchanged, so its earlier results stand. The local proof table lists 26 screenshots and the Documents journey folder, including four new 404 captures and four views of the delayed requests.
+
+In round 2, `f50981f` fixed a detail 404 that refreshed none of the five queries. On `delerr`, the page stayed open and returning to Documents immediately fetched a list without the deleted row. TypeScript, lint, the build, 859 frontend tests and 19 selected Documents and detail browser tests passed.
+
 ## Bill workflow run, epic #4, 12 December 2026
 
 One synthetic bill went from upload to a single approved reminder on `main` at `c881742`, on desktop and phone, with stories #1, #2, #3 and #5 together. Approvals from another account, with changed details, of a cancelled proposal and of a stale one were refused. Two first approvals sent together saved one reminder. A bill with no due date could not be confirmed. No language model ran. "When do I have to pay …?" falls back to search instead of showing the bill's facts. The [run record](../evaluation/results/2026-12-12/bill-workflow/RUN.md) lists three failed attempts and two passing ones. Epic #4 stays open until #5 closes.

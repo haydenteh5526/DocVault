@@ -7,7 +7,7 @@ evaluation/retrieval/README.md; nothing here is tuned after results are seen.
     python scripts/eval_retrieval.py ingest   --profile clean|poor --output DIR
     python scripts/eval_retrieval.py retrieve --profile clean|poor --output DIR
     python scripts/eval_retrieval.py calibrate --output DIR
-    python scripts/eval_retrieval.py answers  --writer ollama|groq|gemini --floor F --output DIR
+    python scripts/eval_retrieval.py answers  --writer ollama|gemini --floor F --output DIR
     python scripts/eval_retrieval.py finalise --output DIR
     python scripts/eval_retrieval.py summarise --output DIR
 
@@ -1055,7 +1055,7 @@ def main(argv: list[str] | None = None) -> int:
             command.add_argument("--build", type=Path, default=RETRIEVAL_DIR / "build")
             command.add_argument("--manifest", type=Path, default=RETRIEVAL_DIR / "manifest.json")
         if name == "answers":
-            command.add_argument("--writer", choices=("ollama", "groq", "gemini"), required=True)
+            command.add_argument("--writer", choices=("ollama", "gemini"), required=True)
             command.add_argument("--floor", type=float, required=True)
             command.add_argument(
                 "--resume", action="store_true",

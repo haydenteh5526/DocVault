@@ -3,7 +3,9 @@ import { needYourYes } from '@/lib/attention'
 import { useTransitionNavigate } from '@/lib/useTransitionNavigate'
 import { lazy, Suspense, useEffect, useState, useMemo, useRef } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { replaceEqualDeep, useQuery, useQueryClient } from '@tanstack/react-query'
+import { accountIdFromToken, useAuth } from '@/lib/auth'
+import { refreshDocuments } from '@/lib/refreshDocuments'
 import { Trash2, FolderOpen, FolderPlus, Upload, Pencil, Star, Search } from 'lucide-react'
 import { DocumentStatus, statusLabel } from '@/components/DocumentStatus'
 import { DocumentRowMenu } from '@/components/DocumentRowMenu'
@@ -12,7 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { retryDocumentProcessing, getDocuments, searchDocuments, deleteDocument, bulkDeleteDocuments, getCategories, createCategory, renameCategory, deleteCategory, moveToCategory, toggleFavourite, renameDocument, KINDS, type Document } from '@/lib/api'
+import { ApiError, retryDocumentProcessing, getDocuments, searchDocuments, deleteDocument, bulkDeleteDocuments, getCategories, createCategory, renameCategory, deleteCategory, moveToCategory, toggleFavourite, renameDocument, KINDS, type Document } from '@/lib/api'
 import { kindOf } from '@/lib/kinds'
 import { useConfirm } from '@/components/ConfirmDialog'
 import { useToast } from '@/components/Toast'
@@ -28,6 +30,9 @@ type FileFilter = 'all' | 'pdf' | 'image'
 
 /** Older labels filter under their kind, so the list matches the Vault index's counts; unclassified labels stay as written. */
 const typeFacetOf = (doc: Document) => kindOf(doc.document_type) ?? doc.document_type
+
+// Keep the same Undo map across navigation, only for the lifetime of this account's list.
+const deletesByList = new WeakMap<object, Map<string, Document | null>>()
 
 export default function Dashboard() {
   const [selected, setSelected] = useState<Set<string>>(new Set())
@@ -61,21 +66,24 @@ export default function Dashboard() {
   const [confirm, confirmDialog] = useConfirm()
   const [deleting, setDeleting] = useState(false)
   const queryClient = useQueryClient()
-  // Keep the latest copy for Undo. A null entry blocks late responses after deletion succeeds.
+  const { accountId } = useAuth()
+  const listQuery = () => queryClient.getQueryCache().find({ queryKey: ['documents'] })
+  // Keep the latest copy for Undo. Null blocks late responses after success or a 404.
   const pendingDeletes = useRef(new Map<string, Document | null>())
 
   const docsQuery = useQuery({
     queryKey: ['documents'],
-    queryFn: async ({ signal }) => {
-      const { documents } = await getDocuments()
-      // Check after the request, since a poll can start before the row is removed.
-      const pending = pendingDeletes.current
-      if (signal.aborted || !pending.size) return documents
-      return documents.filter(doc => {
+    queryFn: async () => (await getDocuments()).documents,
+    // Only accepted writes reach this point. A cancelled poll cannot overwrite the copy for Undo.
+    structuralSharing: (previous, next) => {
+      const list = listQuery()
+      const pending = list && deletesByList.get(list)
+      if (!pending?.size) return replaceEqualDeep(previous, next)
+      return replaceEqualDeep(previous, (next as Document[]).filter(doc => {
         if (!pending.has(doc.id)) return true
         if (pending.get(doc.id)) pending.set(doc.id, doc)
         return false
-      })
+      }))
     },
     // Poll every 3s while any document is still processing, otherwise stop.
     refetchInterval: (query) =>
@@ -163,30 +171,52 @@ export default function Dashboard() {
 
   async function handleDelete(id: string) {
     const doc = allDocs.find(d => d.id === id)
-    if (!doc) return
-    const pending = pendingDeletes.current
+    const list = listQuery()
+    if (!doc || !list || !accountId) return
+    const current = () => listQuery() === list && accountIdFromToken(localStorage.getItem('token')) === accountId
+    const pending = deletesByList.get(list) ?? pendingDeletes.current
+    if (pending.has(id) || !current()) return
+    deletesByList.set(list, pending)
     pending.set(id, doc)
     setDocs(docs => docs.filter(d => d.id !== id))
     setSelected(prev => { const n = new Set(prev); n.delete(id); return n })
+    const restore = () => {
+      const latest = pending.get(id)
+      if (!latest) return
+      pending.delete(id)
+      setDocs(docs => docs.some(d => d.id === id) ? docs : [...docs, latest])
+    }
+    let started = false
     const timer = setTimeout(async () => {
+      started = true
+      dismiss()
+      if (!current()) return
       try {
         await deleteDocument(id)
       } catch (error) {
-        pending.delete(id)
-        throw error
+        if (!current()) return
+        if (!(error instanceof ApiError && error.status === 404)) {
+          restore()
+          toast('Failed to delete document', 'error')
+          void refreshDocuments(queryClient)
+          return
+        }
+        toast('This document has already been deleted.', 'error')
       }
+      if (!current()) return
       pending.set(id, null)
+      void refreshDocuments(queryClient)
+      void queryClient.invalidateQueries({ queryKey: ['document', id] })
+      void queryClient.invalidateQueries({ queryKey: ['document-search'] })
       void refreshWarranties()
       void refreshOverview()
     }, 5000)
-    toast(`"${doc.title || 'Document'}" deleted`, 'info', {
+    const dismiss = toast(`Deleting "${doc.title || 'Document'}"`, 'info', {
       label: 'Undo',
       onClick: () => {
+        if (started || !current()) return
         clearTimeout(timer)
-        const latest = pending.get(id)
-        if (latest === null) return
-        pending.delete(id)
-        setDocs(docs => docs.some(d => d.id === id) ? docs : [...docs, latest ?? doc])
+        restore()
         void refreshOverview()
       },
     })

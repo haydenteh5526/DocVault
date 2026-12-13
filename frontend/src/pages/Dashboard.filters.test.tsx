@@ -24,7 +24,9 @@ vi.mock('@/lib/api', async importOriginal => {
     toggleFavourite: vi.fn(async () => ({ is_favourite: true })),
   }
 })
-vi.mock('@/lib/auth', () => ({ useAuth: () => ({ accountId: 'a1' }) }))
+vi.mock('@/lib/auth', async importOriginal => ({
+  ...await importOriginal<typeof import('@/lib/auth')>(), useAuth: () => ({ accountId: 'a1' }),
+}))
 
 const review = {
   amount_due: { value: '123.47', sources: [] },
@@ -265,6 +267,7 @@ describe('the row menu', () => {
   })
 
   it('removes the row on Delete and offers Undo, as it did before', async () => {
+    localStorage.setItem('token', `h.${btoa(JSON.stringify({ sub: 'a1' }))}.s`)
     const user = userEvent.setup()
     renderDashboard()
     await screen.findByRole('link', { name: 'Kettle receipt' })

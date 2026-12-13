@@ -7,9 +7,8 @@
 # Ports bind to 127.0.0.1 only. db, redis and ollama publish nothing.
 
 x-keyless: &keyless
-  # Outside services, all blank: Gemini, Groq, Mistral, Resend, Langfuse, Google and Cognito sign-in, AWS (Textract).
+  # Outside services, all blank: Gemini, Mistral, Resend, Langfuse, Google and Cognito sign-in, AWS (Textract).
   GEMINI_API_KEY: ""
-  GROQ_API_KEY: ""
   MISTRAL_API_KEY: ""
   RESEND_API_KEY: ""
   LANGFUSE_PUBLIC_KEY: ""
