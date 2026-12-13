@@ -119,6 +119,8 @@ Both pages now say "This document has already been deleted." on 404. The detail 
 
 TypeScript, lint, the build, 858 tests across 76 frontend files and all 14 journeys passed. Playwright passed 94 tests and skipped three optional recorders. The two password reset tests ran separately to stay within the sign-in limit. The backend was unchanged, so its earlier results stand. The local proof table lists 26 screenshots and the Documents journey folder, including four new 404 captures and four views of the delayed requests.
 
+In round 2, `f50981f` fixed a detail 404 that refreshed none of the five queries. On `delerr`, the page stayed open and returning to Documents immediately fetched a list without the deleted row. TypeScript, lint, the build, 859 frontend tests and 19 selected Documents and detail browser tests passed.
+
 ## Bill workflow run, epic #4, 12 December 2026
 
 One synthetic bill went from upload to a single approved reminder on `main` at `c881742`, on desktop and phone, with stories #1, #2, #3 and #5 together. Approvals from another account, with changed details, of a cancelled proposal and of a stale one were refused. Two first approvals sent together saved one reminder. A bill with no due date could not be confirmed. No language model ran. "When do I have to pay …?" falls back to search instead of showing the bill's facts. The [run record](../evaluation/results/2026-12-12/bill-workflow/RUN.md) lists three failed attempts and two passing ones. Epic #4 stays open until #5 closes.

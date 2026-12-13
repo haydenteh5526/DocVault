@@ -60,6 +60,7 @@ Its final code check left two Low findings for this PR, steps 5 and 6 below.
    Throw `await apiErrorFrom(res, 'Failed to delete document')` on non-2xx. Never parse a successful 204.
 3. In `DocumentDetail.tsx` use the existing confirmation and catch. On failure stay in place and show the error
    from step 5. Only success shows "Document deleted" and navigates to the origin.
+   The owner approved one round 2 fix. On a detail 404, refresh the same queries as on success for the current account and mark the open document stale without refetching it.
 4. In `Dashboard.tsx` keep `handleDelete(id: string)` and the five-second delay. Show `Deleting "{title}"`
    with "Undo". `toast(...)` in `frontend/src/components/Toast.tsx` returns a dismiss function. Call it when the request
    starts and ignore later clicks on Undo. Undo before that cancels the request and restores the row once.
