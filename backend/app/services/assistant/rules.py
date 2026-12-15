@@ -44,7 +44,10 @@ _RULES = (
     ),
     (re.compile(r"\b(e-?mail|send|forward|whatsapp)\b|\btext (it|this|that)\b"), "decline", "external_sending"),
     (
-        re.compile(r"^(?:(?:and|so|ok|okay|but)\W+)*(?:when|by when|by what date|what date)\b[^.?!]*\bpay\b"),
+        re.compile(
+            r"^(?:(?:and|so|ok|okay|but)\W+)*(?:when|by when|what date)\s+"
+            r"(?:do|does|should|must|have|need|can)\s+(?:i|we)\b[^.?!]*\bpay\b"
+        ),
         "get_bill_facts",
         None,
     ),
