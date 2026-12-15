@@ -1,0 +1,171 @@
+[
+ {
+  "at": "2026-12-15T17:09:32.630+00:00",
+  "scenario": "restart check",
+  "event": "start",
+  "worker": {
+   "status": "running",
+   "exit_code": 0,
+   "restarts": 0,
+   "health": "healthy",
+   "policy": "unless-stopped"
+  },
+  "ready": {
+   "http": 200,
+   "status": "ready",
+   "checks": {
+    "database": "ok",
+    "storage": "ok",
+    "ai": "embeddings:none",
+    "cache": "ok",
+    "worker": "ok"
+   }
+  }
+ },
+ {
+  "at": "2026-12-15T17:09:35.613+00:00",
+  "scenario": "restart check",
+  "event": "redis stopped"
+ },
+ {
+  "at": "2026-12-15T17:09:35.737+00:00",
+  "scenario": "restart check",
+  "event": "worker",
+  "status": "running",
+  "exit_code": 0,
+  "restarts": 0,
+  "health": "healthy",
+  "policy": "unless-stopped"
+ },
+ {
+  "at": "2026-12-15T17:09:41.205+00:00",
+  "scenario": "restart check",
+  "event": "worker",
+  "status": "running",
+  "exit_code": 0,
+  "restarts": 1,
+  "health": "starting",
+  "policy": "unless-stopped"
+ },
+ {
+  "at": "2026-12-15T17:09:56.641+00:00",
+  "scenario": "restart check",
+  "event": "worker",
+  "status": "running",
+  "exit_code": 0,
+  "restarts": 2,
+  "health": "starting",
+  "policy": "unless-stopped"
+ },
+ {
+  "at": "2026-12-15T17:10:11.886+00:00",
+  "scenario": "restart check",
+  "event": "worker",
+  "status": "running",
+  "exit_code": 0,
+  "restarts": 3,
+  "health": "starting",
+  "policy": "unless-stopped"
+ },
+ {
+  "at": "2026-12-15T17:10:27.202+00:00",
+  "scenario": "restart check",
+  "event": "worker",
+  "status": "running",
+  "exit_code": 0,
+  "restarts": 4,
+  "health": "starting",
+  "policy": "unless-stopped"
+ },
+ {
+  "at": "2026-12-15T17:10:40.238+00:00",
+  "scenario": "restart check",
+  "event": "health",
+  "ready": {
+   "http": 200,
+   "status": "ready",
+   "checks": {
+    "database": "ok",
+    "storage": "ok",
+    "ai": "embeddings:none",
+    "cache": "unavailable: ConnectionError",
+    "worker": "unavailable: ConnectionError"
+   }
+  }
+ },
+ {
+  "at": "2026-12-15T17:10:40.840+00:00",
+  "scenario": "restart check",
+  "event": "redis started"
+ },
+ {
+  "at": "2026-12-15T17:10:43.860+00:00",
+  "scenario": "restart check",
+  "event": "health",
+  "ready": {
+   "http": 200,
+   "status": "ready",
+   "checks": {
+    "database": "ok",
+    "storage": "ok",
+    "ai": "embeddings:none",
+    "cache": "ok",
+    "worker": "ok"
+   }
+  },
+  "worker": {
+   "status": "running",
+   "exit_code": 0,
+   "restarts": 5,
+   "health": "starting",
+   "policy": "unless-stopped"
+  },
+  "seconds": 3.0
+ },
+ {
+  "at": "2026-12-15T17:10:44.043+00:00",
+  "scenario": "restart check",
+  "event": "upload",
+  "file": "restart-bill.png",
+  "http": 201,
+  "status": "pending",
+  "document": "0750ae2a-5504-4fc9-86a7-b721d5c10cca",
+  "seconds": 0.1
+ },
+ {
+  "at": "2026-12-15T17:10:44.561+00:00",
+  "scenario": "restart check",
+  "event": "status",
+  "status": "pending",
+  "read_began": "2026-12-15 17:10:44.031568"
+ },
+ {
+  "at": "2026-12-15T17:10:45.995+00:00",
+  "scenario": "restart check",
+  "event": "status",
+  "status": "complete",
+  "read_began": "2026-12-15 17:10:44.518857"
+ },
+ {
+  "at": "2026-12-15T17:10:47.629+00:00",
+  "scenario": "restart check",
+  "event": "rows",
+  "document": "0750ae2a-5504-4fc9-86a7-b721d5c10cca",
+  "documents": 1,
+  "chunks": 2,
+  "duplicate_chunks": 0,
+  "zero_vectors": 2
+ },
+ {
+  "at": "2026-12-15T17:10:49.058+00:00",
+  "scenario": "restart check",
+  "event": "end",
+  "worker": {
+   "status": "running",
+   "exit_code": 0,
+   "restarts": 5,
+   "health": "healthy",
+   "policy": "unless-stopped"
+  }
+ }
+]

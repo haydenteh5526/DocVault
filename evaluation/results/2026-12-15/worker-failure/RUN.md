@@ -119,6 +119,28 @@ Bill 2 has 0 chunks, so no empty vector was stored. A failed read saves no text,
 
 A separate check on the test database, outside this protocol, called `process_document` twice at once for a document that already had saved text. It left two copies of the same chunk. F2 did not show this because a first read changes the saved text, which locks the row until the other read finishes. Duplicates need a document that was read before, failed on a later read, and has two jobs queued.
 
+## Follow-up checks, same day
+
+The owner approved fixes for two of these findings. Both were checked after the run, which was not repeated.
+
+**Worker restart (`fe65290`).** Compose now has `restart: unless-stopped` on the worker. On a new `dvfailure` stack with the phase A settings and blank keys, Redis was stopped for 65 s and started again. Events are in [restart-check.json](restart-check.json).
+
+| Time (UTC) | Event |
+| --- | --- |
+| 17:09:35.613 | Redis stopped |
+| 17:09:37.760 | The worker lost its connection and exited |
+| 17:09:41 to 17:10:27 | Docker restarted it four times, about 15 s apart. Each time it could not reach Redis and exited again |
+| 17:10:40.238 | `/health/ready`: 200, cache and worker both "unavailable: ConnectionError" |
+| 17:10:40.840 | Redis started |
+| 17:10:43.481 | Worker log: `Starting worker for 3 functions`, after its fifth restart |
+| 17:10:43.860 | `/health/ready`: cache and worker "ok" |
+| 17:10:45.995 | A bill uploaded at 17:10:44.043 is "complete", with 2 chunks and no duplicates |
+| 17:10:49.058 | The container healthcheck reports "healthy" |
+
+Nobody started the worker by hand. The stack and its volumes were removed afterwards.
+
+**Duplicate chunks (`862d2c0`).** A read now locks the document before it replaces the chunks. `test_two_reads_of_a_previously_read_document_leave_one_set_of_chunks` found two chunks instead of one before the change and again with the lock removed, and passes with it.
+
 ## Attempts and deviations
 
 - No scenario was repeated and no attempt failed.
