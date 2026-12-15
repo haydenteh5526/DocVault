@@ -1,0 +1,208 @@
+// Run from the repository root: node --test .githooks/pre-commit.test.mjs
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { batches, scannable } from './pre-commit.mjs';
+
+const HOOKS = path.dirname(fileURLToPath(import.meta.url));
+const FAST_VERIFY = path.join(HOOKS, '..', '.claude', 'hooks', 'fast-verify.mjs');
+
+// Without this, running the tests from inside a hook would point git at the real repository.
+const ENV = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(GIT_|CLAUDE_PROJECT_DIR$|FAST_VERIFY_)/.test(key)));
+
+// Stands in for check_staged.py: same arguments, output shape and exit codes.
+const INSPECTOR = `import sys
+from pathlib import Path
+paths = [Path(p) for p in sys.argv[1:] if p != "--"]
+if any("USAGE" in p.read_text(encoding="utf-8") for p in paths):
+    print("not a file: x", file=sys.stderr)
+    sys.exit(2)
+bad = [p for p in paths if "PLANTED" in p.read_text(encoding="utf-8")]
+for p in bad:
+    print(f"  {p}\\n    - layer-a [zero-width] planted x1", file=sys.stderr)
+sys.exit(1 if bad else 0)
+`;
+
+/** A throwaway repository with the hook on. `fastCheck` replaces fast-verify.mjs; null keeps the real one. */
+function repo(t, { inspector = INSPECTOR, fastCheck = 'process.exit(0)' } = {}) {
+  const base = mkdtempSync(path.join(tmpdir(), 'precommit-test-'));
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  const root = path.join(base, 'repo');
+  mkdirSync(root);
+  const git = (...args) => spawnSync('git', args, { cwd: root, env: ENV, encoding: 'utf8' });
+  const write = (file, text) => {
+    mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+    writeFileSync(path.join(root, file), text);
+  };
+  git('init', '-q');
+  for (const [key, value] of [['user.name', 'Test'], ['user.email', 'test@example.com'], ['commit.gpgsign', 'false'], ['core.hooksPath', '.githooks']]) git('config', key, value);
+  for (const name of ['pre-commit', 'pre-commit.mjs']) cpSync(path.join(HOOKS, name), path.join(root, '.githooks', name));
+  chmodSync(path.join(root, '.githooks', 'pre-commit'), 0o755);
+  mkdirSync(path.join(root, '.claude', 'hooks'), { recursive: true });
+  if (fastCheck === null) cpSync(FAST_VERIFY, path.join(root, '.claude', 'hooks', 'fast-verify.mjs'));
+  else write('.claude/hooks/fast-verify.mjs', fastCheck);
+  if (inspector) {
+    writeFileSync(path.join(base, 'check.py'), inspector);
+    git('config', 'docvault.watermarkCheck', path.join(base, 'check.py'));
+  }
+  const commit = (...args) => {
+    const result = git('commit', '-m', 'test', ...args);
+    return { ok: result.status === 0, output: result.stdout + result.stderr };
+  };
+  return { root, git, write, commit };
+}
+
+test('selects only the file types the inspector should read', () => {
+  const yes = ['a.md', 'a.txt', 'a.json', 'a.yml', 'a.yaml', 'a.ts', 'a.tsx', 'a.py', 'a.html', 'a.docx', 'a.pdf',
+    'a.png', 'a.jpg', 'a.jpeg', 'a.webp', 'a.gif', 'a.svg', 'dir/UPPER.MD'];
+  assert.deepEqual(scannable([...yes, 'a.mjs', 'a.css', 'a.lock', 'Makefile', '.gitignore', 'a.md.bak']), yes);
+});
+
+test('splits long path lists into batches that keep every path', () => {
+  const files = Array.from({ length: 900 }, (_, i) => `some/long/directory/name/for/testing/file-${i}.md`);
+  const split = batches(files);
+  assert.ok(split.length > 1);
+  assert.deepEqual(split.flat(), files);
+  assert.deepEqual(batches(['a.md']), [['a.md']]);
+});
+
+test('refuses a planted file and names its repository path and finding', t => {
+  const { git, write, commit } = repo(t);
+  write('docs/sub dir/café.md', 'PLANTED');
+  write('docs/clean.md', 'clean');
+  git('add', 'docs');
+  const { ok, output } = commit();
+  assert.equal(ok, false);
+  assert.match(output, /^ {2}docs\/sub dir\/café\.md$/m);
+  assert.match(output, /layer-a \[zero-width\]/);
+  assert.doesNotMatch(output, /clean\.md/);
+});
+
+test('commits a clean file and a deletion', t => {
+  const { git, write, commit } = repo(t);
+  write('a.md', 'clean');
+  git('add', 'a.md');
+  assert.deepEqual(commit().ok, true);
+  git('rm', '-q', 'a.md');
+  assert.equal(commit().ok, true);
+});
+
+test('reads the staged content, not the working tree', t => {
+  const { git, write, commit } = repo(t);
+  write('a.md', 'PLANTED');
+  git('add', 'a.md');
+  write('a.md', 'clean');
+  assert.equal(commit().ok, false);
+  git('add', 'a.md');
+  write('a.md', 'PLANTED');
+  assert.equal(commit().ok, true);
+});
+
+test('reads the content that commit -a and commit <path> would record', t => {
+  const { git, write, commit } = repo(t);
+  write('a.md', 'clean');
+  git('add', 'a.md');
+  assert.equal(commit().ok, true);
+  write('a.md', 'PLANTED');
+  assert.equal(commit('-a').ok, false);
+  assert.equal(commit('--', 'a.md').ok, false);
+});
+
+test('warns once and commits when the inspector is not configured or is missing', t => {
+  const { git, write, commit } = repo(t, { inspector: null });
+  write('a.md', 'PLANTED');
+  git('add', 'a.md');
+  const unset = commit();
+  assert.equal(unset.ok, true);
+  assert.equal(unset.output.match(/watermark check skipped/g).length, 1);
+  assert.match(unset.output, /docvault\.watermarkCheck/);
+
+  git('config', 'docvault.watermarkCheck', 'C:/missing/check_staged.py');
+  write('b.md', 'PLANTED');
+  git('add', 'b.md');
+  const missing = commit();
+  assert.equal(missing.ok, true);
+  assert.match(missing.output, /watermark check skipped.*C:\/missing\/check_staged\.py/);
+});
+
+test('refuses when the inspector could not finish', t => {
+  const { git, write, commit } = repo(t);
+  write('a.md', 'USAGE');
+  git('add', 'a.md');
+  const { ok, output } = commit();
+  assert.equal(ok, false);
+  assert.match(output, /did not finish \(exit 2\)/);
+});
+
+test('refuses on fast-check exit 2, with its errors, and runs it in staged mode', t => {
+  const { git, write, commit } = repo(t, { fastCheck: 'console.error(`E999 staged=${process.env.FAST_VERIFY_STAGED}`); process.exit(2)' });
+  write('a.md', 'clean');
+  git('add', 'a.md');
+  const { ok, output } = commit();
+  assert.equal(ok, false);
+  assert.match(output, /E999 staged=1/);
+});
+
+test('refuses when the fast check itself crashes', t => {
+  const { git, write, commit } = repo(t, { fastCheck: 'throw new Error("broken")' });
+  write('a.md', 'clean');
+  git('add', 'a.md');
+  assert.equal(commit().ok, false);
+});
+
+test('--no-verify skips the hook', t => {
+  const { git, write, commit } = repo(t);
+  write('a.md', 'PLANTED');
+  git('add', 'a.md');
+  assert.equal(commit('--no-verify').ok, true);
+});
+
+// The real fast-verify.mjs. The mobile area is used because its one check is an npm script a fixture can define.
+function fastVerify(t) {
+  const made = repo(t, { fastCheck: null });
+  made.write('.gitignore', 'node_modules/\n');
+  made.write('mobile/package.json', JSON.stringify({ scripts: { typecheck: 'node -e "console.log(\'TS1234 planted\');process.exit(1)"' } }));
+  made.write('mobile/node_modules/x', '');
+  const run = env => spawnSync('node', ['.claude/hooks/fast-verify.mjs'], { cwd: made.root, env: { ...ENV, ...env }, input: '{}', encoding: 'utf8' });
+  return { ...made, run };
+}
+
+test('fast-verify staged mode looks only at staged files; the Stop hook still looks at all of them', t => {
+  const { git, write, run } = fastVerify(t);
+  write('mobile/a.ts', 'export {}');
+  assert.equal(run({}).status, 2);
+  assert.equal(run({ FAST_VERIFY_STAGED: '1' }).status, 0);
+  git('add', 'mobile/a.ts');
+  const staged = run({ FAST_VERIFY_STAGED: '1' });
+  assert.equal(staged.status, 2);
+  assert.match(staged.stderr, /TS1234 planted/);
+});
+
+test('a failing fast check refuses a real commit, and a docs-only commit skips it', t => {
+  const { git, write, commit } = fastVerify(t);
+  write('mobile/a.ts', 'export {}');
+  write('a.md', 'clean');
+  git('add', 'a.md');
+  assert.equal(commit().ok, true);
+  git('add', 'mobile/a.ts');
+  const { ok, output } = commit();
+  assert.equal(ok, false);
+  assert.match(output, /mobile: typecheck/);
+});
+
+test('fast-verify staged mode says when an area could not be checked; the Stop hook stays quiet', t => {
+  const { root, git, write, run } = fastVerify(t);
+  rmSync(path.join(root, 'mobile', 'node_modules'), { recursive: true });
+  write('mobile/a.ts', 'export {}');
+  git('add', 'mobile/a.ts');
+  const staged = run({ FAST_VERIFY_STAGED: '1' });
+  assert.equal(staged.status, 0);
+  assert.match(staged.stderr, /mobile: typecheck not run/);
+  const stop = run({});
+  assert.equal(stop.status, 0);
+  assert.equal(stop.stderr, '');
+});

@@ -1,1 +1,3 @@
 *.pdf binary
+# sh cannot run the hook with Windows line endings.
+.githooks/pre-commit text eol=lf
