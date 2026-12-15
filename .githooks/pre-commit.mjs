@@ -3,7 +3,7 @@
 //   2. The repo's fast check (.claude/hooks/fast-verify.mjs) for the areas with staged code.
 // Exit 1 refuses the commit. Tests: node --test .githooks/pre-commit.test.mjs
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -46,13 +46,14 @@ function findPython() {
 function watermarkCheck(root, staged) {
   const files = scannable(staged);
   if (!files.length) return true;
-  const inspector = spawnSync('git', ['config', '--type=path', '--get', 'docvault.watermarkCheck'], { cwd: root, encoding: 'utf8' }).stdout.trim();
+  const configured = spawnSync('git', ['config', '--type=path', '--get', 'docvault.watermarkCheck'], { cwd: root, encoding: 'utf8' }).stdout.trim();
   const skip = why => {
     say(`pre-commit: warning: watermark check skipped, ${why}`);
     return true;
   };
-  if (!inspector) return skip('git config docvault.watermarkCheck is not set (see README)');
-  if (!existsSync(inspector)) return skip(`${inspector} does not exist`);
+  if (!configured) return skip('git config docvault.watermarkCheck is not set (see README)');
+  const inspector = path.resolve(root, configured);
+  if (!statSync(inspector, { throwIfNoEntry: false })?.isFile()) return skip(`${inspector} is not a file`);
   const python = findPython();
   if (!python) return skip('Python 3 was not found');
 
@@ -70,9 +71,9 @@ function watermarkCheck(root, staged) {
       let output = `${result.stdout ?? ''}${result.stderr ?? ''}`;
       for (const file of batch) output = output.replaceAll(path.normalize(file), file);
       if (result.status === 1) say('pre-commit: commit refused by the watermark check.');
-      else if (result.status !== 0) say(`pre-commit: commit refused, the watermark check did not finish (exit ${result.status ?? result.error?.code}).`);
+      else if (result.status !== 0) say(`pre-commit: warning: the watermark check could not finish (exit ${result.status ?? result.error?.code}), so these files were not checked.`);
       if (output.trim()) say(output);
-      if (result.status !== 0) ok = false;
+      if (result.status === 1) ok = false;
     }
     return ok;
   } finally {

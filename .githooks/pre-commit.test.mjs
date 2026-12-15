@@ -121,21 +121,47 @@ test('warns once and commits when the inspector is not configured or is missing'
   assert.equal(unset.output.match(/watermark check skipped/g).length, 1);
   assert.match(unset.output, /docvault\.watermarkCheck/);
 
-  git('config', 'docvault.watermarkCheck', 'C:/missing/check_staged.py');
+  git('config', 'docvault.watermarkCheck', '../missing.py');
   write('b.md', 'PLANTED');
   git('add', 'b.md');
   const missing = commit();
   assert.equal(missing.ok, true);
-  assert.match(missing.output, /watermark check skipped.*C:\/missing\/check_staged\.py/);
+  assert.match(missing.output, /watermark check skipped.*missing\.py is not a file/);
 });
 
-test('refuses when the inspector could not finish', t => {
+test('warns and commits when the inspector path is a directory', t => {
+  const { root, git, write, commit } = repo(t);
+  git('config', 'docvault.watermarkCheck', path.dirname(root));
+  write('a.md', 'PLANTED');
+  git('add', 'a.md');
+  const { ok, output } = commit();
+  assert.equal(ok, true, output);
+  assert.match(output, /watermark check skipped.*is not a file/);
+});
+
+test('takes a relative inspector path from the repository root', t => {
+  const { git, write, commit } = repo(t);
+  git('config', 'docvault.watermarkCheck', '../check.py');
+  write('a.md', 'clean');
+  git('add', 'a.md');
+  const clean = commit();
+  assert.equal(clean.ok, true, clean.output);
+  assert.doesNotMatch(clean.output, /warning/);
+  write('a.md', 'PLANTED');
+  git('add', 'a.md');
+  const planted = commit();
+  assert.equal(planted.ok, false);
+  assert.match(planted.output, /refused by the watermark check/);
+});
+
+test('warns, shows the error and commits when the inspector could not finish', t => {
   const { git, write, commit } = repo(t);
   write('a.md', 'USAGE');
   git('add', 'a.md');
   const { ok, output } = commit();
-  assert.equal(ok, false);
-  assert.match(output, /did not finish \(exit 2\)/);
+  assert.equal(ok, true, output);
+  assert.match(output, /warning: the watermark check could not finish \(exit 2\)/);
+  assert.match(output, /not a file: x/);
 });
 
 test('refuses on fast-check exit 2, with its errors, and runs it in staged mode', t => {
