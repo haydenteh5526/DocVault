@@ -120,6 +120,7 @@ async def test_process_document_completes_full_pipeline(monkeypatch):
     old_chunk = SimpleNamespace(id="old")
     database = _Database(
         _Result(scalar=document),
+        _Result(),  # the row lock
         _Result(rows=[old_chunk]),
         _Result(scalar=None),
     )
@@ -180,7 +181,7 @@ async def test_process_document_preserves_title_and_existing_warranty(monkeypatc
         summary=None,
         processing_status="pending",
     )
-    database = _Database(_Result(scalar=document), _Result(rows=[]), _Result(scalar=object()))
+    database = _Database(_Result(scalar=document), _Result(), _Result(rows=[]), _Result(scalar=object()))
     metadata = SimpleNamespace(brand=None, model=None, document_type=None, title="Generated", summary=None)
     monkeypatch.setattr(document_processor, "async_session", lambda: _SessionContext(database))
     monkeypatch.setattr(document_processor.asyncio, "to_thread", _inline_to_thread)
@@ -443,7 +444,7 @@ def _document(title, **extra):
 
 
 async def _process(monkeypatch, document, text, metadata, *, existing_warranty=None):
-    database = _Database(_Result(scalar=document), _Result(rows=[]), _Result(scalar=existing_warranty))
+    database = _Database(_Result(scalar=document), _Result(), _Result(rows=[]), _Result(scalar=existing_warranty))
     monkeypatch.setattr(document_processor, "async_session", lambda: _SessionContext(database))
     monkeypatch.setattr(document_processor.asyncio, "to_thread", _inline_to_thread)
     monkeypatch.setattr(document_processor.storage_service, "download_file", lambda key: (b"file", "application/pdf"))
@@ -990,5 +991,45 @@ async def test_processing_records_when_the_read_began(monkeypatch):
         ((status, started_at),) = seen
         assert status == "processing"
         assert before <= started_at <= datetime.utcnow()
+    finally:
+        await delete_users(owner_id, other_id)
+
+
+async def test_two_reads_of_a_previously_read_document_leave_one_set_of_chunks(monkeypatch):
+    """The text is unchanged, so only an explicit lock makes the second read wait for the first."""
+    from sqlalchemy import func, select
+
+    from app.dependencies import async_session
+    from app.models.base import Document
+    from tests.accounts import create_users_and_document, delete_users
+
+    together = threading.Barrier(2)
+    racing = False
+
+    def _embeddings(texts):
+        if racing:
+            # Without the lock both reads get here before either saves its chunks. With it, the first waits alone.
+            try:
+                together.wait(timeout=1)
+            except threading.BrokenBarrierError:
+                pass
+        return [[0.0] * 1536 for _ in texts]
+
+    monkeypatch.setattr(settings, "MISTRAL_API_KEY", "")
+    monkeypatch.setattr(document_processor.storage_service, "download_file", lambda key: (b"x", "application/pdf"))
+    monkeypatch.setattr(document_processor, "_run_ocr_and_metadata", lambda *args: ("some text", _metadata()))
+    monkeypatch.setattr(document_processor.embedding_service, "get_embeddings", _embeddings)
+    owner_id, other_id, document_id = await create_users_and_document(processing_status="pending")
+    try:
+        await document_processor.process_document(document_id)
+        async with async_session() as db:
+            (await db.get(Document, document_id)).processing_status = "failed"
+            await db.commit()
+        racing = True
+        await asyncio.gather(*(document_processor.process_document(document_id) for _ in range(2)))
+        async with async_session() as db:
+            chunks = await db.execute(select(func.count()).where(DocChunk.document_id == document_id))
+            assert chunks.scalar_one() == 1
+            assert (await db.get(Document, document_id)).processing_status == "complete"
     finally:
         await delete_users(owner_id, other_id)

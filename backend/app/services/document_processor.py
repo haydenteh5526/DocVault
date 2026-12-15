@@ -189,7 +189,9 @@ async def process_document(document_id: str | uuid.UUID) -> None:
             if raw_text:
                 doc.summary = await _summary_for(raw_text, metadata)
 
-            # Replace any existing chunks, then chunk + embed
+            # Replace any existing chunks, then chunk + embed. Lock the document first: a second read of it waits,
+            # then replaces these chunks instead of adding its own beside them.
+            await db.execute(select(Document.id).where(Document.id == doc_id).with_for_update())
             existing = (await db.execute(select(DocChunk).where(DocChunk.document_id == doc.id))).scalars().all()
             for c in existing:
                 await db.delete(c)
