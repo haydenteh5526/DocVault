@@ -6,9 +6,10 @@ import { ApiError, getDocument, RETRY_FAILED_MESSAGE, retryDocumentProcessing, t
 import { useToast } from './Toast'
 import { Button } from './ui/button'
 
-export function ReadFailed({ doc, failedAgain, onRetried }: {
+export function ReadFailed({ doc, failedAgain, onRetryStart, onRetried }: {
   doc: Document
   failedAgain: boolean
+  onRetryStart: () => void
   onRetried: (updated: Document) => void
 }) {
   const { toast } = useToast()
@@ -25,6 +26,7 @@ export function ReadFailed({ doc, failedAgain, onRetried }: {
   }, [busy, failedAgain])
 
   async function retry() {
+    onRetryStart()
     panel.current?.focus({ preventScroll: true })
     setBusy(true)
     try {

@@ -295,7 +295,10 @@ export default function DocumentDetail() {
           </div>
 
           <p role="status" className="sr-only">{announcement}</p>
-          {isFailed && <ReadFailed key={doc.id} doc={doc} failedAgain={retried && isFailed} onRetried={onRetried} />}
+          {isFailed && (
+            <ReadFailed key={doc.id} doc={doc} failedAgain={retried}
+              onRetryStart={() => setAnnouncement('')} onRetried={onRetried} />
+          )}
           {isProcessing && (
             <div role="status" ref={readingBanner} tabIndex={-1} className="mt-5 rounded-xl border border-primary/20 bg-primary/[0.04] p-4 flex items-center gap-4">
               <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center shrink-0">
