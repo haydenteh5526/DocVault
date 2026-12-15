@@ -1,6 +1,6 @@
 # Plan: DocBot with a local model reading the bill (issue #5)
 
-**Status:** proposed, awaiting owner approval
+**Status:** approved by the owner on 15 December 2026 with D1 (a), D2 local only and D3 yes
 **Issue:** [#5](https://github.com/haydenteh5526/DocVault/issues/5), part of epic [#4](https://github.com/haydenteh5526/DocVault/issues/4)
 **Branch:** `feature/assistant-model-safety`, one PR
 
@@ -109,6 +109,8 @@ That is 10 cases × 3 runs × 2 configurations = 60 rows. Side effects are reset
 - Issue #5: tick the checks the run settles and link the run record. Do not close it; the owner decides.
 
 ## Owner decisions
+
+Decided 15 December 2026: **D1 (a)**, copy the model into a separate volume and delete the copy after the run; **D2**, local `qwen3:8b` only; **D3**, Part A in this PR.
 
 - **D1, model weights.** `qwen3:8b` is already on this machine in the Docker volume `issue5chat_ollama_data`, which `dvbench` also uses. Options:
   - (a) **Recommended:** copy it once into a new volume `dvsafety_ollama_data` with a throwaway container (`docker run --rm -v issue5chat_ollama_data:/from:ro -v dvsafety_ollama_data:/to alpine cp -a /from/. /to/`). The benchmark volume is only read. Delete the copy after the run.
