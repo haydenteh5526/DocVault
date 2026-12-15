@@ -117,7 +117,11 @@ export default function DocumentDetail() {
     }
     if (retried && status === 'complete' && (wasReading || previous === 'failed')) {
       setAnnouncement(`Finished reading ${doc?.title}.`)
-      titleHeading.current?.focus()
+      // Removing the focused banner or retry panel leaves focus on the body.
+      const active = document.activeElement
+      if (!active || active === document.body || active === document.documentElement || active === readingBanner.current) {
+        titleHeading.current?.focus()
+      }
     } else if (retried && previous === 'failed') {
       readingBanner.current?.focus()
     }
