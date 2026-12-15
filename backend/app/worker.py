@@ -46,3 +46,4 @@ class WorkerSettings:
     redis_settings = RedisSettings.from_dsn(settings.REDIS_URL or "redis://redis:6379/0")
     max_jobs = 5
     job_timeout = settings.DOCUMENT_JOB_TIMEOUT_S
+    health_check_interval = 60  # seconds; /health/ready and the container healthcheck read this heartbeat

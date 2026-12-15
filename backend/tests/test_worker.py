@@ -68,6 +68,7 @@ def test_worker_settings_register_expected_jobs_and_limits():
     assert worker.WorkerSettings.functions == [worker.process_document_task]
     assert worker.WorkerSettings.max_jobs == 5
     assert worker.WorkerSettings.job_timeout == settings.DOCUMENT_JOB_TIMEOUT_S == 900
+    assert worker.WorkerSettings.health_check_interval == 60
 
     bill_job, warranty_job = worker.WorkerSettings.cron_jobs
     assert bill_job.coroutine is worker.bill_check_cron

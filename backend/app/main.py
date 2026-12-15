@@ -1,6 +1,7 @@
 import asyncio
 from contextlib import asynccontextmanager
 
+from arq.constants import default_queue_name, health_check_key_suffix
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -172,7 +173,7 @@ async def metrics():
 
 @app.get("/health/ready")
 async def health_ready():
-    """Readiness probe — checks DB, S3, and AI provider connectivity."""
+    """Readiness probe — checks DB, S3 and Redis, and reports the AI provider and the worker's heartbeat."""
     from app.services.storage_service import get_s3_client
 
     checks: dict[str, str] = {}
@@ -199,16 +200,23 @@ async def health_ready():
     from app.services.embedding_service import _select_provider
     checks["ai"] = f"embeddings:{_select_provider()}"
 
-    # Redis cache (optional — does not affect overall health)
+    # Redis cache and the worker's heartbeat (neither affects overall health)
     if settings.REDIS_URL:
         try:
             import redis as _redis_lib
-            _redis_lib.from_url(settings.REDIS_URL, socket_connect_timeout=2).ping()
+            client = _redis_lib.from_url(settings.REDIS_URL, socket_connect_timeout=2)
+            client.ping()
             checks["cache"] = "ok"
+            # ARQ renews this key every health_check_interval and lets it expire when the worker stops.
+            beating = client.exists(default_queue_name + health_check_key_suffix)
+            checks["worker"] = "ok" if beating else "no heartbeat"
         except Exception as e:  # noqa: BLE001
-            checks["cache"] = f"unavailable: {type(e).__name__}"
+            unavailable = f"unavailable: {type(e).__name__}"
+            checks.setdefault("cache", unavailable)
+            checks["worker"] = unavailable
     else:
         checks["cache"] = "in-memory"
+        checks["worker"] = "inline"
 
     status_code = 200 if healthy else 503
     return JSONResponse(status_code=status_code, content={"status": "ready" if healthy else "degraded", "checks": checks})
