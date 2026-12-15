@@ -1,0 +1,100 @@
+2026-12-15T16:00:59.364834955Z 16:00:59: Starting worker for 3 functions: process_document_task, cron:bill_check_cron, cron:warranty_expiry_cron
+2026-12-15T16:00:59.365235082Z 16:00:59: redis_version=7.4.9 mem_usage=1.01M clients_connected=1 db_keys=0
+2026-12-15T16:01:21.868174105Z 16:01:21: shutdown on SIGTERM ◆ 0 jobs complete ◆ 0 failed ◆ 0 retries ◆ 0 ongoing to cancel
+2026-12-15T16:01:34.214785536Z 16:01:34: Starting worker for 3 functions: process_document_task, cron:bill_check_cron, cron:warranty_expiry_cron
+2026-12-15T16:01:34.215214804Z 16:01:34: redis_version=7.4.9 mem_usage=1.27M clients_connected=1 db_keys=2
+2026-12-15T16:01:34.217096508Z 16:01:34:  11.91s → 6747999151064712ad166226a3b7f221:process_document_task('be438ad1-bd22-4632-8380-687088a0ca60') delayed=11.91s
+2026-12-15T16:01:34.217226635Z 2026-12-15T16:01:34 | INFO    | req=- | worker | Worker picked up document be438ad1-bd22-4632-8380-687088a0ca60
+2026-12-15T16:01:34.614194066Z 2026-12-15T16:01:34 | INFO    | req=- | cache | Connected to Redis
+2026-12-15T16:01:34.621141970Z 2026-12-15T16:01:34 | INFO    | req=- | processor | Processed document be438ad1-bd22-4632-8380-687088a0ca60
+2026-12-15T16:01:34.621247741Z 16:01:34:   0.40s ← 6747999151064712ad166226a3b7f221:process_document_task ● 
+2026-12-15T16:01:38.478538716Z 16:01:38: shutdown on SIGTERM ◆ 1 jobs complete ◆ 0 failed ◆ 0 retries ◆ 0 ongoing to cancel
+2026-12-15T16:03:16.908958835Z 16:03:16: Starting worker for 3 functions: process_document_task, cron:bill_check_cron, cron:warranty_expiry_cron
+2026-12-15T16:03:16.909350684Z 16:03:16: redis_version=7.4.9 mem_usage=1.43M clients_connected=1 db_keys=6
+2026-12-15T16:03:16.911741479Z 16:03:16:  97.96s → f9adc0dc48814e2282bb73b5e75595d4:process_document_task('abddfdc7-2ea9-4c38-b8e8-481542f4be56') delayed=97.96s
+2026-12-15T16:03:16.911897539Z 2026-12-15T16:03:16 | INFO    | req=- | worker | Worker picked up document abddfdc7-2ea9-4c38-b8e8-481542f4be56
+2026-12-15T16:03:16.913856888Z 16:03:16:   1.21s → faaf91b4e96e430b8bd7c2167c57b38a:process_document_task('abddfdc7-2ea9-4c38-b8e8-481542f4be56') delayed=1.21s
+2026-12-15T16:03:16.913897354Z 2026-12-15T16:03:16 | INFO    | req=- | worker | Worker picked up document abddfdc7-2ea9-4c38-b8e8-481542f4be56
+2026-12-15T16:03:17.439952803Z 2026-12-15T16:03:17 | INFO    | req=- | cache | Connected to Redis
+2026-12-15T16:03:17.448570940Z 2026-12-15T16:03:17 | INFO    | req=- | processor | Processed document abddfdc7-2ea9-4c38-b8e8-481542f4be56
+2026-12-15T16:03:17.448701716Z 16:03:17:   0.54s ← f9adc0dc48814e2282bb73b5e75595d4:process_document_task ● 
+2026-12-15T16:03:17.849569662Z 2026-12-15T16:03:17 | INFO    | req=- | processor | Processed document abddfdc7-2ea9-4c38-b8e8-481542f4be56
+2026-12-15T16:03:17.849683779Z 16:03:17:   0.94s ← faaf91b4e96e430b8bd7c2167c57b38a:process_document_task ● 
+2026-12-15T16:03:42.461799071Z 2026-12-15T16:03:42 | INFO    | req=- | worker | Worker picked up document 0ed84762-918b-43ad-9c52-e9fa18d525cd
+2026-12-15T16:03:42.461827266Z 16:03:42:   0.26s → 4d8e7a9e8d1a427aa9dceec0a1805017:process_document_task('0ed84762-918b-43ad-9c52-e9fa18d525cd')
+2026-12-15T16:03:50.539522061Z 16:03:50: Starting worker for 3 functions: process_document_task, cron:bill_check_cron, cron:warranty_expiry_cron
+2026-12-15T16:03:50.539918771Z 16:03:50: redis_version=7.4.9 mem_usage=1.47M clients_connected=1 db_keys=12
+2026-12-15T16:04:52.707789133Z 16:04:52:  70.51s → 4d8e7a9e8d1a427aa9dceec0a1805017:process_document_task('0ed84762-918b-43ad-9c52-e9fa18d525cd') try=2 delayed=70.51s
+2026-12-15T16:04:52.707997469Z 2026-12-15T16:04:52 | INFO    | req=- | worker | Worker picked up document 0ed84762-918b-43ad-9c52-e9fa18d525cd
+2026-12-15T16:05:50.871525553Z 16:05:50: recording health: Dec-15 16:05:50 j_complete=0 j_failed=0 j_retried=0 j_ongoing=1 queued=1
+2026-12-15T16:05:52.709423951Z 2026-12-15T16:05:52 | WARNING | req=- | processor | Processing of document 0ed84762-918b-43ad-9c52-e9fa18d525cd was cancelled (job timeout or worker shutdown)
+2026-12-15T16:05:52.720161127Z 16:05:52:  60.01s ! 4d8e7a9e8d1a427aa9dceec0a1805017:process_document_task failed, TimeoutError: 
+2026-12-15T16:05:52.720169952Z Traceback (most recent call last):
+2026-12-15T16:05:52.720178433Z   File "/usr/local/lib/python3.12/asyncio/tasks.py", line 520, in wait_for
+2026-12-15T16:05:52.720179710Z     return await fut
+2026-12-15T16:05:52.720180930Z            ^^^^^^^^^
+2026-12-15T16:05:52.720181463Z   File "/app/app/worker.py", line 26, in process_document_task
+2026-12-15T16:05:52.720182455Z     await process_document(document_id)
+2026-12-15T16:05:52.720182978Z   File "/app/app/services/document_processor.py", line 182, in process_document
+2026-12-15T16:05:52.720183519Z     raw_text, metadata = await asyncio.to_thread(_run_ocr_and_metadata, file_bytes, content_type)
+2026-12-15T16:05:52.720184007Z                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-15T16:05:52.720184495Z   File "/usr/local/lib/python3.12/asyncio/threads.py", line 25, in to_thread
+2026-12-15T16:05:52.720184995Z     return await loop.run_in_executor(None, func_call)
+2026-12-15T16:05:52.720185521Z            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-15T16:05:52.720186001Z asyncio.exceptions.CancelledError
+2026-12-15T16:05:52.720186512Z 
+2026-12-15T16:05:52.720187050Z The above exception was the direct cause of the following exception:
+2026-12-15T16:05:52.720187550Z 
+2026-12-15T16:05:52.720188017Z Traceback (most recent call last):
+2026-12-15T16:05:52.720189996Z   File "/usr/local/lib/python3.12/site-packages/arq/worker.py", line 594, in run_job
+2026-12-15T16:05:52.720190950Z     result = await asyncio.wait_for(task, timeout_s)
+2026-12-15T16:05:52.720191437Z              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-15T16:05:52.720191925Z   File "/usr/local/lib/python3.12/asyncio/tasks.py", line 519, in wait_for
+2026-12-15T16:05:52.720192423Z     async with timeouts.timeout(timeout):
+2026-12-15T16:05:52.720192939Z                ^^^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-15T16:05:52.720193470Z   File "/usr/local/lib/python3.12/asyncio/timeouts.py", line 115, in __aexit__
+2026-12-15T16:05:52.720193968Z     raise TimeoutError from exc_val
+2026-12-15T16:05:52.720194500Z TimeoutError
+2026-12-15T16:06:50.985495185Z 16:06:50: recording health: Dec-15 16:06:50 j_complete=0 j_failed=1 j_retried=0 j_ongoing=0 queued=0
+2026-12-15T16:08:25.586577480Z 16:08:25: shutdown on SIGTERM ◆ 0 jobs complete ◆ 1 failed ◆ 0 retries ◆ 0 ongoing to cancel
+2026-12-15T16:08:26.798859379Z 16:08:26: Starting worker for 3 functions: process_document_task, cron:bill_check_cron, cron:warranty_expiry_cron
+2026-12-15T16:08:26.799248578Z 16:08:26: redis_version=7.4.9 mem_usage=1.47M clients_connected=1 db_keys=8
+2026-12-15T16:08:29.305210651Z 16:08:29:   0.40s → 2207e13087544b0eb26ed041d91ba44d:process_document_task('38c36bab-67d9-40e7-97de-f7669c16c5ff')
+2026-12-15T16:08:29.305337945Z 2026-12-15T16:08:29 | INFO    | req=- | worker | Worker picked up document 38c36bab-67d9-40e7-97de-f7669c16c5ff
+2026-12-15T16:09:26.964274810Z 16:09:26: recording health: Dec-15 16:09:26 j_complete=0 j_failed=0 j_retried=0 j_ongoing=1 queued=1
+2026-12-15T16:09:29.306195595Z 2026-12-15T16:09:29 | WARNING | req=- | processor | Processing of document 38c36bab-67d9-40e7-97de-f7669c16c5ff was cancelled (job timeout or worker shutdown)
+2026-12-15T16:09:29.317056554Z 16:09:29:  60.01s ! 2207e13087544b0eb26ed041d91ba44d:process_document_task failed, TimeoutError: 
+2026-12-15T16:09:29.317067419Z Traceback (most recent call last):
+2026-12-15T16:09:29.317069100Z   File "/usr/local/lib/python3.12/asyncio/tasks.py", line 520, in wait_for
+2026-12-15T16:09:29.317070506Z     return await fut
+2026-12-15T16:09:29.317072099Z            ^^^^^^^^^
+2026-12-15T16:09:29.317072862Z   File "/app/app/worker.py", line 26, in process_document_task
+2026-12-15T16:09:29.317073876Z     await process_document(document_id)
+2026-12-15T16:09:29.317074679Z   File "/app/app/services/document_processor.py", line 182, in process_document
+2026-12-15T16:09:29.317075511Z     raw_text, metadata = await asyncio.to_thread(_run_ocr_and_metadata, file_bytes, content_type)
+2026-12-15T16:09:29.317076251Z                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-15T16:09:29.317077154Z   File "/usr/local/lib/python3.12/asyncio/threads.py", line 25, in to_thread
+2026-12-15T16:09:29.317084881Z     return await loop.run_in_executor(None, func_call)
+2026-12-15T16:09:29.317085467Z            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-15T16:09:29.317086119Z asyncio.exceptions.CancelledError
+2026-12-15T16:09:29.317086631Z 
+2026-12-15T16:09:29.317087193Z The above exception was the direct cause of the following exception:
+2026-12-15T16:09:29.317087758Z 
+2026-12-15T16:09:29.317088227Z Traceback (most recent call last):
+2026-12-15T16:09:29.317088736Z   File "/usr/local/lib/python3.12/site-packages/arq/worker.py", line 594, in run_job
+2026-12-15T16:09:29.317089717Z     result = await asyncio.wait_for(task, timeout_s)
+2026-12-15T16:09:29.317090334Z              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-15T16:09:29.317090844Z   File "/usr/local/lib/python3.12/asyncio/tasks.py", line 519, in wait_for
+2026-12-15T16:09:29.317091343Z     async with timeouts.timeout(timeout):
+2026-12-15T16:09:29.317091853Z                ^^^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-15T16:09:29.317092375Z   File "/usr/local/lib/python3.12/asyncio/timeouts.py", line 115, in __aexit__
+2026-12-15T16:09:29.317092873Z     raise TimeoutError from exc_val
+2026-12-15T16:09:29.317093396Z TimeoutError
+2026-12-15T16:09:52.155561535Z 16:09:52: shutdown on SIGTERM ◆ 0 jobs complete ◆ 1 failed ◆ 0 retries ◆ 0 ongoing to cancel
+2026-12-15T16:09:55.259648621Z 16:09:55: Starting worker for 3 functions: process_document_task, cron:bill_check_cron, cron:warranty_expiry_cron
+2026-12-15T16:09:55.260030689Z 16:09:55: redis_version=7.4.9 mem_usage=1.47M clients_connected=1 db_keys=9
+2026-12-15T16:09:57.265385214Z 16:09:57:   0.06s → 3ab5041f078c47c2b373608398b0433f:process_document_task('c2d42ed4-fbdd-4d69-b340-3254ee60221b')
+2026-12-15T16:09:57.265502691Z 2026-12-15T16:09:57 | INFO    | req=- | worker | Worker picked up document c2d42ed4-fbdd-4d69-b340-3254ee60221b
+2026-12-15T16:09:57.630401261Z 2026-12-15T16:09:57 | INFO    | req=- | cache | Connected to Redis
+2026-12-15T16:09:57.637186365Z 2026-12-15T16:09:57 | INFO    | req=- | processor | Processed document c2d42ed4-fbdd-4d69-b340-3254ee60221b
+2026-12-15T16:09:57.637284737Z 16:09:57:   0.37s ← 3ab5041f078c47c2b373608398b0433f:process_document_task ● 

@@ -1,0 +1,637 @@
+[
+ {
+  "at": "2026-12-15T16:01:03.852+00:00",
+  "scenario": "setup",
+  "event": "run",
+  "commit": "e855cdf30dd1373b988ae450cf31c3dcaf2f3613",
+  "migration": "021 (head)"
+ },
+ {
+  "at": "2026-12-15T16:01:04.192+00:00",
+  "scenario": "setup",
+  "event": "keys blank",
+  "service": "api",
+  "keys": 16,
+  "ollama_url": ""
+ },
+ {
+  "at": "2026-12-15T16:01:04.478+00:00",
+  "scenario": "setup",
+  "event": "keys blank",
+  "service": "worker",
+  "keys": 16,
+  "ollama_url": ""
+ },
+ {
+  "at": "2026-12-15T16:01:04.774+00:00",
+  "scenario": "setup",
+  "event": "health",
+  "ready": {
+   "http": 200,
+   "status": "ready",
+   "checks": {
+    "database": "ok",
+    "storage": "ok",
+    "ai": "embeddings:none",
+    "cache": "ok",
+    "worker": "ok"
+   }
+  },
+  "worker": {
+   "status": "running",
+   "exit_code": 0,
+   "health": "healthy"
+  }
+ },
+ {
+  "at": "2026-12-15T16:01:20.028+00:00",
+  "scenario": "setup",
+  "event": "long PDF sized",
+  "sample_pages": 5,
+  "sample_seconds": 11.4,
+  "sample_characters": 29246,
+  "pages": 53,
+  "bytes": 18101712
+ },
+ {
+  "at": "2026-12-15T16:01:20.028+00:00",
+  "scenario": "F1",
+  "event": "begin"
+ },
+ {
+  "at": "2026-12-15T16:01:22.260+00:00",
+  "scenario": "F1",
+  "event": "worker stopped",
+  "worker": {
+   "status": "exited",
+   "exit_code": 0,
+   "health": "unhealthy"
+  }
+ },
+ {
+  "at": "2026-12-15T16:01:22.313+00:00",
+  "scenario": "F1",
+  "event": "upload",
+  "file": "f1-bill.png",
+  "http": 201,
+  "status": "pending",
+  "document": "be438ad1-bd22-4632-8380-687088a0ca60",
+  "seconds": 0.0
+ },
+ {
+  "at": "2026-12-15T16:01:22.484+00:00",
+  "scenario": "F1",
+  "event": "health",
+  "ready": {
+   "http": 200,
+   "status": "ready",
+   "checks": {
+    "database": "ok",
+    "storage": "ok",
+    "ai": "embeddings:none",
+    "cache": "ok",
+    "worker": "no heartbeat"
+   }
+  }
+ },
+ {
+  "at": "2026-12-15T16:01:32.821+00:00",
+  "scenario": "F1",
+  "event": "status",
+  "status": "pending",
+  "read_began": "2026-12-15 16:01:22.303008"
+ },
+ {
+  "at": "2026-12-15T16:01:33.220+00:00",
+  "scenario": "F1",
+  "event": "worker started"
+ },
+ {
+  "at": "2026-12-15T16:01:35.528+00:00",
+  "scenario": "F1",
+  "event": "status",
+  "status": "complete",
+  "read_began": "2026-12-15 16:01:34.250194"
+ },
+ {
+  "at": "2026-12-15T16:01:35.685+00:00",
+  "scenario": "F1",
+  "event": "health",
+  "ready": {
+   "http": 200,
+   "status": "ready",
+   "checks": {
+    "database": "ok",
+    "storage": "ok",
+    "ai": "embeddings:none",
+    "cache": "ok",
+    "worker": "ok"
+   }
+  }
+ },
+ {
+  "at": "2026-12-15T16:01:36.820+00:00",
+  "scenario": "F1",
+  "event": "rows",
+  "document": "be438ad1-bd22-4632-8380-687088a0ca60",
+  "documents": 1,
+  "chunks": 2,
+  "duplicate_chunks": 0,
+  "zero_vectors": 2
+ },
+ {
+  "at": "2026-12-15T16:01:36.821+00:00",
+  "scenario": "F1",
+  "event": "end"
+ },
+ {
+  "at": "2026-12-15T16:01:36.821+00:00",
+  "scenario": "F2",
+  "event": "begin"
+ },
+ {
+  "at": "2026-12-15T16:01:38.912+00:00",
+  "scenario": "F2",
+  "event": "worker stopped",
+  "worker": {
+   "status": "exited",
+   "exit_code": 0,
+   "health": "unhealthy"
+  }
+ },
+ {
+  "at": "2026-12-15T16:01:38.953+00:00",
+  "scenario": "F2",
+  "event": "upload",
+  "file": "f2-bill.png",
+  "http": 201,
+  "status": "pending",
+  "document": "abddfdc7-2ea9-4c38-b8e8-481542f4be56",
+  "seconds": 0.0
+ },
+ {
+  "at": "2026-12-15T16:01:39.291+00:00",
+  "scenario": "F2",
+  "event": "status",
+  "status": "pending",
+  "read_began": "2026-12-15 16:01:38.945149"
+ },
+ {
+  "at": "2026-12-15T16:03:15.472+00:00",
+  "scenario": "F2",
+  "event": "status",
+  "status": "failed",
+  "read_began": "2026-12-15 16:01:38.945149"
+ },
+ {
+  "at": "2026-12-15T16:03:15.640+00:00",
+  "scenario": "F2",
+  "event": "health",
+  "ready": {
+   "http": 200,
+   "status": "ready",
+   "checks": {
+    "database": "ok",
+    "storage": "ok",
+    "ai": "embeddings:none",
+    "cache": "ok",
+    "worker": "no heartbeat"
+   }
+  }
+ },
+ {
+  "at": "2026-12-15T16:03:15.707+00:00",
+  "scenario": "F2",
+  "event": "try again",
+  "http": 200,
+  "status": "pending"
+ },
+ {
+  "at": "2026-12-15T16:03:16.088+00:00",
+  "scenario": "F2",
+  "event": "worker started"
+ },
+ {
+  "at": "2026-12-15T16:03:16.380+00:00",
+  "scenario": "F2",
+  "event": "status",
+  "status": "pending",
+  "read_began": "2026-12-15 16:03:15.64666"
+ },
+ {
+  "at": "2026-12-15T16:03:17.688+00:00",
+  "scenario": "F2",
+  "event": "status",
+  "status": "processing",
+  "read_began": "2026-12-15 16:03:16.956791"
+ },
+ {
+  "at": "2026-12-15T16:03:18.987+00:00",
+  "scenario": "F2",
+  "event": "status",
+  "status": "complete",
+  "read_began": "2026-12-15 16:03:16.956791"
+ },
+ {
+  "at": "2026-12-15T16:03:39.312+00:00",
+  "scenario": "F2",
+  "event": "status",
+  "status": "complete",
+  "read_began": "2026-12-15 16:03:16.956791"
+ },
+ {
+  "at": "2026-12-15T16:03:40.509+00:00",
+  "scenario": "F2",
+  "event": "rows",
+  "document": "abddfdc7-2ea9-4c38-b8e8-481542f4be56",
+  "documents": 1,
+  "chunks": 2,
+  "duplicate_chunks": 0,
+  "zero_vectors": 2
+ },
+ {
+  "at": "2026-12-15T16:03:40.509+00:00",
+  "scenario": "F2",
+  "event": "end"
+ },
+ {
+  "at": "2026-12-15T16:03:40.509+00:00",
+  "scenario": "F3",
+  "event": "begin"
+ },
+ {
+  "at": "2026-12-15T16:03:42.247+00:00",
+  "scenario": "F3",
+  "event": "upload",
+  "file": "f3-long-scan.pdf",
+  "http": 201,
+  "status": "pending",
+  "document": "0ed84762-918b-43ad-9c52-e9fa18d525cd",
+  "seconds": 0.2
+ },
+ {
+  "at": "2026-12-15T16:03:42.594+00:00",
+  "scenario": "F3",
+  "event": "status",
+  "status": "pending",
+  "read_began": "2026-12-15 16:03:42.462878"
+ },
+ {
+  "at": "2026-12-15T16:03:43.938+00:00",
+  "scenario": "F3",
+  "event": "status",
+  "status": "processing",
+  "read_began": "2026-12-15 16:03:42.462878"
+ },
+ {
+  "at": "2026-12-15T16:03:49.339+00:00",
+  "scenario": "F3",
+  "event": "worker killed",
+  "worker": {
+   "status": "exited",
+   "exit_code": 137,
+   "health": "unhealthy"
+  },
+  "status": "processing"
+ },
+ {
+  "at": "2026-12-15T16:03:49.716+00:00",
+  "scenario": "F3",
+  "event": "worker started"
+ },
+ {
+  "at": "2026-12-15T16:05:53.327+00:00",
+  "scenario": "F3",
+  "event": "status",
+  "status": "failed",
+  "read_began": "2026-12-15 16:04:52.742922"
+ },
+ {
+  "at": "2026-12-15T16:08:24.193+00:00",
+  "scenario": "F3",
+  "event": "final",
+  "status": "failed",
+  "read_began": "2026-12-15 16:04:52.742922",
+  "health": {
+   "http": 200,
+   "status": "ready",
+   "checks": {
+    "database": "ok",
+    "storage": "ok",
+    "ai": "embeddings:none",
+    "cache": "ok",
+    "worker": "ok"
+   }
+  }
+ },
+ {
+  "at": "2026-12-15T16:08:25.327+00:00",
+  "scenario": "F3",
+  "event": "rows",
+  "document": "0ed84762-918b-43ad-9c52-e9fa18d525cd",
+  "documents": 1,
+  "chunks": 0,
+  "duplicate_chunks": 0,
+  "zero_vectors": 0
+ },
+ {
+  "at": "2026-12-15T16:08:27.361+00:00",
+  "scenario": "F3",
+  "event": "worker restarted for the next scenario"
+ },
+ {
+  "at": "2026-12-15T16:08:27.361+00:00",
+  "scenario": "F3",
+  "event": "end"
+ },
+ {
+  "at": "2026-12-15T16:08:27.361+00:00",
+  "scenario": "F4",
+  "event": "begin"
+ },
+ {
+  "at": "2026-12-15T16:08:28.951+00:00",
+  "scenario": "F4",
+  "event": "upload",
+  "file": "f4-long-scan.pdf",
+  "http": 201,
+  "status": "pending",
+  "document": "38c36bab-67d9-40e7-97de-f7669c16c5ff",
+  "seconds": 0.2
+ },
+ {
+  "at": "2026-12-15T16:08:29.289+00:00",
+  "scenario": "F4",
+  "event": "status",
+  "status": "pending",
+  "read_began": "2026-12-15 16:08:28.900168"
+ },
+ {
+  "at": "2026-12-15T16:08:30.584+00:00",
+  "scenario": "F4",
+  "event": "status",
+  "status": "processing",
+  "read_began": "2026-12-15 16:08:29.337596"
+ },
+ {
+  "at": "2026-12-15T16:09:30.449+00:00",
+  "scenario": "F4",
+  "event": "status",
+  "status": "failed",
+  "read_began": "2026-12-15 16:08:29.337596"
+ },
+ {
+  "at": "2026-12-15T16:09:50.751+00:00",
+  "scenario": "F4",
+  "event": "final",
+  "status": "failed",
+  "read_began": "2026-12-15 16:08:29.337596"
+ },
+ {
+  "at": "2026-12-15T16:09:51.903+00:00",
+  "scenario": "F4",
+  "event": "rows",
+  "document": "38c36bab-67d9-40e7-97de-f7669c16c5ff",
+  "documents": 1,
+  "chunks": 0,
+  "duplicate_chunks": 0,
+  "zero_vectors": 0
+ },
+ {
+  "at": "2026-12-15T16:09:55.741+00:00",
+  "scenario": "F4",
+  "event": "worker restarted for the next scenario"
+ },
+ {
+  "at": "2026-12-15T16:09:55.741+00:00",
+  "scenario": "F4",
+  "event": "end"
+ },
+ {
+  "at": "2026-12-15T16:09:57.173+00:00",
+  "scenario": "F6",
+  "event": "begin"
+ },
+ {
+  "at": "2026-12-15T16:09:57.255+00:00",
+  "scenario": "F6",
+  "event": "upload",
+  "file": "f6-first.png",
+  "http": 201,
+  "status": "pending",
+  "document": "c2d42ed4-fbdd-4d69-b340-3254ee60221b",
+  "seconds": 0.1
+ },
+ {
+  "at": "2026-12-15T16:09:57.609+00:00",
+  "scenario": "F6",
+  "event": "status",
+  "status": "pending",
+  "read_began": "2026-12-15 16:09:57.299739"
+ },
+ {
+  "at": "2026-12-15T16:09:58.898+00:00",
+  "scenario": "F6",
+  "event": "status",
+  "status": "complete",
+  "read_began": "2026-12-15 16:09:57.299739"
+ },
+ {
+  "at": "2026-12-15T16:10:00.071+00:00",
+  "scenario": "F6",
+  "event": "rows",
+  "document": "c2d42ed4-fbdd-4d69-b340-3254ee60221b",
+  "documents": 1,
+  "chunks": 2,
+  "duplicate_chunks": 0,
+  "zero_vectors": 2
+ },
+ {
+  "at": "2026-12-15T16:10:00.071+00:00",
+  "scenario": "F6",
+  "event": "end"
+ },
+ {
+  "at": "2026-12-15T16:10:03.869+00:00",
+  "scenario": "phase B",
+  "event": "keys blank",
+  "service": "api",
+  "keys": 16,
+  "ollama_url": "http://ollama:11434"
+ },
+ {
+  "at": "2026-12-15T16:10:04.140+00:00",
+  "scenario": "phase B",
+  "event": "keys blank",
+  "service": "worker",
+  "keys": 16,
+  "ollama_url": "http://ollama:11434"
+ },
+ {
+  "at": "2026-12-15T16:10:04.440+00:00",
+  "scenario": "phase B",
+  "event": "ollama models",
+  "tags": "NAME    ID    SIZE    MODIFIED"
+ },
+ {
+  "at": "2026-12-15T16:10:04.440+00:00",
+  "scenario": "F5",
+  "event": "begin"
+ },
+ {
+  "at": "2026-12-15T16:10:06.231+00:00",
+  "scenario": "F5",
+  "event": "redis stopped"
+ },
+ {
+  "at": "2026-12-15T16:10:10.401+00:00",
+  "scenario": "F5",
+  "event": "health",
+  "ready": {
+   "http": 200,
+   "status": "ready",
+   "checks": {
+    "database": "ok",
+    "storage": "ok",
+    "ai": "embeddings:ollama",
+    "cache": "unavailable: ConnectionError",
+    "worker": "unavailable: ConnectionError"
+   }
+  }
+ },
+ {
+  "at": "2026-12-15T16:10:25.753+00:00",
+  "scenario": "F5",
+  "event": "upload",
+  "file": "f5-bill.png",
+  "http": 201,
+  "status": "failed",
+  "document": "749e89c9-2db9-469b-aab3-0c794bf42541",
+  "seconds": 15.3
+ },
+ {
+  "at": "2026-12-15T16:10:26.943+00:00",
+  "scenario": "F5",
+  "event": "rows",
+  "document": "749e89c9-2db9-469b-aab3-0c794bf42541",
+  "documents": 1,
+  "chunks": 0,
+  "duplicate_chunks": 0,
+  "zero_vectors": 0
+ },
+ {
+  "at": "2026-12-15T16:10:31.219+00:00",
+  "scenario": "F5",
+  "event": "health",
+  "ready": {
+   "http": 200,
+   "status": "ready",
+   "checks": {
+    "database": "ok",
+    "storage": "ok",
+    "ai": "embeddings:ollama",
+    "cache": "unavailable: ConnectionError",
+    "worker": "unavailable: ConnectionError"
+   }
+  },
+  "worker": {
+   "status": "exited",
+   "exit_code": 1,
+   "health": "unhealthy"
+  }
+ },
+ {
+  "at": "2026-12-15T16:10:32.090+00:00",
+  "scenario": "F5",
+  "event": "worker started"
+ },
+ {
+  "at": "2026-12-15T16:10:32.247+00:00",
+  "scenario": "F5",
+  "event": "redis started",
+  "ready": {
+   "http": 200,
+   "status": "ready",
+   "checks": {
+    "database": "ok",
+    "storage": "ok",
+    "ai": "embeddings:ollama",
+    "cache": "ok",
+    "worker": "ok"
+   }
+  }
+ },
+ {
+  "at": "2026-12-15T16:10:32.247+00:00",
+  "scenario": "F5",
+  "event": "end"
+ },
+ {
+  "at": "2026-12-15T16:10:32.247+00:00",
+  "scenario": "F6",
+  "event": "begin"
+ },
+ {
+  "at": "2026-12-15T16:10:32.287+00:00",
+  "scenario": "F6",
+  "event": "upload",
+  "file": "f6-second.png",
+  "http": 201,
+  "status": "pending",
+  "document": "85152d1f-60d4-4052-afc9-8288b9d809ba",
+  "seconds": 0.0
+ },
+ {
+  "at": "2026-12-15T16:10:32.583+00:00",
+  "scenario": "F6",
+  "event": "status",
+  "status": "pending",
+  "read_began": "2026-12-15 16:10:32.275641"
+ },
+ {
+  "at": "2026-12-15T16:10:33.878+00:00",
+  "scenario": "F6",
+  "event": "status",
+  "status": "failed",
+  "read_began": "2026-12-15 16:10:32.98998"
+ },
+ {
+  "at": "2026-12-15T16:10:35.000+00:00",
+  "scenario": "F6",
+  "event": "rows",
+  "document": "85152d1f-60d4-4052-afc9-8288b9d809ba",
+  "documents": 2,
+  "chunks": 0,
+  "duplicate_chunks": 0,
+  "zero_vectors": 0
+ },
+ {
+  "at": "2026-12-15T16:10:35.016+00:00",
+  "scenario": "F6",
+  "event": "search",
+  "word": "JUNIPER",
+  "printed_on": "c2d42ed4-fbdd-4d69-b340-3254ee60221b",
+  "http": 200,
+  "results": [
+   [
+    "c2d42ed4-fbdd-4d69-b340-3254ee60221b",
+    "keyword",
+    "Oakmount Electric\n\nSYNTHETIC TEST BILL\n\nAccount name: <b>JUNIPER</b> HOUSE\nAmount due: EUR 74.40\n\nDue date: 12 January 2027\n\nBilling period: 1 December 2026 to 31 December"
+   ]
+  ]
+ },
+ {
+  "at": "2026-12-15T16:10:35.071+00:00",
+  "scenario": "F6",
+  "event": "search",
+  "word": "SAFFRON",
+  "printed_on": "85152d1f-60d4-4052-afc9-8288b9d809ba",
+  "http": 200,
+  "results": []
+ },
+ {
+  "at": "2026-12-15T16:10:35.071+00:00",
+  "scenario": "F6",
+  "event": "end"
+ }
+]
