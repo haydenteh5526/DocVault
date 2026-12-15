@@ -41,3 +41,31 @@ def test_embeddings_dev_fallback_dimensions(monkeypatch):
 
 def test_embeddings_empty_input():
     assert embedding_service.get_embeddings([]) == []
+
+
+class _DroppedRedis:
+    """A client whose connection has gone away since it was opened."""
+
+    def get(self, key):
+        raise ConnectionError("connection lost")
+
+    def setex(self, key, ttl, payload):
+        raise ConnectionError("connection lost")
+
+
+def test_cache_falls_back_to_memory_when_redis_read_fails(monkeypatch):
+    dropped = _DroppedRedis()
+    monkeypatch.setattr(cache, "_redis", dropped)
+    monkeypatch.setattr(cache, "_memory", {"test:read": "[1, 2]"})
+    assert cache.cache_get("test:read") == [1, 2]
+    assert cache.cache_get("test:unknown") is None
+    assert cache._redis is dropped  # one failed call does not turn Redis off
+
+
+def test_cache_falls_back_to_memory_when_redis_write_fails(monkeypatch):
+    dropped = _DroppedRedis()
+    monkeypatch.setattr(cache, "_redis", dropped)
+    monkeypatch.setattr(cache, "_memory", {})
+    cache.cache_set("test:write", {"a": 1})
+    assert cache._memory == {"test:write": '{"a": 1}'}
+    assert cache._redis is dropped
