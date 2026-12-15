@@ -120,7 +120,7 @@ async def test_process_document_completes_full_pipeline(monkeypatch):
     old_chunk = SimpleNamespace(id="old")
     database = _Database(
         _Result(scalar=document),
-        _Result(),  # the row lock
+        _Result(scalar=document),  # loaded again, locked
         _Result(rows=[old_chunk]),
         _Result(scalar=None),
     )
@@ -181,7 +181,7 @@ async def test_process_document_preserves_title_and_existing_warranty(monkeypatc
         summary=None,
         processing_status="pending",
     )
-    database = _Database(_Result(scalar=document), _Result(), _Result(rows=[]), _Result(scalar=object()))
+    database = _Database(_Result(scalar=document), _Result(scalar=document), _Result(rows=[]), _Result(scalar=object()))
     metadata = SimpleNamespace(brand=None, model=None, document_type=None, title="Generated", summary=None)
     monkeypatch.setattr(document_processor, "async_session", lambda: _SessionContext(database))
     monkeypatch.setattr(document_processor.asyncio, "to_thread", _inline_to_thread)
@@ -253,12 +253,12 @@ async def test_cancelled_processing_marks_the_document_failed(monkeypatch):
 
 @pytest.mark.parametrize("ending", ["error", "cancelled"])
 async def test_a_run_whose_rollback_fails_still_marks_the_document_failed(monkeypatch, ending):
-    """The run has already written to the row, so its session holds a row lock that the rollback never releases."""
+    """The run is replacing the chunks, so its session holds a row lock that the rollback never releases."""
     from app.dependencies import async_session
     from app.models.base import Document
     from tests.accounts import create_users_and_document, delete_users
 
-    embedding, release = threading.Event(), threading.Event()
+    replacing, release = asyncio.Event(), asyncio.Event()
     sessions = []
 
     def _session_that_cannot_roll_back():
@@ -271,12 +271,11 @@ async def test_a_run_whose_rollback_fails_still_marks_the_document_failed(monkey
         sessions.append(session)
         return session
 
-    def _embeddings(texts):
-        embedding.set()
+    async def _warranty(db, doc, raw_text):
+        replacing.set()
         if ending == "error":
-            raise RuntimeError("embedding failed")
-        release.wait(30)
-        return [[0.0] * 1536 for _ in texts]
+            raise RuntimeError("saving failed")
+        await release.wait()
 
     async def _no_summary(raw_text, metadata):
         return None
@@ -285,11 +284,14 @@ async def test_a_run_whose_rollback_fails_still_marks_the_document_failed(monkey
     monkeypatch.setattr(document_processor.storage_service, "download_file", lambda key: (b"x", "application/pdf"))
     monkeypatch.setattr(document_processor, "_run_ocr_and_metadata", lambda *args: ("some text", _metadata()))
     monkeypatch.setattr(document_processor, "_summary_for", _no_summary)
-    monkeypatch.setattr(document_processor.embedding_service, "get_embeddings", _embeddings)
+    monkeypatch.setattr(
+        document_processor.embedding_service, "get_embeddings", lambda texts: [[0.0] * 1536 for _ in texts],
+    )
+    monkeypatch.setattr(document_processor, "_apply_warranty", _warranty)
     owner_id, other_id, document_id = await create_users_and_document(processing_status="pending")
     task = asyncio.create_task(document_processor.process_document(document_id))
     try:
-        assert await asyncio.to_thread(embedding.wait, 10)
+        await asyncio.wait_for(replacing.wait(), 10)
         if ending == "cancelled":
             task.cancel()
         done, _ = await asyncio.wait({task}, timeout=5)
@@ -297,7 +299,7 @@ async def test_a_run_whose_rollback_fails_still_marks_the_document_failed(monkey
         if ending == "cancelled":
             assert task.cancelled()
         else:
-            assert str(task.exception()) == "embedding failed"
+            assert str(task.exception()) == "saving failed"
         async with async_session() as db:
             assert (await db.get(Document, document_id)).processing_status == "failed"
     finally:
@@ -444,7 +446,7 @@ def _document(title, **extra):
 
 
 async def _process(monkeypatch, document, text, metadata, *, existing_warranty=None):
-    database = _Database(_Result(scalar=document), _Result(), _Result(rows=[]), _Result(scalar=existing_warranty))
+    database = _Database(_Result(scalar=document), _Result(scalar=document), _Result(rows=[]), _Result(scalar=existing_warranty))
     monkeypatch.setattr(document_processor, "async_session", lambda: _SessionContext(database))
     monkeypatch.setattr(document_processor.asyncio, "to_thread", _inline_to_thread)
     monkeypatch.setattr(document_processor.storage_service, "download_file", lambda key: (b"file", "application/pdf"))
@@ -1003,22 +1005,30 @@ async def test_two_reads_of_a_previously_read_document_leave_one_set_of_chunks(m
     from app.models.base import Document
     from tests.accounts import create_users_and_document, delete_users
 
-    together = threading.Barrier(2)
     racing = False
+    replacing = 0
+    both_replacing = asyncio.Event()
 
-    def _embeddings(texts):
+    async def _warranty(db, doc, raw_text):
+        """Runs after the old chunks are read and the new ones added, but before they are saved."""
+        nonlocal replacing
         if racing:
             # Without the lock both reads get here before either saves its chunks. With it, the first waits alone.
+            replacing += 1
+            if replacing == 2:
+                both_replacing.set()
             try:
-                together.wait(timeout=1)
-            except threading.BrokenBarrierError:
+                await asyncio.wait_for(both_replacing.wait(), timeout=1)
+            except asyncio.TimeoutError:
                 pass
-        return [[0.0] * 1536 for _ in texts]
 
     monkeypatch.setattr(settings, "MISTRAL_API_KEY", "")
     monkeypatch.setattr(document_processor.storage_service, "download_file", lambda key: (b"x", "application/pdf"))
     monkeypatch.setattr(document_processor, "_run_ocr_and_metadata", lambda *args: ("some text", _metadata()))
-    monkeypatch.setattr(document_processor.embedding_service, "get_embeddings", _embeddings)
+    monkeypatch.setattr(
+        document_processor.embedding_service, "get_embeddings", lambda texts: [[0.0] * 1536 for _ in texts],
+    )
+    monkeypatch.setattr(document_processor, "_apply_warranty", _warranty)
     owner_id, other_id, document_id = await create_users_and_document(processing_status="pending")
     try:
         await document_processor.process_document(document_id)
@@ -1031,5 +1041,140 @@ async def test_two_reads_of_a_previously_read_document_leave_one_set_of_chunks(m
             chunks = await db.execute(select(func.count()).where(DocChunk.document_id == document_id))
             assert chunks.scalar_one() == 1
             assert (await db.get(Document, document_id)).processing_status == "complete"
+    finally:
+        await delete_users(owner_id, other_id)
+
+
+@pytest.mark.parametrize("read_before", [False, True], ids=["first-read", "read-before"])
+async def test_the_document_stays_available_while_its_embeddings_are_generated(monkeypatch, read_before):
+    """Embeddings can take minutes, so the run must not hold the document's row while it waits for them."""
+    from datetime import datetime, timedelta
+
+    from httpx import ASGITransport, AsyncClient
+    from sqlalchemy import update
+
+    from app.dependencies import async_session
+    from app.main import app
+    from app.models.base import Document
+    from app.services.auth_service import create_access_token
+    from app.services.stuck_documents import mark_stuck_documents_failed
+    from tests.accounts import create_users_and_document, delete_users
+
+    embedding, release = threading.Event(), threading.Event()
+    release.set()
+
+    def _embeddings(texts):
+        embedding.set()
+        release.wait(30)
+        return [[0.0] * 1536 for _ in texts]
+
+    async def _open() -> int:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            response = await client.get(
+                f"/api/v1/documents/{document_id}",
+                headers={"Authorization": f"Bearer {create_access_token(owner_id)}"},
+            )
+        return response.status_code
+
+    async def _sweep():
+        async with async_session() as db:
+            await db.execute(
+                update(Document)
+                .where(Document.id == document_id)
+                .values(processing_started_at=datetime.utcnow() - timedelta(days=1))
+            )
+            await db.commit()
+            return await mark_stuck_documents_failed(db)
+
+    monkeypatch.setattr(settings, "MISTRAL_API_KEY", "")
+    monkeypatch.setattr(document_processor.storage_service, "download_file", lambda key: (b"x", "application/pdf"))
+    monkeypatch.setattr(document_processor, "_run_ocr_and_metadata", lambda *args: ("some text", _metadata()))
+    monkeypatch.setattr(document_processor.embedding_service, "get_embeddings", _embeddings)
+    owner_id, other_id, document_id = await create_users_and_document(processing_status="pending")
+    task = None
+    using = []
+    try:
+        if read_before:
+            await document_processor.process_document(document_id)
+        embedding.clear()
+        release.clear()
+        task = asyncio.create_task(document_processor.process_document(document_id))
+        assert await asyncio.to_thread(embedding.wait, 10)
+
+        using = [asyncio.create_task(_open()), asyncio.create_task(_sweep())]
+        # Wait rather than cancel: a request stuck on the row lock ends once `release` lets the run finish.
+        _, blocked = await asyncio.wait(using, timeout=5)
+        assert not blocked, "opening the document or the sweep is waiting on the run's row lock"
+        assert using[0].result() == 200
+        assert document_id in using[1].result()
+
+        release.set()
+        await task
+        async with async_session() as db:
+            assert (await db.get(Document, document_id)).processing_status == "complete"
+    finally:
+        release.set()
+        if task:
+            await asyncio.gather(task, *using, return_exceptions=True)
+        await delete_users(owner_id, other_id)
+
+
+async def test_an_edit_made_during_the_read_is_kept(monkeypatch):
+    from app.dependencies import async_session
+    from app.models.base import Document
+    from tests.accounts import create_users_and_document, delete_users
+
+    async def _owner_renames_it(raw_text, metadata):
+        async with async_session() as db:
+            document = await db.get(Document, document_id)
+            document.title, document.brand = "My own title", "My brand"
+            await db.commit()
+        return None
+
+    monkeypatch.setattr(document_processor.storage_service, "download_file", lambda key: (b"x", "application/pdf"))
+    monkeypatch.setattr(
+        document_processor, "_run_ocr_and_metadata",
+        lambda *args: ("some text", _metadata(title="Suggested title", brand="Suggested brand")),
+    )
+    monkeypatch.setattr(document_processor, "_summary_for", _owner_renames_it)
+    monkeypatch.setattr(
+        document_processor.embedding_service, "get_embeddings", lambda texts: [[0.0] * 1536 for _ in texts],
+    )
+    owner_id, other_id, document_id = await create_users_and_document(processing_status="pending")
+    try:
+        async with async_session() as db:
+            (await db.get(Document, document_id)).title = "scan.pdf"
+            await db.commit()
+        await document_processor.process_document(document_id)
+        async with async_session() as db:
+            document = await db.get(Document, document_id)
+            assert (document.title, document.brand) == ("My own title", "My brand")
+            assert document.processing_status == "complete"
+    finally:
+        await delete_users(owner_id, other_id)
+
+
+async def test_a_document_deleted_during_the_read_is_left_deleted(monkeypatch):
+    from app.dependencies import async_session
+    from app.models.base import Document
+    from tests.accounts import create_users_and_document, delete_users
+
+    async def _owner_deletes_it(raw_text, metadata):
+        async with async_session() as db:
+            await db.delete(await db.get(Document, document_id))
+            await db.commit()
+        return None
+
+    monkeypatch.setattr(document_processor.storage_service, "download_file", lambda key: (b"x", "application/pdf"))
+    monkeypatch.setattr(document_processor, "_run_ocr_and_metadata", lambda *args: ("some text", _metadata()))
+    monkeypatch.setattr(document_processor, "_summary_for", _owner_deletes_it)
+    monkeypatch.setattr(
+        document_processor.embedding_service, "get_embeddings", lambda texts: [[0.0] * 1536 for _ in texts],
+    )
+    owner_id, other_id, document_id = await create_users_and_document(processing_status="pending")
+    try:
+        await document_processor.process_document(document_id)
+        async with async_session() as db:
+            assert await db.get(Document, document_id) is None
     finally:
         await delete_users(owner_id, other_id)
