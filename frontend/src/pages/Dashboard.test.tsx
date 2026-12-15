@@ -169,6 +169,18 @@ describe('renaming a document', () => {
     expect(screen.queryByText('Document renamed')).not.toBeInTheDocument()
   })
 
+  it('announces a rename through the toast, as the page has no line of its own for it', async () => {
+    localStorage.setItem('docvault-view', 'grid')
+    vi.mocked(renameDocument).mockResolvedValue(doc({ title: 'Renamed' }))
+    renderDashboard()
+    await userEvent.dblClick(await screen.findByText('October electricity bill'))
+    const input = screen.getByDisplayValue('October electricity bill')
+    await userEvent.clear(input)
+    await userEvent.type(input, 'Renamed{Enter}')
+    await waitFor(() => expect(document.querySelector('div.sr-only[role="status"]')).toHaveTextContent(/^Document renamed$/))
+    expect(document.querySelector('div.sr-only[role="alert"]')).toBeEmptyDOMElement()
+  })
+
   it('says so when the new title is blank, without calling the API', async () => {
     localStorage.setItem('docvault-view', 'grid')
     renderDashboard()
@@ -710,7 +722,9 @@ describe('a warranty row follows its document', () => {
     clientRender(client)
     await userEvent.click(await screen.findByRole('button', { name: 'Actions for October electricity bill' }))
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }))
+    expect(document.querySelector('div.sr-only[role="status"]')).toHaveTextContent('Deleting "October electricity bill"')
     await userEvent.click(await screen.findByRole('button', { name: 'Undo' }))
+    expect(await screen.findByRole('button', { name: 'Actions for October electricity bill' })).toBeVisible()
 
     expect(invalidate).not.toHaveBeenCalledWith({ queryKey: ['warranties'] })
   })

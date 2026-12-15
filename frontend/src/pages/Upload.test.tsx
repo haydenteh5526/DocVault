@@ -15,6 +15,10 @@ vi.mock('@/lib/api', async importOriginal => {
   return { ...actual, uploadDocument: vi.fn() }
 })
 
+// The toasts' own hidden live regions (Toast.tsx), not any region the page keeps for itself.
+const toastStatus = () => document.querySelector('div.sr-only[role="status"]')
+const toastAlert = () => document.querySelector('div.sr-only[role="alert"]')
+
 function Where() {
   return <p data-testid="where">{useLocation().pathname}</p>
 }
@@ -123,6 +127,24 @@ describe('queue dedupe', () => {
     await userEvent.upload(input(container), pdf('bill.pdf'))
     expect(screen.getByRole('heading', { name: 'Files (1)' })).toBeVisible()
     expect(screen.getByText('bill.pdf is already in the queue.')).toBeVisible()
+  })
+
+  it('announces an unsupported file and a duplicate once, in the page status line only', async () => {
+    const { container } = renderUpload()
+    const pageStatus = () => container.querySelector('p.sr-only[role="status"]')
+    const silent = () => {
+      expect(toastStatus()).toBeEmptyDOMElement()
+      expect(toastAlert()).toBeEmptyDOMElement()
+    }
+    fireEvent.change(input(container), { target: { files: [new File(['x'], 'notes.txt', { type: 'text/plain' })] } })
+    expect(pageStatus()).toHaveTextContent('1 unsupported file skipped.')
+    expect(document.querySelector('.toast-stack')).toHaveTextContent('Only images and PDFs are supported')
+    silent()
+    await userEvent.upload(input(container), pdf('bill.pdf'))
+    await userEvent.upload(input(container), pdf('bill.pdf'))
+    expect(pageStatus()).toHaveTextContent('1 duplicate skipped.')
+    expect(document.querySelector('.toast-stack')).toHaveTextContent('bill.pdf is already in the queue.')
+    silent()
   })
 
   it('queues a file once when a selection repeats it', async () => {

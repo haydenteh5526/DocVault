@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import '@testing-library/jest-dom/vitest'
-import { render, screen, cleanup } from '@testing-library/react'
+import { act, fireEvent, render, screen, cleanup } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ToastProvider, useToast } from './Toast'
 
@@ -63,6 +63,67 @@ describe('toast motion (plan PR 7, Revision 2)', () => {
   it('animates the entrance with the spring token, inside the reduced-motion guard', () => {
     expect(index).toMatch(/@media \(prefers-reduced-motion: no-preference\) \{[^@]*\.toast-enter \{ animation: toast-in var\(--dur-slow\) var\(--ease-spring\) backwards; \}/)
     expect(index).toMatch(/@keyframes toast-in \{ from \{ opacity: 0; transform: translateY\(16px\); \} \}/)
+  })
+})
+
+describe('screen reader announcements', () => {
+  const polite = () => document.querySelector('div.sr-only[role="status"][aria-live="polite"]')
+  const assertive = () => document.querySelector('div.sr-only[role="alert"][aria-live="assertive"]')
+  type Args = Parameters<ReturnType<typeof useToast>['toast']>
+  function Caller({ args }: { args: Args }) {
+    const { toast } = useToast()
+    return <button onClick={() => toast(...args)}>Show</button>
+  }
+  function setup(...args: Args) {
+    reduced(false)
+    vi.useFakeTimers()
+    render(<ToastProvider><Caller args={args} /></ToastProvider>)
+    return () => fireEvent.click(screen.getByRole('button', { name: 'Show' }))
+  }
+  const visible = () => document.querySelector('.toast-stack')
+  afterEach(() => vi.useRealTimers())
+
+  it('announces a success politely, in a region that was already there and outside the visible toasts', () => {
+    const show = setup('Saved.')
+    const region = polite()
+    expect(region).toBeEmptyDOMElement()
+    expect(assertive()).toBeEmptyDOMElement()
+    expect(region!.closest('.toast-stack')).toBeNull()
+    show()
+    expect(polite()).toBe(region)
+    expect(region).toHaveTextContent(/^Saved\.$/)
+    expect(assertive()).toBeEmptyDOMElement()
+    expect(visible()).toHaveTextContent('Saved.')
+  })
+
+  it('announces an error assertively', () => {
+    const show = setup('Could not save.', 'error')
+    show()
+    expect(assertive()).toHaveTextContent(/^Could not save\.$/)
+    expect(polite()).toBeEmptyDOMElement()
+  })
+
+  it('announces the same message again by clearing the region first', () => {
+    const show = setup('Saved.')
+    show()
+    act(() => { vi.advanceTimersByTime(1000) })
+    expect(polite()).toHaveTextContent('Saved.')
+    show()
+    expect(polite()).toBeEmptyDOMElement()
+    act(() => { vi.advanceTimersByTime(0) })
+    expect(polite()).toHaveTextContent('Saved.')
+  })
+
+  it('clears the region 7 s after the latest message', () => {
+    const show = setup('Saved.')
+    show()
+    act(() => { vi.advanceTimersByTime(5000) })
+    show()
+    act(() => { vi.advanceTimersByTime(0) })
+    act(() => { vi.advanceTimersByTime(6999) })
+    expect(polite()).toHaveTextContent('Saved.')
+    act(() => { vi.advanceTimersByTime(1) })
+    expect(polite()).toBeEmptyDOMElement()
   })
 })
 

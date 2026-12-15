@@ -115,6 +115,10 @@ function savedFor(documentId: string, total: string): BillSplit {
   }
 }
 
+// The toasts' own hidden live regions (Toast.tsx), not any region the page keeps for itself.
+const toastStatus = () => document.querySelector('div.sr-only[role="status"]')
+const toastAlert = () => document.querySelector('div.sr-only[role="alert"]')
+
 function DocumentsLocation() {
   const { pathname, search } = useLocation()
   return <p>{pathname + search}</p>
@@ -322,6 +326,8 @@ describe('a failed read', () => {
     await userEvent.click(button)
     expect(document.querySelector('.toast-stack')).toHaveTextContent(RETRY_FAILED_MESSAGE)
     expect(retryStatus()).toHaveTextContent(RETRY_FAILED_MESSAGE)
+    expect(toastStatus()).toBeEmptyDOMElement()
+    expect(toastAlert()).toBeEmptyDOMElement()
     expect(button).toBeEnabled()
     expect(button).toHaveFocus()
   })
@@ -676,6 +682,9 @@ describe('DocumentDetail page head', () => {
     renderPage('/app/documents/x')
     await user.click(await screen.findByRole('button', { name: 'Share' }))
     await waitFor(() => expect(screen.getByRole('status', { name: 'Share link' })).toHaveTextContent('Could not copy the link.'))
+    expect(document.querySelector('.toast-stack')).toHaveTextContent('Could not copy the link.')
+    expect(toastStatus()).toBeEmptyDOMElement()
+    expect(toastAlert()).toBeEmptyDOMElement()
     expect(screen.getByRole('button', { name: 'Share' })).toBeInTheDocument()
   })
 
