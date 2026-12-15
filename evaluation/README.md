@@ -6,6 +6,11 @@ rehearsal](demo-1/README.md). The [evaluation plan](EVALUATION_PLAN.md) and
 any adaptations for the [revised bill workflow](../specs/MVP_Technical_Design.md)
 before collecting results.
 
+The [local bill safety protocol](assistant-safety/README.md) compares the keyword
+router and local model selection with the same answer model. The [15 December
+run](results/2026-12-15/assistant-safety/RUN.md) records all 60 replies, approval
+checks and quality scores for issue #5.
+
 The [reference fetch script](../scripts/fetch-reference.sh) restores the pinned
 source repositories used for the literature review. From the repository root,
 run `bash scripts/fetch-reference.sh` to fetch them into the ignored `reference/` folder.
