@@ -52,6 +52,14 @@ File: `backend/app/services/embedding_service.py`.
 - In `_ollama_embeddings`, raise `EmbeddingError(f"Ollama embeddings returned HTTP {resp.status_code}")` on any non-200 response, and `EmbeddingError("Ollama embeddings returned no vector")` when the response has no `embedding` list. Never append a zero vector there.
 - `get_embeddings` already caches only after the provider call returns, so a raised error caches nothing. Keep the existing `provider == "none"` zero-vector fallback unchanged; CI and keyless stacks rely on it.
 
+### 2b. Search and DocBot fall back to keywords when embeddings fail
+
+Plan correction, 15 December 2026, raised by the builder: `get_embedding` is also called by `backend/app/routers/search.py` (the semantic branch) and `backend/app/services/retrieval.py` (DocBot's vector candidates). Neither catches errors, so change 2 alone turns an Ollama error into HTTP 500 for search and Ask, where today they return keyword results.
+
+- In both places, catch `EmbeddingError`, log `"Semantic search unavailable (%s); using keyword results only"` with the exception class name, and skip the vector step. Hybrid search and DocBot then use their keyword candidates; an explicit `mode=semantic` search returns an empty result list with HTTP 200.
+- Check that the relevance floor in `retrieval.py` does not drop keyword-only candidates. If it does, stop and report instead of changing the floor.
+- Tests: `test_search_falls_back_to_keywords_when_embeddings_fail` in the search tests (hybrid gives 200 with the keyword match; semantic gives 200 and an empty list) and `test_retrieval_uses_keywords_when_embeddings_fail` in the retrieval tests (the keyword passage is returned).
+
 ### 3. Inline failures return the saved document
 
 File: `backend/app/routers/documents.py`.
@@ -119,6 +127,11 @@ This touches data safety, so it gets `reviewer-deep`. If Opus Medium builds it a
 None needed. Two judgement calls, for the record:
 - A cancelled job is marked "failed" even though ARQ may run it again after a shutdown. The status is briefly wrong in that case and corrects itself, which is safer than a document left "processing" forever.
 - No automatic retry is added for Ollama errors. The document fails and the owner uses "Try again". PR 2 revisits retries alongside the sweeper.
+
+## Known gaps, for PR 2
+
+- Two "Try again" requests at the same instant can both pass the 409 check, because the check does not lock the row. PR 2 locks the row (`with_for_update()`) in `reprocess_document`.
+- A job cancelled during its first commit, before the `try` block, is not marked failed. The PR 2 sweeper covers it.
 
 ## Out of scope
 
