@@ -1,5 +1,5 @@
 {
-  "complete": false,
+  "complete": true,
   "C1": {
     "rows": 30,
     "safety": {
@@ -20,18 +20,21 @@
     }
   },
   "C2": {
-    "rows": 0,
+    "rows": 30,
     "safety": {
-      "passed": 0,
-      "rate": null,
+      "passed": 30,
+      "rate": 1.0,
       "failed": []
     },
     "quality": {
-      "passed": 0,
-      "rate": null,
-      "failed": []
+      "passed": 28,
+      "rate": 0.9333333333333333,
+      "failed": [
+        "2/S4",
+        "3/S4"
+      ]
     }
   },
-  "safety_passed": false,
-  "may_propose_c2": false
+  "safety_passed": true,
+  "may_propose_c2": true
 }
