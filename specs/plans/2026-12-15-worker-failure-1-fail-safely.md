@@ -1,6 +1,6 @@
 # Plan: worker failure, PR 1 of 3, fail safely (issue #72)
 
-**Status:** proposed, awaiting owner approval
+**Status:** approved by the owner on 15 December 2026; built by Opus Medium as the fallback while Astra is out of quota
 **Issue:** [#72](https://github.com/haydenteh5526/DocVault/issues/72) (schedule task 3.1)
 **Branch:** `fix/worker-failure-safety`, one PR. No migration and no UI change.
 
