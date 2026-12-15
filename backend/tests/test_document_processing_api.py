@@ -210,9 +210,7 @@ async def test_two_retries_at_once_start_one_read(monkeypatch):
             await locker.execute(select(Document).where(Document.id == document_id).with_for_update())
             url = f"/api/v1/documents/{document_id}/reprocess"
             retries = [asyncio.create_task(client.post(url, headers=_auth(owner_id))) for _ in range(2)]
-            for retry in retries:
-                assert await wait_until_blocked(retry, locker)
-            await asyncio.sleep(0.5)
+            assert await wait_until_blocked(asyncio.gather(*retries), locker, sessions=2)
             await locker.rollback()
             responses = await asyncio.gather(*retries)
         assert sorted(r.status_code for r in responses) == [200, 409]
