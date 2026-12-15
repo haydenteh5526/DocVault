@@ -1,5 +1,9 @@
 """Unit tests for the ARQ worker entry points and runtime settings."""
 
+import subprocess
+import sys
+from pathlib import Path
+
 import pytest
 
 from app import worker
@@ -72,3 +76,27 @@ def test_worker_settings_register_expected_jobs_and_limits():
 
     redis = worker.WorkerSettings.redis_settings
     assert (redis.host, redis.port, redis.database) == ("redis", 6379, 0)
+
+
+def test_worker_logs_each_line_once():
+    """Start the way the arq command does: import the settings, then apply ARQ's own log config."""
+    script = """
+import logging.config
+from arq.logs import default_log_config
+from arq.utils import import_string
+import_string("app.worker.WorkerSettings")
+logging.config.dictConfig(default_log_config(verbose=False))
+logging.getLogger("worker").info("app line")
+logging.getLogger("processor").warning("processor line")
+logging.getLogger("arq.worker").info("arq line")
+"""
+    result = subprocess.run(
+        [sys.executable, "-c", script], cwd=Path(__file__).parents[1], capture_output=True, text=True, timeout=120,
+    )
+    assert result.returncode == 0, result.stderr
+    lines = (result.stdout + result.stderr).splitlines()
+    assert [line.split(" | ", 1)[1] for line in lines if "app line" in line] == ["INFO    | req=- | worker | app line"]
+    assert [line.split(" | ", 1)[-1] for line in lines if "processor line" in line] == [
+        "WARNING | req=- | processor | processor line",
+    ]
+    assert len([line for line in lines if "arq line" in line]) == 1
