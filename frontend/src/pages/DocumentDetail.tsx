@@ -125,9 +125,6 @@ export default function DocumentDetail() {
 
   function onRetried(updated: Document) {
     setDoc(updated)
-    void refreshDocuments(queryClient)
-    void queryClient.invalidateQueries({ queryKey: ['overview'] })
-    void queryClient.invalidateQueries({ queryKey: ['document', id] })
     setRetried(true)
     if (updated.processing_status === 'failed') {
       setAnnouncement(`Still could not read ${updated.title}.`)

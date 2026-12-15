@@ -6,3 +6,11 @@ export async function refreshDocuments(client: QueryClient) {
   await client.cancelQueries(list)
   await client.invalidateQueries(list)
 }
+
+export async function refreshAfterRetry(client: QueryClient, id: string) {
+  await Promise.all([
+    refreshDocuments(client),
+    client.invalidateQueries({ queryKey: ['overview'] }),
+    client.invalidateQueries({ queryKey: ['document', id] }),
+  ])
+}

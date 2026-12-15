@@ -1,5 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { AlertTriangle } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
+import { refreshAfterRetry } from '@/lib/refreshDocuments'
 import { ApiError, getDocument, RETRY_FAILED_MESSAGE, retryDocumentProcessing, type Document } from '@/lib/api'
 import { useToast } from './Toast'
 import { Button } from './ui/button'
@@ -10,6 +12,7 @@ export function ReadFailed({ doc, failedAgain, onRetried }: {
   onRetried: (updated: Document) => void
 }) {
   const { toast } = useToast()
+  const queryClient = useQueryClient()
   const [busy, setBusy] = useState(false)
   const panel = useRef<HTMLElement>(null)
   const button = useRef<HTMLButtonElement>(null)
@@ -35,7 +38,8 @@ export function ReadFailed({ doc, failedAgain, onRetried }: {
         if (fresh && panel.current) onRetried(fresh)
       }
     } finally {
-      setBusy(false)
+      void refreshAfterRetry(queryClient, doc.id)
+      if (panel.current) setBusy(false)
     }
   }
 
