@@ -42,7 +42,7 @@ function spawnAsync(command, cwd) {
 /** True only when the command itself could not start. A real failure can also print "ENOENT" or "command not found". */
 function toolMissing(command, { status, stderr }) {
   if (status === 127 || status === 9009) return true;
-  if (/^python -m ruff\b/.test(command)) return /No module named ruff\s*$/.test(stderr);
+  if (command.startsWith('python -m ruff ') && /No module named ruff\s*$/.test(stderr)) return true;
   // `cmd /c` exits 1 for an unknown command, so on Windows look for its message naming this command.
   return stderr.startsWith(`'${command.split(' ')[0]}' is not recognized as`);
 }
