@@ -194,6 +194,7 @@ test('a successful retry announces completion and focuses the document title', a
     const second = evidence(other, 'failed-read');
     await other.goto(page.url());
     const otherRetry = other.getByRole('button', { name: 'Try again', exact: true });
+    const retryStatus = other.getByRole('main').locator('p.sr-only[role="status"]');
     await expect(otherRetry).toBeEnabled();
     if (test.info().project.name === 'desktop') {
       // Disconnect only the test browser. No response is fabricated and the server stays up.
@@ -203,7 +204,9 @@ test('a successful retry announces completion and focuses the document title', a
         await otherRetry.click();
         const error = (await failed).failure()?.errorText;
         expect(error).toContain('ERR_INTERNET_DISCONNECTED');
-        await expect(other.getByText('Could not start reading this file again. Try again.')).toBeVisible();
+        const message = 'Could not start reading this file again. Try again.';
+        await expect(other.locator('.toast-stack').getByText(message, { exact: true })).toBeVisible();
+        await expect(retryStatus).toHaveText(message);
         await expect(otherRetry).toBeEnabled();
         await expect(otherRetry).toBeFocused();
         await second.shot('document-retry-error');
@@ -225,8 +228,10 @@ test('a successful retry announces completion and focuses the document title', a
       const conflict = other.waitForResponse(endpoint);
       await otherRetry.click();
       expect((await conflict).status()).toBe(409);
-      await expect(other.getByText('This document is already being read.')).toBeVisible();
+      const message = 'This document is already being read.';
+      await expect(other.locator('.toast-stack').getByText(message, { exact: true })).toBeVisible();
       await expect(other.getByRole('status').filter({ hasText: 'Reading the text…' })).toBeFocused();
+      await expect(retryStatus).toHaveText(message);
       await second.shot('document-after-conflict');
       await other.getByRole('button', { name: 'Dismiss', exact: true }).click();
       await other.getByRole('button', { name: 'Ask AI' }).click();

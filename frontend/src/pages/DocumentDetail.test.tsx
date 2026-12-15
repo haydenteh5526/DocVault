@@ -168,6 +168,7 @@ describe('a failed read', () => {
   const pending = { ...failed, processing_status: 'pending' }
   const complete = { ...failed, title: 'Clear scan', raw_text: 'Readable text', processing_status: 'complete' }
   const tryAgain = () => screen.findByRole('button', { name: 'Try again' })
+  const retryStatus = () => document.querySelector('p.sr-only[role="status"]')
 
   beforeEach(() => {
     vi.mocked(getDocument).mockResolvedValue(failed)
@@ -308,8 +309,9 @@ describe('a failed read', () => {
     const button = await tryAgain()
     vi.mocked(getDocument).mockResolvedValue({ ...pending, processing_status: 'processing' })
     await userEvent.click(button)
-    expect(await screen.findByText(message)).toBeVisible()
     expect(await screen.findByText('Reading the text…')).toBeVisible()
+    expect(document.querySelector('.toast-stack')).toHaveTextContent(message)
+    expect(retryStatus()).toHaveTextContent(message)
     expect(getDocument).toHaveBeenCalledWith('x')
   })
 
@@ -318,9 +320,28 @@ describe('a failed read', () => {
     renderPage('/app/documents/x')
     const button = await tryAgain()
     await userEvent.click(button)
-    expect(await screen.findByText(RETRY_FAILED_MESSAGE)).toBeVisible()
+    expect(document.querySelector('.toast-stack')).toHaveTextContent(RETRY_FAILED_MESSAGE)
+    expect(retryStatus()).toHaveTextContent(RETRY_FAILED_MESSAGE)
     expect(button).toBeEnabled()
     expect(button).toHaveFocus()
+  })
+
+  it('announces the same retry error again after clearing the status while the next request runs', async () => {
+    const message = 'The file is temporarily unavailable.'
+    const error = new ApiError(503, message, 'unavailable')
+    let fail!: (reason: Error) => void
+    vi.mocked(retryDocumentProcessing).mockRejectedValueOnce(error)
+      .mockReturnValueOnce(new Promise<Document>((_, reject) => { fail = reject }))
+    renderPage('/app/documents/x')
+    const button = await tryAgain()
+    const live = retryStatus()
+    await userEvent.click(button)
+    expect(live).toHaveTextContent(message)
+    await userEvent.click(button)
+    expect(live).toBeEmptyDOMElement()
+    fail(error)
+    await waitFor(() => expect(live).toHaveTextContent(message))
+    expect(button).toBeEnabled()
   })
 
   it('announces a first failure during polling', async () => {
