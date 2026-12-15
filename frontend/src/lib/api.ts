@@ -452,9 +452,13 @@ export async function exportDocuments(format: 'json' | 'csv'): Promise<void> {
   URL.revokeObjectURL(url)
 }
 
-export async function retryDocumentProcessing(id: string): Promise<void> {
+export const RETRY_FAILED_MESSAGE = 'Could not start reading this file again. Try again.'
+
+/** Read a failed or finished document's file again from the start. A 409 `already_processing` means a read is under way. */
+export async function retryDocumentProcessing(id: string): Promise<Document> {
   const res = await authorizedFetch(`${BASE}/documents/${id}/reprocess`, { method: 'POST' })
-  if (!res.ok) throw new Error('Could not retry processing. Try again.')
+  if (!res.ok) throw await apiErrorFrom(res, RETRY_FAILED_MESSAGE)
+  return res.json()
 }
 
 /** Read a completed document's title, kind, summary and warranty again, keeping everything the owner set. */
