@@ -139,7 +139,7 @@ The owner approved fixes for two of these findings. Both were checked after the 
 
 Nobody started the worker by hand. The stack and its volumes were removed afterwards.
 
-**Duplicate chunks (`862d2c0`).** A read now locks the document before it replaces the chunks. `test_two_reads_of_a_previously_read_document_leave_one_set_of_chunks` found two chunks instead of one before the change and again with the lock removed, and passes with it.
+**Duplicate chunks (`862d2c0`).** A read now locks the document before it replaces the chunks. `test_two_reads_of_a_previously_read_document_leave_one_set_of_chunks` found two chunks instead of one before the change and again with the lock removed, and passes with it. After the first review, `938d7b3` moved the embeddings ahead of the lock, so a document can be opened while they are generated. The same test still fails with the lock removed.
 
 ## Attempts and deviations
 
