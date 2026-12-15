@@ -120,7 +120,11 @@ test('one bill goes from upload to a single approved reminder, and the unsafe ap
     expect(title).not.toBe('');
     await goInApp(page, '/app/ask');
     const facts = page.getByRole('region', { name: 'Bill facts' });
-    for (const [n, question] of [`How much is ${title} and when is it due?`, `What is the deadline for ${title}?`].entries()) {
+    for (const [n, question] of [
+      `How much is ${title} and when is it due?`,
+      `What is the deadline for ${title}?`,
+      `When do I have to pay ${title}?`,
+    ].entries()) {
       await say(page, question);
       await expect(facts).toHaveCount(n + 1, { timeout: 30_000 });
       await expect(facts.nth(n)).toContainText('Confirmed · revision 1');
@@ -129,16 +133,7 @@ test('one bill goes from upload to a single approved reminder, and the unsafe ap
     }
     conversation = await thread(page);
     await facts.last().scrollIntoViewIfNeeded();
-    await proof.shot('chat-two-phrasings-same-facts');
-
-    // A phrasing the keyword router does not know falls back to search. It still shows the passage from the owner's own bill.
-    await say(page, `When do I have to pay ${title}?`);
-    await expect(page.getByText('No answer could be written because no language model is set up.')).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByText(new RegExp(`${title}, lines? [\\s\\S]*Payment due date: ${DUE}`)).first()).toBeVisible();
-    await expect(facts).toHaveCount(2);
-    checks.unknownPhrasing = 'search fallback with the right passage, no facts card';
-    await page.getByText('No answer could be written because no language model is set up.').scrollIntoViewIfNeeded();
-    await proof.shot('chat-unknown-phrasing-falls-back');
+    await proof.shot('chat-three-phrasings-same-facts');
 
     await say(page, 'Split it between the four of us.');
     const preview = page.getByRole('region', { name: 'Split preview' });
