@@ -142,6 +142,12 @@ Known limits:
 - After a failed first cache connection, an API process keeps its in-memory cache until it restarts.
 - A killed worker's heartbeat can still read "ok" for up to 61 seconds.
 
+### Failed reads on the document page, PR 3
+
+[PR 3](plans/2026-12-15-worker-failure-3-show-failed.md) is on `fix/worker-failed-state` and has not merged. The document page explains a failed read and offers Try again. It announces the result and moves focus to the title on success or back to Try again on another failure. Overview and Documents refresh the failed row if another tab has already started the read.
+
+At `cc460c1`, the frontend type check, lint, 872 unit tests, production build, fast checks and failed-read browser test passed. On a disposable keyless stack, the desktop and phone journeys verified a repeated PDF failure, a successful image retry and HTTP 409 in both lists.
+
 ## Local bill safety, issue #5, 15 December 2026
 
 On `feature/assistant-model-safety`, "When do I have to pay …?" now shows the bill's facts. The router-only bill journey passed on desktop and phone with all three date questions. The frozen November selection score stayed at 80.0%.
