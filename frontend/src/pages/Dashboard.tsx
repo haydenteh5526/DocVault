@@ -428,10 +428,10 @@ export default function Dashboard() {
   async function retryProcessing(id: string) {
     try {
       await retryDocumentProcessing(id)
-      void refreshOverview()
     } catch (error) {
       toast(error instanceof ApiError ? error.message : RETRY_FAILED_MESSAGE, 'error')
     } finally {
+      void refreshOverview()
       void queryClient.invalidateQueries({ queryKey: ['document', id] })
       await docsQuery.refetch()
     }
