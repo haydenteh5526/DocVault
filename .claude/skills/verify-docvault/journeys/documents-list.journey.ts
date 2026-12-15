@@ -63,7 +63,7 @@ test('a row can be opened, renamed and deleted from its actions, and the API agr
     choose = await openActions(page, renamed);
     const serverDelete = page.waitForResponse(r => r.url().endsWith(`/api/v1/documents/${id}`) && r.request().method() === 'DELETE', { timeout: 15_000 });
     await choose('Delete').click();
-    await expect(page.getByText(`Deleting "${renamed}"`)).toBeVisible();
+    await expect(page.locator('.toast-stack').getByText(`Deleting "${renamed}"`)).toBeVisible();
     await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
     await proof.shot('row-deleted-undo-toast');
     expect((await serverDelete).status()).toBeLessThan(300);
