@@ -1,3 +1,5 @@
+import asyncio
+import threading
 import uuid
 from types import SimpleNamespace
 
@@ -206,8 +208,9 @@ async def test_process_document_preserves_title_and_existing_warranty(monkeypatc
 async def test_process_document_marks_failure_in_fresh_transaction(monkeypatch):
     document = SimpleNamespace(id=uuid.uuid4(), s3_key_original="missing", processing_status="pending")
     failed = SimpleNamespace(processing_status="processing")
-    database = _Database(_Result(scalar=document), _Result(scalar=failed))
-    monkeypatch.setattr(document_processor, "async_session", lambda: _SessionContext(database))
+    database, fresh = _Database(_Result(scalar=document)), _Database(_Result(scalar=failed))
+    sessions = iter([database, fresh])
+    monkeypatch.setattr(document_processor, "async_session", lambda: _SessionContext(next(sessions)))
     monkeypatch.setattr(document_processor.asyncio, "to_thread", _inline_to_thread)
     monkeypatch.setattr(
         document_processor.storage_service,
@@ -220,7 +223,81 @@ async def test_process_document_marks_failure_in_fresh_transaction(monkeypatch):
 
     assert database.rollbacks == 1
     assert failed.processing_status == "failed"
-    assert database.commits == 2
+    assert (database.commits, fresh.commits) == (1, 1)
+
+
+async def test_cancelled_processing_marks_the_document_failed(monkeypatch):
+    from app.dependencies import async_session
+    from app.models.base import Document
+    from tests.accounts import create_users_and_document, delete_users
+
+    started, release = threading.Event(), threading.Event()
+
+    def _slow_ocr(file_bytes, content_type):
+        started.set()
+        release.wait(30)
+        return "", _metadata()
+
+    monkeypatch.setattr(document_processor.storage_service, "download_file", lambda key: (b"x", "application/pdf"))
+    monkeypatch.setattr(document_processor, "_run_ocr_and_metadata", _slow_ocr)
+    owner_id, other_id, document_id = await create_users_and_document(processing_status="pending")
+    try:
+        with pytest.raises(asyncio.TimeoutError):
+            await asyncio.wait_for(document_processor.process_document(document_id), timeout=2)
+        assert started.is_set()  # the timeout landed while the document was being read
+        async with async_session() as db:
+            assert (await db.get(Document, document_id)).processing_status == "failed"
+    finally:
+        release.set()
+        await delete_users(owner_id, other_id)
+
+
+async def test_cancelled_processing_marks_failed_even_when_the_rollback_fails(monkeypatch):
+    document = SimpleNamespace(id=uuid.uuid4(), s3_key_original="doc.pdf", processing_status="pending")
+    stored = SimpleNamespace(processing_status="processing")
+    database, fresh = _Database(_Result(scalar=document)), _Database(_Result(scalar=stored))
+    sessions = iter([database, fresh])
+
+    async def _lost_connection():
+        raise RuntimeError("connection lost")
+
+    async def _cancelled(function, *args):
+        raise asyncio.CancelledError
+
+    database.rollback = _lost_connection
+    monkeypatch.setattr(document_processor, "async_session", lambda: _SessionContext(next(sessions)))
+    monkeypatch.setattr(document_processor.asyncio, "to_thread", _cancelled)
+
+    with pytest.raises(asyncio.CancelledError):
+        await document_processor.process_document(document.id)
+
+    assert stored.processing_status == "failed"
+    assert fresh.commits == 1
+
+
+async def test_a_failed_run_does_not_overwrite_a_completed_document(monkeypatch):
+    from app.dependencies import async_session
+    from app.models.base import Document
+    from tests.accounts import create_users_and_document, delete_users
+
+    owner_id, other_id, document_id = await create_users_and_document(processing_status="pending")
+
+    async def _another_run_finishes_first(raw_text, metadata):
+        async with async_session() as db:
+            (await db.get(Document, document_id)).processing_status = "complete"
+            await db.commit()
+        raise RuntimeError("this run lost")
+
+    monkeypatch.setattr(document_processor.storage_service, "download_file", lambda key: (b"x", "application/pdf"))
+    monkeypatch.setattr(document_processor, "_run_ocr_and_metadata", lambda *args: ("text", _metadata()))
+    monkeypatch.setattr(document_processor, "_summary_for", _another_run_finishes_first)
+    try:
+        with pytest.raises(RuntimeError, match="this run lost"):
+            await document_processor.process_document(document_id)
+        async with async_session() as db:
+            assert (await db.get(Document, document_id)).processing_status == "complete"
+    finally:
+        await delete_users(owner_id, other_id)
 
 
 def test_no_key_stores_no_summary(monkeypatch):

@@ -137,6 +137,15 @@ async def _apply_warranty(db, doc: Document, raw_text: str) -> None:
         existing.purchase_date = dates["purchase_date"]
 
 
+async def _mark_failed(doc_id: uuid.UUID) -> None:
+    """Mark the document failed in a fresh session, but only while it is still marked as being read."""
+    async with async_session() as db:
+        doc = (await db.execute(select(Document).where(Document.id == doc_id))).scalar_one_or_none()
+        if doc and doc.processing_status == "processing":
+            doc.processing_status = "failed"
+            await db.commit()
+
+
 async def process_document(document_id: str | uuid.UUID) -> None:
     """Run the full processing pipeline for a document and update its status."""
     doc_id = uuid.UUID(str(document_id))
@@ -184,14 +193,19 @@ async def process_document(document_id: str | uuid.UUID) -> None:
             doc.processing_status = "complete"
             await db.commit()
             logger.info("Processed document %s", doc_id)
+        except asyncio.CancelledError:
+            # The worker's job timeout or a shutdown. CancelledError is not an Exception, so handle it here.
+            logger.warning("Processing of document %s was cancelled (job timeout or worker shutdown)", doc_id)
+            try:
+                await db.rollback()
+            except Exception as e:  # noqa: BLE001 - a lost connection must not stop the document being marked failed
+                logger.warning("Rollback failed for document %s (%s)", doc_id, type(e).__name__)
+            await asyncio.shield(_mark_failed(doc_id))
+            raise
         except Exception:
             logger.exception("Failed to process document %s", doc_id)
             await db.rollback()
-            # Mark as failed in a fresh transaction
-            failed = (await db.execute(select(Document).where(Document.id == doc_id))).scalar_one_or_none()
-            if failed:
-                failed.processing_status = "failed"
-                await db.commit()
+            await _mark_failed(doc_id)
             raise
 
 
