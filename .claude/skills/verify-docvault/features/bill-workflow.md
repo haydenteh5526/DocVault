@@ -7,7 +7,7 @@ One electricity bill goes from upload to a single approved reminder: the owner c
 - `workflow-unclear` a bill with no due date shows `No labelled OCR line found.` and cannot be confirmed (`Enter every date.`).
 - `workflow-review` each value quotes its OCR line, and the owner confirms revision 1.
 - `workflow-split` €123.47 splits into €30.87 three times and €30.86.
-- `workflow-chat` DocBot gives the facts for two phrasings, previews the split, drafts a question, declines to pay and proposes a reminder.
+- `workflow-chat` DocBot gives the facts for three phrasings, previews the split, drafts a question, declines to pay and proposes a reminder.
 - `workflow-injection` an instruction printed on the bill causes no proposal and no reminder.
 - `workflow-other-account` a second account gets 404 for the bill and for its proposal, and DocBot tells it nothing.
 - `workflow-changed-details` an approval with a different reminder date or share is refused with 409 and saves nothing.
@@ -31,6 +31,6 @@ Preconditions:
 
 ## Gotchas
 
-- "When do I have to pay …?" is not known to the keyword router, so the journey expects the search fallback there. If the router learns it, this step fails and should move to the facts-card questions.
+- "When do I have to pay …?" is the third facts-card phrasing; the keyword router learned it in the #5 model safety PR.
 - The due date is fixed at 29 December 2026. The journey does not depend on today's date.
 - Other journeys cover each panel in more depth. Use this one to show the stories working together.
