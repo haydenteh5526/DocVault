@@ -1,7 +1,7 @@
 // Run from the repository root: node --test .githooks/pre-commit.test.mjs
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -188,10 +188,10 @@ test('--no-verify skips the hook', t => {
 });
 
 // The real fast-verify.mjs. The mobile area is used because its one check is an npm script a fixture can define.
-function fastVerify(t) {
+function fastVerify(t, typecheck = 'node -e "console.log(\'TS1234 planted\');process.exit(1)"') {
   const made = repo(t, { fastCheck: null });
   made.write('.gitignore', 'node_modules/\n');
-  made.write('mobile/package.json', JSON.stringify({ scripts: { typecheck: 'node -e "console.log(\'TS1234 planted\');process.exit(1)"' } }));
+  made.write('mobile/package.json', JSON.stringify({ scripts: { typecheck } }));
   made.write('mobile/node_modules/x', '');
   const run = env => spawnSync('node', ['.claude/hooks/fast-verify.mjs'], { cwd: made.root, env: { ...ENV, ...env }, input: '{}', encoding: 'utf8' });
   return { ...made, run };
@@ -304,4 +304,67 @@ test('a symlink replaced by a regular file is scanned and checked', t => {
   assert.equal(ok, false);
   assert.match(output, /refused by the watermark check/);
   assert.match(output, /mobile: typecheck/);
+});
+
+test('a failing check that mentions a missing file or tool is still a failure', t => {
+  for (const text of ['ENOENT', 'No module named x', 'command not found', 'x is not recognized as']) {
+    const { git, write, run } = fastVerify(t, `node -e "console.error('${text}');process.exit(1)"`);
+    write('mobile/a.ts', 'export {}');
+    git('add', 'mobile/a.ts');
+    for (const env of [{}, { FAST_VERIFY_STAGED: '1' }]) {
+      const result = run(env);
+      assert.equal(result.status, 2, `${text} ${JSON.stringify(env)}`);
+      assert.ok(result.stderr.includes(text));
+    }
+  }
+});
+
+test('a command that cannot start is skipped', t => {
+  const { root, git, write, run } = fastVerify(t);
+  write('backend/a.py', 'x = 1');
+  git('add', 'backend/a.py');
+  // Only git, node and the shell are on PATH, so neither ruff nor python can start.
+  const bin = path.join(root, '..', 'bin');
+  mkdirSync(bin);
+  let PATH = bin;
+  if (process.platform === 'win32') {
+    const gitDir = path.dirname(spawnSync('where', ['git'], { encoding: 'utf8' }).stdout.split(/\r?\n/)[0]);
+    PATH = [bin, gitDir, path.join(process.env.SystemRoot, 'System32')].join(path.delimiter);
+  } else {
+    for (const name of ['git', 'sh']) symlinkSync(spawnSync('which', [name], { encoding: 'utf8' }).stdout.trim(), path.join(bin, name));
+  }
+  const clean = Object.fromEntries(Object.entries(ENV).filter(([key]) => key.toUpperCase() !== 'PATH'));
+  const check = env => spawnSync(process.execPath, ['.claude/hooks/fast-verify.mjs'], { cwd: root, env: { ...clean, PATH, ...env }, input: '{}', encoding: 'utf8' });
+  const staged = check({ FAST_VERIFY_STAGED: '1' });
+  assert.equal(staged.status, 0, staged.stderr);
+  assert.match(staged.stderr, /backend: ruff not run, tool not installed/);
+  const stop = check({});
+  assert.equal(stop.status, 0, stop.stderr);
+  assert.equal(stop.stderr, '');
+});
+
+test('the python -m ruff fallback is skipped only when ruff itself is missing', t => {
+  const { root, git, write } = fastVerify(t);
+  write('backend/a.py', 'x = 1');
+  git('add', 'backend/a.py');
+  // A fake ruff that is missing, and a fake python that prints what each case needs.
+  const bin = path.join(root, '..', 'bin');
+  mkdirSync(bin);
+  const fake = (name, text) => {
+    if (process.platform === 'win32') writeFileSync(path.join(bin, `${name}.cmd`), `@echo ${text} 1>&2\r\n@exit 1\r\n`);
+    else {
+      writeFileSync(path.join(bin, name), name === 'ruff' ? '#!/bin/sh\nexit 127\n' : `#!/bin/sh\necho '${text}' >&2\nexit 1\n`);
+      chmodSync(path.join(bin, name), 0o755);
+    }
+  };
+  fake('ruff', "'ruff' is not recognized as an internal or external command,");
+  const pathKey = Object.keys(ENV).find(key => key.toUpperCase() === 'PATH');
+  const check = () => spawnSync('node', ['.claude/hooks/fast-verify.mjs'],
+    { cwd: root, env: { ...ENV, [pathKey]: `${bin}${path.delimiter}${ENV[pathKey]}`, FAST_VERIFY_STAGED: '1' }, input: '{}', encoding: 'utf8' });
+  fake('python', 'python: No module named ruff');
+  const missing = check();
+  assert.equal(missing.status, 0, missing.stderr);
+  assert.match(missing.stderr, /backend: ruff not run, tool not installed/);
+  fake('python', 'python: No module named other');
+  assert.equal(check().status, 2);
 });

@@ -39,6 +39,14 @@ function spawnAsync(command, cwd) {
   });
 }
 
+/** True only when the command itself could not start. A real failure can also print "ENOENT" or "command not found". */
+function toolMissing(command, { status, stderr }) {
+  if (status === 127 || status === 9009) return true;
+  if (/^python -m ruff\b/.test(command)) return /No module named ruff\s*$/.test(stderr);
+  // `cmd /c` exits 1 for an unknown command, so on Windows look for its message naming this command.
+  return stderr.startsWith(`'${command.split(' ')[0]}' is not recognized as`);
+}
+
 async function run(command, cwd) {
   const res = STAGED
     ? await spawnAsync(command, cwd)
@@ -48,7 +56,7 @@ async function run(command, cwd) {
   if (res.status === 0) return { ok: true };
   const text = `${res.stdout || ''}${res.stderr || ''}`.trim();
   // A missing tool is an environment problem, not a code error: do not block the session on it.
-  if (/No module named|is not recognized as|command not found|ENOENT/i.test(text)) return { skipped: 'tool not installed' };
+  if (toolMissing(command, res)) return { skipped: 'tool not installed' };
   const out = text.split(/\r?\n/);
   return { ok: false, output: out.slice(-TAIL_LINES).join('\n') };
 }
