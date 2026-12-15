@@ -27,8 +27,8 @@ Preconditions: Sign in as account 1 on a disposable verification stack with its 
 5. Click Try again in Documents and then on the Overview. Both requests return HTTP 409 and show “This document is already being read.” The Documents row changes to “Reading the text”, the header and bell lose the attention count, and DocBot reports one read in progress. The Overview removes the failed row.
 6. Once the worker resumes, check `failed` through the API. The first tab shows “It failed again” and Try again has focus. Delete the file in `finally`.
 7. For a successful retry, pause the disposable worker and upload a readable garden schedule with `textImage`. Stop this stack's storage, resume the worker and wait for the first read to fail. Restart storage in `finally` and wait for it to be healthy.
-8. Open the same document in another tab. On desktop, take the test browser offline, click Try again and check the error toast and enabled button. Restore the connection in `finally`.
-9. Pause the worker, click Try again in the first tab and retry in the second. Check the second tab's HTTP 409 toast and reading banner. Start typing a question there and resume the worker in `finally`.
+8. Open the same document in another tab. On desktop, take the test browser offline and click Try again. Check that the toast and the page's live status both say “Could not start reading this file again. Try again.” and that the button is enabled. Restore the connection in `finally`.
+9. Pause the worker, click Try again in the first tab and retry in the second. After HTTP 409, check that the second tab's toast and live status both say “This document is already being read.” while the reading banner has focus. Start typing a question there and resume the worker in `finally`.
 10. Check the API for `complete` and the words “Spring planting schedule”. Check the completion announcement in both tabs. The first tab focuses the title. In the second tab, type another character without clicking the input and check the full draft. Delete the image in `finally`.
 
 ## Gotchas
