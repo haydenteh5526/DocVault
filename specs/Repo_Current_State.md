@@ -156,7 +156,7 @@ The [local safety run](../evaluation/results/2026-12-15/assistant-safety/RUN.md)
 
 ## Commit checks, issue #74, 15 December 2026
 
-On `chore/pre-commit-hook`, not merged. A versioned [pre-commit hook](../README.md#commit-checks) refuses a commit when a staged file has hidden Unicode, AI metadata or C2PA data, or when the fast check fails in an area with staged or deleted code. In the [acceptance run](../evaluation/results/2026-12-15/pre-commit-hook/RUN.md), all ten cases went as expected. A commit with one `.tsx` file took 6.2 to 7.2 seconds, and one with a Python or Markdown file took under a second. All 17 hook tests passed. CI does not run them.
+On `chore/pre-commit-hook`, not merged. A versioned [pre-commit hook](../README.md#commit-checks) refuses a commit when a staged file has hidden Unicode, AI metadata or C2PA data, or when the fast check fails in an area with staged or deleted code. In the [acceptance run](../evaluation/results/2026-12-15/pre-commit-hook/RUN.md), all ten cases went as expected. A commit with one `.tsx` file took 6.2 to 7.2 seconds, and one with a Python or Markdown file took under a second. After the review fixes, all 12 cases went as expected, but the computer was running slower and a `.tsx` commit took about 12 seconds with the old and new hook alike, over the 10 second limit. All 26 hook tests passed on Windows and in a Linux container. The `frontend` CI job now includes them but has not run yet.
 
 Known limits:
 

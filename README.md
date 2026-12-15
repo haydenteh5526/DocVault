@@ -139,7 +139,7 @@ To check that it is on, run `git config core.hooksPath`. If it does not print `.
 
 The hook refuses a commit when:
 
-- A staged text, document or image file contains hidden Unicode characters, AI metadata or C2PA data. This reads the staged content. Without the second setting, the hook prints a warning and skips this check.
+- A staged text, document or image file contains hidden Unicode characters, AI metadata or C2PA data. This reads the staged content. If the second setting is missing or wrong, the hook prints a warning and skips this check.
 - TypeScript, ESLint or Ruff fails in an area with staged code, including deleted files. These checks read the working tree, so unstaged edits affect the result. The hook warns if a check's dependencies are not installed.
 
 Only the owner may bypass the hook with `git commit --no-verify`.

@@ -1,6 +1,6 @@
 # Pre-commit hook acceptance run, 15 December 2026 (issue #74)
 
-All ten cases went as expected, and every timed commit took less than the 10 second limit in [#74](https://github.com/haydenteh5526/DocVault/issues/74). [acceptance.sh](acceptance.sh) made real commits on a throwaway branch and deleted it afterwards. The full output is in [transcript.txt](transcript.txt).
+All ten cases went as expected, and every timed commit took less than the 10 second limit in [#74](https://github.com/haydenteh5526/DocVault/issues/74). In a [second run](#second-run-after-the-review-fixes) after the review fixes, all 12 cases went as expected, but `.tsx` commits took about 12 seconds. [acceptance.sh](acceptance.sh) made real commits on a throwaway branch and deleted it afterwards. The full output is in [transcript.txt](transcript.txt).
 
 ## Cases
 
@@ -40,4 +40,25 @@ At `b29c989`, TypeScript and ESLint ran one after the other and the same `.tsx` 
 | Checks | TypeScript 6.0.3, ESLint 10.17.0, Ruff 0.17.4 |
 | Inspector | `check_staged.py` from watermarks-remover at `c88e396` |
 
-The hook was not run on Linux or macOS.
+The hook was not run on macOS.
+
+## Second run, after the review fixes
+
+At `d08b0e3`, A1 to A10 gave the same results and two new cases went as expected. The output is in [transcript-review-fixes.txt](transcript-review-fixes.txt).
+
+| Id | Staged change | Expected | Observed |
+| --- | --- | --- | --- |
+| A11 | `.md` with a zero-width space, `docvault.watermarkCheck` set to a directory | Warning, committed | One warning line, committed |
+| A12 | A symlink replaced by a `.md` with a zero-width character | Refused | Refused by the watermark check |
+
+Every commit was slower than in the first run:
+
+| Changed file | Cold | Warm 1 | Warm 2 | Warm 3 |
+| --- | --- | --- | --- | --- |
+| `frontend/src/App.tsx` | 11.9 s | 11.7 s | 12.1 s | 11.9 s |
+| `backend/app/main.py` | 1.0 s | 1.1 s | 1.0 s | 1.0 s |
+| `evaluation/README.md` | 1.0 s | 1.0 s | 1.0 s | 0.9 s |
+
+The review fixes did not cause this. Three alternating `.tsx` commits straight afterwards took 11.9 to 12.3 s with the hook from before the fixes (`b6377d6`) and 12.1 to 12.6 s with the fixed one. The computer was slower than in the first run. The cause was not found: it was on mains power and the processor was 4% busy.
+
+The 26 hook tests also passed in a disposable Debian 12 container with Node 22, using a stand-in for the inspector.
