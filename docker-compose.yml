@@ -35,6 +35,8 @@ services:
   worker:
     build: ./backend
     command: arq app.worker.WorkerSettings
+    # The worker exits when it loses Redis, so bring it back.
+    restart: unless-stopped
     env_file:
       - .env
     environment:
