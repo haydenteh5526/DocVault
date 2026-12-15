@@ -126,6 +126,53 @@ describe('screen reader announcements', () => {
     expect(polite()).toBeEmptyDOMElement()
   })
 
+  function Pair() {
+    const { toast } = useToast()
+    return <>
+      <button onClick={() => toast('Saved.')}>Succeed</button>
+      <button onClick={() => toast('Could not save.', 'error')}>Fail</button>
+    </>
+  }
+  const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+
+  it('holds a polite and an assertive message together, each cleared on its own 7 s timer', () => {
+    reduced(false)
+    vi.useFakeTimers()
+    render(<ToastProvider><Pair /></ToastProvider>)
+    press('Succeed')
+    act(() => { vi.advanceTimersByTime(2000) })
+    press('Fail')
+    expect(polite()).toHaveTextContent(/^Saved\.$/)
+    expect(assertive()).toHaveTextContent(/^Could not save\.$/)
+    act(() => { vi.advanceTimersByTime(4999) })
+    expect(polite()).toHaveTextContent('Saved.')
+    act(() => { vi.advanceTimersByTime(1) })
+    expect(polite()).toBeEmptyDOMElement()
+    expect(assertive()).toHaveTextContent('Could not save.')
+    act(() => { vi.advanceTimersByTime(1999) })
+    expect(assertive()).toHaveTextContent('Could not save.')
+    act(() => { vi.advanceTimersByTime(1) })
+    expect(assertive()).toBeEmptyDOMElement()
+  })
+
+  it('leaves no timer behind when it unmounts with a repeat and a clear still pending', () => {
+    reduced(false)
+    vi.useFakeTimers()
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { unmount } = render(<ToastProvider><Pair /></ToastProvider>)
+    press('Fail') // Its region is waiting to be cleared.
+    press('Succeed')
+    press('Succeed') // The repeat is waiting for the next tick.
+    expect(polite()).toBeEmptyDOMElement()
+    expect(assertive()).toHaveTextContent('Could not save.')
+    unmount()
+    // React no longer warns about a state update after unmount, so count the timers that could make one.
+    expect(vi.getTimerCount()).toBe(0)
+    expect(() => vi.advanceTimersByTime(10_000)).not.toThrow()
+    expect(errors).not.toHaveBeenCalled()
+    errors.mockRestore()
+  })
+
   it('announces an info toast with an action politely, and the action still works', () => {
     const onClick = vi.fn()
     const show = setup('Deleting "Bill"', 'info', { action: { label: 'Undo', onClick } })
