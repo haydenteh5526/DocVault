@@ -1,6 +1,6 @@
 # Plan: announce toast messages to screen readers (issue #77)
 
-**Status:** draft for owner approval, 15 December 2026
+**Status:** approved by the owner on 15 December 2026, with opt-out over removal and Undo timing left as it is
 **Issue:** [#77](https://github.com/haydenteh5526/DocVault/issues/77), found in the design review of #78
 **Branch:** `fix/toast-announcements`, one PR, from `main` at `52367a6`. Frontend only. No visible change.
 
@@ -102,5 +102,5 @@ The delete toast's Undo disappears after 6 s, and keyboard users have no shortcu
 
 ## Owner decisions
 
-1. **Opt-out over removal.** Keep each page's own announcement and opt those callers out of the toast announcement. The other option is to remove the page announcements and rely on toasts. I recommend opting out: the page regions persist, so screen reader users can find the message again after the toast has gone, and #78's tests and evidence keep working.
-2. **Undo timing** stays as it is for now (see "Left for later").
+1. **Opt-out over removal.** Approved.
+2. **Undo timing** stays as it is. Approved.
