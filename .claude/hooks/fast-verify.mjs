@@ -3,7 +3,7 @@
 // Exit 0 = nothing to say. Exit 2 = mechanical failures on stderr for the session to fix.
 // The pre-commit hook (.githooks/pre-commit.mjs) runs it with FAST_VERIFY_STAGED=1: the areas then come from the
 // staged files only, and a check that could not run is reported on stderr. Checks always read the working tree.
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
@@ -20,8 +20,29 @@ function readStdin() {
   }
 }
 
-function run(command, cwd) {
-  const res = spawnSync(command, { cwd, shell: true, encoding: 'utf8', timeout: TIMEOUT_MS });
+/** The same result fields as spawnSync, without blocking, so checks can overlap. */
+function spawnAsync(command, cwd) {
+  return new Promise((resolve) => {
+    const child = spawn(command, { cwd, shell: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    const res = { status: null, stdout: '', stderr: '' };
+    const timer = setTimeout(() => {
+      child.kill();
+      resolve({ ...res, error: { code: 'ETIMEDOUT' } });
+    }, TIMEOUT_MS);
+    for (const name of ['stdout', 'stderr']) child[name].setEncoding('utf8').on('data', (text) => { res[name] += text; });
+    const finish = (extra) => {
+      clearTimeout(timer);
+      resolve({ ...res, ...extra });
+    };
+    child.on('error', (error) => finish({ error }));
+    child.on('close', (status) => finish({ status }));
+  });
+}
+
+async function run(command, cwd) {
+  const res = STAGED
+    ? await spawnAsync(command, cwd)
+    : spawnSync(command, { cwd, shell: true, encoding: 'utf8', timeout: TIMEOUT_MS });
   if (res.error && res.error.code === 'ETIMEDOUT') return { skipped: 'timed out' };
   if (res.error) return { skipped: String(res.error.message) };
   if (res.status === 0) return { ok: true };
@@ -89,26 +110,31 @@ if (touched.mobile) {
   checks.push(['mobile: typecheck', 'npm run typecheck', dir, path.join(dir, 'node_modules')]);
 }
 
-const failures = [];
 const notRun = (label, why) => {
   if (STAGED) process.stderr.write(`fast-verify: warning: ${label} not run, ${why}\n`);
 };
-for (const [label, cmd, cwd, needs] of checks) {
+async function check([label, cmd, cwd, needs]) {
   if (!existsSync(cwd) || (needs && !existsSync(needs))) {
     notRun(label, 'dependencies not installed here');
-    continue;
+    return null;
   }
   // `cmd` may be a list of alternatives; use the first one whose tool is installed.
   let r = { skipped: 'no command' };
   let used = '';
   for (const c of Array.isArray(cmd) ? cmd : [cmd]) {
     used = c;
-    r = run(c, cwd);
+    r = await run(c, cwd);
     if (!r.skipped || r.skipped !== 'tool not installed') break;
   }
   if (r.skipped) notRun(label, r.skipped);
-  if (r.ok === false) failures.push(`## ${label} (${used})\n${r.output}`);
+  return r.ok === false ? `## ${label} (${used})\n${r.output}` : null;
 }
+
+// A commit waits for the checks, so they run at the same time. The Stop hook runs them one after another.
+const results = [];
+if (STAGED) results.push(...(await Promise.all(checks.map(check))));
+else for (const c of checks) results.push(await check(c));
+const failures = results.filter(Boolean);
 
 if (failures.length) {
   process.stderr.write(`fast-verify: fix these mechanical errors before ${STAGED ? 'committing' : 'calling reviewer'}.\n\n${failures.join('\n\n')}\n`);

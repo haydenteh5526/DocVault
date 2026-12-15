@@ -1,7 +1,7 @@
 // Run from the repository root: node --test .githooks/pre-commit.test.mjs
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -227,4 +227,37 @@ test('moving code out of an area still checks the area it left', t => {
   write('docs/keep.md', 'clean');
   git('mv', 'mobile/a.ts', 'docs/a.ts');
   assert.equal(run({ FAST_VERIFY_STAGED: '1' }).status, 2);
+});
+
+test('staged mode runs the frontend checks together and reports both failures; the Stop hook runs them in turn', t => {
+  const { root, git, write, run } = fastVerify(t);
+  // Logs its start and end. In staged mode it waits for the other check to start, so the order proves they overlap.
+  write('frontend/fake.cjs', `const fs = require('node:fs');
+const [name, other] = process.argv.slice(2);
+const log = 'order.log';
+fs.appendFileSync(log, name + ' start\\n');
+const end = Date.now() + 15000;
+while (process.env.FAST_VERIFY_STAGED && !fs.readFileSync(log, 'utf8').includes(other + ' start') && Date.now() < end);
+fs.appendFileSync(log, name + ' end\\n');
+console.log(name + ' planted failure');
+process.exit(1);
+`);
+  write('frontend/package.json', JSON.stringify({ scripts: { lint: 'node fake.cjs lint tsc' } }));
+  write('frontend/node_modules/.bin/tsc', '#!/bin/sh\nexec node fake.cjs tsc lint\n');
+  chmodSync(path.join(root, 'frontend/node_modules/.bin/tsc'), 0o755);
+  write('frontend/node_modules/.bin/tsc.cmd', '@node fake.cjs tsc lint\r\n');
+  write('frontend/a.ts', 'export {}');
+  git('add', 'frontend/a.ts');
+  const order = () => readFileSync(path.join(root, 'frontend/order.log'), 'utf8').trim().split('\n');
+
+  const staged = run({ FAST_VERIFY_STAGED: '1' });
+  assert.equal(staged.status, 2);
+  assert.match(staged.stderr, /## frontend: tsc[^]*tsc planted failure[^]*## frontend: lint[^]*lint planted failure/);
+  assert.deepEqual(order().slice(0, 2).sort(), ['lint start', 'tsc start']);
+
+  rmSync(path.join(root, 'frontend/order.log'));
+  const stop = run({});
+  assert.equal(stop.status, 2);
+  assert.match(stop.stderr, /tsc planted failure[^]*lint planted failure/);
+  assert.deepEqual(order(), ['tsc start', 'tsc end', 'lint start', 'lint end']);
 });
