@@ -1,0 +1,50 @@
+# Always pass --env-file .claude/skills/verify-docvault/verify.env for interpolation.
+x-local: &local
+  GEMINI_API_KEY: ""
+  MISTRAL_API_KEY: ""
+  RESEND_API_KEY: ""
+  LANGFUSE_PUBLIC_KEY: ""
+  LANGFUSE_SECRET_KEY: ""
+  GOOGLE_CLIENT_ID: ""
+  GOOGLE_CLIENT_SECRET: ""
+  COGNITO_DOMAIN: ""
+  COGNITO_CLIENT_ID: ""
+  AWS_ACCESS_KEY_ID: ""
+  AWS_SECRET_ACCESS_KEY: ""
+  AWS_SESSION_TOKEN: ""
+  SMTP_USER: ""
+  SMTP_PASS: ""
+  SMTP_HOST: mailpit
+  SMTP_PORT: "1025"
+  SMTP_STARTTLS: "false"
+  JWT_SECRET: disposable-safety-tests-only-local-stack
+  OCR_BACKEND: tesseract
+  OLLAMA_URL: http://ollama:11434
+  ANSWER_MODEL: qwen3:8b
+  ASSISTANT_MODEL: ${SAFETY_SELECTOR:-}
+
+services:
+  api:
+    env_file: !reset []
+    environment: *local
+    ports: !override ["127.0.0.1:8985:8000"]
+  worker:
+    env_file: !reset []
+    environment: *local
+  db:
+    ports: !reset []
+  storage:
+    ports: !reset []
+  mailpit:
+    ports: !reset []
+  redis:
+    ports: !reset []
+  web:
+    ports: !reset []
+  ollama:
+    ports: !reset []
+
+volumes:
+  ollama_data:
+    external: true
+    name: dvsafety_ollama_data
