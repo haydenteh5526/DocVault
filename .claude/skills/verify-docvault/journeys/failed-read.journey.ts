@@ -81,6 +81,7 @@ test('a failed read can be retried and a second tab sees the read in progress', 
     const row = other.locator('li, tr').filter({ hasText: title });
     const listRetry = row.getByRole('button', { name: 'Try again' });
     await expect(listRetry).toBeVisible();
+    await expect(other.getByRole('link', { name: '1 needs your yes' })).toBeVisible();
     if (!phone) {
       for (const [width, height] of [[820, 1180], [1920, 1080]]) {
         await home.setViewportSize({ width, height });
@@ -120,6 +121,9 @@ test('a failed read can be retried and a second tab sees the read in progress', 
       expect((await conflict).status()).toBe(409);
       await expect(other.getByText('This document is already being read.')).toBeVisible();
       await expect(row.getByText('Reading the text')).toBeVisible();
+      await expect(other.getByText('1 needs your yes', { exact: true })).toHaveCount(0);
+      await expect(other.getByRole('button', { name: 'DocBot, Reading 1 document' })).toBeVisible();
+      await expect(other.getByRole('button', { name: 'Notifications', exact: true })).toBeVisible();
       await second.shot('list-after-conflict');
       await check('conflict', 'pending');
       const overviewConflict = home.waitForResponse(endpoint);
@@ -185,9 +189,53 @@ test('a successful retry announces completion and focuses the document title', a
     const retry = page.getByRole('button', { name: 'Try again', exact: true });
     await expect(retry).toBeEnabled();
     await proof.shot('before-success');
-    const response = page.waitForResponse(`**${url}/reprocess`);
-    await retry.click();
-    expect((await response).status()).toBe(200);
+    const endpoint = `**${url}/reprocess`;
+    const other = await page.context().newPage();
+    const second = evidence(other, 'failed-read');
+    await other.goto(page.url());
+    const otherRetry = other.getByRole('button', { name: 'Try again', exact: true });
+    await expect(otherRetry).toBeEnabled();
+    if (test.info().project.name === 'desktop') {
+      // Disconnect only the test browser. No response is fabricated and the server stays up.
+      await other.context().setOffline(true);
+      try {
+        const failed = other.waitForEvent('requestfailed', req => req.url().endsWith(`${url}/reprocess`));
+        await otherRetry.click();
+        const error = (await failed).failure()?.errorText;
+        expect(error).toContain('ERR_INTERNET_DISCONNECTED');
+        await expect(other.getByText('Could not start reading this file again. Try again.')).toBeVisible();
+        await expect(otherRetry).toBeEnabled();
+        await expect(otherRetry).toBeFocused();
+        await second.shot('document-retry-error');
+        second.record('network-error', { id, error });
+      } finally {
+        await other.context().setOffline(false);
+      }
+      await other.getByRole('button', { name: 'Dismiss', exact: true }).click();
+    }
+
+    // Keep the queued read pending while a second tab retries and starts a question.
+    const input = other.getByPlaceholder('Ask a question about this document...');
+    execFileSync('docker', ['pause', worker]);
+    try {
+      const response = page.waitForResponse(endpoint);
+      await retry.click();
+      expect((await response).status()).toBe(200);
+      await expect(page.getByRole('status').filter({ hasText: 'Reading the text…' })).toBeFocused();
+      const conflict = other.waitForResponse(endpoint);
+      await otherRetry.click();
+      expect((await conflict).status()).toBe(409);
+      await expect(other.getByText('This document is already being read.')).toBeVisible();
+      await expect(other.getByRole('status').filter({ hasText: 'Reading the text…' })).toBeFocused();
+      await second.shot('document-after-conflict');
+      await other.getByRole('button', { name: 'Dismiss', exact: true }).click();
+      await other.getByRole('button', { name: 'Ask AI' }).click();
+      await input.fill('When does planting start');
+      await expect(input).toBeFocused();
+      await second.shot('typing-during-retry');
+    } finally {
+      execFileSync('docker', ['unpause', worker]);
+    }
     await waitProcessed(page, id);
     const { body } = await api<{ processing_status: string; title: string; raw_text: string }>(page, url);
     expect(body.processing_status).toBe('complete');
@@ -198,6 +246,13 @@ test('a successful retry announces completion and focuses the document title', a
     await expect(page.getByText(/^Reading \d+ documents?$/)).toHaveCount(0, { timeout: 10_000 });
     await proof.shot('retry-complete');
     proof.record('completed', { id, title: body.title, status: body.processing_status, text: body.raw_text });
+    await expect(other.getByText(`Finished reading ${body.title}.`, { exact: true })).toHaveAttribute('role', 'status', { timeout: 10_000 });
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue('When does planting start');
+    await other.keyboard.type('?');
+    await expect(input).toHaveValue('When does planting start?');
+    await second.shot('typing-after-retry');
+    await other.close();
   } finally {
     await deleteDocument(page, id);
   }
