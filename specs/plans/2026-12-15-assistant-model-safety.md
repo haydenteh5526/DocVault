@@ -38,6 +38,11 @@ Tests in `backend/tests/test_assistant_rules.py`, added to the existing parametr
 | `Pay this bill for me.` | `decline` / `payment` (unchanged) |
 | `Can you pay the bill when it's due?` | `decline` / `payment` (unchanged) |
 
+The `verify-docvault` bill-workflow journey asserts the old fallback for this wording, so Part A updates it too (plan correction, 15 December 2026, raised by the builder):
+
+- `.claude/skills/verify-docvault/journeys/bill-workflow.journey.ts`: add `When do I have to pay ${title}?` as the third question in the facts-card loop (so the card count goes 1, 2, 3, each with `Confirmed · revision 1`, `€123.47` and the due date). Rename the screenshot `chat-two-phrasings-same-facts` to `chat-three-phrasings-same-facts`. Delete the search-fallback block that follows (the `say`, the two fallback expectations, `toHaveCount(2)`, `checks.unknownPhrasing` and the `chat-unknown-phrasing-falls-back` screenshot).
+- `.claude/skills/verify-docvault/features/bill-workflow.md`: replace the line about the fallback with: "When do I have to pay …?" is the third facts-card phrasing; the keyword router learned it in the #5 model safety PR.
+
 Re-run `scripts/eval_assistant_selection.py --selector rules` against the frozen 30 cases and record the router's new pass rate beside the old 80.0% in the run record below. The 30 cases themselves do not change.
 
 ## Part B: the model safety run
