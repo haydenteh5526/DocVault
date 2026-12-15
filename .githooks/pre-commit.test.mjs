@@ -287,3 +287,21 @@ process.exit(1);
   assert.match(stop.stderr, /tsc planted failure[^]*lint planted failure/);
   assert.deepEqual(order(), ['tsc start', 'tsc end', 'lint start', 'lint end']);
 });
+
+test('a symlink replaced by a regular file is scanned and checked', t => {
+  const { root, git, write, commit } = fastVerify(t);
+  // Set the modes in the index directly, because Windows may not be able to create symlinks.
+  const stage = (mode, text) => {
+    write('mobile/a.ts', text);
+    const id = git('hash-object', '-w', 'mobile/a.ts').stdout.trim();
+    assert.equal(git('update-index', '--add', '--cacheinfo', `${mode},${id},mobile/a.ts`).status, 0);
+  };
+  stage('120000', 'b.ts');
+  assert.equal(commit('--no-verify').ok, true);
+  stage('100644', 'PLANTED');
+  assert.match(git('diff', '--cached', '--name-status').stdout, /^T\tmobile\/a\.ts/, root);
+  const { ok, output } = commit();
+  assert.equal(ok, false);
+  assert.match(output, /refused by the watermark check/);
+  assert.match(output, /mobile: typecheck/);
+});
