@@ -1,6 +1,6 @@
 # Plan: worker failure, PR 2 of 3, recover stuck documents (issue #72)
 
-**Status:** proposed, awaiting owner approval
+**Status:** approved by the owner on 15 December 2026; built by Opus Medium as the fallback while Astra is out of quota
 **Issue:** [#72](https://github.com/haydenteh5526/DocVault/issues/72) (schedule task 3.1), after PR 1 ([#73](https://github.com/haydenteh5526/DocVault/pull/73))
 **Branch:** `fix/worker-stuck-recovery`, one PR, from `main` at `fec9ef4`. One migration and no UI change.
 
