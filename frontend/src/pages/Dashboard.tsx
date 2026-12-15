@@ -14,7 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { ApiError, retryDocumentProcessing, getDocuments, searchDocuments, deleteDocument, bulkDeleteDocuments, getCategories, createCategory, renameCategory, deleteCategory, moveToCategory, toggleFavourite, renameDocument, KINDS, type Document } from '@/lib/api'
+import { ApiError, RETRY_FAILED_MESSAGE, retryDocumentProcessing, getDocuments, searchDocuments, deleteDocument, bulkDeleteDocuments, getCategories, createCategory, renameCategory, deleteCategory, moveToCategory, toggleFavourite, renameDocument, KINDS, type Document } from '@/lib/api'
 import { kindOf } from '@/lib/kinds'
 import { useConfirm } from '@/components/ConfirmDialog'
 import { useToast } from '@/components/Toast'
@@ -429,8 +429,11 @@ export default function Dashboard() {
     try {
       await retryDocumentProcessing(id)
       void refreshOverview()
+    } catch (error) {
+      toast(error instanceof ApiError ? error.message : RETRY_FAILED_MESSAGE, 'error')
+    } finally {
       await docsQuery.refetch()
-    } catch {toast('Could not retry processing. Try again.', 'error')}
+    }
   }
 
   function rowMenu(doc: Document) {
