@@ -443,7 +443,7 @@ describe("the session's thread at /app/ask (review M1, L5)", () => {
       await user.click(within(screen.getByRole('dialog', { name: 'More' })).getByRole('button', { name: 'Pin conversation' }))
       await waitFor(() => expect(screen.queryByRole('dialog', { name: 'More' })).toBeNull())
       // Said, and handled: nothing is left as an unhandled rejection.
-      expect(await screen.findByText('Could not update the conversation.')).toBeInTheDocument()
+      expect(await screen.findByText('Could not update the conversation.', { selector: 'p' })).toBeInTheDocument()
     })
 
     it('says so when a delete from the sheet fails, and sends one delete for a double tap', async () => {
@@ -465,7 +465,7 @@ describe("the session's thread at /app/ask (review M1, L5)", () => {
       await new Promise(r => setTimeout(r, 50))
       expect(screen.getAllByRole('dialog', { name: QUESTION })).toHaveLength(1)
       await user.click(within(ask).getByRole('button', { name: 'Delete' }))
-      expect(await screen.findByText('Could not delete the conversation.')).toBeInTheDocument()
+      expect(await screen.findByText('Could not delete the conversation.', { selector: 'p' })).toBeInTheDocument()
       expect(deleteConversation).toHaveBeenCalledTimes(1)
     })
 
@@ -484,7 +484,7 @@ describe("the session's thread at /app/ask (review M1, L5)", () => {
       await user.click(within(screen.getByRole('dialog', { name: 'More' })).getByRole('button', { name: 'Rename' }))
       await waitFor(() => expect(screen.queryByRole('dialog', { name: 'More' })).toBeNull())
       await user.click(within(await screen.findByRole('dialog', { name: 'Rename conversation' })).getByRole('button', { name: 'Save' }))
-      expect(await screen.findByText('Could not update the conversation.')).toBeInTheDocument()
+      expect(await screen.findByText('Could not update the conversation.', { selector: 'p' })).toBeInTheDocument()
     })
 
     it('opens Activity from the sheet, as the desktop button does', async () => {
@@ -525,7 +525,7 @@ describe("the session's thread at /app/ask (review M1, L5)", () => {
     await screen.findByLabelText('Draft to edit')
     await user.click(screen.getByRole('button', { name: 'Conversation options' }))
     await user.click(screen.getByRole('button', { name: 'Pin conversation' }))
-    expect(await screen.findByText('Could not update the conversation.')).toBeInTheDocument()
+    expect(await screen.findByText('Could not update the conversation.', { selector: 'p' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Pin conversation' })).toBeNull()
   })
 
@@ -545,7 +545,7 @@ describe("the session's thread at /app/ask (review M1, L5)", () => {
     const rename = await screen.findByRole('dialog', { name: 'Rename conversation' })
     expect(within(rename).getByRole('textbox', { name: 'Conversation title' })).toHaveValue('Conversation b')
     await user.click(within(rename).getByRole('button', { name: 'Save' }))
-    expect(await screen.findByText('Could not update the conversation.')).toBeInTheDocument()
+    expect(await screen.findByText('Could not update the conversation.', { selector: 'p' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Rename' })).toBeNull()
   })
 
@@ -563,7 +563,7 @@ describe("the session's thread at /app/ask (review M1, L5)", () => {
     await user.click(screen.getByRole('button', { name: 'Conversation options' }))
     await user.click(screen.getByRole('button', { name: 'Delete' }))
     await user.click(within(await confirmBox()).getByRole('button', { name: 'Delete' }))
-    expect(await screen.findByText('Could not delete the conversation.')).toBeInTheDocument()
+    expect(await screen.findByText('Could not delete the conversation.', { selector: 'p' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Pin conversation' })).toBeNull()
     // The server kept it, so the page keeps it too.
     expect(screen.getByLabelText('Draft to edit')).toBeInTheDocument()

@@ -40,7 +40,7 @@ describe('where toasts sit (plan PR 7, Revision 6)', () => {
     reduced(false)
     render(<ToastProvider><Saver /></ToastProvider>)
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
-    const toast = screen.getByText('Saved.').closest('.toast-stack > *')!
+    const toast = screen.getByText('Saved.', { selector: 'p' }).closest('.toast-stack > *')!
     expect(toast.parentElement).toHaveClass('toast-stack')
     expect(toast.className).not.toMatch(/(^|\s)min-w-\[280px\]/)
     expect(toast.className).toMatch(/lg:min-w-\[280px\]/)
@@ -52,12 +52,12 @@ describe('toast motion (plan PR 7, Revision 2)', () => {
     reduced(false)
     render(<ToastProvider><Saver /></ToastProvider>)
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
-    expect(screen.getByText('Saved.').closest('.toast-stack > *')).toHaveClass('toast-enter')
+    expect(screen.getByText('Saved.', { selector: 'p' }).closest('.toast-stack > *')).toHaveClass('toast-enter')
     cleanup()
     reduced(true)
     render(<ToastProvider><Saver /></ToastProvider>)
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
-    expect(screen.getByText('Saved.').closest('.toast-stack > *')).not.toHaveClass('toast-enter')
+    expect(screen.getByText('Saved.', { selector: 'p' }).closest('.toast-stack > *')).not.toHaveClass('toast-enter')
   })
 
   it('animates the entrance with the spring token, inside the reduced-motion guard', () => {
@@ -125,12 +125,32 @@ describe('screen reader announcements', () => {
     act(() => { vi.advanceTimersByTime(1) })
     expect(polite()).toBeEmptyDOMElement()
   })
+
+  it('announces an info toast with an action politely, and the action still works', () => {
+    const onClick = vi.fn()
+    const show = setup('Deleting "Bill"', 'info', { action: { label: 'Undo', onClick } })
+    show()
+    expect(polite()).toHaveTextContent(/^Deleting "Bill"$/)
+    expect(assertive()).toBeEmptyDOMElement()
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(onClick).toHaveBeenCalledOnce()
+    expect(visible()).toBeEmptyDOMElement()
+  })
+
+  it.each(['success', 'info', 'error'] as const)('shows a %s toast without announcing it when the caller already does', type => {
+    const show = setup('Said elsewhere.', type, { announce: false })
+    show()
+    act(() => { vi.advanceTimersByTime(0) })
+    expect(visible()).toHaveTextContent('Said elsewhere.')
+    expect(polite()).toBeEmptyDOMElement()
+    expect(assertive()).toBeEmptyDOMElement()
+  })
 })
 
 describe('toast buttons (PR 7b, design review M3)', () => {
   function Deleter() {
     const { toast } = useToast()
-    return <button onClick={() => toast('Deleted.', 'success', { label: 'Undo', onClick: () => {} })}>Delete</button>
+    return <button onClick={() => toast('Deleted.', 'success', { action: { label: 'Undo', onClick: () => {} } })}>Delete</button>
   }
   it('gives Dismiss a name and both buttons a 44 px target', async () => {
     reduced(false)

@@ -136,7 +136,7 @@ describe('queue dedupe', () => {
       expect(toastStatus()).toBeEmptyDOMElement()
       expect(toastAlert()).toBeEmptyDOMElement()
     }
-    fireEvent.change(input(container), { target: { files: [new File(['x'], 'notes.txt', { type: 'text/plain' })] } })
+    await userEvent.upload(input(container), new File(['x'], 'notes.txt', { type: 'text/plain' }), { applyAccept: false })
     expect(pageStatus()).toHaveTextContent('1 unsupported file skipped.')
     expect(document.querySelector('.toast-stack')).toHaveTextContent('Only images and PDFs are supported')
     silent()
@@ -199,7 +199,7 @@ describe('files handed over from the Overview', () => {
       </QueryClientProvider>,
     )
     fireEvent.drop(screen.getByRole('region', { name: 'Add your first document' }), { dataTransfer: { files } })
-    const status = screen.getByRole('status')
+    const status = document.querySelector('p[role="status"]')
     expect(status).toHaveTextContent('1 unsupported file skipped.')
     if (mixed) {
       expect(status).toHaveTextContent('1 file added to the queue.')
@@ -226,7 +226,7 @@ describe('files handed over from the Overview', () => {
     )
     const queue = await screen.findByRole('region', { name: 'Upload queue' })
     expect(queue).toHaveTextContent('Files (2)')
-    expect(screen.getByRole('status')).toHaveTextContent('2 files added to the queue.')
+    expect(document.querySelector('p[role="status"]')).toHaveTextContent('2 files added to the queue.')
     expect(screen.getAllByText('bill.pdf')).toHaveLength(1)
     expect(screen.getAllByText('receipt.png')).toHaveLength(1)
     await waitFor(() => expect(screen.getByTestId('handed')).toHaveTextContent('cleared'))

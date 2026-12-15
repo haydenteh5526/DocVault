@@ -66,7 +66,7 @@ describe('DocumentRowMenu', () => {
     const { invalidate } = show(doc())
     await openMenu('synthetic-broadband-bill')
     await userEvent.click(screen.getByRole('menuitem', { name: 'Read details again' }))
-    expect(await screen.findByText('Details updated.')).toBeInTheDocument()
+    expect(await screen.findByText('Details updated.', { selector: 'p' })).toBeInTheDocument()
     expect(fetchMock).toHaveBeenCalledTimes(1)
     const [url, init] = fetchMock.mock.calls[0]
     expect(url).toMatch(/\/documents\/d1\/refresh-details$/)
@@ -85,7 +85,7 @@ describe('DocumentRowMenu', () => {
     show(doc())
     await openMenu('synthetic-broadband-bill')
     await userEvent.click(screen.getByRole('menuitem', { name: 'Read details again' }))
-    expect(await screen.findByText('Could not read the details again. Try again.')).toBeInTheDocument()
+    expect(await screen.findByText('Could not read the details again. Try again.', { selector: 'p' })).toBeInTheDocument()
   })
 
   it('cannot be chosen again while a read is in flight', async () => {
@@ -100,7 +100,7 @@ describe('DocumentRowMenu', () => {
     await userEvent.click(item)
     expect(fetchMock).toHaveBeenCalledTimes(1)
     finish(new Response(JSON.stringify(doc()), { status: 200, headers: { 'Content-Type': 'application/json' } }))
-    expect(await screen.findByText('Details updated.')).toBeInTheDocument()
+    expect(await screen.findByText('Details updated.', { selector: 'p' })).toBeInTheDocument()
   })
 
   it('offers it only once a document has been read', async () => {

@@ -212,12 +212,14 @@ export default function Dashboard() {
       void refreshOverview()
     }, 5000)
     const dismiss = toast(`Deleting "${doc.title || 'Document'}"`, 'info', {
-      label: 'Undo',
-      onClick: () => {
-        if (started || !current()) return
-        clearTimeout(timer)
-        restore()
-        void refreshOverview()
+      action: {
+        label: 'Undo',
+        onClick: () => {
+          if (started || !current()) return
+          clearTimeout(timer)
+          restore()
+          void refreshOverview()
+        },
       },
     })
   }

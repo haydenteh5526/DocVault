@@ -752,9 +752,9 @@ function ShareButton({ documentId }: { documentId: string }) {
       setCopied(true)
       setTimeout(() => setCopied(false), 2500)
     } catch {
-      // Seen in a toast, heard through the status region.
       setFailed(true)
-      toast('Could not copy the link.', 'error')
+      // Announced by the page's own status line.
+      toast('Could not copy the link.', 'error', { announce: false })
     } finally {
       setLoading(false)
     }
