@@ -2,10 +2,10 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { account, api, deleteDocument, evidence, expect, goInApp, signIn, skipOnboarding, test, waitProcessed } from './support';
+import { account, api, deleteDocument, evidence, expect, goInApp, signIn, skipOnboarding, test, textImage, uploadThroughPage, waitProcessed } from './support';
 
-// Hold this stack's queue still for the two-tab conflict. A broken PDF can fail in milliseconds.
-function verificationWorker() {
+// Only control services from this checkout's disposable run.
+function verificationContainer(service: 'worker' | 'storage') {
   const root = path.resolve(__dirname, '../../../..');
   const run = /^verify-([a-z0-9-]+)-1@example\.com$/.exec(account().email)?.[1];
   if (!run) throw new Error('Expected the disposable verification account');
@@ -15,13 +15,13 @@ function verificationWorker() {
   expect(state.project).toBe(project);
   expect(process.env.E2E_BASE_URL).toBe(`http://127.0.0.1:${state.ports.web}`);
   const id = execFileSync('docker', ['ps', '--filter', `label=com.docker.compose.project=${project}`,
-    '--filter', 'label=com.docker.compose.service=worker', '--format', '{{.ID}}'], { encoding: 'utf8' }).trim();
+    '--filter', `label=com.docker.compose.service=${service}`, '--format', '{{.ID}}'], { encoding: 'utf8' }).trim();
   expect(id).toMatch(/^[a-f0-9]{12}$/);
   return id;
 }
 
 test('a failed read can be retried and a second tab sees the read in progress', async ({ page }) => {
-  const worker = verificationWorker();
+  const worker = verificationContainer('worker');
   const proof = evidence(page, 'failed-read');
   const phone = test.info().project.name === 'phone';
   const name = `verify-failed-${test.info().project.name}-${Date.now()}.pdf`;
@@ -69,16 +69,30 @@ test('a failed read can be retried and a second tab sees the read in progress', 
 
     const other = await page.context().newPage();
     const second = evidence(other, 'failed-read');
-    await other.goto('/app');
-    const overview = other.getByRole('button', { name: `Try again: ${title}` });
+    const home = await page.context().newPage();
+    await home.goto('/app');
+    const overview = home.getByRole('button', { name: `Try again: ${title}` });
     await expect(overview).toBeVisible();
     await overview.scrollIntoViewIfNeeded();
-    await second.shot('overview');
+    const homeProof = evidence(home, 'failed-read');
+    await homeProof.shot('overview');
     await check('overview', 'failed');
-    await goInApp(other, '/app/documents');
+    await other.goto('/app/documents');
     const row = other.locator('li, tr').filter({ hasText: title });
     const listRetry = row.getByRole('button', { name: 'Try again' });
     await expect(listRetry).toBeVisible();
+    if (!phone) {
+      for (const [width, height] of [[820, 1180], [1920, 1080]]) {
+        await home.setViewportSize({ width, height });
+        await other.setViewportSize({ width, height });
+        await overview.scrollIntoViewIfNeeded();
+        await listRetry.scrollIntoViewIfNeeded();
+        await homeProof.shot(`overview-${width}x${height}`);
+        await second.shot(`list-${width}x${height}`);
+      }
+      await home.setViewportSize(initial);
+      await other.setViewportSize(initial);
+    }
 
     // Let the real POST through only after capturing the disabled button.
     const endpoint = `**${url}/reprocess`;
@@ -108,10 +122,17 @@ test('a failed read can be retried and a second tab sees the read in progress', 
       await expect(row.getByText('Reading the text')).toBeVisible();
       await second.shot('list-after-conflict');
       await check('conflict', 'pending');
+      const overviewConflict = home.waitForResponse(endpoint);
+      await overview.click();
+      expect((await overviewConflict).status()).toBe(409);
+      await expect(home.locator('.toast-stack')).toContainText('This document is already being read.');
+      await expect(overview).toHaveCount(0);
+      await homeProof.shot('overview-after-conflict');
     } finally {
       execFileSync('docker', ['unpause', worker]);
     }
     await other.close();
+    await home.close();
 
     await waitProcessed(page, id);
     await expect(panel).toContainText('It failed again', { timeout: 10_000 });
@@ -128,6 +149,55 @@ test('a failed read can be retried and a second tab sees the read in progress', 
       await expect(addTag).toBeInViewport({ ratio: 1 });
       await proof.shot('details-320x568');
     }
+  } finally {
+    await deleteDocument(page, id);
+  }
+});
+
+test('a successful retry announces completion and focuses the document title', async ({ page }) => {
+  const worker = verificationContainer('worker');
+  const storage = verificationContainer('storage');
+  const proof = evidence(page, 'failed-read');
+  await skipOnboarding(page);
+  await signIn(page);
+  const image = await textImage(page, ['Community garden', 'Spring planting schedule', 'Saturday morning at ten']);
+  let id: string | undefined;
+  try {
+    // Let upload finish, then make the original temporarily unavailable for the first read.
+    execFileSync('docker', ['pause', worker]);
+    try {
+      id = await uploadThroughPage(page, image, 'Garden schedule.png');
+      execFileSync('docker', ['stop', storage]);
+    } finally {
+      execFileSync('docker', ['unpause', worker]);
+    }
+    const url = `/api/v1/documents/${id}`;
+    try {
+      await waitProcessed(page, id);
+      const first = await api<{ processing_status: string }>(page, url);
+      expect(first.body.processing_status).toBe('failed');
+      proof.record('unavailable', { id, status: first.body.processing_status });
+    } finally {
+      execFileSync('docker', ['start', storage]);
+    }
+    await expect.poll(() => execFileSync('docker', ['inspect', '-f', '{{.State.Health.Status}}', storage],
+      { encoding: 'utf8' }).trim(), { timeout: 30_000 }).toBe('healthy');
+    const retry = page.getByRole('button', { name: 'Try again', exact: true });
+    await expect(retry).toBeEnabled();
+    await proof.shot('before-success');
+    const response = page.waitForResponse(`**${url}/reprocess`);
+    await retry.click();
+    expect((await response).status()).toBe(200);
+    await waitProcessed(page, id);
+    const { body } = await api<{ processing_status: string; title: string; raw_text: string }>(page, url);
+    expect(body.processing_status).toBe('complete');
+    expect(body.raw_text).toMatch(/spring planting schedule/i);
+    const title = page.getByRole('heading', { level: 1, name: body.title, exact: true });
+    await expect(title).toBeFocused({ timeout: 10_000 });
+    await expect(page.getByText(`Finished reading ${body.title}.`, { exact: true })).toHaveAttribute('role', 'status');
+    await expect(page.getByText(/^Reading \d+ documents?$/)).toHaveCount(0, { timeout: 10_000 });
+    await proof.shot('retry-complete');
+    proof.record('completed', { id, title: body.title, status: body.processing_status, text: body.raw_text });
   } finally {
     await deleteDocument(page, id);
   }

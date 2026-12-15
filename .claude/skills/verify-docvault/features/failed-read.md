@@ -6,6 +6,7 @@ When DocVault cannot read a file, the document page explains why search, DocBot 
 
 - `read-failed` shows the reason and an enabled Try again button.
 - `read-retry` moves focus to the reading banner and announces the retry.
+- `read-complete` announces “Finished reading {title}.” and moves focus to the updated document title.
 - `read-again-failed` returns focus to Try again after another failure.
 - `read-conflict` tells the owner when a read has already started in another tab.
 
@@ -21,10 +22,12 @@ Preconditions: Sign in as account 1 on a disposable verification stack with its 
 
 1. On Upload, set the first file input to a PDF containing `%PDF-1.4\n` followed by 4,096 bytes of `x`. Click the Upload button in `main`. Wait for HTTP 201 and poll `GET /api/v1/documents/{id}` until `processing_status` is `failed`.
 2. Click the filename. Check `getByRole('region', { name: 'Could not read this file' })` and its Try again button.
-3. In a second tab, find `getByRole('button', { name: 'Try again: <title>' })` on the Overview. Open Documents and leave the failed row visible.
+3. Keep the failed row open in Documents and the Overview in separate tabs. On the Overview, find `getByRole('button', { name: 'Try again: <title>' })`.
 4. In the first tab, click Try again. The disabled button reads “Reading again…” while the request waits. After the POST, “Reading the text…” has focus and the API reports `pending`.
-5. Click Try again in the second tab. Check HTTP 409, “This document is already being read.” and “Reading the text” in the refreshed row.
+5. Click Try again in Documents and then on the Overview. Both requests return HTTP 409 and show “This document is already being read.” The Documents row changes to “Reading the text” and the Overview removes the failed row.
 6. Once the worker resumes, check `failed` through the API. The first tab shows “It failed again” and Try again has focus. Delete the file in `finally`.
+7. For a successful retry, pause the disposable worker and upload a readable garden schedule with `textImage`. Stop this stack's storage, resume the worker and wait for the first read to fail. Restart storage in `finally` and wait for it to be healthy.
+8. Click Try again. Check the API for `complete` and the words “Spring planting schedule”, then check the announcement and focus on the title. Delete the image in `finally`.
 
 ## Gotchas
 
