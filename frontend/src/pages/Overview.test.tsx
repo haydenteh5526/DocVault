@@ -454,10 +454,17 @@ describe('Overview (4b-2): Needs your yes, EmptyVault and calm state', () => {
     vi.mocked(getOverview).mockResolvedValue(overviewFixture({
       attention: [attentionFixture('processing_failed', 'x1', 'Blurry scan')],
     }))
-    renderOverview()
-    await userEvent.click(await screen.findByRole('button', { name: 'Try again: Blurry scan' }))
+    const { client } = renderOverview()
+    const invalidate = vi.spyOn(client, 'invalidateQueries')
+    const button = await screen.findByRole('button', { name: 'Try again: Blurry scan' })
+    vi.mocked(getOverview).mockResolvedValue(overviewFixture({ attention: [] }))
+    await userEvent.click(button)
     await waitFor(() => expect(live()).toHaveTextContent(message))
     expect(document.querySelector('.toast-stack')).toHaveTextContent(message)
+    await waitFor(() => expect(button).not.toBeInTheDocument())
+    for (const queryKey of [['documents'], ['overview'], ['document', 'x1']]) {
+      expect(invalidate).toHaveBeenCalledWith({ queryKey })
+    }
   })
 
   it('shows warranty_ending with View document link carrying from: overview', async () => {
