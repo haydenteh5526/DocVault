@@ -1,0 +1,134 @@
+Commit a2b72267803a19d449b450d2c77a970b098157c4
+
+=== A1 zero-width character in .md: expected refused, refused (exit 1, 531 ms)
+pre-commit: commit refused by the watermark check.
+watermarks-remover: 1 file(s) carry AI/C2PA provenance marks:
+  specs/planted.md
+    - layer-a: U+200B U+200B ZERO WIDTH SPACE (Cf) x1 (zwj_family)
+Run `python3 service/scripts/clean_file.py <path> --in-place` (or the watermarks-remover-clean pre-commit hook) to strip these before committing.
+
+=== A2 AI metadata sample: expected refused, refused (exit 1, 581 ms)
+pre-commit: commit refused by the watermark check.
+watermarks-remover: 1 file(s) carry AI/C2PA provenance marks:
+  specs/planted.md
+    - frontmatter key: generator
+    - frontmatter value hit on generator
+    - frontmatter key: ai_generated
+    - AI-generator metadata present
+Run `python3 service/scripts/clean_file.py <path> --in-place` (or the watermarks-remover-clean pre-commit hook) to strip these before committing.
+
+=== A3 C2PA sample: expected refused, refused (exit 1, 582 ms)
+pre-commit: commit refused by the watermark check.
+watermarks-remover: 1 file(s) carry AI/C2PA provenance marks:
+  specs/planted.svg
+    - marker:c2pa
+    - marker:C2PA
+    - marker:contentcredentials
+    - ai:ContentCredentials
+    - ai:Anthropic
+    - svg <metadata> present
+    - XMP/RDF-like content in SVG
+    - C2PA manifest present
+    - AI-generator metadata present
+Run `python3 service/scripts/clean_file.py <path> --in-place` (or the watermarks-remover-clean pre-commit hook) to strip these before committing.
+
+=== A4 clean .md: expected committed, committed (exit 0, 522 ms)
+[tmp/pre-commit-acceptance db1d3df] acceptance
+ 1 file changed, 1 insertion(+)
+ create mode 100644 specs/clean.md
+
+=== A5 .tsx that fails tsc and lint: expected refused, refused (exit 1, 6538 ms)
+pre-commit: commit refused by the fast check (exit 2).
+fast-verify: fix these mechanical errors before committing.
+
+## frontend: tsc (npx tsc -b)
+src/App.tsx(141,7): error TS2322: Type 'string' is not assignable to type 'number'.
+src/App.tsx(141,7): error TS6133: 'broken' is declared but its value is never read.
+
+## frontend: lint (npm run lint)
+> frontend@0.0.0 lint
+> eslint .
+
+
+C:\DocVault\.claude\worktrees\pre-commit-hook\frontend\src\App.tsx
+  140:42  error  Unexpected any. Specify a different type     @typescript-eslint/no-explicit-any
+  141:7   error  'broken' is assigned a value but never used  @typescript-eslint/no-unused-vars
+
+✖ 2 problems (2 errors, 0 warnings)
+
+=== A6 .tsx that passes: expected committed, committed (exit 0, 7099 ms)
+[tmp/pre-commit-acceptance a63aacb] acceptance
+ 1 file changed, 1 insertion(+)
+
+=== A7 .py that fails Ruff: expected refused, refused (exit 1, 709 ms)
+pre-commit: commit refused by the fast check (exit 2).
+fast-verify: fix these mechanical errors before committing.
+
+## backend: ruff (ruff check app/ tests/)
+E402 Module level import not at top of file
+   --> app\main.py:223:1
+    |
+221 |     status_code = 200 if healthy else 503
+222 |     return JSONResponse(status_code=status_code, content={"status": "ready" if healthy else "degraded", "checks": checks})
+223 | import os
+    | ^^^^^^^^^
+help: Move module level imports to top of file
+
+F401 [*] `os` imported but unused
+   --> app\main.py:223:8
+    |
+221 |     status_code = 200 if healthy else 503
+222 |     return JSONResponse(status_code=status_code, content={"status": "ready" if healthy else "degraded", "checks": checks})
+223 | import os
+    |        ^^
+help: Remove unused import: `os`
+    |
+222 |     return JSONResponse(status_code=status_code, content={"status": "ready" if healthy else "degraded", "checks": checks})
+    - import os
+    |
+
+Found 2 errors.
+[*] 1 fixable with `--fix`.
+
+=== A8 .py that passes: expected committed, committed (exit 0, 646 ms)
+[tmp/pre-commit-acceptance 9533dff] acceptance
+ 1 file changed, 1 insertion(+)
+
+=== A9 deletion of an imported .ts: expected refused, refused (exit 1, 5954 ms)
+pre-commit: commit refused by the fast check (exit 2).
+fast-verify: fix these mechanical errors before committing.
+
+## frontend: tsc (npx tsc -b)
+src/components/ui/badge.tsx(2,20): error TS2307: Cannot find module '@/lib/utils' or its corresponding type declarations.
+src/components/ui/button.tsx(4,20): error TS2307: Cannot find module '@/lib/utils' or its corresponding type declarations.
+src/components/ui/card.tsx(2,20): error TS2307: Cannot find module '@/lib/utils' or its corresponding type declarations.
+src/components/ui/dropdown-menu.tsx(4,20): error TS2307: Cannot find module '@/lib/utils' or its corresponding type declarations.
+src/components/ui/input.tsx(2,20): error TS2307: Cannot find module '@/lib/utils' or its corresponding type declarations.
+src/components/ui/kbd.tsx(2,20): error TS2307: Cannot find module '@/lib/utils' or its corresponding type declarations.
+src/components/ui/label.tsx(2,20): error TS2307: Cannot find module '@/lib/utils' or its corresponding type declarations.
+src/components/ui/separator.tsx(2,20): error TS2307: Cannot find module '@/lib/utils' or its corresponding type declarations.
+src/components/ui/skeleton.tsx(2,20): error TS2307: Cannot find module '@/lib/utils' or its corresponding type declarations.
+src/components/ui/table.tsx(2,20): error TS2307: Cannot find module '@/lib/utils' or its corresponding type declarations.
+src/lib/utils.test.ts(2,20): error TS2307: Cannot find module './utils' or its corresponding type declarations.
+
+=== A10 inspector not configured: expected committed, committed (exit 0, 323 ms)
+pre-commit: warning: watermark check skipped, git config docvault.watermarkCheck is not set (see README)
+[tmp/pre-commit-acceptance 62bb67a] acceptance
+ 1 file changed, 1 insertion(+)
+ create mode 100644 specs/unchecked.md
+
+=== Timings, one changed file per commit
+cold frontend/src/App.tsx exit 0 7011 ms
+cold backend/app/main.py exit 0 647 ms
+cold evaluation/README.md exit 0 528 ms
+warm1 frontend/src/App.tsx exit 0 6318 ms
+warm1 backend/app/main.py exit 0 659 ms
+warm1 evaluation/README.md exit 0 575 ms
+warm2 frontend/src/App.tsx exit 0 7221 ms
+warm2 backend/app/main.py exit 0 612 ms
+warm2 evaluation/README.md exit 0 520 ms
+warm3 frontend/src/App.tsx exit 0 6187 ms
+warm3 backend/app/main.py exit 0 720 ms
+warm3 evaluation/README.md exit 0 590 ms
+
+ALL AS EXPECTED

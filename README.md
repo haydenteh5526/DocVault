@@ -126,6 +126,24 @@ docker compose exec ollama ollama pull nomic-embed-text
 2. Register in the [web app](http://localhost:3000) and verify your account in the [local inbox](http://localhost:8025).
 3. Upload the [synthetic electricity bill](evaluation/demo-1/synthetic-electricity-bill.pdf). When processing finishes, open **Summary → Bill review** and compare the three fields with the original. See the [Demo 1 walkthrough](evaluation/demo-1/README.md) for the expected values.
 
+### Commit checks
+
+A pre-commit hook checks every commit, whichever tool makes it. Turn it on once per clone; its worktrees share the setting:
+
+```powershell
+git config core.hooksPath .githooks
+git config docvault.watermarkCheck C:/path/to/watermarks-remover/service/scripts/check_staged.py
+```
+
+To check that it is on, run `git config core.hooksPath`. If it does not print `.githooks`, your commits are not being checked. A worktree runs the hook only if its branch contains `.githooks/`.
+
+The hook refuses a commit when:
+
+- A staged text, document or image file contains hidden Unicode characters, AI metadata or C2PA data. This reads the staged content. If the second setting is missing or wrong, the hook prints a warning and skips this check.
+- TypeScript, ESLint or Ruff fails in an area with staged code, including deleted files. These checks read the working tree, so unstaged edits affect the result. The hook warns if a check's dependencies are not installed.
+
+Only the owner may bypass the hook with `git commit --no-verify`.
+
 ### Web development
 
 To run Vite on the host, use `docker compose up -d --build api worker` in place
