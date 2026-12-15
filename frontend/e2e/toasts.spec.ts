@@ -1,7 +1,11 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { submitSignIn } from './signInSubmit';
 
-test('a toast is announced: renaming a document fills the polite toast region', async ({ page }) => {
+const politeRegion = (page: Page) => page.locator('div.sr-only[role="status"][aria-live="polite"]');
+const assertiveRegion = (page: Page) => page.locator('div.sr-only[role="alert"][aria-live="assertive"]');
+
+/** Sign in, add a document, type a new title for it in the Documents list and press Enter. Deletes it afterwards. */
+async function renameTo(page: Page, newTitle: string, check: () => Promise<void>) {
   const { E2E_EMAIL: email, E2E_PASSWORD: password } = process.env;
   test.skip(!email || !password, 'CI seed credentials are required for this integration test');
   await page.addInitScript(() => localStorage.setItem('docvault-onboarding-done', '1'));
@@ -27,21 +31,34 @@ test('a toast is announced: renaming a document fills the polite toast region', 
     const { title } = await read();
     await page.getByRole('button', { name: 'Documents', exact: true }).click();
 
-    const polite = page.locator('div.sr-only[role="status"][aria-live="polite"]');
-    const assertive = page.locator('div.sr-only[role="alert"][aria-live="assertive"]');
-    await expect(polite).toBeAttached();
-    await expect(polite).toBeEmpty();
+    for (const region of [politeRegion(page), assertiveRegion(page)]) {
+      await expect(region).toBeAttached();
+      await expect(region).toBeEmpty();
+    }
     await page.getByRole('button', { name: `Actions for ${title}`, exact: true }).click();
     await page.getByRole('menuitem', { name: 'Rename', exact: true }).click();
     const field = page.locator(`input[id="rename-${id}"]`);
     await expect(field).toBeFocused();
-    await field.fill('Toast announcement check');
+    await field.fill(newTitle);
     await field.press('Enter');
-
-    await expect(polite).toHaveText('Document renamed');
-    await expect(assertive).toBeEmpty();
-    await expect(page.locator('.toast-stack')).toContainText('Document renamed');
+    await check();
   } finally {
     await page.request.delete(url, { headers });
   }
+}
+
+test('a toast is announced: renaming a document fills the polite toast region', async ({ page }) => {
+  await renameTo(page, 'Toast announcement check', async () => {
+    await expect(politeRegion(page)).toHaveText('Document renamed');
+    await expect(assertiveRegion(page)).toBeEmpty();
+    await expect(page.locator('.toast-stack')).toContainText('Document renamed');
+  });
+});
+
+test('an error toast is announced: a blank title fills the assertive toast region', async ({ page }) => {
+  await renameTo(page, '', async () => {
+    await expect(assertiveRegion(page)).toHaveText('Title cannot be blank.');
+    await expect(politeRegion(page)).toBeEmpty();
+    await expect(page.locator('.toast-stack')).toContainText('Title cannot be blank.');
+  });
 });
