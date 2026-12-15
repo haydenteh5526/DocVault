@@ -1,7 +1,7 @@
 // Run from the repository root: node --test .githooks/pre-commit.test.mjs
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -15,8 +15,10 @@ const FAST_VERIFY = path.join(HOOKS, '..', '.claude', 'hooks', 'fast-verify.mjs'
 const ENV = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(GIT_|CLAUDE_PROJECT_DIR$|FAST_VERIFY_)/.test(key)));
 
 // Stands in for check_staged.py: same arguments, output shape and exit codes.
-const INSPECTOR = `import sys
+const INSPECTOR = `import os, sys
 from pathlib import Path
+with open(Path(__file__).with_name("export-dirs.txt"), "a", encoding="utf-8") as log:
+    log.write(os.getcwd() + "\\n")
 paths = [Path(p) for p in sys.argv[1:] if p != "--"]
 if any("USAGE" in p.read_text(encoding="utf-8") for p in paths):
     print("not a file: x", file=sys.stderr)
@@ -26,6 +28,13 @@ for p in bad:
     print(f"  {p}\\n    - layer-a [zero-width] planted x1", file=sys.stderr)
 sys.exit(1 if bad else 0)
 `;
+
+const WATERMARK = /refused by the watermark check[^]*layer-a \[zero-width\]/;
+/** Checks the reason too, so a hook that crashed does not count as a refusal. */
+function refused({ ok, output }, reason) {
+  assert.equal(ok, false, output);
+  assert.match(output, reason);
+}
 
 /** A throwaway repository with the hook on. `fastCheck` replaces fast-verify.mjs; null keeps the real one. */
 function repo(t, { inspector = INSPECTOR, fastCheck = 'process.exit(0)' } = {}) {
@@ -96,7 +105,7 @@ test('reads the staged content, not the working tree', t => {
   write('a.md', 'PLANTED');
   git('add', 'a.md');
   write('a.md', 'clean');
-  assert.equal(commit().ok, false);
+  refused(commit(), WATERMARK);
   git('add', 'a.md');
   write('a.md', 'PLANTED');
   assert.equal(commit().ok, true);
@@ -108,8 +117,8 @@ test('reads the content that commit -a and commit <path> would record', t => {
   git('add', 'a.md');
   assert.equal(commit().ok, true);
   write('a.md', 'PLANTED');
-  assert.equal(commit('-a').ok, false);
-  assert.equal(commit('--', 'a.md').ok, false);
+  refused(commit('-a'), WATERMARK);
+  refused(commit('--', 'a.md'), WATERMARK);
 });
 
 test('warns once and commits when the inspector is not configured or is missing', t => {
@@ -177,7 +186,31 @@ test('refuses when the fast check itself crashes', t => {
   const { git, write, commit } = repo(t, { fastCheck: 'throw new Error("broken")' });
   write('a.md', 'clean');
   git('add', 'a.md');
-  assert.equal(commit().ok, false);
+  refused(commit(), /refused by the fast check \(exit 1\)[^]*Error: broken/);
+});
+
+test('reports the watermark check and the fast check when both fail', t => {
+  const { git, write, commit } = repo(t, { fastCheck: 'console.error("E999 planted"); process.exit(2)' });
+  write('a.md', 'PLANTED');
+  git('add', 'a.md');
+  const result = commit();
+  refused(result, WATERMARK);
+  refused(result, /refused by the fast check \(exit 2\)[^]*E999 planted/);
+});
+
+test('removes the exported copy after a pass, a refusal and an inspector error', t => {
+  const { root, git, write, commit } = repo(t);
+  for (const [text, ok] of [['clean', true], ['PLANTED', false], ['USAGE', true]]) {
+    write('a.md', text);
+    git('add', 'a.md');
+    assert.equal(commit().ok, ok, text);
+  }
+  const dirs = readFileSync(path.join(root, '..', 'export-dirs.txt'), 'utf8').trim().split(/\r?\n/);
+  assert.equal(dirs.length, 3);
+  for (const dir of dirs) {
+    assert.match(path.basename(dir), /^docvault-staged-/);
+    assert.equal(existsSync(dir), false, dir);
+  }
 });
 
 test('--no-verify skips the hook', t => {
