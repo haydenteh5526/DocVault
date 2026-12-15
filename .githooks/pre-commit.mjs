@@ -30,6 +30,13 @@ export function batches(files) {
   return out;
 }
 
+/** Puts repository paths back into the inspector's output. One pass, longest path first, so paths that contain others stay whole. */
+export function repoPaths(output, files) {
+  const byNative = new Map(files.map(file => [path.normalize(file), file]));
+  const names = [...byNative.keys()].sort((a, b) => b.length - a.length).map(name => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  return output.replace(new RegExp(names.join('|'), 'g'), name => byNative.get(name));
+}
+
 function git(args, options = {}) {
   const result = spawnSync('git', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, ...options });
   if (result.status !== 0) throw new Error(`git ${args[0]} failed: ${result.stderr || result.error}`);
@@ -68,8 +75,7 @@ function watermarkCheck(root, staged) {
       // Relative paths from the export folder, so findings already carry the repository path.
       const result = spawnSync(python[0], [...python.slice(1), inspector, '--', ...batch],
         { cwd: temp, encoding: 'utf8', env: { ...process.env, PYTHONIOENCODING: 'utf-8' } });
-      let output = `${result.stdout ?? ''}${result.stderr ?? ''}`;
-      for (const file of batch) output = output.replaceAll(path.normalize(file), file);
+      const output = repoPaths(`${result.stdout ?? ''}${result.stderr ?? ''}`, batch);
       if (result.status === 1) say('pre-commit: commit refused by the watermark check.');
       else if (result.status !== 0) say(`pre-commit: warning: the watermark check could not finish (exit ${result.status ?? result.error?.code}), so these files were not checked.`);
       if (output.trim()) say(output);

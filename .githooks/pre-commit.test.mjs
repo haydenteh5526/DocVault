@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { batches, scannable } from './pre-commit.mjs';
+import { batches, repoPaths, scannable } from './pre-commit.mjs';
 
 const HOOKS = path.dirname(fileURLToPath(import.meta.url));
 const FAST_VERIFY = path.join(HOOKS, '..', '.claude', 'hooks', 'fast-verify.mjs');
@@ -367,4 +367,17 @@ test('the python -m ruff fallback is skipped only when ruff itself is missing', 
   assert.match(missing.stderr, /backend: ruff not run, tool not installed/);
   fake('python', 'python: No module named other');
   assert.equal(check().status, 2);
+});
+
+test('maps findings to repository paths when one staged path is the end or start of another', t => {
+  const files = ['a/b.md', 'a/b.md.txt', 'c/a/b.md'];
+  const native = files.map(file => `  ${path.normalize(file)}\n`).join('');
+  assert.equal(repoPaths(native, files), files.map(file => `  ${file}\n`).join(''));
+
+  const { git, write, commit } = repo(t);
+  for (const file of files) write(file, 'PLANTED');
+  git('add', 'a', 'c');
+  const { ok, output } = commit();
+  assert.equal(ok, false);
+  assert.deepEqual(output.match(/^ {2}\S.*$/gm), files.map(file => `  ${file}`));
 });
