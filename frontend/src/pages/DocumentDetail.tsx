@@ -228,7 +228,7 @@ export default function DocumentDetail() {
 
   const kind = kindOf(doc.document_type)
   return (
-    <div className="flex flex-col h-full overflow-hidden bg-muted/10">
+    <div className={`flex flex-col h-full bg-muted/10 ${isFailed ? 'overflow-y-auto' : 'overflow-hidden'}`}>
       {/* Hero Section */}
       <div className="group/hero relative shrink-0 bg-background px-4 pt-6 sm:px-8">
           {/* On a phone the title takes the full width and the actions wrap below it. */}
@@ -304,7 +304,8 @@ export default function DocumentDetail() {
           )}
       </div>
 
-      <div ref={content} className="flex min-h-0 flex-1 flex-col">
+      {/* On a short screen the failure panel can otherwise squeeze the tabs and details out of view. */}
+      <div ref={content} className={`flex flex-1 flex-col ${isFailed ? 'min-h-96' : 'min-h-0'}`}>
           {/* Tabs */}
           <div className="flex shrink-0 gap-1 border-b border-border/40 bg-background px-4 pt-6 sm:px-8">
             <TabButton active={tab === 'info'} onClick={() => setTab('info')} icon={<FileText size={14} />} label="Summary" />
