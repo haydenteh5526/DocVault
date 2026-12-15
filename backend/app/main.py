@@ -1,5 +1,7 @@
+import asyncio
 from contextlib import asynccontextmanager
 
+from arq.constants import default_queue_name, health_check_key_suffix
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -7,6 +9,7 @@ from slowapi.errors import RateLimitExceeded
 from sqlalchemy import text
 
 from app.config import _INSECURE_JWT_SECRETS, settings
+from app.dependencies import async_session
 from app.logging_config import configure_logging, get_logger, new_request_id, request_id_var
 from app.rate_limit import limiter
 from app.routers import (
@@ -25,9 +28,24 @@ from app.routers import (
     warranties,
 )
 from app.services.locking import DocumentGoneError
+from app.services.stuck_documents import mark_stuck_documents_failed
 
 configure_logging()
 logger = get_logger("app")
+
+
+async def _sweep_stuck_documents() -> None:
+    """Look for stuck documents every STUCK_SWEEP_INTERVAL_S seconds.
+
+    Runs in the API rather than the worker, so it still runs when the worker is down.
+    """
+    while True:
+        await asyncio.sleep(settings.STUCK_SWEEP_INTERVAL_S)
+        try:
+            async with async_session() as db:
+                await mark_stuck_documents_failed(db)
+        except Exception:  # noqa: BLE001 - one failed sweep must not end the loop
+            logger.exception("Stuck-document sweep failed")
 
 
 @asynccontextmanager
@@ -46,7 +64,16 @@ async def lifespan(app: FastAPI):
         logger.info("Storage bucket ready")
     except Exception as e:  # noqa: BLE001
         logger.error("Failed to ensure bucket: %s", e)
-    yield
+
+    sweep = None
+    if settings.STUCK_SWEEP_INTERVAL_S > 0:
+        sweep = asyncio.create_task(_sweep_stuck_documents(), name="stuck-document-sweep")
+    try:
+        yield
+    finally:
+        if sweep:
+            sweep.cancel()
+            await asyncio.gather(sweep, return_exceptions=True)
 
 
 app = FastAPI(
@@ -146,8 +173,7 @@ async def metrics():
 
 @app.get("/health/ready")
 async def health_ready():
-    """Readiness probe — checks DB, S3, and AI provider connectivity."""
-    from app.dependencies import async_session
+    """Readiness probe — checks DB, S3 and Redis, and reports the AI provider and the worker's heartbeat."""
     from app.services.storage_service import get_s3_client
 
     checks: dict[str, str] = {}
@@ -174,16 +200,23 @@ async def health_ready():
     from app.services.embedding_service import _select_provider
     checks["ai"] = f"embeddings:{_select_provider()}"
 
-    # Redis cache (optional — does not affect overall health)
+    # Redis cache and the worker's heartbeat (neither affects overall health)
     if settings.REDIS_URL:
         try:
             import redis as _redis_lib
-            _redis_lib.from_url(settings.REDIS_URL, socket_connect_timeout=2).ping()
+            client = _redis_lib.from_url(settings.REDIS_URL, socket_connect_timeout=2)
+            client.ping()
             checks["cache"] = "ok"
+            # ARQ renews this key every health_check_interval and lets it expire when the worker stops.
+            beating = client.exists(default_queue_name + health_check_key_suffix)
+            checks["worker"] = "ok" if beating else "no heartbeat"
         except Exception as e:  # noqa: BLE001
-            checks["cache"] = f"unavailable: {type(e).__name__}"
+            unavailable = f"unavailable: {type(e).__name__}"
+            checks.setdefault("cache", unavailable)
+            checks["worker"] = unavailable
     else:
         checks["cache"] = "in-memory"
+        checks["worker"] = "inline"
 
     status_code = 200 if healthy else 503
     return JSONResponse(status_code=status_code, content={"status": "ready" if healthy else "degraded", "checks": checks})

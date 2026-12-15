@@ -1,0 +1,127 @@
+2026-12-15T16:10:02.911656972Z 16:10:02: Starting worker for 3 functions: process_document_task, cron:bill_check_cron, cron:warranty_expiry_cron
+2026-12-15T16:10:02.912040894Z 16:10:02: redis_version=7.4.9 mem_usage=1.49M clients_connected=1 db_keys=12
+2026-12-15T16:10:08.423578442Z Traceback (most recent call last):
+2026-12-15T16:10:08.423598940Z   File "/usr/local/lib/python3.12/site-packages/redis/asyncio/connection.py", line 1097, in ensure_connection
+2026-12-15T16:10:08.423769550Z     if await connection.can_read_destructive():
+2026-12-15T16:10:08.423778079Z        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-15T16:10:08.423778973Z   File "/usr/local/lib/python3.12/site-packages/redis/asyncio/connection.py", line 506, in can_read_destructive
+2026-12-15T16:10:08.423782315Z     return await self._parser.can_read_destructive()
+2026-12-15T16:10:08.423823353Z            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-15T16:10:08.423834927Z   File "/usr/local/lib/python3.12/site-packages/redis/_parsers/hiredis.py", line 184, in can_read_destructive
+2026-12-15T16:10:08.423837395Z     return await self.read_from_socket()
+2026-12-15T16:10:08.423839450Z            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-15T16:10:08.423840915Z   File "/usr/local/lib/python3.12/site-packages/redis/_parsers/hiredis.py", line 191, in read_from_socket
+2026-12-15T16:10:08.423847246Z     raise ConnectionError(SERVER_CLOSED_CONNECTION_ERROR) from None
+2026-12-15T16:10:08.423878690Z redis.exceptions.ConnectionError: Connection closed by server.
+2026-12-15T16:10:08.423883596Z 
+2026-12-15T16:10:08.423885889Z During handling of the above exception, another exception occurred:
+2026-12-15T16:10:08.423887567Z 
+2026-12-15T16:10:08.423888933Z Traceback (most recent call last):
+2026-12-15T16:10:08.423896184Z   File "/usr/local/lib/python3.12/site-packages/arq/worker.py", line 308, in run
+2026-12-15T16:10:08.423942946Z     self.loop.run_until_complete(self.main_task)
+2026-12-15T16:10:08.423949148Z   File "/usr/local/lib/python3.12/asyncio/base_events.py", line 691, in run_until_complete
+2026-12-15T16:10:08.424050101Z     return future.result()
+2026-12-15T16:10:08.424056847Z            ^^^^^^^^^^^^^^^
+2026-12-15T16:10:08.424057838Z   File "/usr/local/lib/python3.12/site-packages/arq/worker.py", line 361, in main
+2026-12-15T16:10:08.424089005Z     await self._poll_iteration()
+2026-12-15T16:10:08.424090549Z   File "/usr/local/lib/python3.12/site-packages/arq/worker.py", line 386, in _poll_iteration
+2026-12-15T16:10:08.424158891Z     job_ids = await self.pool.zrangebyscore(
+2026-12-15T16:10:08.424160904Z               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-15T16:10:08.424161755Z   File "/usr/local/lib/python3.12/site-packages/redis/asyncio/client.py", line 611, in execute_command
+2026-12-15T16:10:08.424239479Z     conn = self.connection or await pool.get_connection(command_name, **options)
+2026-12-15T16:10:08.424241895Z                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-15T16:10:08.424242751Z   File "/usr/local/lib/python3.12/site-packages/redis/asyncio/connection.py", line 1058, in get_connection
+2026-12-15T16:10:08.424316558Z     await self.ensure_connection(connection)
+2026-12-15T16:10:08.424321919Z   File "/usr/local/lib/python3.12/site-packages/redis/asyncio/connection.py", line 1101, in ensure_connection
+2026-12-15T16:10:08.424487164Z     await connection.connect()
+2026-12-15T16:10:08.424495849Z   File "/usr/local/lib/python3.12/site-packages/redis/asyncio/connection.py", line 281, in connect
+2026-12-15T16:10:08.424498052Z     raise TimeoutError("Timeout connecting to server")
+2026-12-15T16:10:08.424500338Z redis.exceptions.TimeoutError: Timeout connecting to server
+2026-12-15T16:10:08.424501718Z 
+2026-12-15T16:10:08.424503052Z During handling of the above exception, another exception occurred:
+2026-12-15T16:10:08.424505978Z 
+2026-12-15T16:10:08.424507283Z Traceback (most recent call last):
+2026-12-15T16:10:08.424508798Z   File "/usr/local/bin/arq", line 8, in <module>
+2026-12-15T16:10:08.424510286Z     sys.exit(cli())
+2026-12-15T16:10:08.424516832Z              ^^^^^
+2026-12-15T16:10:08.424518515Z   File "/usr/local/lib/python3.12/site-packages/click/core.py", line 1653, in __call__
+2026-12-15T16:10:08.424738795Z     return self.main(*args, **kwargs)
+2026-12-15T16:10:08.424748603Z            ^^^^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-15T16:10:08.424749261Z   File "/usr/local/lib/python3.12/site-packages/click/core.py", line 1560, in main
+2026-12-15T16:10:08.424874831Z     rv = self.invoke(ctx)
+2026-12-15T16:10:08.424878284Z          ^^^^^^^^^^^^^^^^
+2026-12-15T16:10:08.424878914Z   File "/usr/local/lib/python3.12/site-packages/click/core.py", line 1414, in invoke
+2026-12-15T16:10:08.424929115Z     return ctx.invoke(self.callback, **ctx.params)
+2026-12-15T16:10:08.424930875Z            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-15T16:10:08.424931439Z   File "/usr/local/lib/python3.12/site-packages/click/core.py", line 911, in invoke
+2026-12-15T16:10:08.425016665Z     return callback(*args, **kwargs)
+2026-12-15T16:10:08.425017610Z            ^^^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-15T16:10:08.425018197Z   File "/usr/local/lib/python3.12/site-packages/arq/cli.py", line 54, in cli
+2026-12-15T16:10:08.425044089Z     run_worker(worker_settings_, **kwargs)
+2026-12-15T16:10:08.425044933Z   File "/usr/local/lib/python3.12/site-packages/arq/worker.py", line 894, in run_worker
+2026-12-15T16:10:08.425191127Z     worker.run()
+2026-12-15T16:10:08.425194840Z   File "/usr/local/lib/python3.12/site-packages/arq/worker.py", line 313, in run
+2026-12-15T16:10:08.425230836Z     self.loop.run_until_complete(self.close())
+2026-12-15T16:10:08.425232329Z   File "/usr/local/lib/python3.12/asyncio/base_events.py", line 691, in run_until_complete
+2026-12-15T16:10:08.425330283Z     return future.result()
+2026-12-15T16:10:08.425331961Z            ^^^^^^^^^^^^^^^
+2026-12-15T16:10:08.425332531Z   File "/usr/local/lib/python3.12/site-packages/arq/worker.py", line 869, in close
+2026-12-15T16:10:08.425417542Z     await self.pool.delete(self.health_check_key)
+2026-12-15T16:10:08.425419057Z   File "/usr/local/lib/python3.12/site-packages/redis/asyncio/client.py", line 611, in execute_command
+2026-12-15T16:10:08.425497684Z     conn = self.connection or await pool.get_connection(command_name, **options)
+2026-12-15T16:10:08.425499463Z                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-15T16:10:08.425500002Z   File "/usr/local/lib/python3.12/site-packages/redis/asyncio/connection.py", line 1058, in get_connection
+2026-12-15T16:10:08.425598737Z     await self.ensure_connection(connection)
+2026-12-15T16:10:08.425600265Z   File "/usr/local/lib/python3.12/site-packages/redis/asyncio/connection.py", line 1091, in ensure_connection
+2026-12-15T16:10:08.425701035Z     await connection.connect()
+2026-12-15T16:10:08.425704080Z   File "/usr/local/lib/python3.12/site-packages/redis/asyncio/connection.py", line 281, in connect
+2026-12-15T16:10:08.425734421Z     raise TimeoutError("Timeout connecting to server")
+2026-12-15T16:10:08.425735851Z redis.exceptions.TimeoutError: Timeout connecting to server
+2026-12-15T16:10:32.955244130Z 16:10:32: Starting worker for 3 functions: process_document_task, cron:bill_check_cron, cron:warranty_expiry_cron
+2026-12-15T16:10:32.955700580Z 16:10:32: redis_version=7.4.9 mem_usage=1.20M clients_connected=1 db_keys=15
+2026-12-15T16:10:32.957755005Z 16:10:32:   0.68s → 90b15ac9f57a44c09c9134c7ed8b9929:process_document_task('85152d1f-60d4-4052-afc9-8288b9d809ba')
+2026-12-15T16:10:32.957862382Z 2026-12-15T16:10:32 | INFO    | req=- | worker | Worker picked up document 85152d1f-60d4-4052-afc9-8288b9d809ba
+2026-12-15T16:10:33.386644284Z 2026-12-15T16:10:33 | INFO    | req=- | cache | Connected to Redis
+2026-12-15T16:10:33.403459443Z 2026-12-15T16:10:33 | INFO    | req=- | httpx | HTTP Request: POST http://ollama:11434/api/embeddings "HTTP/1.1 404 Not Found"
+2026-12-15T16:10:33.408675130Z 2026-12-15T16:10:33 | ERROR   | req=- | processor | Failed to process document 85152d1f-60d4-4052-afc9-8288b9d809ba
+2026-12-15T16:10:33.408682429Z Traceback (most recent call last):
+2026-12-15T16:10:33.408683693Z   File "/app/app/services/document_processor.py", line 200, in process_document
+2026-12-15T16:10:33.408685245Z     embeddings = await asyncio.to_thread(embedding_service.get_embeddings, texts)
+2026-12-15T16:10:33.408686613Z                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-15T16:10:33.408694060Z   File "/usr/local/lib/python3.12/asyncio/threads.py", line 25, in to_thread
+2026-12-15T16:10:33.408694668Z     return await loop.run_in_executor(None, func_call)
+2026-12-15T16:10:33.408695510Z            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-15T16:10:33.408695995Z   File "/usr/local/lib/python3.12/concurrent/futures/thread.py", line 59, in run
+2026-12-15T16:10:33.408696502Z     result = self.fn(*self.args, **self.kwargs)
+2026-12-15T16:10:33.408697018Z              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-15T16:10:33.408697486Z   File "/app/app/services/embedding_service.py", line 72, in get_embeddings
+2026-12-15T16:10:33.408697987Z     fresh = _ollama_embeddings(uncached_texts)
+2026-12-15T16:10:33.408698464Z             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-15T16:10:33.408698932Z   File "/app/app/services/embedding_service.py", line 137, in _ollama_embeddings
+2026-12-15T16:10:33.408699413Z     raise EmbeddingError(f"Ollama embeddings returned HTTP {resp.status_code}")
+2026-12-15T16:10:33.408699925Z app.services.embedding_service.EmbeddingError: Ollama embeddings returned HTTP 404
+2026-12-15T16:10:33.414785633Z 16:10:33:   0.45s ! 90b15ac9f57a44c09c9134c7ed8b9929:process_document_task failed, EmbeddingError: Ollama embeddings returned HTTP 404
+2026-12-15T16:10:33.414793162Z Traceback (most recent call last):
+2026-12-15T16:10:33.414794175Z   File "/usr/local/lib/python3.12/site-packages/arq/worker.py", line 594, in run_job
+2026-12-15T16:10:33.414795190Z     result = await asyncio.wait_for(task, timeout_s)
+2026-12-15T16:10:33.414796009Z              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-15T16:10:33.414796503Z   File "/usr/local/lib/python3.12/asyncio/tasks.py", line 520, in wait_for
+2026-12-15T16:10:33.414797467Z     return await fut
+2026-12-15T16:10:33.414798534Z            ^^^^^^^^^
+2026-12-15T16:10:33.414799042Z   File "/app/app/worker.py", line 26, in process_document_task
+2026-12-15T16:10:33.414799548Z     await process_document(document_id)
+2026-12-15T16:10:33.414800045Z   File "/app/app/services/document_processor.py", line 200, in process_document
+2026-12-15T16:10:33.414800569Z     embeddings = await asyncio.to_thread(embedding_service.get_embeddings, texts)
+2026-12-15T16:10:33.414801082Z                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-15T16:10:33.414801590Z   File "/usr/local/lib/python3.12/asyncio/threads.py", line 25, in to_thread
+2026-12-15T16:10:33.414802100Z     return await loop.run_in_executor(None, func_call)
+2026-12-15T16:10:33.414802567Z            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-15T16:10:33.414803054Z   File "/usr/local/lib/python3.12/concurrent/futures/thread.py", line 59, in run
+2026-12-15T16:10:33.414803532Z     result = self.fn(*self.args, **self.kwargs)
+2026-12-15T16:10:33.414804031Z              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-15T16:10:33.414804521Z   File "/app/app/services/embedding_service.py", line 72, in get_embeddings
+2026-12-15T16:10:33.414805014Z     fresh = _ollama_embeddings(uncached_texts)
+2026-12-15T16:10:33.414805493Z             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-15T16:10:33.414805987Z   File "/app/app/services/embedding_service.py", line 137, in _ollama_embeddings
+2026-12-15T16:10:33.414806483Z     raise EmbeddingError(f"Ollama embeddings returned HTTP {resp.status_code}")
+2026-12-15T16:10:33.414806987Z app.services.embedding_service.EmbeddingError: Ollama embeddings returned HTTP 404

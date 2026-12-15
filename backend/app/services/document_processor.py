@@ -6,6 +6,7 @@ Opens its own DB session so it is safe to run outside a request context.
 import asyncio
 import re
 import uuid
+from datetime import datetime
 
 from sqlalchemy import select, update
 
@@ -173,38 +174,51 @@ async def process_document(document_id: str | uuid.UUID) -> None:
             return
 
         doc.processing_status = "processing"
+        doc.processing_started_at = datetime.utcnow()
         await db.commit()
 
         try:
             file_bytes, content_type = await asyncio.to_thread(storage_service.download_file, doc.s3_key_original)
             raw_text, metadata = await asyncio.to_thread(_run_ocr_and_metadata, file_bytes, content_type)
 
+            # The slow work comes first, with nothing written and no lock held. Embeddings can take minutes.
+            summary, chunks, embeddings = None, [], []
+            if raw_text:
+                summary = await _summary_for(raw_text, metadata)
+                chunks = chunking_service.chunk_text(raw_text)
+                embeddings = await asyncio.to_thread(embedding_service.get_embeddings, [c["text"] for c in chunks])
+
+            # Load the document again, locked, so changes made during the read are kept. A second read of it waits
+            # here, then replaces these chunks instead of adding its own beside them.
+            doc = (await db.execute(
+                select(Document)
+                .where(Document.id == doc_id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )).scalar_one_or_none()
+            if not doc:
+                logger.warning("process_document: document %s was deleted while it was being read", doc_id)
+                return
+
             # Don't auto-assign category — keep document at root.
             # The detected document_type is stored as metadata for the user to see.
             doc.raw_text = raw_text or None
             _apply_details(doc, raw_text, metadata)
-
             if raw_text:
-                doc.summary = await _summary_for(raw_text, metadata)
+                doc.summary = summary
 
-            # Replace any existing chunks, then chunk + embed
             existing = (await db.execute(select(DocChunk).where(DocChunk.document_id == doc.id))).scalars().all()
             for c in existing:
                 await db.delete(c)
-
+            for i, (chunk, embedding) in enumerate(zip(chunks, embeddings)):
+                db.add(DocChunk(
+                    document_id=doc.id,
+                    chunk_index=i,
+                    chunk_text=chunk["text"],
+                    section_title=chunk["section_title"],
+                    embedding=embedding,
+                ))
             if raw_text:
-                chunks = chunking_service.chunk_text(raw_text)
-                texts = [c["text"] for c in chunks]
-                embeddings = await asyncio.to_thread(embedding_service.get_embeddings, texts)
-                for i, (chunk, embedding) in enumerate(zip(chunks, embeddings)):
-                    db.add(DocChunk(
-                        document_id=doc.id,
-                        chunk_index=i,
-                        chunk_text=chunk["text"],
-                        section_title=chunk["section_title"],
-                        embedding=embedding,
-                    ))
-
                 await _apply_warranty(db, doc, raw_text)
 
             doc.processing_status = "complete"

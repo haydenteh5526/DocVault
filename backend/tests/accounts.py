@@ -47,8 +47,10 @@ async def delete_users(*user_ids) -> None:
         await db.commit()
 
 
-async def wait_until_blocked(task, locker, timeout: float = 5.0) -> bool:
-    """True once a database session is waiting on a lock held by `locker` while `task` is still unfinished.
+async def wait_until_blocked(task, locker, timeout: float = 5.0, sessions: int = 1) -> bool:
+    """True once `sessions` database sessions are waiting on a lock held by `locker` while `task` is unfinished.
+
+    A second session that wants the same row queues behind the first, so sessions waiting behind a waiter count too.
 
     A fixed pause is not enough: a request that never takes the lock can still be slower than the pause.
     """
@@ -62,11 +64,18 @@ async def wait_until_blocked(task, locker, timeout: float = 5.0) -> bool:
         async with async_session() as db:
             waiting = (
                 await db.execute(
-                    text("select count(*) from pg_stat_activity where :locker = any(pg_blocking_pids(pid))"),
+                    text("""
+                        with recursive waiting(pid) as (
+                            select pid from pg_stat_activity where :locker = any(pg_blocking_pids(pid))
+                            union
+                            select a.pid from pg_stat_activity a join waiting w on w.pid = any(pg_blocking_pids(a.pid))
+                        )
+                        select count(*) from waiting
+                    """),
                     {"locker": locker_pid},
                 )
             ).scalar_one()
-        if waiting:
+        if waiting >= sessions:
             return True
         await asyncio.sleep(0.05)
     return False

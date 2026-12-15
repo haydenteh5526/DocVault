@@ -1,5 +1,6 @@
 """Unit tests for the ARQ worker entry points and runtime settings."""
 
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -7,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from app import worker
+from app.config import settings
 from app.services.routines import RoutineReport
 
 
@@ -65,7 +67,8 @@ async def test_bill_check_cron_runs_the_check_for_every_account(monkeypatch):
 def test_worker_settings_register_expected_jobs_and_limits():
     assert worker.WorkerSettings.functions == [worker.process_document_task]
     assert worker.WorkerSettings.max_jobs == 5
-    assert worker.WorkerSettings.job_timeout == 900
+    assert worker.WorkerSettings.job_timeout == settings.DOCUMENT_JOB_TIMEOUT_S == 900
+    assert worker.WorkerSettings.health_check_interval == 60
 
     bill_job, warranty_job = worker.WorkerSettings.cron_jobs
     assert bill_job.coroutine is worker.bill_check_cron
@@ -76,6 +79,16 @@ def test_worker_settings_register_expected_jobs_and_limits():
 
     redis = worker.WorkerSettings.redis_settings
     assert (redis.host, redis.port, redis.database) == ("redis", 6379, 0)
+
+
+def test_worker_job_timeout_follows_the_setting():
+    script = "from app.worker import WorkerSettings; print(WorkerSettings.job_timeout)"
+    result = subprocess.run(
+        [sys.executable, "-c", script], cwd=Path(__file__).parents[1], capture_output=True, text=True, timeout=120,
+        env={**os.environ, "DOCUMENT_JOB_TIMEOUT_S": "60"},
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.split()[-1] == "60"
 
 
 def test_worker_logs_each_line_once():

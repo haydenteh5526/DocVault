@@ -1,0 +1,48 @@
+2026-12-15T16:10:02.284181136Z INFO:     Will watch for changes in these directories: ['/app']
+2026-12-15T16:10:02.284205423Z INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+2026-12-15T16:10:02.284272739Z INFO:     Started reloader process [1] using StatReload
+2026-12-15T16:10:03.413920803Z INFO:     Started server process [8]
+2026-12-15T16:10:03.413936619Z INFO:     Waiting for application startup.
+2026-12-15T16:10:03.414008061Z 2026-12-15T16:10:03 | INFO    | req=- | app | Embedding provider: ollama (EMBEDDING_PROVIDER=auto)
+2026-12-15T16:10:03.484643130Z 2026-12-15T16:10:03 | INFO    | req=- | app | Storage bucket ready
+2026-12-15T16:10:03.484711064Z INFO:     Application startup complete.
+2026-12-15T16:10:05.588231719Z 2026-12-15T16:10:05 | INFO    | req=99b552705333 | app | POST /api/v1/auth/login
+2026-12-15T16:10:05.789183004Z INFO:     172.25.0.1:56958 - "POST /api/v1/auth/login HTTP/1.1" 200 OK
+2026-12-15T16:10:10.417888899Z 2026-12-15T16:10:10 | INFO    | req=cf791d97a70d | app | POST /api/v1/documents
+2026-12-15T16:10:11.462492455Z 2026-12-15T16:10:11 | WARNING | req=cf791d97a70d | arq.connections | redis connection error redis:6379 TimeoutError Timeout connecting to server, 5 retries remaining...
+2026-12-15T16:10:13.463694491Z 2026-12-15T16:10:13 | WARNING | req=cf791d97a70d | arq.connections | redis connection error redis:6379 TimeoutError Timeout connecting to server, 4 retries remaining...
+2026-12-15T16:10:15.465025900Z 2026-12-15T16:10:15 | WARNING | req=cf791d97a70d | arq.connections | redis connection error redis:6379 TimeoutError Timeout connecting to server, 3 retries remaining...
+2026-12-15T16:10:17.466122602Z 2026-12-15T16:10:17 | WARNING | req=cf791d97a70d | arq.connections | redis connection error redis:6379 TimeoutError Timeout connecting to server, 2 retries remaining...
+2026-12-15T16:10:19.467633399Z 2026-12-15T16:10:19 | WARNING | req=cf791d97a70d | arq.connections | redis connection error redis:6379 TimeoutError Timeout connecting to server, 1 retries remaining...
+2026-12-15T16:10:21.469309123Z 2026-12-15T16:10:21 | WARNING | req=cf791d97a70d | task_queue | Enqueue failed for document 749e89c9-2db9-469b-aab3-0c794bf42541 (TimeoutError); processing inline
+2026-12-15T16:10:25.726055775Z 2026-12-15T16:10:25 | WARNING | req=cf791d97a70d | cache | Redis unavailable (ConnectionError); using in-memory cache
+2026-12-15T16:10:25.738463175Z 2026-12-15T16:10:25 | INFO    | req=cf791d97a70d | httpx | HTTP Request: POST http://ollama:11434/api/embeddings "HTTP/1.1 404 Not Found"
+2026-12-15T16:10:25.743834768Z 2026-12-15T16:10:25 | ERROR   | req=cf791d97a70d | processor | Failed to process document 749e89c9-2db9-469b-aab3-0c794bf42541
+2026-12-15T16:10:25.743842291Z Traceback (most recent call last):
+2026-12-15T16:10:25.743843494Z   File "/app/app/services/document_processor.py", line 200, in process_document
+2026-12-15T16:10:25.743844619Z     embeddings = await asyncio.to_thread(embedding_service.get_embeddings, texts)
+2026-12-15T16:10:25.743845848Z                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-15T16:10:25.743846728Z   File "/usr/local/lib/python3.12/asyncio/threads.py", line 25, in to_thread
+2026-12-15T16:10:25.743847480Z     return await loop.run_in_executor(None, func_call)
+2026-12-15T16:10:25.743848379Z            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-15T16:10:25.743849108Z   File "/usr/local/lib/python3.12/concurrent/futures/thread.py", line 59, in run
+2026-12-15T16:10:25.743849846Z     result = self.fn(*self.args, **self.kwargs)
+2026-12-15T16:10:25.743850627Z              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-15T16:10:25.743865249Z   File "/app/app/services/embedding_service.py", line 72, in get_embeddings
+2026-12-15T16:10:25.743865985Z     fresh = _ollama_embeddings(uncached_texts)
+2026-12-15T16:10:25.743866501Z             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-15T16:10:25.743866970Z   File "/app/app/services/embedding_service.py", line 137, in _ollama_embeddings
+2026-12-15T16:10:25.743867467Z     raise EmbeddingError(f"Ollama embeddings returned HTTP {resp.status_code}")
+2026-12-15T16:10:25.743867968Z app.services.embedding_service.EmbeddingError: Ollama embeddings returned HTTP 404
+2026-12-15T16:10:25.747818596Z 2026-12-15T16:10:25 | WARNING | req=cf791d97a70d | documents | Inline processing failed for document 749e89c9-2db9-469b-aab3-0c794bf42541
+2026-12-15T16:10:25.753669818Z INFO:     172.25.0.1:56958 - "POST /api/v1/documents HTTP/1.1" 201 Created
+2026-12-15T16:10:32.263701788Z 2026-12-15T16:10:32 | INFO    | req=4d3590e85f59 | app | POST /api/v1/documents
+2026-12-15T16:10:32.283403770Z INFO:     172.25.0.1:49638 - "POST /api/v1/documents HTTP/1.1" 201 Created
+2026-12-15T16:10:35.002293211Z 2026-12-15T16:10:35 | INFO    | req=3090e52cb693 | app | GET /api/v1/search
+2026-12-15T16:10:35.016316909Z 2026-12-15T16:10:35 | INFO    | req=3090e52cb693 | httpx | HTTP Request: POST http://ollama:11434/api/embeddings "HTTP/1.1 404 Not Found"
+2026-12-15T16:10:35.016512836Z 2026-12-15T16:10:35 | WARNING | req=3090e52cb693 | search | Semantic search unavailable (EmbeddingError); using keyword results only
+2026-12-15T16:10:35.016744429Z INFO:     172.25.0.1:49638 - "GET /api/v1/search?q=JUNIPER HTTP/1.1" 200 OK
+2026-12-15T16:10:35.018328609Z 2026-12-15T16:10:35 | INFO    | req=05f49f1d852c | app | GET /api/v1/search
+2026-12-15T16:10:35.025361867Z 2026-12-15T16:10:35 | INFO    | req=05f49f1d852c | httpx | HTTP Request: POST http://ollama:11434/api/embeddings "HTTP/1.1 404 Not Found"
+2026-12-15T16:10:35.025508557Z 2026-12-15T16:10:35 | WARNING | req=05f49f1d852c | search | Semantic search unavailable (EmbeddingError); using keyword results only
+2026-12-15T16:10:35.025719886Z INFO:     172.25.0.1:49638 - "GET /api/v1/search?q=SAFFRON HTTP/1.1" 200 OK

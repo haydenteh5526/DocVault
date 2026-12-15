@@ -1,4 +1,5 @@
 import uuid
+from datetime import datetime
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request, Response, UploadFile
 from pydantic import BaseModel
@@ -130,6 +131,7 @@ async def upload_document(
         s3_key_original=s3_key,
         file_size=len(file_bytes),
         processing_status="pending",
+        processing_started_at=datetime.utcnow(),
     )
     db.add(doc)
     await db.commit()
@@ -201,7 +203,7 @@ async def export_documents(
     import csv
     import io
     import json
-    from datetime import datetime, timezone
+    from datetime import timezone
 
     result = await db.execute(
         select(Document).where(Document.user_id == user_id).order_by(Document.created_at.desc())
@@ -260,7 +262,6 @@ async def export_documents(
 async def get_document(document_id: uuid.UUID, db: AsyncSession = Depends(get_db), user_id: uuid.UUID = Depends(get_current_user_id)):
     doc = await _get_doc_or_404(document_id, user_id, db)
     # Track last accessed
-    from datetime import datetime
     doc.updated_at = datetime.utcnow()
     await db.commit()
     # The same rule as the overview and DocBot, so all three agree on which documents are bills to confirm.
@@ -454,11 +455,22 @@ async def restore_version(document_id: uuid.UUID, version_id: uuid.UUID, db: Asy
 
 @router.post("/{document_id}/reprocess", response_model=DocumentOut)
 async def reprocess_document(document_id: uuid.UUID, db: AsyncSession = Depends(get_db), user_id: uuid.UUID = Depends(get_current_user_id)):
-    doc = await _get_doc_or_404(document_id, user_id, db)
+    # Lock the row: of two requests at once, the second waits, then sees "pending" and is refused.
+    doc = (await db.execute(
+        select(Document)
+        .where(Document.id == document_id, Document.user_id == user_id)
+        .options(selectinload(Document.tags))
+        .with_for_update()
+    )).scalar_one_or_none()
+    if not doc:
+        raise HTTPException(404, "Document not found")
     if doc.processing_status in ("pending", "processing"):
         raise HTTPException(409, {"code": "already_processing", "message": "This document is already being read."})
     doc.processing_status = "pending"
+    doc.processing_started_at = datetime.utcnow()
     await db.commit()
+    # The database sets updated_at on an update, so load it before the response reads it.
+    await db.refresh(doc, ["updated_at"])
 
     enqueued = await task_queue.enqueue_document_processing(str(doc.id))
     if not enqueued:

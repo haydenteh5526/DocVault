@@ -1,0 +1,31 @@
+2026-12-15T16:00:58.530666586Z INFO:     Will watch for changes in these directories: ['/app']
+2026-12-15T16:00:58.530694641Z INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+2026-12-15T16:00:58.530769779Z INFO:     Started reloader process [1] using StatReload
+2026-12-15T16:00:59.885748638Z INFO:     Started server process [8]
+2026-12-15T16:00:59.885766098Z INFO:     Waiting for application startup.
+2026-12-15T16:00:59.885928879Z 2026-12-15T16:00:59 | INFO    | req=- | app | Embedding provider: none (EMBEDDING_PROVIDER=auto)
+2026-12-15T16:00:59.990349161Z 2026-12-15T16:00:59 | INFO    | req=- | app | Storage bucket ready
+2026-12-15T16:00:59.990453118Z INFO:     Application startup complete.
+2026-12-15T16:01:21.425565407Z 2026-12-15T16:01:21 | INFO    | req=46a82452e7df | app | POST /api/v1/auth/login
+2026-12-15T16:01:21.616628697Z INFO:     172.25.0.1:34702 - "POST /api/v1/auth/login HTTP/1.1" 200 OK
+2026-12-15T16:01:22.275695670Z 2026-12-15T16:01:22 | INFO    | req=b8787adfcaf5 | app | POST /api/v1/documents
+2026-12-15T16:01:22.313415887Z INFO:     172.25.0.1:34702 - "POST /api/v1/documents HTTP/1.1" 201 Created
+2026-12-15T16:01:38.042270930Z 2026-12-15T16:01:38 | INFO    | req=9bd42b2ead18 | app | POST /api/v1/auth/login
+2026-12-15T16:01:38.210052391Z INFO:     172.25.0.1:46740 - "POST /api/v1/auth/login HTTP/1.1" 200 OK
+2026-12-15T16:01:38.929109360Z 2026-12-15T16:01:38 | INFO    | req=2c4605f28159 | app | POST /api/v1/documents
+2026-12-15T16:01:38.953258395Z INFO:     172.25.0.1:46740 - "POST /api/v1/documents HTTP/1.1" 201 Created
+2026-12-15T16:03:15.031366993Z 2026-12-15T16:03:15 | WARNING | req=- | stuck_documents | Marked 1 stuck document(s) failed: abddfdc7-2ea9-4c38-b8e8-481542f4be56
+2026-12-15T16:03:15.641381394Z 2026-12-15T16:03:15 | INFO    | req=fe59b0e17e93 | app | POST /api/v1/documents/abddfdc7-2ea9-4c38-b8e8-481542f4be56/reprocess
+2026-12-15T16:03:15.706739192Z INFO:     172.25.0.1:46740 - "POST /api/v1/documents/abddfdc7-2ea9-4c38-b8e8-481542f4be56/reprocess HTTP/1.1" 200 OK
+2026-12-15T16:03:41.852004957Z 2026-12-15T16:03:41 | INFO    | req=1dffc572f564 | app | POST /api/v1/auth/login
+2026-12-15T16:03:42.019971012Z INFO:     172.25.0.1:38076 - "POST /api/v1/auth/login HTTP/1.1" 200 OK
+2026-12-15T16:03:42.022692791Z 2026-12-15T16:03:42 | INFO    | req=a2c5d26d6c2c | app | POST /api/v1/documents
+2026-12-15T16:03:42.207075601Z INFO:     172.25.0.1:38076 - "POST /api/v1/documents HTTP/1.1" 201 Created
+2026-12-15T16:08:28.555955196Z 2026-12-15T16:08:28 | INFO    | req=aaeb762f35eb | app | POST /api/v1/auth/login
+2026-12-15T16:08:28.724843578Z INFO:     172.25.0.1:41562 - "POST /api/v1/auth/login HTTP/1.1" 200 OK
+2026-12-15T16:08:28.727073305Z 2026-12-15T16:08:28 | INFO    | req=140bb40522f4 | app | POST /api/v1/documents
+2026-12-15T16:08:28.908052536Z INFO:     172.25.0.1:41562 - "POST /api/v1/documents HTTP/1.1" 201 Created
+2026-12-15T16:09:57.006677156Z 2026-12-15T16:09:57 | INFO    | req=ae38b9e3a448 | app | POST /api/v1/auth/login
+2026-12-15T16:09:57.173692833Z INFO:     172.25.0.1:58158 - "POST /api/v1/auth/login HTTP/1.1" 200 OK
+2026-12-15T16:09:57.188505985Z 2026-12-15T16:09:57 | INFO    | req=4341368fdf25 | app | POST /api/v1/documents
+2026-12-15T16:09:57.211933496Z INFO:     172.25.0.1:58158 - "POST /api/v1/documents HTTP/1.1" 201 Created

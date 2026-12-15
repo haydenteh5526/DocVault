@@ -129,6 +129,19 @@ One synthetic bill went from upload to a single approved reminder on `main` at `
 
 On `feature/retrieval-benchmark-answers`, with 30 synthetic documents and 40 held-out questions. Semantic and hybrid search ranked the relevant documents in the top five for all 30 answerable questions, on clean and poor scans; keyword search alone did so for 23.3%. Hybrid search did no better than semantic search. Rule B3 chose a similarity floor of 0.68. At that floor, `qwen3:8b` answered 13 of 30 answerable questions correctly and `gemini-3.5-flash-lite` 10 of 30, and each declined 8 of 10 unanswerable ones, so both missed the bar for a recommended answer model. The wording of the answers was chosen after looking at replies to three held-out questions and a fourth close to one, so the answer figures are not a clean held-out test. The app keeps 0.55, which let passages through for all 10 unanswerable held-out questions and at which answers have not been measured. Two language models rated the 31 answers that were not automatic, with full agreement. The owner, not told their marks, matched them on five of six. See the [summary](../evaluation/results/2026-11-20/retrieval/SUMMARY.md) and [run record](../evaluation/results/2026-11-20/retrieval/RUN.md). Hosted checks and merge are pending.
 
+## Stuck-document recovery and worker heartbeat, issue #72, 15 December 2026
+
+On `fix/worker-stuck-recovery` ([plan](plans/2026-12-15-worker-failure-2-recover-stuck.md)), on the branch and not reviewed. Migration 021 records when a document's current read was queued or began. Every five minutes the API marks as failed any document still pending or processing 20 minutes after that, so the owner can try again. This runs in the API, so it still works when the worker is down. "Try again" locks the document, so two requests at once start one read. It also no longer returns HTTP 500 when the job is queued. A read locks the document only while it saves, after the embeddings are ready, so two queued reads leave one set of chunks and the document can be opened meanwhile. An edit made during the read is kept.
+
+The worker writes a heartbeat to Redis every minute. `/health/ready` reports it as `checks.worker` ("ok", "no heartbeat", "unavailable: …", or "inline" without Redis) without changing the overall status, and the Compose healthcheck uses it. The worker exits when it loses Redis, and Compose restarts it until Redis is back.
+
+Ruff passed. On Windows, 1,096 backend tests passed at 83.56% coverage and one failed: `test_summarise_reads_committed_retrieval_results`, which also fails there on `main` and passes in CI. The migration round trip passed, and the upload and DocBot journeys passed on desktop and phone. In the [failure run](../evaluation/results/2026-12-15/worker-failure/RUN.md), all six scenarios passed on the first attempt. A follow-up check on the same day stopped Redis for 65 seconds, and the worker came back by itself 3 seconds after Redis did.
+
+Known limits:
+
+- After a failed first cache connection, an API process keeps its in-memory cache until it restarts.
+- A killed worker's heartbeat can still read "ok" for up to 61 seconds.
+
 ## Remaining evidence and limits
 
 - Offline reads of API data no longer work: the service worker stopped storing API responses so one account's data cannot be served to another on the same browser. Static assets are still cached.

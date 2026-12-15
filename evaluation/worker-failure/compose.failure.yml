@@ -1,0 +1,17 @@
+# Failure run override (issue #72, task 3.1). Loaded by run_failure.py on top of docker-compose.yml and
+# .claude/skills/verify-docvault/compose.verify.yml, which keeps the repo's .env out of every container,
+# blanks every outside-service key and binds ports to 127.0.0.1. Only the differences are here.
+
+x-failure: &failure
+  # Phase A leaves this blank. Phase B sets http://ollama:11434, where no model is installed.
+  OLLAMA_URL: ${FAILURE_OLLAMA_URL:-}
+  # Short limits, so the run takes minutes: a document is stuck 90 s after its read was queued or began.
+  DOCUMENT_JOB_TIMEOUT_S: "60"
+  STUCK_GRACE_S: "30"
+  STUCK_SWEEP_INTERVAL_S: "15"
+
+services:
+  api:
+    environment: *failure
+  worker:
+    environment: *failure
