@@ -1,6 +1,6 @@
 # Plan: worker failure, PR 3 of 3, show a failed read (issue #72)
 
-**Status:** draft for owner approval, 15 December 2026
+**Status:** approved by the owner on 15 December 2026, with the copy as written and D4 in scope
 **Issue:** [#72](https://github.com/haydenteh5526/DocVault/issues/72) (schedule task 3.1), after PR 1 ([#73](https://github.com/haydenteh5526/DocVault/pull/73)) and PR 2 ([#75](https://github.com/haydenteh5526/DocVault/pull/75))
 **Branch:** `fix/worker-failed-state`, one PR, from `main` at `0fd8cbf`. Frontend only: no backend, migration or mobile change.
 **Build:** Astra High. **Code review:** Opus Medium `reviewer`. **Design review:** a fresh Astra High thread following `~/.claude/agents/design-reviewer.md`.
@@ -151,5 +151,5 @@ There is no new motion; the spinner already exists. Show the proof table and the
 
 ## Owner decisions
 
-1. **Copy above.** In particular, "Try uploading a clearer copy" after a second failure. Approve, or give other wording.
-2. **D4 in scope.** Removing the fixed 60% bar is a small visual change beside this work. Recommended: yes. The other option is to leave it for #57.
+1. **Copy above.** Approved as written.
+2. **D4 in scope.** Approved: remove the fixed bar in this PR.
