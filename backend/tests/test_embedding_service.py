@@ -61,10 +61,32 @@ def test_ollama_error_response_raises_and_caches_nothing(monkeypatch, status):
     assert written == []
 
 
-@pytest.mark.parametrize("body", [{}, {"embedding": None}, {"embedding": []}])
+@pytest.mark.parametrize("body", [{}, {"embedding": None}, {"embedding": []}, {"embedding": "text"}, []])
 def test_ollama_response_without_vector_raises(monkeypatch, body):
     written = _ollama_answers(monkeypatch, httpx.Response(200, json=body))
     with pytest.raises(embedding_service.EmbeddingError, match="returned no vector"):
+        embedding_service.get_embeddings(["some text"])
+    assert embedding_service._cache == {}
+    assert written == []
+
+
+@pytest.mark.parametrize("error", [httpx.ConnectError("refused"), httpx.ReadTimeout("timed out")])
+def test_unreachable_ollama_raises_an_embedding_error(monkeypatch, error):
+    written = _ollama_answers(monkeypatch, httpx.Response(200))
+
+    def _fail(*args, **kwargs):
+        raise error
+
+    monkeypatch.setattr(httpx, "post", _fail)
+    with pytest.raises(embedding_service.EmbeddingError, match=type(error).__name__):
+        embedding_service.get_embeddings(["some text"])
+    assert embedding_service._cache == {}
+    assert written == []
+
+
+def test_ollama_response_that_is_not_json_raises_an_embedding_error(monkeypatch):
+    written = _ollama_answers(monkeypatch, httpx.Response(200, text="<html>proxy error</html>"))
+    with pytest.raises(embedding_service.EmbeddingError, match="not valid JSON"):
         embedding_service.get_embeddings(["some text"])
     assert embedding_service._cache == {}
     assert written == []

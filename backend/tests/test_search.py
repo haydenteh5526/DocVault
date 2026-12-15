@@ -1,5 +1,6 @@
 """Search when the embedding provider answers with an error."""
 import httpx
+import pytest
 from httpx import ASGITransport, AsyncClient
 
 from app.config import settings
@@ -13,12 +14,21 @@ from tests.accounts import create_users_and_document, delete_users
 _TEXT = "Fernhill kettle warranty lasts two years."
 
 
-async def test_search_falls_back_to_keywords_when_embeddings_fail(monkeypatch):
+def _model_missing(*args, **kwargs):
+    return httpx.Response(404, json={"error": "model not found"})
+
+
+def _unreachable(*args, **kwargs):
+    raise httpx.ConnectError("connection refused")
+
+
+@pytest.mark.parametrize("ollama", [_model_missing, _unreachable])
+async def test_search_falls_back_to_keywords_when_embeddings_fail(monkeypatch, ollama):
     monkeypatch.setattr(settings, "EMBEDDING_PROVIDER", "ollama")
     monkeypatch.setattr(settings, "OLLAMA_URL", "http://ollama.test:11434")
     monkeypatch.setattr(embedding_service, "_cache", {})
     monkeypatch.setattr(cache, "cache_get", lambda key: None)
-    monkeypatch.setattr(httpx, "post", lambda *args, **kwargs: httpx.Response(404, json={"error": "model not found"}))
+    monkeypatch.setattr(httpx, "post", ollama)
 
     owner_id, other_id, document_id = await create_users_and_document(raw_text=_TEXT)
     headers = {"Authorization": f"Bearer {create_access_token(owner_id)}"}

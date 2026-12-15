@@ -8,7 +8,7 @@ EMBEDDING_DIM = 1536
 
 
 class EmbeddingError(RuntimeError):
-    """An embedding provider answered with an error."""
+    """An embedding provider could not be reached or gave no usable answer."""
 
 
 # Simple in-process cache: sha256(text) -> embedding
@@ -127,13 +127,20 @@ def _gemini_embeddings(texts: list[str]) -> list[list[float]]:
 def _ollama_embeddings(texts: list[str]) -> list[list[float]]:
     results = []
     for text in texts:
-        resp = httpx.post(f"{settings.OLLAMA_URL}/api/embeddings", json={
-            "model": "nomic-embed-text", "prompt": text
-        }, timeout=30)
+        try:
+            resp = httpx.post(f"{settings.OLLAMA_URL}/api/embeddings", json={
+                "model": "nomic-embed-text", "prompt": text
+            }, timeout=30)
+        except httpx.HTTPError as e:
+            raise EmbeddingError(f"Ollama embeddings request failed ({type(e).__name__})") from e
         if resp.status_code != 200:
             raise EmbeddingError(f"Ollama embeddings returned HTTP {resp.status_code}")
-        embedding = resp.json().get("embedding")
-        if not embedding:
+        try:
+            body = resp.json()
+        except ValueError as e:
+            raise EmbeddingError("Ollama embeddings response was not valid JSON") from e
+        embedding = body.get("embedding") if isinstance(body, dict) else None
+        if not isinstance(embedding, list) or not embedding:
             raise EmbeddingError("Ollama embeddings returned no vector")
         # Pad/truncate to EMBEDDING_DIM
         results.append((embedding + [0.0] * EMBEDDING_DIM)[:EMBEDDING_DIM])
