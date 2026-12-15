@@ -206,3 +206,25 @@ test('fast-verify staged mode says when an area could not be checked; the Stop h
   assert.equal(stop.status, 0);
   assert.equal(stop.stderr, '');
 });
+
+test('a deletion-only commit runs the fast check for its area and skips the watermark check', t => {
+  const { git, write, commit } = fastVerify(t);
+  write('mobile/a.ts', 'PLANTED');
+  git('add', 'mobile/a.ts');
+  assert.equal(commit('--no-verify').ok, true);
+  git('rm', '-q', 'mobile/a.ts');
+  const { ok, output } = commit();
+  assert.equal(ok, false);
+  assert.match(output, /mobile: typecheck/);
+  assert.doesNotMatch(output, /watermark/);
+});
+
+test('moving code out of an area still checks the area it left', t => {
+  const { git, write, commit, run } = fastVerify(t);
+  write('mobile/a.ts', 'export const value = 1;\n');
+  git('add', 'mobile/a.ts');
+  assert.equal(commit('--no-verify').ok, true);
+  write('docs/keep.md', 'clean');
+  git('mv', 'mobile/a.ts', 'docs/a.ts');
+  assert.equal(run({ FAST_VERIFY_STAGED: '1' }).status, 2);
+});

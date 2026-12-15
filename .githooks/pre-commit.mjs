@@ -93,7 +93,7 @@ function fastCheck(root) {
 function main() {
   const root = path.normalize(git(['rev-parse', '--show-toplevel']).trim());
   const staged = git(['diff', '--cached', '--name-only', '-z', '--diff-filter=ACMR'], { cwd: root }).split('\0').filter(Boolean);
-  if (!staged.length) return 0;
+  // Deleted files have nothing to scan, but the fast check makes its own list and counts them.
   // Run both even if the first fails, so one attempt shows everything to fix.
   const results = [watermarkCheck(root, staged), fastCheck(root)];
   return results.every(Boolean) ? 0 : 1;

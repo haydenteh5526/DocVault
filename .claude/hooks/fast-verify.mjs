@@ -46,7 +46,8 @@ if (top.status !== 0) process.exit(0);
 const root = path.normalize(top.stdout.trim());
 
 // Modified, staged and untracked files, or only staged ones (NUL-separated so odd file names are safe).
-const list = STAGED ? 'git diff --cached --name-only -z --diff-filter=ACMR' : 'git status --porcelain -z -uall';
+// Deletions count, because removing an imported file breaks its area; --no-renames lists a moved file's old path too.
+const list = STAGED ? 'git diff --cached --name-only -z --no-renames --diff-filter=ACMD' : 'git status --porcelain -z -uall';
 const st = spawnSync(list, { cwd: root, shell: true, encoding: 'utf8' });
 if (st.status !== 0) process.exit(0);
 const parts = st.stdout.split('\0').filter(Boolean);
