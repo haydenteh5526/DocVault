@@ -98,6 +98,7 @@ export default function DocumentDetail() {
   const [retried, setRetried] = useState(false)
   const [announcement, setAnnouncement] = useState('')
   const readingBanner = useRef<HTMLDivElement>(null)
+  const titleHeading = useRef<HTMLHeadingElement>(null)
   const previousStatus = useRef<string | undefined>(undefined)
   const status = doc?.processing_status
 
@@ -110,10 +111,16 @@ export default function DocumentDetail() {
   useLayoutEffect(() => {
     const previous = previousStatus.current
     previousStatus.current = status
-    if (status === 'failed' && (previous === 'pending' || previous === 'processing')) {
+    const wasReading = previous === 'pending' || previous === 'processing'
+    if (status === 'failed' && wasReading) {
       setAnnouncement(`${retried ? 'Still could' : 'Could'} not read ${doc?.title}.`)
     }
-    if (retried && previous === 'failed') readingBanner.current?.focus()
+    if (retried && status === 'complete' && (wasReading || previous === 'failed')) {
+      setAnnouncement(`Finished reading ${doc?.title}.`)
+      titleHeading.current?.focus()
+    } else if (retried && previous === 'failed') {
+      readingBanner.current?.focus()
+    }
   }, [status, retried, doc?.title])
 
   function onRetried(updated: Document) {
@@ -122,9 +129,11 @@ export default function DocumentDetail() {
     void queryClient.invalidateQueries({ queryKey: ['overview'] })
     void queryClient.invalidateQueries({ queryKey: ['document', id] })
     setRetried(true)
-    setAnnouncement(updated.processing_status === 'failed'
-      ? `Still could not read ${updated.title}.`
-      : `Reading ${updated.title} again.`)
+    if (updated.processing_status === 'failed') {
+      setAnnouncement(`Still could not read ${updated.title}.`)
+    } else if (updated.processing_status === 'pending' || updated.processing_status === 'processing') {
+      setAnnouncement(`Reading ${updated.title} again.`)
+    }
   }
 
   function setTab(newTab: 'preview' | 'info' | 'ask') {
@@ -253,7 +262,7 @@ export default function DocumentDetail() {
                 <span className="text-foreground/70 truncate">{doc.title}</span>
               </div>
               <div className="flex items-center gap-3">
-                <h1 className="text-2xl font-semibold tracking-tight text-foreground/90 max-lg:line-clamp-2 lg:truncate">{doc.title}</h1>
+                <h1 ref={titleHeading} tabIndex={-1} className="text-2xl font-semibold tracking-tight text-foreground/90 max-lg:line-clamp-2 lg:truncate">{doc.title}</h1>
                 {doc.is_favourite && <Star className="h-5 w-5 text-amber-500 fill-amber-500 shrink-0" />}
               </div>
               
