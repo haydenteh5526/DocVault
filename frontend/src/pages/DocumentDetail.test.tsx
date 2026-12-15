@@ -218,7 +218,13 @@ describe('a failed read', () => {
     expect(screen.getByRole('heading', { level: 1, name: complete.title })).toHaveFocus()
   })
 
-  it('keeps focus in the question input and announces completion when polling finishes a retry', async () => {
+  it('keeps focus in the question input and announces completion when polling finishes a retry', async ({ onTestFinished }) => {
+    const url = window.location.href
+    const scroll = Element.prototype.scrollIntoView
+    onTestFinished(() => {
+      window.history.replaceState({}, '', url)
+      Element.prototype.scrollIntoView = scroll
+    })
     Element.prototype.scrollIntoView = vi.fn()
     vi.mocked(retryDocumentProcessing).mockResolvedValueOnce(pending)
     renderPage('/app/documents/x')
