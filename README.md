@@ -171,6 +171,9 @@ Use [`.env.example`](.env.example) for the full local configuration.
 | `RESEND_API_KEY` or `SMTP_*` | Optional real email delivery. Without either, Docker Compose sends account email to Mailpit at `http://localhost:8025`. |
 | `VERIFICATION_EXPIRY_HOURS` | `24`. How long a verification link works. |
 | `VERIFICATION_RESEND_COOLDOWN_S` | `60`. How often one account may be sent a new verification link. |
+| `DOCUMENT_JOB_TIMEOUT_S` | `900`. How long the worker may spend reading one document before the read is cancelled and marked failed. |
+| `STUCK_GRACE_S` | `300`. A document still pending or processing this long after the job timeout is marked failed, so you can try again. |
+| `STUCK_SWEEP_INTERVAL_S` | `300`. How often the API looks for stuck documents. `0` turns the check off. |
 | `EXPO_PUBLIC_API_URL` | Optional API base URL for the mobile client. Set it in the shell that starts Expo. |
 
 ---

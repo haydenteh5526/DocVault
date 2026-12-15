@@ -44,6 +44,9 @@ class Settings(BaseSettings):
     SMTP_FROM: str = "noreply@docvault.app"
     RESEND_API_KEY: str = ""
     REDIS_URL: str = ""
+    DOCUMENT_JOB_TIMEOUT_S: int = 900  # 15 min: large multi-page PDFs need time for OCR
+    STUCK_GRACE_S: int = 300  # a read is stuck once it has run this much longer than the job timeout
+    STUCK_SWEEP_INTERVAL_S: int = 300  # how often the API looks for stuck documents; 0 turns it off
     FRONTEND_URL: str = "http://localhost:3000"
     CORS_ORIGINS: list[str] = ["http://localhost:3000"]
 

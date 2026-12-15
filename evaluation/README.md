@@ -15,6 +15,10 @@ The [reference fetch script](../scripts/fetch-reference.sh) restores the pinned
 source repositories used for the literature review. From the repository root,
 run `bash scripts/fetch-reference.sh` to fetch them into the ignored `reference/` folder.
 
+The [worker failure run](results/2026-12-15/worker-failure/RUN.md) of 15 December 2026
+stops, kills and overloads the background worker and records what happens to the document
+(issue #72). Its [protocol](worker-failure/README.md) includes the script that repeats it.
+
 Recommended layout for each frozen run:
 
 ```text

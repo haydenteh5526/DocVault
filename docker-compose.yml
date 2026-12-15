@@ -35,6 +35,8 @@ services:
   worker:
     build: ./backend
     command: arq app.worker.WorkerSettings
+    # The worker exits when it loses Redis, so bring it back.
+    restart: unless-stopped
     env_file:
       - .env
     environment:
@@ -60,10 +62,11 @@ services:
       mailpit:
         condition: service_started
     healthcheck:
-      test: ["CMD", "python", "-c", "import redis; redis.from_url('redis://redis:6379/0').ping()"]
+      # ARQ's own check: passes while the worker renews its heartbeat in Redis.
+      test: ["CMD", "arq", "--check", "app.worker.WorkerSettings"]
       interval: 30s
       timeout: 5s
-      start_period: 10s
+      start_period: 90s
       retries: 3
     volumes:
       - ./backend:/app
