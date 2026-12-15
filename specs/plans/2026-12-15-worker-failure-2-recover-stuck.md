@@ -102,6 +102,13 @@ Before the first scenario, probe `api` and `worker` with the key list `stack.mjs
 | F5 | `docker compose stop redis`, then upload the bill | Inline processing on the request: 201 with "failed" (Ollama has no model), no HTTP 500, one document row; `/health/ready` cache and worker both "unavailable". |
 | F6 | Redis and worker running, upload the bill | "failed" because Ollama returns errors; no empty vector stored (count chunks with an all-zero embedding: 0). Search for a word on the bill still returns a keyword result. |
 
+**Plan correction, 15 December 2026, raised by the builder.** As written, F1 and F2 cannot complete and F6's search cannot match the failed bill: with `OLLAMA_URL` set and no model, every document with text fails, and a failed read saves no text or chunks. The run therefore has two settings phases on the same `dvfailure` stack and volumes:
+
+- **Phase A, `OLLAMA_URL` blank** (as in the verify stack): F1, F2, F3 and F4, so completion is possible.
+- **Phase B, `api` and `worker` recreated with `OLLAMA_URL=http://ollama:11434` and no model:** F5 and F6.
+- **F6:** in phase A the scenario's fresh account uploads bill 1, which completes. In phase B it uploads bill 2, whose text differs from bill 1's (so no cached vector from phase A is reused): expected "failed" with 0 chunks, and a search for a word on bill 1 still returns a keyword result.
+- **F3:** start the worker again after the kill, so ARQ's re-run can be observed. The PDF needs more than 60 seconds, so the re-run also times out and "failed" is the expected end state, whether the sweeper or the timeout gets there first. Record which.
+
 Run each scenario once, in a fresh account. Record in `evaluation/results/<run date>/worker-failure/RUN.md`: commit, settings, each scenario's timeline (status changes with timestamps), the `/health/ready` output, the relevant worker log lines, row counts, failed attempts and deviations. Then tear the stack down, including its volumes.
 
 ## Checks
