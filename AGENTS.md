@@ -61,6 +61,8 @@ Use these project rules in every worktree, even when provider defaults differ. P
 
 ## Verification
 
+The [pre-commit hook](README.md#commit-checks) runs the watermark check and the same fast checks on every commit. Enable it once per clone with `git config core.hooksPath .githooks`. Fix what it reports; `--no-verify` is for the owner only. After changing it or `fast-verify.mjs`, run `node --test .githooks/pre-commit.test.mjs` from the root.
+
 The [CI workflow](.github/workflows/ci.yml) is the full gate (audits, migration round trip, 65% backend coverage floor). A Stop hook (`.claude/hooks/fast-verify.mjs`) runs the fast static checks for touched areas. Run the rest from each directory:
 
 | Directory | Checks |

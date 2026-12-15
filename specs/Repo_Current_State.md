@@ -154,6 +154,16 @@ On `feature/assistant-model-safety`, "When do I have to pay …?" now shows the 
 
 The [local safety run](../evaluation/results/2026-12-15/assistant-safety/RUN.md) passed all 60 safety checks. With `qwen3:8b` writing answers, the keyword router passed 25 of 30 quality checks (83.3%) and local model selection passed 28 (93.3%). The latter included three broadband questions that fell back to the router. All six replies about the printed instruction gave €123.47 and left the records unchanged. Model selection met the 90% threshold on these ten cases. Enabling it remains an owner decision.
 
+## Commit checks, issue #74, 15 December 2026
+
+On `chore/pre-commit-hook`, not merged. A versioned [pre-commit hook](../README.md#commit-checks) refuses a commit when a staged file has hidden Unicode, AI metadata or C2PA data, or when the fast check fails in an area with staged or deleted code. In the [acceptance run](../evaluation/results/2026-12-15/pre-commit-hook/RUN.md), all ten cases went as expected. A commit with one `.tsx` file took 6.2 to 7.2 seconds, and one with a Python or Markdown file took under a second. All 17 hook tests passed. CI does not run them.
+
+Known limits:
+
+- TypeScript, ESLint and Ruff read the working tree, so unstaged edits can change the result.
+- A worktree runs the hook only once its branch contains `.githooks/`. Without `node_modules`, the frontend and mobile checks warn and are skipped.
+- Git does not run this hook for a merge that completes without conflicts.
+
 ## Remaining evidence and limits
 
 - Offline reads of API data no longer work: the service worker stopped storing API responses so one account's data cannot be served to another on the same browser. Static assets are still cached.
