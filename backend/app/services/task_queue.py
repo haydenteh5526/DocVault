@@ -27,5 +27,5 @@ async def enqueue_document_processing(document_id: str) -> bool:
                 logger.warning("Queue close failed (%s)", type(e).__name__)
         return True
     except Exception as e:  # noqa: BLE001 - any failure falls back to inline
-        logger.warning("Enqueue failed (%s); processing inline", type(e).__name__)
+        logger.warning("Enqueue failed for document %s (%s); processing inline", document_id, type(e).__name__)
         return False
