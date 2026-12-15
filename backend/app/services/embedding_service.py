@@ -6,6 +6,11 @@ from app.config import settings
 
 EMBEDDING_DIM = 1536
 
+
+class EmbeddingError(RuntimeError):
+    """An embedding provider answered with an error."""
+
+
 # Simple in-process cache: sha256(text) -> embedding
 _cache: dict[str, list[float]] = {}
 
@@ -125,11 +130,11 @@ def _ollama_embeddings(texts: list[str]) -> list[list[float]]:
         resp = httpx.post(f"{settings.OLLAMA_URL}/api/embeddings", json={
             "model": "nomic-embed-text", "prompt": text
         }, timeout=30)
-        if resp.status_code == 200:
-            embedding = resp.json().get("embedding", [0.0] * EMBEDDING_DIM)
-            # Pad/truncate to EMBEDDING_DIM
-            embedding = (embedding + [0.0] * EMBEDDING_DIM)[:EMBEDDING_DIM]
-            results.append(embedding)
-        else:
-            results.append([0.0] * EMBEDDING_DIM)
+        if resp.status_code != 200:
+            raise EmbeddingError(f"Ollama embeddings returned HTTP {resp.status_code}")
+        embedding = resp.json().get("embedding")
+        if not embedding:
+            raise EmbeddingError("Ollama embeddings returned no vector")
+        # Pad/truncate to EMBEDDING_DIM
+        results.append((embedding + [0.0] * EMBEDDING_DIM)[:EMBEDDING_DIM])
     return results

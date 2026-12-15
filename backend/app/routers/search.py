@@ -5,7 +5,10 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.dependencies import get_current_user_id, get_db
+from app.logging_config import get_logger
 from app.services import embedding_service
+
+logger = get_logger("search")
 
 router = APIRouter()
 
@@ -49,28 +52,33 @@ async def search_documents(
 
     # Semantic vector search
     if mode in ("semantic", "hybrid"):
-        query_embedding = embedding_service.get_embedding(q)
-        embedding_str = "[" + ",".join(str(x) for x in query_embedding) + "]"
-        vec_result = await db.execute(
-            text("""
-                SELECT dc.chunk_text, dc.document_id, d.title as document_title,
-                       1 - (dc.embedding <=> cast(:embedding as vector)) as similarity
-                FROM doc_chunks dc
-                JOIN documents d ON d.id = dc.document_id
-                WHERE d.user_id = cast(:user_id as uuid)
-                ORDER BY dc.embedding <=> cast(:embedding as vector)
-                LIMIT :limit
-            """),
-            {"embedding": embedding_str, "user_id": str(user_id), "limit": limit},
-        )
-        for row in vec_result.fetchall():
-            results.append({
-                "chunk_text": row.chunk_text,
-                "document_id": row.document_id,
-                "document_title": row.document_title,
-                "similarity": round(row.similarity, 4) if row.similarity == row.similarity else 0.0,
-                "match_type": "semantic",
-            })
+        try:
+            query_embedding = embedding_service.get_embedding(q)
+        except embedding_service.EmbeddingError as e:
+            logger.warning("Semantic search unavailable (%s); using keyword results only", type(e).__name__)
+            query_embedding = None
+        if query_embedding is not None:
+            embedding_str = "[" + ",".join(str(x) for x in query_embedding) + "]"
+            vec_result = await db.execute(
+                text("""
+                    SELECT dc.chunk_text, dc.document_id, d.title as document_title,
+                           1 - (dc.embedding <=> cast(:embedding as vector)) as similarity
+                    FROM doc_chunks dc
+                    JOIN documents d ON d.id = dc.document_id
+                    WHERE d.user_id = cast(:user_id as uuid)
+                    ORDER BY dc.embedding <=> cast(:embedding as vector)
+                    LIMIT :limit
+                """),
+                {"embedding": embedding_str, "user_id": str(user_id), "limit": limit},
+            )
+            for row in vec_result.fetchall():
+                results.append({
+                    "chunk_text": row.chunk_text,
+                    "document_id": row.document_id,
+                    "document_title": row.document_title,
+                    "similarity": round(row.similarity, 4) if row.similarity == row.similarity else 0.0,
+                    "match_type": "semantic",
+                })
 
     # Deduplicate by document_id, keep highest similarity
     seen = {}

@@ -13,7 +13,10 @@ from typing import Literal
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.logging_config import get_logger
 from app.services import embedding_service
+
+logger = get_logger("retrieval")
 
 # Cosine similarity a chunk must reach when a question is asked across all
 # documents. The retrieval benchmark chose 0.68 (rule B3), but that declined 12 of
@@ -139,6 +142,7 @@ async def retrieve(
     falls back to the top fused hits when a keyword match exists but nothing
     clears the floor. A question scoped to one document has no floor.
     """
+    embeddings_failed = False
     vec_rows: list = []
     kw_rows: list = []
 
@@ -148,26 +152,31 @@ async def retrieve(
 
     # Vector candidates (cosine similarity)
     if mode != "keyword":
-        query_embedding = embedding_service.get_embedding(question)
-        embedding_str = "[" + ",".join(str(x) for x in query_embedding) + "]"
-        params: dict = {"embedding": embedding_str, "user_id": str(user_id)}
-        if document_id:
-            params["document_id"] = document_id
-        vec_result = await db.execute(
-            text(f"""
-                SELECT dc.id as chunk_id, dc.chunk_text, dc.document_id, d.title as document_title,
-                       d.raw_text,
-                       1 - (dc.embedding <=> cast(:embedding as vector)) as similarity
-                FROM doc_chunks dc
-                JOIN documents d ON d.id = dc.document_id
-                WHERE d.user_id = cast(:user_id as uuid)
-                {doc_filter}
-                ORDER BY dc.embedding <=> cast(:embedding as vector), dc.id
-                LIMIT {CANDIDATE_LIMIT}
-            """),
-            params,
-        )
-        vec_rows = vec_result.fetchall()
+        try:
+            query_embedding = embedding_service.get_embedding(question)
+        except embedding_service.EmbeddingError as e:
+            logger.warning("Semantic search unavailable (%s); using keyword results only", type(e).__name__)
+            embeddings_failed = True
+        else:
+            embedding_str = "[" + ",".join(str(x) for x in query_embedding) + "]"
+            params: dict = {"embedding": embedding_str, "user_id": str(user_id)}
+            if document_id:
+                params["document_id"] = document_id
+            vec_result = await db.execute(
+                text(f"""
+                    SELECT dc.id as chunk_id, dc.chunk_text, dc.document_id, d.title as document_title,
+                           d.raw_text,
+                           1 - (dc.embedding <=> cast(:embedding as vector)) as similarity
+                    FROM doc_chunks dc
+                    JOIN documents d ON d.id = dc.document_id
+                    WHERE d.user_id = cast(:user_id as uuid)
+                    {doc_filter}
+                    ORDER BY dc.embedding <=> cast(:embedding as vector), dc.id
+                    LIMIT {CANDIDATE_LIMIT}
+                """),
+                params,
+            )
+            vec_rows = vec_result.fetchall()
 
     # Keyword candidates (PostgreSQL full-text over chunk text)
     if mode != "semantic":
@@ -192,7 +201,9 @@ async def retrieve(
         kw_rows = kw_result.fetchall()
 
     if not vec_rows and not kw_rows:
-        return Retrieval(outcome="no_documents", via="none", passages=[], candidates=[])
+        # Without the vector step, no match does not mean the owner has no documents.
+        outcome = "not_found" if embeddings_failed else "no_documents"
+        return Retrieval(outcome=outcome, via="none", passages=[], candidates=[])
 
     # Reciprocal Rank Fusion: score = sum(1 / (k + rank)) across the lists. The best
     # vector similarity is kept per chunk so the floor can still be applied.

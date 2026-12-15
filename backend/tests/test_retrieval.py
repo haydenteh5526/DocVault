@@ -142,6 +142,33 @@ async def test_keyword_fallback_only_in_hybrid():
     assert strict.passages == []
 
 
+def _embeddings_fail(monkeypatch):
+    def _fail(question):
+        raise retrieval.embedding_service.EmbeddingError("Ollama embeddings returned HTTP 404")
+
+    monkeypatch.setattr(retrieval.embedding_service, "get_embedding", _fail)
+
+
+async def test_retrieval_uses_keywords_when_embeddings_fail(monkeypatch):
+    _embeddings_fail(monkeypatch)
+    db = _Database([_vec("v", 0.99)], [_kw("k", text="Model ZX-42")])
+
+    result = await retrieve(db, uuid.uuid4(), "ZX-42", mode="hybrid")
+
+    assert (result.outcome, result.via) == ("passages", "keyword_fallback")
+    assert [p.chunk_id for p in result.passages] == ["k"]
+    assert db.queries == ["keyword"]
+
+
+async def test_no_keyword_match_when_embeddings_fail_does_not_claim_there_are_no_documents(monkeypatch):
+    _embeddings_fail(monkeypatch)
+
+    result = await retrieve(_Database([_vec("v", 0.99)], []), uuid.uuid4(), "question", mode="hybrid")
+
+    assert result.outcome == "not_found"
+    assert result.passages == [] and result.candidates == []
+
+
 async def test_semantic_mode_has_no_fallback():
     db = _Database([_vec("v", 0.30)], [_kw("k")])
 
