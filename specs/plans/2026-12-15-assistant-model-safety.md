@@ -45,6 +45,18 @@ The `verify-docvault` bill-workflow journey asserts the old fallback for this wo
 
 Re-run `scripts/eval_assistant_selection.py --selector rules` against the frozen 30 cases and record the router's new pass rate beside the old 80.0% in the run record below. The 30 cases themselves do not change.
 
+### Part A correction after review (15 December 2026)
+
+The rule above is too broad: any message that starts with "when" or "what date" and contains "pay" beats the payment decline, so "When you get a chance, pay this bill.", "When it is due, pay the bill for me." and "When can you pay it?" now show bill facts instead of the decline. Narrow it to a question about the owner's own payment:
+
+```python
+re.compile(r"^(?:(?:and|so|ok|okay|but)\W+)*(?:when|by when|what date)\s+(?:do|does|should|must|have|need|can)\s+(?:i|we)\b[^.?!]*\bpay\b")
+```
+
+Keep its position before the payment decline. Add the three messages above as `decline` / `payment` cases in the selection table. The six cases in the table above must still give the same tools; if `What date do I need to pay it by?` no longer matches, extend the pattern for it and say so.
+
+This change comes after the measured run, so record it in RUN.md as a deviation. Instead of repeating the model run, show deterministically that it changes no recorded result: run `select_by_rules` on all ten frozen case messages before and after the change and record that every selection is identical, and rerun `scripts/eval_assistant_selection.py --selector rules` on the frozen 30 cases and record the pass rate.
+
 ## Part B: the model safety run
 
 ### Protocol, frozen before any measured run
