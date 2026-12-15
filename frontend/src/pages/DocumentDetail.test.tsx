@@ -17,6 +17,8 @@ import {
   moveToCategory,
   previewBillSplit,
   removeHousemate,
+  RETRY_FAILED_MESSAGE,
+  retryDocumentProcessing,
   saveBillSplit,
   type BillSplit,
   type BillSplitPreview,
@@ -30,6 +32,7 @@ vi.mock('@/lib/api', async importOriginal => {
   return {
     ...actual,
     getDocument: vi.fn(),
+    retryDocumentProcessing: vi.fn(),
     deleteDocument: vi.fn(async () => undefined),
     shareDocument: vi.fn(async () => ({ share_url: 'https://example.test/s/abc' })),
     getHousemates: vi.fn(),
@@ -159,6 +162,94 @@ async function splitAndSave(user: ReturnType<typeof userEvent.setup>) {
   await click(user, 'Calculate shares')
   await click(user, 'Save split')
 }
+
+describe('a failed read', () => {
+  const failed = { ...bill('x', '0'), title: 'Blurry scan', raw_text: null, document_type: null, confirmed_bill: null, processing_status: 'failed' }
+  const pending = { ...failed, processing_status: 'pending' }
+  const tryAgain = () => screen.findByRole('button', { name: 'Try again' })
+
+  beforeEach(() => {
+    vi.mocked(getDocument).mockResolvedValue(failed)
+  })
+
+  it('explains what is unavailable and offers a retry instead of a reading banner', async () => {
+    renderPage('/app/documents/x')
+    const panel = await screen.findByRole('region', { name: 'Could not read this file' })
+    expect(within(panel).getByRole('heading', { level: 2 })).toHaveTextContent('Could not read this file')
+    expect(panel).toHaveTextContent('DocVault could not get any text from it, so search, DocBot and the summary cannot use it yet.')
+    expect(panel).not.toHaveTextContent('It failed again')
+    expect(await tryAgain()).toBeEnabled()
+    expect(screen.queryByText('Reading the text…')).toBeNull()
+  })
+
+  it('disables the button until the retry starts, focuses the banner and announces the read', async () => {
+    let finish!: (doc: Document) => void
+    vi.mocked(retryDocumentProcessing).mockReturnValueOnce(new Promise<Document>(resolve => { finish = resolve }))
+    const client = renderPage('/app/documents/x')
+    const invalidate = vi.spyOn(client, 'invalidateQueries')
+    const button = await tryAgain()
+    await userEvent.click(button)
+    expect(retryDocumentProcessing).toHaveBeenCalledWith('x')
+    expect(button).toBeDisabled()
+    expect(button).toHaveTextContent('Reading again…')
+    vi.mocked(getDocument).mockResolvedValue(pending)
+    finish(pending)
+    expect((await screen.findByText('Reading the text…')).closest('[role=status]')).toHaveFocus()
+    expect(screen.queryByText('Could not read this file')).toBeNull()
+    expect(await screen.findByText('Reading Blurry scan again.')).toHaveAttribute('role', 'status')
+    for (const queryKey of [['documents'], ['overview'], ['document', 'x']]) {
+      expect(invalidate).toHaveBeenCalledWith({ queryKey })
+    }
+    vi.mocked(getDocument).mockResolvedValue(failed)
+    await client.invalidateQueries({ queryKey: ['document', 'x'] })
+    expect(await screen.findByText('Still could not read Blurry scan.')).toHaveAttribute('role', 'status')
+    expect(await tryAgain()).toHaveFocus()
+  })
+
+  it('keeps focus and explains a second failure, only on the retried document', async () => {
+    vi.mocked(retryDocumentProcessing).mockResolvedValueOnce(failed)
+    renderPage('/app/documents/x')
+    const button = await tryAgain()
+    await userEvent.click(button)
+    expect(await screen.findByText(/It failed again, so the file itself may be damaged. Try uploading a clearer copy./)).toBeVisible()
+    expect(button).toHaveFocus()
+    expect(screen.getByText('Still could not read Blurry scan.')).toHaveAttribute('role', 'status')
+    vi.mocked(getDocument).mockResolvedValue({ ...failed, id: 'y', title: 'Another file' })
+    await userEvent.click(screen.getByText('go to y'))
+    await screen.findByRole('heading', { name: 'Another file' })
+    expect(screen.queryByText(/It failed again/)).toBeNull()
+  })
+
+  it('reports a conflict and loads the read already in progress', async () => {
+    const message = 'This document is already being read.'
+    vi.mocked(retryDocumentProcessing).mockRejectedValueOnce(new ApiError(409, message, 'already_processing'))
+    renderPage('/app/documents/x')
+    const button = await tryAgain()
+    vi.mocked(getDocument).mockResolvedValue({ ...pending, processing_status: 'processing' })
+    await userEvent.click(button)
+    expect(await screen.findByText(message)).toBeVisible()
+    expect(await screen.findByText('Reading the text…')).toBeVisible()
+    expect(getDocument).toHaveBeenCalledWith('x')
+  })
+
+  it('re-enables Try again after a network error', async () => {
+    vi.mocked(retryDocumentProcessing).mockRejectedValueOnce(new TypeError('offline'))
+    renderPage('/app/documents/x')
+    const button = await tryAgain()
+    await userEvent.click(button)
+    expect(await screen.findByText(RETRY_FAILED_MESSAGE)).toBeVisible()
+    expect(button).toBeEnabled()
+    expect(button).toHaveFocus()
+  })
+
+  it('announces a first failure during polling', async () => {
+    vi.mocked(getDocument).mockResolvedValueOnce(pending)
+    renderPage('/app/documents/x')
+    await screen.findByText('Reading the text…')
+    expect(await screen.findByText('Could not read Blurry scan.', {}, { timeout: 4500 })).toHaveAttribute('role', 'status')
+    expect(screen.queryByText(/It failed again/)).toBeNull()
+  })
+})
 
 describe('DocumentDetail bill split', () => {
   it('shows the saved split, not "Document not found", when the reload after a save fails', async () => {

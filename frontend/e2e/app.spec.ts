@@ -128,6 +128,39 @@ async function deleteDocument(page: Page, id: string) {
   }, id);
 }
 
+test('a file that cannot be read shows the failed state and can be tried again', async ({ page }) => {
+  const { E2E_EMAIL: email, E2E_PASSWORD: password } = process.env;
+  test.skip(!email || !password, 'CI seed credentials are required for this integration test');
+  await page.addInitScript(() => localStorage.setItem('docvault-onboarding-done', '1'));
+  await signIn(page, email!, password!);
+  const headers = { Authorization: `Bearer ${await page.evaluate(() => localStorage.getItem('token'))}` };
+  const upload = await page.request.post('/api/v1/documents', {
+    headers,
+    multipart: { file: { name: 'broken.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n' + 'x'.repeat(4096)) } },
+  });
+  expect(upload.status()).toBe(201);
+  const { id } = await upload.json();
+  const url = `/api/v1/documents/${id}`;
+  const status = async () => (await (await page.request.get(url, { headers })).json()).processing_status;
+  try {
+    await expect.poll(status, { timeout: 10_000 }).toBe('failed');
+    await goInApp(page, `/app/documents/${id}`);
+    await expect(page.getByRole('heading', { name: 'Could not read this file' })).toBeVisible();
+    const retry = page.getByRole('button', { name: 'Try again' });
+    await expect(retry).toBeEnabled();
+    const response = page.waitForResponse(r => r.url().endsWith(`${url}/reprocess`) && r.request().method() === 'POST');
+    await retry.click();
+    const result = await response;
+    expect(result.ok()).toBeTruthy();
+    expect(['pending', 'processing', 'failed']).toContain((await result.json()).processing_status);
+    await expect.poll(status, { timeout: 10_000 }).toBe('failed');
+    await expect(page.getByText(/It failed again, so the file itself may be damaged. Try uploading a clearer copy\./)).toBeVisible();
+    await expect(retry).toBeFocused();
+  } finally {
+    await deleteDocument(page, id);
+  }
+});
+
 /** The seeded accounts persist between runs, so remove their saved housemates. */
 async function clearHousemates(page: Page) {
   await page.evaluate(async () => {

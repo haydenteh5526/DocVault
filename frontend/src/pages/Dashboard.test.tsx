@@ -5,14 +5,14 @@ import { act, fireEvent, render, screen, cleanup, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { ApiError, createCategory, moveToCategory, bulkDeleteDocuments, deleteDocument, getDocuments, getDocument, getOverview, getWarranties, searchDocuments, renameDocument, type Document, type Overview } from '@/lib/api'
+import { ApiError, createCategory, moveToCategory, bulkDeleteDocuments, deleteDocument, getDocuments, getDocument, getOverview, getWarranties, searchDocuments, renameDocument, retryDocumentProcessing, type Document, type Overview } from '@/lib/api'
 import { attentionFixture, overviewFixture, statusFixture } from '@/lib/overviewFixture'
 import { ToastProvider } from '@/components/Toast'
 import Dashboard from './Dashboard'
 
 vi.mock('@/lib/api', async importOriginal => {
   const actual = await importOriginal<typeof import('@/lib/api')>()
-  return { ...actual, createCategory: vi.fn(), moveToCategory: vi.fn(), getDocuments: vi.fn(), getDocument: vi.fn(async () => doc()), searchDocuments: vi.fn(async () => ({results:[]})), getCategories: vi.fn(async () => []), renameDocument: vi.fn(), deleteDocument: vi.fn(async () => undefined), bulkDeleteDocuments: vi.fn(async () => undefined), getWarranties: vi.fn(async () => []), getOverview: vi.fn() }
+  return { ...actual, retryDocumentProcessing: vi.fn(), createCategory: vi.fn(), moveToCategory: vi.fn(), getDocuments: vi.fn(), getDocument: vi.fn(async () => doc()), searchDocuments: vi.fn(async () => ({results:[]})), getCategories: vi.fn(async () => []), renameDocument: vi.fn(), deleteDocument: vi.fn(async () => undefined), bulkDeleteDocuments: vi.fn(async () => undefined), getWarranties: vi.fn(async () => []), getOverview: vi.fn() }
 })
 vi.mock('@/lib/auth', async importOriginal => ({
   ...await importOriginal<typeof import('@/lib/auth')>(), useAuth: () => ({ accountId: 'a1' }),
@@ -330,6 +330,20 @@ describe('an upload turning into a document in the list (R7)', () => {
     vi.mocked(getDocuments).mockResolvedValue({ documents: [doc({ processing_status: 'failed' })], total: 1 })
     renderDashboard()
     expect((await screen.findAllByText('Could not read this file')).length).toBeGreaterThan(0)
+  })
+
+  it('shows the conflict and refetches the list when Try again finds a read in progress', async () => {
+    const message = 'This document is already being read.'
+    vi.mocked(retryDocumentProcessing).mockRejectedValueOnce(new ApiError(409, message, 'already_processing'))
+    vi.mocked(getDocuments)
+      .mockResolvedValueOnce({ documents: [doc({ processing_status: 'failed' })], total: 1 })
+      .mockResolvedValue({ documents: [doc({ processing_status: 'pending' })], total: 1 })
+    renderDashboard()
+    await userEvent.click(await screen.findByRole('button', { name: 'Try again' }))
+    expect(retryDocumentProcessing).toHaveBeenCalledWith('d1')
+    expect(await screen.findByText(message)).toBeVisible()
+    expect(await screen.findByText('Reading the text')).toBeVisible()
+    expect(getDocuments).toHaveBeenCalledTimes(2)
   })
 })
 
