@@ -84,6 +84,47 @@ async def test_reprocess_returns_the_failed_document_when_inline_processing_fail
         await delete_users(owner_id, other_id)
 
 
+@pytest.fixture(params=["pending", "processing"])
+def unmarked_failure(monkeypatch, request) -> None:
+    """Processing fails without marking the document: before it starts, or because the marking failed too."""
+    async def _fail(document_id):
+        async with async_session() as db:
+            (await db.get(Document, document_id)).processing_status = request.param
+            await db.commit()
+        raise RuntimeError("database unavailable")
+
+    monkeypatch.setattr(document_processor, "process_document", _fail)
+
+
+async def test_upload_marks_the_document_failed_when_processing_could_not(monkeypatch, enqueued, unmarked_failure):
+    monkeypatch.setattr(storage_service, "upload_file", lambda *args: "users/test/receipt.pdf")
+    owner_id, other_id, _ = await create_users_and_document()
+    try:
+        async with _client() as client:
+            response = await client.post(
+                "/api/v1/documents",
+                headers=_auth(owner_id),
+                files={"file": ("receipt.pdf", b"%PDF-1.4 synthetic", "application/pdf")},
+            )
+        assert response.status_code == 201
+        assert response.json()["processing_status"] == "failed"
+        assert await _status(response.json()["id"]) == "failed"
+    finally:
+        await delete_users(owner_id, other_id)
+
+
+async def test_reprocess_stays_retryable_when_processing_could_not_mark_the_failure(enqueued, unmarked_failure):
+    owner_id, other_id, document_id = await create_users_and_document(processing_status="failed")
+    try:
+        async with _client() as client:
+            url = f"/api/v1/documents/{document_id}/reprocess"
+            responses = [await client.post(url, headers=_auth(owner_id)) for _ in range(2)]
+        assert [(r.status_code, r.json().get("processing_status")) for r in responses] == [(200, "failed")] * 2
+        assert await _status(document_id) == "failed"
+    finally:
+        await delete_users(owner_id, other_id)
+
+
 @pytest.mark.parametrize("status", ["pending", "processing"])
 async def test_reprocess_refuses_a_document_that_is_being_read(monkeypatch, enqueued, status):
     processed = []

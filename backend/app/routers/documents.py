@@ -3,7 +3,7 @@ import uuid
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request, Response, UploadFile
 from pydantic import BaseModel
 from sqlalchemy import delete as sa_delete
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -84,6 +84,23 @@ def _validate_file_content(file_bytes: bytes, content_type: str) -> None:
         raise HTTPException(400, "File content is not a valid image") from None
 
 
+async def _process_inline(doc: Document, db: AsyncSession) -> None:
+    """Process in the request. A failure leaves the document marked failed, so the caller returns it, not a 500."""
+    try:
+        await document_processor.process_document(doc.id)
+    except Exception:  # noqa: BLE001
+        logger.warning("Inline processing failed for document %s", doc.id)
+        # Processing normally marks the failure itself. If it could not, no worker will pick the document up
+        # and "Try again" would be refused, so mark it here.
+        await db.execute(
+            update(Document)
+            .where(Document.id == doc.id, Document.processing_status.in_(("pending", "processing")))
+            .values(processing_status="failed")
+        )
+        await db.commit()
+    await db.refresh(doc)
+
+
 @router.post("", response_model=DocumentOut, status_code=201)
 async def upload_document(
     file: UploadFile,
@@ -121,11 +138,7 @@ async def upload_document(
     enqueued = await task_queue.enqueue_document_processing(str(doc.id))
     if not enqueued:
         # No worker/Redis — process inline so behaviour matches the original flow
-        try:
-            await document_processor.process_document(doc.id)
-        except Exception:  # noqa: BLE001 - the document is already marked failed; return it instead of a 500
-            logger.warning("Inline processing failed for document %s", doc.id)
-        await db.refresh(doc)
+        await _process_inline(doc, db)
 
     return _to_response(doc)
 
@@ -449,11 +462,7 @@ async def reprocess_document(document_id: uuid.UUID, db: AsyncSession = Depends(
 
     enqueued = await task_queue.enqueue_document_processing(str(doc.id))
     if not enqueued:
-        try:
-            await document_processor.process_document(doc.id)
-        except Exception:  # noqa: BLE001 - the document is already marked failed; return it instead of a 500
-            logger.warning("Inline processing failed for document %s", doc.id)
-        await db.refresh(doc)
+        await _process_inline(doc, db)
 
     return _to_response(doc)
 
