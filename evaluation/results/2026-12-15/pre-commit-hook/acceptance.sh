@@ -48,7 +48,15 @@ try refused "A9 deletion of an imported .ts"
 git config --unset docvault.watermarkCheck
 printf 'Planted again\xe2\x80\x8b.\n' > specs/unchecked.md; git add specs/unchecked.md
 try committed "A10 inspector not configured"
+git config docvault.watermarkCheck "$(dirname "$check")"
+printf 'Planted again\xe2\x80\x8b.\n' > specs/unchecked2.md; git add specs/unchecked2.md
+try committed "A11 inspector path is a directory"
 git config docvault.watermarkCheck "$check"
+link=$(printf 'README.md' | git hash-object -w --stdin)
+git update-index --add --cacheinfo "120000,$link,specs/link.md"; git commit -q --no-verify -m link
+file=$(printf 'Planted\xe2\x80\x8b.\n' | git hash-object -w --stdin)
+git update-index --cacheinfo "100644,$file,specs/link.md"
+try refused "A12 symlink replaced by a .md with a zero-width character"
 
 printf '\n=== Timings, one changed file per commit\n'
 for n in cold warm1 warm2 warm3; do
