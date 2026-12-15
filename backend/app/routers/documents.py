@@ -3,11 +3,12 @@ import uuid
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request, Response, UploadFile
 from pydantic import BaseModel
 from sqlalchemy import delete as sa_delete
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.dependencies import get_current_user_id, get_db
+from app.logging_config import get_logger
 from app.models.base import Document, DocumentVersion
 from app.rate_limit import limiter
 from app.schemas.bill_split import BillSplitOut, BillSplitPreview, BillSplitRequest, BillSplitSave
@@ -37,6 +38,8 @@ from app.services.reminders import (
     list_proposals,
     propose_reminder,
 )
+
+logger = get_logger("documents")
 
 router = APIRouter()
 
@@ -81,6 +84,23 @@ def _validate_file_content(file_bytes: bytes, content_type: str) -> None:
         raise HTTPException(400, "File content is not a valid image") from None
 
 
+async def _process_inline(doc: Document, db: AsyncSession) -> None:
+    """Process in the request. A failure leaves the document marked failed, so the caller returns it, not a 500."""
+    try:
+        await document_processor.process_document(doc.id)
+    except Exception:  # noqa: BLE001
+        logger.warning("Inline processing failed for document %s", doc.id)
+        # Processing normally marks the failure itself. If it could not, no worker will pick the document up
+        # and "Try again" would be refused, so mark it here.
+        await db.execute(
+            update(Document)
+            .where(Document.id == doc.id, Document.processing_status.in_(("pending", "processing")))
+            .values(processing_status="failed")
+        )
+        await db.commit()
+    await db.refresh(doc)
+
+
 @router.post("", response_model=DocumentOut, status_code=201)
 async def upload_document(
     file: UploadFile,
@@ -118,8 +138,7 @@ async def upload_document(
     enqueued = await task_queue.enqueue_document_processing(str(doc.id))
     if not enqueued:
         # No worker/Redis — process inline so behaviour matches the original flow
-        await document_processor.process_document(doc.id)
-        await db.refresh(doc)
+        await _process_inline(doc, db)
 
     return _to_response(doc)
 
@@ -436,13 +455,14 @@ async def restore_version(document_id: uuid.UUID, version_id: uuid.UUID, db: Asy
 @router.post("/{document_id}/reprocess", response_model=DocumentOut)
 async def reprocess_document(document_id: uuid.UUID, db: AsyncSession = Depends(get_db), user_id: uuid.UUID = Depends(get_current_user_id)):
     doc = await _get_doc_or_404(document_id, user_id, db)
+    if doc.processing_status in ("pending", "processing"):
+        raise HTTPException(409, {"code": "already_processing", "message": "This document is already being read."})
     doc.processing_status = "pending"
     await db.commit()
 
     enqueued = await task_queue.enqueue_document_processing(str(doc.id))
     if not enqueued:
-        await document_processor.process_document(doc.id)
-        await db.refresh(doc)
+        await _process_inline(doc, db)
 
     return _to_response(doc)
 

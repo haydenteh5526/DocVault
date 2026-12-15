@@ -2,15 +2,21 @@
 
 Start with:  arq app.worker.WorkerSettings
 """
+import logging
+
 from arq import cron
 from arq.connections import RedisSettings
 
 from app.config import settings
 from app.dependencies import async_session
-from app.logging_config import get_logger
+from app.logging_config import configure_logging, get_logger
 from app.services.document_processor import process_document
 from app.services.routines import run_bill_check
 from app.services.warranty_notifications import notify_expiring_warranties
+
+configure_logging()
+# The arq command gives the "arq" logger its own handler; without this its lines would print twice.
+logging.getLogger("arq").propagate = False
 
 logger = get_logger("worker")
 
