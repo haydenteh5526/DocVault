@@ -7,7 +7,7 @@ import asyncio
 import re
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app.config import settings
 from app.dependencies import async_session
@@ -138,12 +138,29 @@ async def _apply_warranty(db, doc: Document, raw_text: str) -> None:
 
 
 async def _mark_failed(doc_id: uuid.UUID) -> None:
-    """Mark the document failed in a fresh session, but only while it is still marked as being read."""
+    """Mark the document failed in a fresh session, but only while it is still marked as being read.
+
+    One statement checks and writes the status, so a run that completes at the same moment is never overwritten.
+    """
     async with async_session() as db:
-        doc = (await db.execute(select(Document).where(Document.id == doc_id))).scalar_one_or_none()
-        if doc and doc.processing_status == "processing":
-            doc.processing_status = "failed"
-            await db.commit()
+        await db.execute(
+            update(Document)
+            .where(Document.id == doc_id, Document.processing_status == "processing")
+            .values(processing_status="failed")
+        )
+        await db.commit()
+
+
+async def _abandon(db, doc_id: uuid.UUID) -> None:
+    """Roll back and close a failed run's session, so its row lock is gone before the document is marked failed.
+
+    Never raises: a lost connection must not stop the document being marked failed.
+    """
+    for step in (db.rollback, db.close):
+        try:
+            await step()
+        except Exception as e:  # noqa: BLE001
+            logger.warning("Could not clean up after document %s (%s)", doc_id, type(e).__name__)
 
 
 async def process_document(document_id: str | uuid.UUID) -> None:
@@ -196,15 +213,12 @@ async def process_document(document_id: str | uuid.UUID) -> None:
         except asyncio.CancelledError:
             # The worker's job timeout or a shutdown. CancelledError is not an Exception, so handle it here.
             logger.warning("Processing of document %s was cancelled (job timeout or worker shutdown)", doc_id)
-            try:
-                await db.rollback()
-            except Exception as e:  # noqa: BLE001 - a lost connection must not stop the document being marked failed
-                logger.warning("Rollback failed for document %s (%s)", doc_id, type(e).__name__)
+            await _abandon(db, doc_id)
             await asyncio.shield(_mark_failed(doc_id))
             raise
         except Exception:
             logger.exception("Failed to process document %s", doc_id)
-            await db.rollback()
+            await _abandon(db, doc_id)
             await _mark_failed(doc_id)
             raise
 

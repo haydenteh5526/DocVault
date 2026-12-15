@@ -206,24 +206,22 @@ async def test_process_document_preserves_title_and_existing_warranty(monkeypatc
 
 
 async def test_process_document_marks_failure_in_fresh_transaction(monkeypatch):
-    document = SimpleNamespace(id=uuid.uuid4(), s3_key_original="missing", processing_status="pending")
-    failed = SimpleNamespace(processing_status="processing")
-    database, fresh = _Database(_Result(scalar=document)), _Database(_Result(scalar=failed))
-    sessions = iter([database, fresh])
-    monkeypatch.setattr(document_processor, "async_session", lambda: _SessionContext(next(sessions)))
-    monkeypatch.setattr(document_processor.asyncio, "to_thread", _inline_to_thread)
-    monkeypatch.setattr(
-        document_processor.storage_service,
-        "download_file",
-        lambda key: (_ for _ in ()).throw(RuntimeError("storage unavailable")),
-    )
+    from app.dependencies import async_session
+    from app.models.base import Document
+    from tests.accounts import create_users_and_document, delete_users
 
-    with pytest.raises(RuntimeError, match="storage unavailable"):
-        await document_processor.process_document(document.id)
+    def _unavailable(key):
+        raise RuntimeError("storage unavailable")
 
-    assert database.rollbacks == 1
-    assert failed.processing_status == "failed"
-    assert (database.commits, fresh.commits) == (1, 1)
+    monkeypatch.setattr(document_processor.storage_service, "download_file", _unavailable)
+    owner_id, other_id, document_id = await create_users_and_document(processing_status="pending")
+    try:
+        with pytest.raises(RuntimeError, match="storage unavailable"):
+            await document_processor.process_document(document_id)
+        async with async_session() as db:
+            assert (await db.get(Document, document_id)).processing_status == "failed"
+    finally:
+        await delete_users(owner_id, other_id)
 
 
 async def test_cancelled_processing_marks_the_document_failed(monkeypatch):
@@ -252,27 +250,80 @@ async def test_cancelled_processing_marks_the_document_failed(monkeypatch):
         await delete_users(owner_id, other_id)
 
 
-async def test_cancelled_processing_marks_failed_even_when_the_rollback_fails(monkeypatch):
-    document = SimpleNamespace(id=uuid.uuid4(), s3_key_original="doc.pdf", processing_status="pending")
-    stored = SimpleNamespace(processing_status="processing")
-    database, fresh = _Database(_Result(scalar=document)), _Database(_Result(scalar=stored))
-    sessions = iter([database, fresh])
+@pytest.mark.parametrize("ending", ["error", "cancelled"])
+async def test_a_run_whose_rollback_fails_still_marks_the_document_failed(monkeypatch, ending):
+    """The run has already written to the row, so its session holds a row lock that the rollback never releases."""
+    from app.dependencies import async_session
+    from app.models.base import Document
+    from tests.accounts import create_users_and_document, delete_users
 
-    async def _lost_connection():
-        raise RuntimeError("connection lost")
+    embedding, release = threading.Event(), threading.Event()
+    sessions = []
 
-    async def _cancelled(function, *args):
-        raise asyncio.CancelledError
+    def _session_that_cannot_roll_back():
+        session = async_session()
+        if not sessions:
+            async def _lost_connection():
+                raise RuntimeError("connection lost")
 
-    database.rollback = _lost_connection
-    monkeypatch.setattr(document_processor, "async_session", lambda: _SessionContext(next(sessions)))
-    monkeypatch.setattr(document_processor.asyncio, "to_thread", _cancelled)
+            session.rollback = _lost_connection
+        sessions.append(session)
+        return session
 
-    with pytest.raises(asyncio.CancelledError):
-        await document_processor.process_document(document.id)
+    def _embeddings(texts):
+        embedding.set()
+        if ending == "error":
+            raise RuntimeError("embedding failed")
+        release.wait(30)
+        return [[0.0] * 1536 for _ in texts]
 
-    assert stored.processing_status == "failed"
-    assert fresh.commits == 1
+    async def _no_summary(raw_text, metadata):
+        return None
+
+    monkeypatch.setattr(document_processor, "async_session", _session_that_cannot_roll_back)
+    monkeypatch.setattr(document_processor.storage_service, "download_file", lambda key: (b"x", "application/pdf"))
+    monkeypatch.setattr(document_processor, "_run_ocr_and_metadata", lambda *args: ("some text", _metadata()))
+    monkeypatch.setattr(document_processor, "_summary_for", _no_summary)
+    monkeypatch.setattr(document_processor.embedding_service, "get_embeddings", _embeddings)
+    owner_id, other_id, document_id = await create_users_and_document(processing_status="pending")
+    task = asyncio.create_task(document_processor.process_document(document_id))
+    try:
+        assert await asyncio.to_thread(embedding.wait, 10)
+        if ending == "cancelled":
+            task.cancel()
+        done, _ = await asyncio.wait({task}, timeout=5)
+        assert done, "marking the document failed is waiting on the run's own row lock"
+        if ending == "cancelled":
+            assert task.cancelled()
+        else:
+            assert str(task.exception()) == "embedding failed"
+        async with async_session() as db:
+            assert (await db.get(Document, document_id)).processing_status == "failed"
+    finally:
+        release.set()
+        await sessions[0].close()  # frees the row lock, so a run still waiting on it can end
+        await asyncio.gather(task, return_exceptions=True)
+        await delete_users(owner_id, other_id)
+
+
+async def test_mark_failed_waits_for_a_run_that_is_completing_and_leaves_it_complete():
+    from app.dependencies import async_session
+    from app.models.base import Document
+    from tests.accounts import create_users_and_document, delete_users, wait_until_blocked
+
+    owner_id, other_id, document_id = await create_users_and_document(processing_status="processing")
+    try:
+        async with async_session() as completing:
+            (await completing.get(Document, document_id)).processing_status = "complete"
+            await completing.flush()
+            marking = asyncio.create_task(document_processor._mark_failed(document_id))
+            assert await wait_until_blocked(marking, completing)
+            await completing.commit()
+            await marking
+        async with async_session() as db:
+            assert (await db.get(Document, document_id)).processing_status == "complete"
+    finally:
+        await delete_users(owner_id, other_id)
 
 
 async def test_a_failed_run_does_not_overwrite_a_completed_document(monkeypatch):
