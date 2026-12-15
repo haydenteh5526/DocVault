@@ -432,6 +432,7 @@ export default function Dashboard() {
     } catch (error) {
       toast(error instanceof ApiError ? error.message : RETRY_FAILED_MESSAGE, 'error')
     } finally {
+      void queryClient.invalidateQueries({ queryKey: ['document', id] })
       await docsQuery.refetch()
     }
   }
