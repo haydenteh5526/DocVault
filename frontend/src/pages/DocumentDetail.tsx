@@ -13,6 +13,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { getDocument, askQuestion, shareDocument, findSimilarDocuments, getTags, createTag, addTagToDocument, removeTagFromDocument, deleteDocument, toggleFavourite, listConversations, createConversation, getConversation, sendMessage as sendConversationMessage, getCategories, createCategory, moveToCategory, type Document, type Tag, type SimilarDocument } from '@/lib/api'
 import { useToast } from '@/components/Toast'
 import { DocBotMark } from '@/components/DocBotMark'
+import { ReadFailed } from '@/components/ReadFailed'
 import { StatusLed } from '@/components/vault/StatusLed'
 import { BillReviewPanel } from '@/components/BillReview'
 import { BillSplitPanel } from '@/components/BillSplit'
@@ -94,6 +95,37 @@ export default function DocumentDetail() {
   const { toast } = useToast()
   const content = useRef<HTMLDivElement>(null)
   const wide = useMediaQuery('(min-width: 1200px)')
+  const [retried, setRetried] = useState(false)
+  const [announcement, setAnnouncement] = useState('')
+  const readingBanner = useRef<HTMLDivElement>(null)
+  const previousStatus = useRef<string | undefined>(undefined)
+  const status = doc?.processing_status
+
+  useLayoutEffect(() => {
+    setRetried(false)
+    setAnnouncement('')
+    previousStatus.current = undefined
+  }, [id])
+
+  useLayoutEffect(() => {
+    const previous = previousStatus.current
+    previousStatus.current = status
+    if (status === 'failed' && (previous === 'pending' || previous === 'processing')) {
+      setAnnouncement(`${retried ? 'Still could' : 'Could'} not read ${doc?.title}.`)
+    }
+    if (retried && previous === 'failed') readingBanner.current?.focus()
+  }, [status, retried, doc?.title])
+
+  function onRetried(updated: Document) {
+    setDoc(updated)
+    void refreshDocuments(queryClient)
+    void queryClient.invalidateQueries({ queryKey: ['overview'] })
+    void queryClient.invalidateQueries({ queryKey: ['document', id] })
+    setRetried(true)
+    setAnnouncement(updated.processing_status === 'failed'
+      ? `Still could not read ${updated.title}.`
+      : `Reading ${updated.title} again.`)
+  }
 
   function setTab(newTab: 'preview' | 'info' | 'ask') {
     setTabState(newTab)
@@ -132,7 +164,8 @@ export default function DocumentDetail() {
     )
   }
 
-  const isProcessing = doc.processing_status && doc.processing_status !== 'complete' && doc.processing_status !== 'failed'
+  const isFailed = status === 'failed'
+  const isProcessing = status && status !== 'complete' && !isFailed
   const isPdf = doc.image_url?.includes('.pdf')
   const isBill = !!(doc.bill_review || doc.confirmed_bill)
   // At 1200 px and wider the original page sits beside the bill panels, so every value can be checked against it.
@@ -255,22 +288,18 @@ export default function DocumentDetail() {
             </div>
           </div>
 
-          {/* Processing banner inline */}
+          <p role="status" className="sr-only">{announcement}</p>
+          {isFailed && <ReadFailed key={doc.id} doc={doc} failedAgain={retried && isFailed} onRetried={onRetried} />}
           {isProcessing && (
-            <div className="mt-5 rounded-xl border border-primary/20 bg-primary/[0.04] p-4 flex items-center gap-4">
+            <div role="status" ref={readingBanner} tabIndex={-1} className="mt-5 rounded-xl border border-primary/20 bg-primary/[0.04] p-4 flex items-center gap-4">
               <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center shrink-0">
                 <Loader2 size={16} className="text-primary-foreground animate-spin" />
               </div>
-              <div className="flex-1">
-                <p className="text-sm font-semibold text-primary">Processing document...</p>
-                <div className="mt-1.5 h-1.5 bg-primary/10 rounded-full overflow-hidden">
-                  <div className="h-full bg-primary rounded-full " style={{ width: '60%' }} />
-                </div>
-              </div>
+              <p className="text-sm font-semibold text-primary">Reading the text…</p>
             </div>
           )}
 
-          {!isProcessing && doc.document_type && (
+          {!isProcessing && !isFailed && doc.document_type && (
             <FilingSuggestion key={`${accountId}-${doc.id}`} doc={doc} content={content} />
           )}
       </div>
