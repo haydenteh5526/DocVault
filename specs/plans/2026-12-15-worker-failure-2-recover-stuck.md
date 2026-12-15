@@ -65,6 +65,13 @@ In `reprocess_document`, load the document with `select(Document).where(Document
 - `/health/ready`: when `REDIS_URL` is set, add `checks["worker"]`: `"ok"` if that key exists, `"no heartbeat"` if it doesn't, `"unavailable: <ErrorClass>"` if Redis can't be reached. Like `cache`, it doesn't change the overall status or HTTP code. Without Redis, report `"inline"`.
 - `docker-compose.yml`: the worker's healthcheck becomes `["CMD", "arq", "--check", "app.worker.WorkerSettings"]`, keeping the interval at 30s, with `start_period` at 90s to allow for the first heartbeat.
 
+### 7. Additions approved by the owner after the build (15 December 2026)
+
+Raised by the builder after the failure run:
+
+- **One read writes a document's chunks at a time.** A document read before, failed on a later read, then given two queued reads can end up with both sets of chunks. In `process_document`, lock the document's row (`SELECT ... FOR UPDATE` on that `documents` row, in the session that replaces the chunks) before deleting and re-inserting its chunks, so a second read waits and then replaces the first one's chunks rather than adding to them. Test: `test_two_reads_of_a_previously_read_document_leave_one_set_of_chunks` (Postgres), which must fail with the lock removed.
+- **The worker restarts after a Redis outage.** Add `restart: unless-stopped` to the `worker` service in `docker-compose.yml`. Check on a disposable stack: stop Redis until the worker exits, start Redis, and record that the worker comes back and its heartbeat returns. Add the result to the run record as a follow-up check.
+
 ## Tests (write first)
 
 | File | Test | Proves |
