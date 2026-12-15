@@ -164,6 +164,17 @@ Known limits:
 - A worktree runs the hook only once its branch contains `.githooks/`. Without `node_modules`, the frontend and mobile checks warn and are skipped.
 - Git does not run this hook for a merge that completes without conflicts.
 
+## Toast announcements, issue #77, 15 December 2026
+
+On `fix/toast-announcements` ([plan](plans/2026-12-15-toast-announcements.md)), not merged. Screen readers now hear toasts. Success and info messages are announced politely and errors assertively, from two hidden regions that are always on the page. The toasts look the same. Check now and Try again on the Overview, Try again on the document page, the share copy error and skipped files on Upload do not use these regions, because the page already announces them.
+
+At `f6eb986`, the type check, lint, 884 unit tests and production build passed. On a disposable keyless stack, the browser suite passed 96 tests and skipped three that only make recordings. The toast journey passed on desktop and phone. Its six screenshots match those taken on `main` at `52367a6` pixel for pixel. These checks read the page's accessibility tree; nobody has listened with a screen reader yet.
+
+Known limits:
+
+- On Upload, screen readers hear how many files were skipped, but not which file was a duplicate or which types are accepted. Adding the same duplicate twice is probably announced only once.
+- The delete toast's Undo still disappears after about five seconds, and there is no keyboard shortcut to reach it.
+
 ## Remaining evidence and limits
 
 - Offline reads of API data no longer work: the service worker stopped storing API responses so one account's data cannot be served to another on the same browser. Static assets are still cached.
