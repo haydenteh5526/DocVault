@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { ApiError, checkBillsNow, getOverview, getProfile, retryDocumentProcessing, type Overview as OverviewData } from '@/lib/api'
+import { ApiError, checkBillsNow, getOverview, getProfile, RETRY_FAILED_MESSAGE, retryDocumentProcessing, type Document, type Overview as OverviewData } from '@/lib/api'
 import { attentionFixture, overviewFixture, statusFixture } from '@/lib/overviewFixture'
 import { ToastProvider } from '@/components/Toast'
 import Overview from './Overview'
@@ -413,10 +413,12 @@ describe('Overview (4b-2): Needs your yes, EmptyVault and calm state', () => {
     expect(screen.getByTestId('doc-from')).toHaveTextContent('overview')
   })
 
-  it('shows processing_failed with Read details again button that retries, invalidates and handles failure', async () => {
+  it('names the failed file in Try again, retries it and announces the result', async () => {
     const user = userEvent.setup()
     let finish!: () => void
-    vi.mocked(retryDocumentProcessing).mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve }))
+    vi.mocked(retryDocumentProcessing).mockReturnValueOnce(new Promise<Document>(resolve => {
+      finish = () => resolve({ id: 'x1', processing_status: 'pending' } as Document)
+    }))
     vi.mocked(getOverview).mockResolvedValue(overviewFixture({
       attention: [attentionFixture('processing_failed', 'x1', 'Blurry scan')],
     }))
@@ -424,7 +426,8 @@ describe('Overview (4b-2): Needs your yes, EmptyVault and calm state', () => {
     const invalidate = vi.spyOn(client, 'invalidateQueries')
 
     const section = (await screen.findByRole('heading', { level: 2, name: 'Needs your yes' })).closest('section')!
-    const button = await within(section).findByRole('button', { name: 'Read details again' })
+    const button = await within(section).findByRole('button', { name: 'Try again: Blurry scan' })
+    expect(button).toHaveTextContent('Try again')
     expect(section).toHaveTextContent('Blurry scan · could not be read')
 
     await user.click(button)
@@ -441,9 +444,27 @@ describe('Overview (4b-2): Needs your yes, EmptyVault and calm state', () => {
 
     vi.mocked(retryDocumentProcessing).mockRejectedValueOnce(new Error('offline'))
     await user.click(button)
-    const message = 'Could not retry processing. Try again.'
-    expect((await screen.findAllByText(message)).length).toBeGreaterThan(0)
+    await waitFor(() => expect(live()).toHaveTextContent(RETRY_FAILED_MESSAGE))
+    expect(document.querySelector('.toast-stack')).toHaveTextContent(RETRY_FAILED_MESSAGE)
+  })
+
+  it('announces the server message when another read has already started', async () => {
+    const message = 'This document is already being read.'
+    vi.mocked(retryDocumentProcessing).mockRejectedValueOnce(new ApiError(409, message, 'already_processing'))
+    vi.mocked(getOverview).mockResolvedValue(overviewFixture({
+      attention: [attentionFixture('processing_failed', 'x1', 'Blurry scan')],
+    }))
+    const { client } = renderOverview()
+    const invalidate = vi.spyOn(client, 'invalidateQueries')
+    const button = await screen.findByRole('button', { name: 'Try again: Blurry scan' })
+    vi.mocked(getOverview).mockResolvedValue(overviewFixture({ attention: [] }))
+    await userEvent.click(button)
     await waitFor(() => expect(live()).toHaveTextContent(message))
+    expect(document.querySelector('.toast-stack')).toHaveTextContent(message)
+    await waitFor(() => expect(button).not.toBeInTheDocument())
+    for (const queryKey of [['documents'], ['overview'], ['document', 'x1']]) {
+      expect(invalidate).toHaveBeenCalledWith({ queryKey })
+    }
   })
 
   it('shows warranty_ending with View document link carrying from: overview', async () => {

@@ -1,8 +1,8 @@
 import { Fragment, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
-import { refreshDocuments } from '@/lib/refreshDocuments'
-import { ApiError, checkBillsNow, retryDocumentProcessing, type AttentionItem, type DocumentStatusInfo } from '@/lib/api'
+import { refreshAfterRetry, refreshDocuments } from '@/lib/refreshDocuments'
+import { ApiError, checkBillsNow, RETRY_FAILED_MESSAGE, retryDocumentProcessing, type AttentionItem, type DocumentStatusInfo } from '@/lib/api'
 import { ASSISTANT_NAME } from '@/lib/assistant'
 import { useEntrance } from '@/lib/useEntrance'
 import { fmtDayMonth, fmtFullDate } from '@/lib/vaultBrief'
@@ -88,15 +88,15 @@ export function NeedsYourYes({ items, statuses, isPending, isError, onAnnounce }
     onAnnounce?.('')
     try {
       await retryDocumentProcessing(item.document_id)
-      await Promise.all([
-        refreshDocuments(queryClient),
-        queryClient.invalidateQueries({ queryKey: ['overview'] }),
-        queryClient.invalidateQueries({ queryKey: ['document', item.document_id] }),
-      ])
+      await refreshAfterRetry(queryClient, item.document_id)
       onAnnounce?.(`Reading ${item.title} again.`)
-    } catch {
-      toast('Could not retry processing. Try again.', 'error')
-      onAnnounce?.('Could not retry processing. Try again.')
+    } catch (error) {
+      const message = error instanceof ApiError ? error.message : RETRY_FAILED_MESSAGE
+      toast(message, 'error')
+      onAnnounce?.(message)
+      if (error instanceof ApiError && error.status === 409) {
+        await refreshAfterRetry(queryClient, item.document_id)
+      }
     } finally {
       setRetrying(prev => { const next = new Set(prev); next.delete(item.document_id); return next })
     }
@@ -111,7 +111,12 @@ export function NeedsYourYes({ items, statuses, isPending, isError, onAnnounce }
       case 'split_stale': return <Link to={`/app/documents/${id}#bill-split-heading`} state={{ from: 'overview' }} className={ACTION}>Update split</Link>
       case 'processing_failed': {
         const busy = retrying.has(id)
-        return <button type="button" disabled={busy} onClick={() => void retryFailed(item)} className={`${ACTION} disabled:opacity-50`}>{busy ? 'Reading again…' : 'Read details again'}</button>
+        return (
+          <button type="button" aria-label={`Try again: ${item.title}`} disabled={busy}
+            onClick={() => void retryFailed(item)} className={`${ACTION} disabled:opacity-50`}>
+            {busy ? 'Reading again…' : 'Try again'}
+          </button>
+        )
       }
       case 'warranty_ending': return <Link to={`/app/documents/${id}`} state={{ from: 'overview' }} className={ACTION}>View document</Link>
     }
