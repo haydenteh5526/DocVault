@@ -19,6 +19,9 @@ The [worker failure run](results/2026-12-15/worker-failure/RUN.md) of 15 Decembe
 stops, kills and overloads the background worker and records what happens to the document
 (issue #72). Its [protocol](worker-failure/README.md) includes the script that repeats it.
 
+The [pre-commit hook run](results/2026-12-15/pre-commit-hook/RUN.md) of 15 December 2026
+commits good and bad files and times each commit (issue #74).
+
 Recommended layout for each frozen run:
 
 ```text
