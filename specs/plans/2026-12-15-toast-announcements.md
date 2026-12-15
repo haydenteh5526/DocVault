@@ -8,7 +8,7 @@
 
 `ToastProvider` (`frontend/src/components/Toast.tsx:38-45`) renders the toast stack with no live region, so screen readers never hear a toast. There are 40 `toast()` calls in 10 files. Most of them have no other announcement: renaming, moving, deleting and filing documents, exports, two-factor changes and conversation errors are all silent.
 
-Three places already announce the same message through their own region. They would be heard twice if every toast announced itself:
+Five places already announce the same thing through their own region. They would be heard twice if every toast announced itself:
 
 | Caller | Toast | Its own announcement |
 | --- | --- | --- |
@@ -16,6 +16,7 @@ Three places already announce the same message through their own region. They wo
 | `components/overview/NeedsYourYes.tsx:95` (Try again) | error | `onAnnounce(message)` at line 96 |
 | `components/ReadFailed.tsx:44` (Try again) | error | `onAnnounce(message)` at line 45, into `DocumentDetail.tsx:296` |
 | `pages/DocumentDetail.tsx:757` (Share) | error | the `role="status"` span at line 768 |
+| `pages/Upload.tsx:66,67` (adding files) | error "Only images and PDFs are supported"; info "{name} is already in the queue." | the page's `role="status"` line at line 94, for example "1 unsupported file skipped." or "1 duplicate skipped." (added by the builder on 15 December, approved by the owner) |
 
 ## Approach
 
@@ -53,11 +54,17 @@ interface ToastContextType {
 
 `frontend/src/pages/Dashboard.tsx:214` passes `{ action: { label: 'Undo', onClick } }` instead of the bare action object. The wording is unchanged: "Deleting "{title}"" with Undo.
 
-### 3. The four opt-outs
+### 3. The five opt-outs
 
-Add `{ announce: false }` at `NeedsYourYes.tsx:69`, `:74` and `:95`, `ReadFailed.tsx:44` and `DocumentDetail.tsx:757`. Each keeps its own announcement unchanged. Add a one-line comment at each saying why: "announced by the page's own status line".
+Add `{ announce: false }` at `NeedsYourYes.tsx:69`, `:74` and `:95`, `ReadFailed.tsx:44`, `DocumentDetail.tsx:757`, and `Upload.tsx:66` and `:67`. Each keeps its own announcement unchanged. Add a one-line comment at each saying why: "announced by the page's own status line".
+
+On the Upload page, screen readers keep hearing the counts, as they do today, but not which file was a duplicate or that only images and PDFs are accepted. Adding the same duplicate twice leaves the status text unchanged, so the second time is probably silent. That is also today's behaviour and is left for later.
 
 No copy changes anywhere.
+
+### 4. Narrower test selectors
+
+The new regions are always on the page, so an existing lookup of `getByRole('status')` or `getByRole('alert')` with no name can now match two elements. Examples include `Upload.test.tsx:181`, some page tests, `e2e/app.spec.ts` and the `failed-read` journey. Narrow only the lookups that break, for example by scoping them to the page's `main` element or matching on text. Keep what each test checks.
 
 ## Tests (write first)
 
@@ -73,6 +80,7 @@ No copy changes anywhere.
 **Callers:**
 - `Overview.test.tsx`: Check now and Try again each put their message only in the Overview's own region. Neither toast region contains it.
 - `DocumentDetail.test.tsx`: the failed-read retry error and the share copy error don't appear in the toast regions.
+- `Upload.test.tsx`: an unsupported file and a duplicate each update the page's status line, and neither toast region contains the toast text.
 - `Dashboard.test.tsx`: Undo on a deleted document still restores it (the changed signature).
 - `Dashboard.test.tsx` (or the closest existing test): one ordinary page with no region of its own now announces its toast, for example "Document renamed" in the polite region.
 
@@ -91,7 +99,7 @@ The ARIA snapshots should show the new announcement text on the branch. The scre
 ## Acceptance (issue #77)
 
 - [ ] Every toast is announced once: success and info politely, errors assertively.
-- [ ] No screen announces the same message twice through its own region and a toast (the four opt-outs).
+- [ ] No screen announces the same message twice through its own region and a toast (the five opt-outs).
 - [ ] Toast tests cover the live regions, and at least one page that announces on its own.
 - [ ] Desktop and phone visual proof is unchanged.
 - [ ] Frontend gates pass: `npx tsc -b`, `npm run lint`, `npm test`, `npm run build`, the new Playwright check, and the pre-commit hook.
