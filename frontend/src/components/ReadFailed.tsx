@@ -6,10 +6,10 @@ import { ApiError, getDocument, RETRY_FAILED_MESSAGE, retryDocumentProcessing, t
 import { useToast } from './Toast'
 import { Button } from './ui/button'
 
-export function ReadFailed({ doc, failedAgain, onRetryStart, onRetried }: {
+export function ReadFailed({ doc, failedAgain, onAnnounce, onRetried }: {
   doc: Document
   failedAgain: boolean
-  onRetryStart: () => void
+  onAnnounce: (message: string) => void
   onRetried: (updated: Document) => void
 }) {
   const { toast } = useToast()
@@ -26,15 +26,23 @@ export function ReadFailed({ doc, failedAgain, onRetryStart, onRetried }: {
   }, [busy, failedAgain])
 
   async function retry() {
-    onRetryStart()
+    onAnnounce('')
     panel.current?.focus({ preventScroll: true })
     setBusy(true)
     try {
       const updated = await retryDocumentProcessing(doc.id)
-      if (panel.current) onRetried(updated)
+      if (!panel.current) return
+      onRetried(updated)
+      if (updated.processing_status === 'failed') {
+        onAnnounce(`Still could not read ${updated.title}.`)
+      } else if (updated.processing_status === 'pending' || updated.processing_status === 'processing') {
+        onAnnounce(`Reading ${updated.title} again.`)
+      }
     } catch (error) {
       if (!panel.current) return
-      toast(error instanceof ApiError ? error.message : RETRY_FAILED_MESSAGE, 'error')
+      const message = error instanceof ApiError ? error.message : RETRY_FAILED_MESSAGE
+      toast(message, 'error')
+      onAnnounce(message)
       if (error instanceof ApiError && error.status === 409) {
         const fresh = await getDocument(doc.id).catch(() => null)
         if (fresh && panel.current) onRetried(fresh)

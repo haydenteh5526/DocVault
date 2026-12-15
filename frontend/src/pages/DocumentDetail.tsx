@@ -130,11 +130,6 @@ export default function DocumentDetail() {
   function onRetried(updated: Document) {
     setDoc(updated)
     setRetried(true)
-    if (updated.processing_status === 'failed') {
-      setAnnouncement(`Still could not read ${updated.title}.`)
-    } else if (updated.processing_status === 'pending' || updated.processing_status === 'processing') {
-      setAnnouncement(`Reading ${updated.title} again.`)
-    }
   }
 
   function setTab(newTab: 'preview' | 'info' | 'ask') {
@@ -301,7 +296,7 @@ export default function DocumentDetail() {
           <p role="status" className="sr-only">{announcement}</p>
           {isFailed && (
             <ReadFailed key={doc.id} doc={doc} failedAgain={retried}
-              onRetryStart={() => setAnnouncement('')} onRetried={onRetried} />
+              onAnnounce={setAnnouncement} onRetried={onRetried} />
           )}
           {isProcessing && (
             <div role="status" ref={readingBanner} tabIndex={-1} className="mt-5 rounded-xl border border-primary/20 bg-primary/[0.04] p-4 flex items-center gap-4">
