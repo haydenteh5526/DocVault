@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // Stop hook: run only the fast static checks for the areas this session touched.
 // Exit 0 = nothing to say. Exit 2 = mechanical failures on stderr for the session to fix.
+// The pre-commit hook (.githooks/pre-commit.mjs) runs it with FAST_VERIFY_STAGED=1: the areas then come from the
+// staged files only, and a check that could not run is reported on stderr. Checks always read the working tree.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -8,6 +10,7 @@ import path from 'node:path';
 const CODE_EXT = new Set(['.py', '.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs']);
 const TIMEOUT_MS = 120_000;
 const TAIL_LINES = 40;
+const STAGED = process.env.FAST_VERIFY_STAGED === '1';
 
 function readStdin() {
   try {
@@ -42,12 +45,13 @@ const top = spawnSync('git rev-parse --show-toplevel', { cwd: start, shell: true
 if (top.status !== 0) process.exit(0);
 const root = path.normalize(top.stdout.trim());
 
-// Modified, staged and untracked files (NUL-separated so odd file names are safe).
-const st = spawnSync('git status --porcelain -z -uall', { cwd: root, shell: true, encoding: 'utf8' });
+// Modified, staged and untracked files, or only staged ones (NUL-separated so odd file names are safe).
+const list = STAGED ? 'git diff --cached --name-only -z --diff-filter=ACMR' : 'git status --porcelain -z -uall';
+const st = spawnSync(list, { cwd: root, shell: true, encoding: 'utf8' });
 if (st.status !== 0) process.exit(0);
 const parts = st.stdout.split('\0').filter(Boolean);
-const files = [];
-for (let i = 0; i < parts.length; i++) {
+const files = STAGED ? parts : [];
+for (let i = 0; !STAGED && i < parts.length; i++) {
   const entry = parts[i];
   const code = entry.slice(0, 2);
   files.push(entry.slice(3));
@@ -85,8 +89,14 @@ if (touched.mobile) {
 }
 
 const failures = [];
+const notRun = (label, why) => {
+  if (STAGED) process.stderr.write(`fast-verify: warning: ${label} not run, ${why}\n`);
+};
 for (const [label, cmd, cwd, needs] of checks) {
-  if (!existsSync(cwd) || (needs && !existsSync(needs))) continue; // dependencies not installed here
+  if (!existsSync(cwd) || (needs && !existsSync(needs))) {
+    notRun(label, 'dependencies not installed here');
+    continue;
+  }
   // `cmd` may be a list of alternatives; use the first one whose tool is installed.
   let r = { skipped: 'no command' };
   let used = '';
@@ -95,11 +105,12 @@ for (const [label, cmd, cwd, needs] of checks) {
     r = run(c, cwd);
     if (!r.skipped || r.skipped !== 'tool not installed') break;
   }
+  if (r.skipped) notRun(label, r.skipped);
   if (r.ok === false) failures.push(`## ${label} (${used})\n${r.output}`);
 }
 
 if (failures.length) {
-  process.stderr.write(`fast-verify: fix these mechanical errors before calling reviewer.\n\n${failures.join('\n\n')}\n`);
+  process.stderr.write(`fast-verify: fix these mechanical errors before ${STAGED ? 'committing' : 'calling reviewer'}.\n\n${failures.join('\n\n')}\n`);
   process.exit(2);
 }
 process.exit(0);
