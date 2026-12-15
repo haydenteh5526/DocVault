@@ -6,6 +6,7 @@ Opens its own DB session so it is safe to run outside a request context.
 import asyncio
 import re
 import uuid
+from datetime import datetime
 
 from sqlalchemy import select, update
 
@@ -173,6 +174,7 @@ async def process_document(document_id: str | uuid.UUID) -> None:
             return
 
         doc.processing_status = "processing"
+        doc.processing_started_at = datetime.utcnow()
         await db.commit()
 
         try:

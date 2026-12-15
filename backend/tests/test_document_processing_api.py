@@ -1,4 +1,7 @@
 """Upload and "Try again" when processing runs inline, fails, or is already under way."""
+import asyncio
+from datetime import datetime
+
 import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
@@ -8,7 +11,7 @@ from app.main import app
 from app.models.base import Document
 from app.services import document_processor, storage_service, task_queue
 from app.services.auth_service import create_access_token
-from tests.accounts import create_users_and_document, delete_users
+from tests.accounts import create_users_and_document, delete_users, wait_until_blocked
 
 
 def _client() -> AsyncClient:
@@ -155,5 +158,64 @@ async def test_reprocess_is_owner_scoped(enqueued):
         assert response.status_code == 404
         assert await _status(document_id) == "failed"
         assert enqueued == []
+    finally:
+        await delete_users(owner_id, other_id)
+
+
+async def _started_at(document_id) -> datetime | None:
+    async with async_session() as db:
+        return (await db.execute(
+            select(Document.processing_started_at).where(Document.id == document_id)
+        )).scalar_one()
+
+
+async def test_upload_and_retry_record_when_the_read_began(monkeypatch):
+    async def _queued(document_id):
+        return True
+
+    monkeypatch.setattr(task_queue, "enqueue_document_processing", _queued)
+    monkeypatch.setattr(storage_service, "upload_file", lambda *args: "users/test/receipt.pdf")
+    owner_id, other_id, failed_id = await create_users_and_document(processing_status="failed")
+    try:
+        before = datetime.utcnow()
+        async with _client() as client:
+            upload = await client.post(
+                "/api/v1/documents",
+                headers=_auth(owner_id),
+                files={"file": ("receipt.pdf", b"%PDF-1.4 synthetic", "application/pdf")},
+            )
+            retry = await client.post(f"/api/v1/documents/{failed_id}/reprocess", headers=_auth(owner_id))
+        after = datetime.utcnow()
+        assert (upload.status_code, retry.status_code) == (201, 200)
+        for response in (upload, retry):
+            assert response.json()["processing_status"] == "pending"
+            assert "processing_started_at" not in response.json()
+            assert before <= await _started_at(response.json()["id"]) <= after
+    finally:
+        await delete_users(owner_id, other_id)
+
+
+async def test_two_retries_at_once_start_one_read(monkeypatch):
+    queued = []
+
+    async def _queued(document_id):
+        queued.append(document_id)
+        return True
+
+    monkeypatch.setattr(task_queue, "enqueue_document_processing", _queued)
+    owner_id, other_id, document_id = await create_users_and_document(processing_status="failed")
+    try:
+        async with _client() as client, async_session() as locker:
+            # Hold the row so both requests are under way before either can decide.
+            await locker.execute(select(Document).where(Document.id == document_id).with_for_update())
+            url = f"/api/v1/documents/{document_id}/reprocess"
+            retries = [asyncio.create_task(client.post(url, headers=_auth(owner_id))) for _ in range(2)]
+            for retry in retries:
+                assert await wait_until_blocked(retry, locker)
+            await asyncio.sleep(0.5)
+            await locker.rollback()
+            responses = await asyncio.gather(*retries)
+        assert sorted(r.status_code for r in responses) == [200, 409]
+        assert queued == [str(document_id)]
     finally:
         await delete_users(owner_id, other_id)

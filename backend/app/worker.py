@@ -45,4 +45,4 @@ class WorkerSettings:
     ]
     redis_settings = RedisSettings.from_dsn(settings.REDIS_URL or "redis://redis:6379/0")
     max_jobs = 5
-    job_timeout = 900  # 15 min — large multi-page PDFs need time for OCR
+    job_timeout = settings.DOCUMENT_JOB_TIMEOUT_S

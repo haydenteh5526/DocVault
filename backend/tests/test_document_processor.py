@@ -959,3 +959,36 @@ async def test_a_policy_schedule_without_a_model_is_insurance_and_gets_no_warran
     database = await _process(monkeypatch, document, text, metadata)
     assert document.document_type == "Insurance"
     assert not any(isinstance(item, Warranty) for item in database.added)
+
+
+async def test_processing_records_when_the_read_began(monkeypatch):
+    from datetime import datetime
+
+    from app.dependencies import async_session
+    from app.models.base import Document
+    from tests.accounts import create_users_and_document, delete_users
+
+    async def _read():
+        async with async_session() as db:
+            document = await db.get(Document, document_id)
+            return document.processing_status, document.processing_started_at
+
+    seen = []
+    loop = asyncio.get_running_loop()
+
+    def _download(key):
+        # Runs in a worker thread while the document is being read.
+        seen.append(asyncio.run_coroutine_threadsafe(_read(), loop).result(timeout=5))
+        return b"%PDF-1.4 synthetic", "application/pdf"
+
+    monkeypatch.setattr(document_processor.storage_service, "download_file", _download)
+    monkeypatch.setattr(document_processor.ocr_service, "extract_text", lambda *args: "")
+    owner_id, other_id, document_id = await create_users_and_document(processing_status="pending")
+    try:
+        before = datetime.utcnow()
+        await document_processor.process_document(document_id)
+        ((status, started_at),) = seen
+        assert status == "processing"
+        assert before <= started_at <= datetime.utcnow()
+    finally:
+        await delete_users(owner_id, other_id)

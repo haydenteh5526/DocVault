@@ -1,3 +1,4 @@
+import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -7,6 +8,7 @@ from slowapi.errors import RateLimitExceeded
 from sqlalchemy import text
 
 from app.config import _INSECURE_JWT_SECRETS, settings
+from app.dependencies import async_session
 from app.logging_config import configure_logging, get_logger, new_request_id, request_id_var
 from app.rate_limit import limiter
 from app.routers import (
@@ -25,9 +27,24 @@ from app.routers import (
     warranties,
 )
 from app.services.locking import DocumentGoneError
+from app.services.stuck_documents import mark_stuck_documents_failed
 
 configure_logging()
 logger = get_logger("app")
+
+
+async def _sweep_stuck_documents() -> None:
+    """Look for stuck documents every STUCK_SWEEP_INTERVAL_S seconds.
+
+    Runs in the API rather than the worker, so it still runs when the worker is down.
+    """
+    while True:
+        await asyncio.sleep(settings.STUCK_SWEEP_INTERVAL_S)
+        try:
+            async with async_session() as db:
+                await mark_stuck_documents_failed(db)
+        except Exception:  # noqa: BLE001 - one failed sweep must not end the loop
+            logger.exception("Stuck-document sweep failed")
 
 
 @asynccontextmanager
@@ -46,7 +63,16 @@ async def lifespan(app: FastAPI):
         logger.info("Storage bucket ready")
     except Exception as e:  # noqa: BLE001
         logger.error("Failed to ensure bucket: %s", e)
-    yield
+
+    sweep = None
+    if settings.STUCK_SWEEP_INTERVAL_S > 0:
+        sweep = asyncio.create_task(_sweep_stuck_documents(), name="stuck-document-sweep")
+    try:
+        yield
+    finally:
+        if sweep:
+            sweep.cancel()
+            await asyncio.gather(sweep, return_exceptions=True)
 
 
 app = FastAPI(
@@ -147,7 +173,6 @@ async def metrics():
 @app.get("/health/ready")
 async def health_ready():
     """Readiness probe — checks DB, S3, and AI provider connectivity."""
-    from app.dependencies import async_session
     from app.services.storage_service import get_s3_client
 
     checks: dict[str, str] = {}
