@@ -1,0 +1,33 @@
+# Failed read
+
+When DocVault cannot read a file, the document page explains why search, DocBot and the summary cannot use it yet. The owner can try again. A second failure suggests uploading a clearer copy.
+
+## Sub-features
+
+- `read-failed` shows the reason and an enabled Try again button.
+- `read-retry` moves focus to the reading banner and announces the retry.
+- `read-again-failed` returns focus to Try again after another failure.
+- `read-conflict` tells the owner when a read has already started in another tab.
+
+## How to get to it (user POV)
+
+- Open the file from Upload results or Documents. Choose Try again in the failure panel.
+- On the Overview, find the file under Needs your yes and choose Try again.
+- In Documents, choose Try again beside the failed file.
+
+## Driving it with Playwright
+
+Preconditions: Sign in as account 1 on a disposable verification stack with its worker running. Skip onboarding. Run [failed-read.journey.ts](../journeys/failed-read.journey.ts) through the verification driver.
+
+1. On Upload, set the first file input to a PDF containing `%PDF-1.4\n` followed by 4,096 bytes of `x`. Click the Upload button in `main`. Wait for HTTP 201 and poll `GET /api/v1/documents/{id}` until `processing_status` is `failed`.
+2. Click the filename. Check `getByRole('region', { name: 'Could not read this file' })` and its Try again button.
+3. In a second tab, find `getByRole('button', { name: 'Try again: <title>' })` on the Overview. Open Documents and leave the failed row visible.
+4. In the first tab, click Try again. The disabled button reads “Reading again…” while the request waits. After the POST, “Reading the text…” has focus and the API reports `pending`.
+5. Click Try again in the second tab. Check HTTP 409, “This document is already being read.” and “Reading the text” in the refreshed row.
+6. Once the worker resumes, check `failed` through the API. The first tab shows “It failed again” and Try again has focus. Delete the file in `finally`.
+
+## Gotchas
+
+- An invalid header fails upload validation. Keep the header and omit the pages to reach the worker.
+- The journey briefly holds the real retry request for the busy screenshot. It pauses only the worker for this checkout and run, then resumes it in `finally` so both tabs can observe the same queued read.
+- The separate browser test also runs with inline processing, where the retry can return `failed` immediately.

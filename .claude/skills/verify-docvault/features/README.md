@@ -39,6 +39,7 @@ Each feature page starts with an H1 title and one paragraph describing what the 
 
 - [Overview](./overview.md): the `/app` home with DocBot's status pill, greeting, deterministic brief and command bar hand-off to `/app/ask`. Journey: `overview`.
 - [Upload and extraction](./upload-extraction.md): upload a file, background reading (OCR, type, fields) and the Bill review panel with its OCR quotes. Journey: `upload-extraction`.
+- [Failed read](./failed-read.md) covers Try again on the document page, the Overview row and a two-tab conflict in Documents. Journey: `failed-read`.
 - [Documents list](./documents-list.md): the list and each row's actions (Open, Preview, Rename, Star, Read details again, Delete with Undo). Journey: `documents-list`.
 - [DocBot ask](./docbot-ask.md): asking DocBot about a bill, and its reminder approval card, which saves nothing. Journey: `docbot-ask`.
 - [Bill reminder approval](./bill-reminder.md): proposing a reminder in the bill's panel and saving it only on approval of that exact proposal. Journey: `bill-reminder`.
