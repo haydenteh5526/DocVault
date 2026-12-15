@@ -218,6 +218,23 @@ describe('a failed read', () => {
     expect(screen.getByRole('heading', { level: 1, name: complete.title })).toHaveFocus()
   })
 
+  it('keeps focus in the question input and announces completion when polling finishes a retry', async () => {
+    Element.prototype.scrollIntoView = vi.fn()
+    vi.mocked(retryDocumentProcessing).mockResolvedValueOnce(pending)
+    renderPage('/app/documents/x')
+    const button = await tryAgain()
+    vi.mocked(getDocument).mockResolvedValueOnce(pending).mockResolvedValue(complete)
+    await userEvent.click(button)
+    expect((await screen.findByText('Reading the text…')).closest('[role=status]')).toHaveFocus()
+    await userEvent.click(screen.getByRole('button', { name: 'Ask AI' }))
+    const input = screen.getByPlaceholderText('Ask a question about this document...')
+    await userEvent.type(input, 'When is')
+    expect(input).toHaveFocus()
+    expect(await screen.findByText('Finished reading Clear scan.', {}, { timeout: 4500 })).toHaveAttribute('role', 'status')
+    expect(input).toHaveFocus()
+    expect(input).toHaveValue('When is')
+  })
+
   it('announces only completion and focuses the title when the retry finishes inline', async () => {
     vi.mocked(retryDocumentProcessing).mockResolvedValueOnce(complete)
     renderPage('/app/documents/x')

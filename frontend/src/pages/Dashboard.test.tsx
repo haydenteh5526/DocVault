@@ -332,19 +332,25 @@ describe('an upload turning into a document in the list (R7)', () => {
     expect((await screen.findAllByText('Could not read this file')).length).toBeGreaterThan(0)
   })
 
-  it('shows the conflict and refetches the list when Try again finds a read in progress', async () => {
+  it('shows the conflict and refetches the list and attention count when a read is in progress', async () => {
     const message = 'This document is already being read.'
     vi.mocked(retryDocumentProcessing).mockRejectedValueOnce(new ApiError(409, message, 'already_processing'))
+    vi.mocked(getOverview).mockResolvedValueOnce(ready({
+      attention: [attentionFixture('processing_failed', 'd1', doc().title)],
+    }))
     vi.mocked(getDocuments)
       .mockResolvedValueOnce({ documents: [doc({ processing_status: 'failed' })], total: 1 })
       .mockResolvedValue({ documents: [doc({ processing_status: 'pending' })], total: 1 })
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     client.setQueryData(['document', 'd1'], doc({ processing_status: 'failed' }))
     clientRender(client)
+    const attention = await screen.findByRole('link', { name: '1 needs your yes' })
     await userEvent.click(await screen.findByRole('button', { name: 'Try again' }))
     expect(retryDocumentProcessing).toHaveBeenCalledWith('d1')
     expect(await screen.findByText(message)).toBeVisible()
     expect(await screen.findByText('Reading the text')).toBeVisible()
+    await waitFor(() => expect(attention).not.toBeInTheDocument())
+    expect(getOverview).toHaveBeenCalledTimes(2)
     expect(getDocuments).toHaveBeenCalledTimes(2)
     expect(client.getQueryState(['document', 'd1'])?.isInvalidated).toBe(true)
   })
