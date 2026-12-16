@@ -122,6 +122,66 @@ def test_other_money_and_date_questions_search_documents(question):
     assert select_by_rules(question, BILLS, FOUR).tool == "answer_from_documents"
 
 
+@pytest.mark.parametrize(
+    "question",
+    [
+        "How much do I owe right now?",
+        "Is anything due tomorrow?",
+        "How much have I got to pay?",
+        "How much is overdue?",
+        "What's the full amount due?",
+        "How much is due this weekend?",
+        "Is anything due tonight?",
+        "How much is my next payment going to be?",
+    ],
+)
+def test_everyday_payment_questions_keep_bill_facts(question):
+    assert select_by_rules(question, BILLS, FOUR).tool == "get_bill_facts"
+
+
+@pytest.mark.parametrize("day", "Monday Tuesday Wednesday Thursday Friday Saturday Sunday".split())
+def test_weekday_questions_keep_bill_facts(day):
+    assert select_by_rules(f"How much is due on {day}?", BILLS, FOUR).tool == "get_bill_facts"
+
+
+@pytest.mark.parametrize(
+    "day",
+    "1st 2nd 3rd 4th 5th 6th 7th 8th 9th 10th 11th 12th 13th 14th 15th 16th 17th 18th 19th "
+    "20th 21st 22nd 23rd 24th 25th 26th 27th 28th 29th 30th 31st".split(),
+)
+def test_ordinal_dates_keep_bill_facts(day):
+    assert select_by_rules(f"How much is due on the {day}?", BILLS, FOUR).tool == "get_bill_facts"
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "How much is due on the 32nd?",
+        "How much is due on the 11st?",
+        "How much were the May and October bills?",
+        "How much were both bills?",
+        "How much are all my bills?",
+    ],
+)
+def test_invalid_dates_and_multiple_bills_still_search(question):
+    assert select_by_rules(question, BILLS, FOUR).tool == "answer_from_documents"
+
+
+@pytest.mark.parametrize(
+    "question, ref",
+    [
+        ("How much may I owe in October?", "bill-1"),
+        ("How much may we owe in October?", "bill-1"),
+        ("How much may I owe?", None),
+        ("How much was the May bill?", "bill-3"),
+    ],
+)
+def test_may_is_a_month_unless_it_precedes_i_or_we(question, ref):
+    bills = [*BILLS, _bill("bill-3", "May electricity bill")]
+    selection = select_by_rules(question, bills, FOUR)
+    assert (selection.tool, selection.document_ref) == ("get_bill_facts", ref)
+
+
 def test_the_sixteen_december_bill_clarifications_reach_search():
     root = Path(__file__).resolve().parents[2] / "evaluation" / "retrieval"
     questions = json.loads((root / "questions.json").read_text(encoding="utf-8"))["questions"]
