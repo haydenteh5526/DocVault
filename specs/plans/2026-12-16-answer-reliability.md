@@ -1,7 +1,7 @@
 # Plan: make DocBot's answers reliable, and measure them on fresh questions
 
-**Status:** draft, waiting for the owner's approval. No work starts before 11 January 2027.
-**Issue:** to be opened on approval. Follows [#33](https://github.com/haydenteh5526/DocVault/issues/33), which left answers at the app's 0.55 floor unmeasured.
+**Status:** approved by the owner on 16 December 2026, with decisions A1 to A6 as recommended. Work starts when the owner asks, from 11 January 2027.
+**Issue:** [#84](https://github.com/haydenteh5526/DocVault/issues/84), one issue for all four PRs. Follows [#33](https://github.com/haydenteh5526/DocVault/issues/33), which left answers at the app's 0.55 floor unmeasured.
 **Branch:** `feature/answer-reliability-1-fresh-set`, from `main` at `dd576bc`.
 **Scope:** four small PRs. This plan covers PR 1 in full. PRs 2 to 4 are outlined, and each gets its own short plan when it is next.
 
@@ -141,11 +141,11 @@ Ask the old 60 questions through the chat path with `qwen3:8b`, on `dvbench`. Sa
 
 ## Owner decisions
 
-| # | Decision | Recommended |
+| # | Decision | Approved, 16 December 2026 |
 | --- | --- | --- |
 | A1 | Order: fresh questions first, then routing, evidence and the measured run | Yes |
 | A2 | Keep the 80% / 10% / 90% bar from December | Yes, so the two runs compare |
-| A3 | Writers: `qwen3:8b` and free-tier `gemini-3.5-flash-lite` | Both. You would enter the Gemini key at a hidden prompt for PR 4 |
-| A4 | Raters: the same two models, with you rating 12 blind | Yes |
+| A3 | Writers: `qwen3:8b` and free-tier `gemini-3.5-flash-lite` | Both. The owner enters the Gemini key at a hidden prompt for PR 4 |
+| A4 | Raters: the same two models, with the owner rating 12 blind | Yes |
 | A5 | Allow this work to start and stop the `dvbench` stack and add one synthetic account to it | Yes. No other stack or account is touched |
-| A6 | Open one GitHub issue for the four PRs | Yes |
+| A6 | Open one GitHub issue for the four PRs | Yes, #84 |
