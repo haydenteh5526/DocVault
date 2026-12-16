@@ -16,6 +16,10 @@ The web client uses React and Vite. FastAPI manages account and document access.
 
 The assessed demo uses the existing hardware and local stack with **€0 planned additional spend**. Local Compose and browser CI both use `rustfs/rustfs:1.0.4` as the S3-compatible store. It replaced MinIO after the CI runner could not pull `minio/minio:latest` on 9 November. The 7 November rehearsal used the earlier MinIO image. Files in an existing local `miniodata` volume are not carried over.
 
+## Answer evidence on the issue #84 branch
+
+The [evidence change](plans/2026-12-16-answer-reliability-3-evidence.md) gives the writer whole short documents and neighbouring passages from longer ones. The writer checks its own answer against the same evidence. It can still accept a wrong detail or reject a useful pointer. Source previews may omit the line used for a calculation. The [development check](../evaluation/results/2026-12-16/answers-dev-evidence/RUN.md) uses questions already seen. The measured comparison is pending.
+
 ## Verified results
 
 | Evidence | Result |
