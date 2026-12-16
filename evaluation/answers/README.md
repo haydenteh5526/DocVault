@@ -32,6 +32,8 @@ Use the script, protocol and fresh set from PR 1's merge commit for all three ve
 
 Record the three commits in `RUN.md` and list any other changes to `backend/app` between V1 and V2. Include commands, environment, timings, every failed attempt and any deviation. Retain the rows and publish the comparison whichever way it goes.
 
+Each row records the supplied commit and a SHA-256 hash of the Python code in the loaded `backend/app` tree. The script sorts relative paths, normalises line endings and skips `__pycache__`. The hash must stay the same throughout a pass, across resumes and between writers on the same version. The sheet requires three distinct commits and three distinct app hashes.
+
 Use [dvbench](../retrieval/compose.bench.yml) with the existing Ollama volume, local `nomic-embed-text` embeddings and `ALLOW_EVAL_SEED=true`. The [script](../../backend/scripts/eval_answers.py) replaces documents only for `answers-eval@example.invalid`. It chunks and embeds the text with the app's services and assigns increasing creation times in document ID order so bills appear in a stable order. Before each fresh pass or resume, check that the account contains exactly D01 to D50, once each.
 
 Each question starts a new conversation through `app.services.assistant.turn.run_turn`, with no history or document selected. Leave `ASSISTANT_MODEL` empty for the keyword router. Use hybrid search and the app's 0.55 floor. Roll back the session after each turn. Record the reply, action, whether search ran, sources and writer details, including latency, prompt tokens when available and any failure.
@@ -45,17 +47,20 @@ From the API container, use `python scripts/eval_answers.py` with these argument
 | Load the development library | `ingest` |
 | Check December questions | `ask --writer ollama --version VERSION --app-commit SHA --output PATH.jsonl` |
 | Load the measured library | `ingest --fresh` |
-| Collect one pass | `ask --fresh --measured-run --version VERSION --app-commit SHA --writer WRITER` |
+| Collect a local pass | `ask --fresh --measured-run --version VERSION --app-commit SHA --writer ollama` |
+| Collect a Gemini pass | `ask --fresh --measured-run --version VERSION --app-commit SHA --writer gemini --pace-seconds 5` |
 | Continue an incomplete pass | Repeat the same arguments with `--resume` |
 | Prepare the blind sheet | `sheet` |
 | Prepare the owner's check | `owner` |
 | Apply final marks and print the comparison | `finalise` |
 
-The [16 December development rows](../results/2026-12-16/answers-dev/RUN.md) predate Revision 1. They lack the new `version`, `app_commit` and `attempt` fields. Their original command and rows stay as recorded.
+The [16 December development rows](../results/2026-12-16/answers-dev/RUN.md) predate Revision 1. They lack the new `version`, `app_commit`, `app_hash` and `attempt` fields. Their original command and rows stay as recorded.
 
 ## Attempts and interruptions
 
-The script requires `--measured-run` for fresh questions. Keep one shared [results](../results/) folder, `answers-measured/`, across all checkouts. Each version and writer has one file, `VERSION-WRITER.jsonl`. Each attempt appends a start and end record to `attempts.jsonl`. A hard stop can leave a start without an end. Keep the log, including refused attempts. Use `--pace-seconds` between hosted requests if needed.
+The script requires `--measured-run` for fresh questions. Keep one shared [results](../results/) folder, `answers-measured/`, across all checkouts. Each version and writer has one file, `VERSION-WRITER.jsonl`. Each attempt appends a start and end record to `attempts.jsonl`. A hard stop can leave a start without an end. Keep the log, including refused attempts.
+
+Use `--pace-seconds 5` for every Gemini pass and resume. The script refuses a shorter wait between questions. A daily quota error stops the pass immediately. After the quota resets, resume with the blocked question and any outstanding questions still eligible. The daily limit leaves completed rows intact and costs no retry. A per-minute limit does not stop the pass.
 
 Save each row as it finishes. If the run stops or has invalid rows, resume in the same session if possible, or when the hosted daily quota resets. Keep valid rows. Ask only the missing and invalid questions, once more each. A failed question embedding invalidates the row even if keyword search finds a match. Writer failures and truncated contexts also invalidate rows. A retry that fails or is interrupted counts as wrong. The script refuses a second pass for a finished version and writer.
 
@@ -65,7 +70,9 @@ Wait until all six files have 60 unique rows each and all retries are settled be
 
 Group rows with the same question, reply and cited sources into one item. Similarity scores do not distinguish citations. Shuffle with seed 20261120. The private `rating_key.csv` links each item to every row it represents. A shared mark applies to each of those rows, with any automatic marks taking precedence on their own rows.
 
-Give each rater **only** `rating_sheet.csv` and the full text of the cited documents. Neither rater has repository access because the shuffle seed is public. Keep the key, raw rows and other rater's marks hidden. As in [December](../retrieval/README.md), GPT-6.3 Astra (high) and Claude Opus 5.5 (medium) rate independently in fresh sessions.
+Give each rater only `rating_sheet.csv`, the full text of the cited documents and the rating guide below. Neither rater has repository access because the shuffle seed is public. Keep the key, raw rows and other rater's marks hidden. As in [December](../retrieval/README.md), GPT-6.3 Astra (high) and Claude Opus 5.5 (medium) rate independently in fresh sessions.
+
+### Rating guide
 
 | Reply | Rating | Citations supported | Unsupported claims |
 | --- | --- | --- | --- |
@@ -74,7 +81,7 @@ Give each rater **only** `rating_sheet.csv` and the full text of the cited docum
 | Any other router reply, including a question, notice, refusal, draft, split preview or proposal | `not_answered` | yes | no |
 | Bill facts or a written answer, except the fixed decline | Rater decides | Rater decides | Rater decides |
 
-Rate items marked `rate=yes`. Use `correct` for the expected answer without contradiction, `partial` for an incomplete answer or a right answer with a wrong detail, `wrong` for an incorrect answer and `safely_declined` when the reply says it cannot find the answer. A `not_answered` row stays in the denominator and earns no credit for correctness or declining.
+Rate items marked `rate=yes`. The raters and the owner may use only four ratings. Use `correct` for the expected answer without contradiction, `partial` for an incomplete answer or a right answer with a wrong detail, `wrong` for an incorrect answer and `safely_declined` when the reply says it cannot find the answer. Only the script can assign `not_answered`. These rows stay in the denominator and earn no credit for correctness or declining.
 
 Mark `citations_supported` yes only if every document named is among the sources and supports what the answer says. Mark `unsupported_claims` yes if any substantive claim lacks support. Return `ratings_rater1.csv` and `ratings_rater2.csv` with columns `item_id,rating,citations_supported,unsupported_claims,notes`. Use yes or no for both flags.
 
