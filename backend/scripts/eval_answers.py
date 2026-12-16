@@ -112,6 +112,7 @@ def score_facts(answer: str, kind: str, question: dict) -> str:
     mark = auto_rating(dict(kind=kind, answer=answer))
     if mark:
         return "declined" if mark["rating"] == "safely_declined" else "not_answered"
+    answer = answer.replace("**", "")
 
     def matches(value):
         # Bound whole words and prevent a shorter number matching part of a decimal.
@@ -386,7 +387,7 @@ def _validate_marks(rows, required):
     if {r["item_id"] for r in rows} != required or len(rows) != len(required):
         raise ValueError("Missing, extra or repeated ratings")
     for row in rows:
-        if row["rating"] not in (*retrieval.RATINGS, "not_answered") or any(
+        if row["rating"] not in retrieval.RATINGS or any(
             row[k] not in ("yes", "no") for k in retrieval.MARKS[1:]
         ):
             raise ValueError(f"Bad rating for {row['item_id']}")
