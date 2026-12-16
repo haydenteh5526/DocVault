@@ -6,7 +6,7 @@ import re
 import uuid
 from collections import Counter
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from sqlalchemy import delete
@@ -64,6 +64,31 @@ def test_score_facts():
     assert ev.score_facts("Which bill do you mean?\n1. October", "question", q) == "not_answered"
     assert ev.score_facts(tools.NO_BILLS, "notice", q) == "not_answered"
     assert ev.score_facts("October 100.55", "answer", {"facts": []}) == "fail"
+    phrase = {"facts": [["October 100.55"]]}
+    assert ev.score_facts("**October** 100.55", "answer", phrase) == "pass"
+    assert ev.score_facts("October 100.55**1**", "answer", phrase) == "fail"
+
+
+def test_app_hash_uses_only_normalised_python_paths_and_contents(tmp_path):
+    a = tmp_path / "a.py"
+    a.write_bytes(b"first\r\n")
+    nested = tmp_path / "lib"
+    nested.mkdir()
+    b = nested / "b.py"
+    b.write_bytes(b"second\n")
+    original = ev.app_hash(tmp_path)
+    assert re.fullmatch("[0-9a-f]{64}", original)
+    a.write_bytes(b"first\n")
+    (tmp_path / "readme.txt").write_text("ignored")
+    cache = nested / "__pycache__"
+    cache.mkdir()
+    (cache / "ignored.py").write_text("ignored")
+    assert ev.app_hash(tmp_path) == original
+    b.write_bytes(b"changed\n")
+    assert ev.app_hash(tmp_path) != original
+    b.write_bytes(b"second\n")
+    b.rename(tmp_path / "b.py")
+    assert ev.app_hash(tmp_path) != original
 
 
 async def test_guards(monkeypatch, tmp_path):
@@ -124,6 +149,7 @@ async def test_chat_continues_after_failure(monkeypatch, tmp_path, bills):
     rows = await ev.ask(questions, "ollama", path, version="v2", app_commit="a" * 40)
     assert rollbacks == [1, 2]
     assert all(r["version"] == "v2" and r["app_commit"] == "a" * 40 for r in rows)
+    assert all(r["app_hash"] == ev.app_hash() for r in rows)
     assert spy.await_count == 2
     assert all(call.kwargs["earlier"] == [] and call.kwargs["scope_id"] is None for call in spy.await_args_list)
     assert rows == [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
@@ -204,8 +230,75 @@ async def test_fixed_pass_and_library_guard(tmp_path, measured):
     assert [e["event"] for e in events] == ["start", "end"] * 5
     assert events[5]["status"] == "complete"
     with pytest.raises(ValueError, match="commit"):
-        await ev.ask(questions(), "gemini", tmp_path, **dict(args, app_commit="3" * 40))
+        await ev.ask(questions(), "gemini", tmp_path, pace_seconds=5, **dict(args, app_commit="3" * 40))
     assert spy.await_count == 60
+
+
+async def test_changed_app_blocks_resume_and_second_writer(tmp_path, measured, monkeypatch):
+    _, spy = measured
+    args = dict(measured_run=True, version="v1", app_commit="1" * 40)
+    spy.side_effect = [spy.return_value, RuntimeError("stop")]
+    with pytest.raises(RuntimeError, match="stop"):
+        await ev.ask(questions(), "ollama", tmp_path, **args)
+    monkeypatch.setattr(ev, "app_hash", lambda: "b" * 64)
+    with pytest.raises(ValueError, match="hash"):
+        await ev.ask(questions(), "ollama", tmp_path, resume=True, **args)
+    with pytest.raises(ValueError, match="hash"):
+        await ev.ask(questions(), "gemini", tmp_path, pace_seconds=5, **args)
+    assert spy.await_count == 2
+
+
+@pytest.mark.parametrize("pace", [0, 4.99, float("nan")])
+async def test_measured_gemini_pace(tmp_path, measured, monkeypatch, pace):
+    _, spy = measured
+    monkeypatch.setattr(ev.asyncio, "sleep", AsyncMock())
+    with pytest.raises(ValueError, match="pace-seconds"):
+        await ev.ask(questions(), "gemini", tmp_path, pace, measured_run=True, version="v1", app_commit="1" * 40)
+    assert spy.await_count == 0
+
+
+async def test_daily_limit_preserves_rows_and_retry_even_on_resume(tmp_path, measured, monkeypatch):
+    _, spy = measured
+    sleep = AsyncMock()
+    monkeypatch.setattr(ev.asyncio, "sleep", sleep)
+
+    def limit(period):
+        return Exception("429 RESOURCE_EXHAUSTED " + "quota details " * 65 +
+                         f"quotaId: GenerateRequestsPer{period}PerProjectPerModel-FreeTier")
+
+    # Keep the real forced writer and its 500-character error truncation.
+    writer = Mock(side_effect=["saved", limit("Minute"), limit("Day"), limit("Day"), "retried", limit("Day")])
+    monkeypatch.setattr(rag_service, "_generate_answer_gemini", writer)
+
+    async def chat(db, owner, question, **kwargs):
+        answer = rag_service.generate_answer(question, "context")
+        return SimpleNamespace(action=SimpleNamespace(kind="answer", document_id=None), sources=[], content=answer.text)
+
+    spy.side_effect = chat
+    args = dict(measured_run=True, version="v1", app_commit="1" * 40, pace_seconds=5)
+    path = tmp_path / "v1-gemini.jsonl"
+
+    async def until_limit(resume):
+        with pytest.raises(RuntimeError, match="Daily quota"):
+            await ev.ask(questions(), "gemini", tmp_path, resume=resume, **args)
+        return list(map(json.loads, path.read_text().splitlines()))
+
+    saved = await until_limit(False)
+    assert writer.call_count == 3 and len(saved) == 2
+    assert saved[0]["answer"] == "saved" and saved[1]["invalid_reason"]
+    assert await until_limit(True) == saved
+    assert writer.call_count == 4
+    resumed = await until_limit(True)
+    assert writer.call_count == 6 and len(resumed) == 2
+    assert resumed[0] == saved[0] and resumed[1]["answer"] == "retried"
+    writer.side_effect = None
+    writer.return_value = "done"
+    final = await ev.ask(questions(), "gemini", tmp_path, resume=True, **args)
+    assert len(final) == 60 and final[:2] == resumed and all(not r["invalid_reason"] for r in final)
+    assert [c.args[0] for c in writer.call_args_list[:7]] == [
+        "Fixture 1", "Fixture 2", "Fixture 3", "Fixture 2", "Fixture 2", "Fixture 3", "Fixture 3",
+    ]
+    assert sleep.await_count >= 60 and all(c.args == (5,) for c in sleep.await_args_list)
 
 
 async def test_interrupted_retry_cannot_ask_the_same_question_again(tmp_path, measured):
@@ -265,6 +358,7 @@ def passes(tmp_path):
             name = f"{version}-{writer}"
             path = runs[name] = tmp_path / f"{name}.jsonl"
             rows = [dict(question_id=q["id"], version=version, writer=writer, app_commit=version[-1] * 40,
+                         app_hash=version[-1] * 64,
                          answer=q["expected_answer"], sources=[], kind="answer", invalid_reason=None, attempt=1)
                     for q in questions()]
             rows[0]["answer"] = "same" if version != "v1" else "different"
@@ -317,6 +411,35 @@ def test_reject_bad_passes(tmp_path, passes, problem):
     path.write_text("".join(json.dumps(r) + "\n" for r in rows))
     with pytest.raises(ValueError):
         ev.write_sheet(passes, questions(), tmp_path, seed=7)
+
+
+@pytest.mark.parametrize("problem", ["mixed", "writers", "versions", "missing", "malformed"])
+def test_sheet_checks_app_hashes(tmp_path, passes, problem):
+    for writer in ("gemini", "ollama") if problem == "versions" else ("gemini",):
+        path = passes[f"v1-{writer}"]
+        rows = list(map(json.loads, path.read_text().splitlines()))
+        if problem == "missing":
+            del rows[0]["app_hash"]
+        elif problem == "malformed":
+            rows[0]["app_hash"] = "bad"
+        elif problem == "mixed":
+            rows[-1]["app_hash"] = "f" * 64
+        else:
+            for row in rows:
+                row["app_hash"] = "2" * 64
+        path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    with pytest.raises(ValueError, match="hash"):
+        ev.write_sheet(passes, questions(), tmp_path, seed=7)
+
+
+@pytest.mark.parametrize("index", [0, 1, 2])
+def test_not_answered_is_automatic_only(index):
+    key = [dict(item_id="R001", automatic="")]
+    marks = [[dict(item_id="R001", rating="correct", citations_supported="yes", unsupported_claims="no")]
+             for _ in range(3)]
+    marks[index][0]["rating"] = "not_answered"
+    with pytest.raises(ValueError, match="Bad rating"):
+        ev.final_ratings(key, *marks)
 
 
 def test_owner_check_and_final_marks(tmp_path, passes):
