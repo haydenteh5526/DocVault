@@ -563,8 +563,22 @@ async def test_a_general_question_that_names_a_bill_searches_that_bill(bill, mon
 
 
 @pytest.mark.asyncio
-async def test_a_scope_that_is_not_a_bill_is_said_not_worked_around(bill):
+async def test_purchase_questions_search_even_without_bills(bill, monkeypatch):
+    _, other_id, _ = bill
+    searched = _searched(monkeypatch)
+    lease = await _lease(other_id)
+    async with _client() as client:
+        conversation = await _chat(client, other_id)
+        purchase = await _say(client, other_id, conversation, "How much did I pay for the kettle?")
+        assert purchase["content"] == STUB and searched() is None
+        cost = await _say(client, other_id, conversation, "How much did it cost?", lease)
+        assert cost["content"] == STUB and searched() == str(lease)
+
+
+@pytest.mark.asyncio
+async def test_a_non_bill_scope_is_searched_for_cost_but_cannot_have_a_bill_reminder(bill, monkeypatch):
     owner_id, _, document_id = bill
+    searched = _searched(monkeypatch)
     lease = await _lease(owner_id)
     notice = (
         "Tenancy lease is not one of the bills I can work with. Ask about a bill by its name, or open the bill first."
@@ -573,8 +587,8 @@ async def test_a_scope_that_is_not_a_bill_is_said_not_worked_around(bill):
         await _confirm(client, document_id, owner_id)
         conversation = await _chat(client, owner_id)
         cost = await _say(client, owner_id, conversation, "How much does it cost?", lease)
-        assert cost["action"]["kind"] == "notice" and cost["action"]["reason"] == "not_a_bill"
-        assert cost["content"] == notice and cost["action"]["facts"] is None
+        assert cost["action"]["kind"] == "answer" and cost["action"]["document_id"] == str(lease)
+        assert cost["content"] == STUB and searched() == str(lease)
         remind = await _say(client, owner_id, conversation, "Remind me two days before it's due.", lease)
         assert remind["content"] == notice and remind["action"]["reason"] == "not_a_bill"
         assert await _count(ReminderProposal, document_id) == 0
