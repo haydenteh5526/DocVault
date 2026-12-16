@@ -22,8 +22,10 @@ _BILL_WORDS = frozenset("""
     amount due owe owed owing pay paid paying payable payment cost costs total deadline date day days period cover covers
     billing billed late balance statement say says said latest newest current last next month months year week weeks left
     outstanding again there any anything exactly roughly altogether soon money hi hello hey thanks thank
-    today most many until
+    today most many until right tomorrow got overdue full weekend tonight going
+    monday tuesday wednesday thursday friday saturday sunday
 """.split()).union(_MONTHS, _NUMBERS)
+_ORDINAL_DATE = re.compile(r"(?:1|21|31)st|(?:2|22)nd|(?:3|23)rd|(?:[4-9]|1[0-9]|20|2[4-9]|30)th")
 _ORDINALS = {
     "first": 1, "second": 2, "third": 3, "fourth": 4, "fifth": 5,
     "sixth": 6, "seventh": 7, "eighth": 8, "ninth": 9, "tenth": 10,
@@ -189,14 +191,22 @@ def _words(folded: str) -> list[str]:
     return [word.removesuffix("'s") for word in re.findall(r"[^\W_]+(?:'[^\W_]+)*", folded)]
 
 
+def _without_modal_may(text: str) -> str:
+    # "May I" and "may we" neither name a bill nor add a month to a comparison.
+    return re.sub(r"\bmay(?=\s+(?:i|we)\b)", "", text, flags=re.I)
+
+
 def is_bill_question(text: str, bills: list[BillRef], housemates: list[str]) -> bool:
-    words = _words(_fold(text))
+    words = _words(_fold(_without_modal_may(text)))
     if len(set(words).intersection(_MONTHS)) > 1:
         return False
     labels = [bill.title for bill in bills] + housemates
     known = _BILL_WORDS.union(word for label in labels for word in _words(_fold(label)))
     return all(
-        word in known or word.isdecimal() or (i + 1 < len(words) and words[i + 1] == "bill")
+        word in known
+        or word.isdecimal()
+        or _ORDINAL_DATE.fullmatch(word)
+        or (i + 1 < len(words) and words[i + 1] == "bill")
         for i, word in enumerate(words)
     )
 
@@ -211,8 +221,11 @@ def _route(folded: str) -> tuple[str, str | None]:
 def select_by_rules(question: str, bills: list[BillRef], housemates: list[str]) -> Selection:
     try:
         tool, reason = _route(_fold(question).strip())
-        if tool == "get_bill_facts" and not is_bill_question(question, bills, housemates):
-            tool = "answer_from_documents"
+        if tool == "get_bill_facts":
+            if is_bill_question(question, bills, housemates):
+                question = _without_modal_may(question)
+            else:
+                tool = "answer_from_documents"
         arguments: dict = {"tool": tool, "document_ref": read_bill(question, bills)}
         if tool == "propose_reminder":
             arguments["days_before_due"] = read_days(question)
