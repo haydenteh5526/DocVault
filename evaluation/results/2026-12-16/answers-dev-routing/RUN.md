@@ -2,6 +2,8 @@
 
 All 60 December questions reached document search on 16 December 2026. The 16 that previously got "Which bill do you mean?" included all 12 answerable misses. The other 44 kept their route. These counts compare [the earlier rows](../answers-dev/answers_ollama.jsonl) with [this run](answers_ollama.jsonl) by question ID using automatic fact checks. No fresh questions or blind ratings were used.
 
+After this run, `12f963a367dbe36a8c323019a1d32c3fd8cda782` expanded the word list and changed how the router reads dates and "may". A router-only check against `d373b1c` found the same tool choice on all 60 questions.
+
 | Set | Run | Pass | Fail | Declined | not_answered |
 | --- | --- | ---: | ---: | ---: | ---: |
 | Answerable | Earlier | 25 | 3 | 0 | 12 |

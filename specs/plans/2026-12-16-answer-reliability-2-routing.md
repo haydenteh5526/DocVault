@@ -19,7 +19,7 @@ A message the router would send to the bill tool stays there only if **every wor
 - in the title of one of the owner's bills, or a housemate's name
 - directly before "bill", as in "phone bill"
 
-Naming two different months also sends it to search, because one bill can't answer a comparison.
+Dates from "1st" to "31st" count as numbers. Naming two different months sends the question to search, because one bill can't answer a comparison. In "may I" and "may we", "may" does not name a month or select a May bill.
 
 | Message | Today | After |
 | --- | --- | --- |
@@ -48,7 +48,7 @@ def _route(folded: str) -> tuple[str, str | None]: ...    # today's loop over _R
 - `select_by_rules` calls `_route`. If the tool is `get_bill_facts` and `is_bill_question` is false, the tool becomes `answer_from_documents`.
 - `fill_pending` calls `_route` directly for the `other` check, so replies keep today's behaviour. Without this, "How much does Aoife owe?" after "Who is sharing this bill?" would be taken as the answer "Aoife".
 
-Starting word list:
+Word list after the approved review fixes on 16 December 2026:
 
 ```text
 a an the this that these those it its is are was were be been do does did have has had i i'm we we're us you my our
@@ -57,6 +57,8 @@ being what when whats which how much can could will would should must need want 
 amount due owe owed owing pay paid paying payable payment cost costs total deadline date day days period cover covers
 billing billed late balance statement say says said latest newest current last next month months year week weeks left
 outstanding again there any anything exactly roughly altogether soon money hi hello hey thanks thank
+today most many until right tomorrow got overdue full weekend tonight going
+monday tuesday wednesday thursday friday saturday sunday
 ```
 
 The builder may add everyday words that a test shows are missing. Names of things ("kettle", "rent", "insurance") never go in the list.
@@ -73,8 +75,8 @@ Update the chat sentence in `README.md`, the router notes in `specs/MVP_Technica
 
 In `backend/tests/test_assistant_rules.py`:
 
-1. About 30 everyday bill questions stay with the bill tool, including a greeting, a housemate's name, "phone bill" and a word from a bill's title.
-2. About 20 questions about other things go to search: each row of the table above, two months, "standing charge", and the landing page example.
+1. Everyday bill questions stay with the bill tool, including a greeting, a housemate's name, "phone bill", a word from a bill's title, each weekday and dates from "1st" to "31st". Check "may I" and "may we" with both a May and an October bill.
+2. Search covers questions about other things, two months, "standing charge" and the landing page example. Check that "32nd", "both bills" and "all my bills" still go to search.
 3. With the six bills from the December library, the 16 known questions go to search. The test lists their ids and reads the text from `questions.json`.
 4. Every existing test for replies passes unchanged.
 5. Reminder, split, draft and refusal messages containing unfamiliar words keep their tool ("Remind me two days before the rent bill is due").
