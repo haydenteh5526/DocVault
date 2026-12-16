@@ -2,6 +2,7 @@
 import argparse
 import asyncio
 import csv
+import hashlib
 import json
 import math
 import random
@@ -34,6 +35,20 @@ WRITERS = ("ollama", "gemini")
 PASSES = [(v, w) for v in VERSIONS for w in WRITERS]
 IDS = {f"N{i:02}" for i in range(1, 61)}
 EMAIL = "answers-eval@example.invalid"
+
+
+def app_hash(root: Path = Path(turn.__file__).resolve().parents[2]) -> str:
+    """Fingerprint the imported app tree, independent of checkout path and line endings."""
+    digest = hashlib.sha256()
+    files = sorted(p.relative_to(root).as_posix() for p in root.rglob("*.py")
+                   if p.is_file() and "__pycache__" not in p.relative_to(root).parts)
+    if not files:
+        raise ValueError("No Python app files to hash")
+    for name in files:
+        source = (root / name).read_bytes().replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+        digest.update(name.encode("utf-8") + b"\0")
+        digest.update(hashlib.sha256(source).digest())
+    return digest.hexdigest()
 
 
 def load_library(sources: list[Path]) -> dict[str, dict]:
@@ -129,7 +144,7 @@ def _validate_questions(questions):
         raise ValueError("Expected 60 unique questions, 40 answerable")
 
 
-def _read_pass(path, version, writer, app_commit=None):
+def _read_pass(path, version, writer, app_commit=None, app_hash=None):
     rows = {}
     for line in path.read_text(encoding="utf-8").splitlines():
         row = json.loads(line)
@@ -139,6 +154,9 @@ def _read_pass(path, version, writer, app_commit=None):
         app_commit = app_commit or row["app_commit"]
         if (row["version"], row["writer"], row["app_commit"]) != (version, writer, app_commit) or not re.fullmatch("[0-9a-f]{40}", app_commit):
             raise ValueError(f"Version, writer or commit mismatch in {path}")
+        app_hash = app_hash or row.get("app_hash")
+        if not isinstance(app_hash, str) or not re.fullmatch("[0-9a-f]{64}", app_hash) or row.get("app_hash") != app_hash:
+            raise ValueError(f"Missing, invalid or inconsistent app hash in {path}")
         rows[qid] = row
     return rows
 
@@ -164,7 +182,7 @@ def _attempt(path, metadata, resume):
         for writer in WRITERS:
             sibling = path.parent / f"{version}-{writer}.jsonl"
             if sibling != path and sibling.exists():
-                _read_pass(sibling, version, writer, metadata["app_commit"])
+                _read_pass(sibling, version, writer, metadata["app_commit"], metadata["app_hash"])
         if resume:
             rows = _read_pass(path, **metadata)
             if not any(_pending(rows.get(qid)) for qid in IDS):
@@ -247,7 +265,7 @@ async def ask(questions: list[dict], writer: str, output: Path, pace_seconds: fl
         raise ValueError("Supply the version, writer and full app commit")
     if settings.ASSISTANT_MODEL:
         raise RuntimeError("Leave ASSISTANT_MODEL blank for keyword routing")
-    metadata = dict(version=version, writer=writer, app_commit=app_commit)
+    metadata = dict(version=version, writer=writer, app_commit=app_commit, app_hash=app_hash())
     if fresh:
         _validate_questions(questions)
         if output.resolve() != MEASURED.resolve():
@@ -312,13 +330,14 @@ def write_sheet(runs: dict[str, Path], questions: list[dict], output: Path, seed
     _validate_questions(questions)
     if runs != _paths(output) or len({p.resolve() for p in runs.values()}) != 6:
         raise ValueError("Expected the six distinct measured passes")
-    groups, commits = {}, {}
+    groups, commits, hashes = {}, {}, {}
     for version, writer in PASSES:
         path = runs[f"{version}-{writer}"]
-        rows = _read_pass(path, version, writer, commits.get(version))
+        rows = _read_pass(path, version, writer, commits.get(version), hashes.get(version))
         if rows.keys() != IDS or any(_pending(row) for row in rows.values()):
             raise ValueError(f"Incomplete pass or outstanding retry in {path}")
         commits[version] = rows["N01"]["app_commit"]
+        hashes[version] = rows["N01"]["app_hash"]
         for qid, row in rows.items():
             # Similarity is retrieval telemetry, not part of a citation.
             sources = [{k: v for k, v in s.items() if k != "similarity"} for s in row["sources"]]
@@ -326,6 +345,8 @@ def write_sheet(runs: dict[str, Path], questions: list[dict], output: Path, seed
             groups.setdefault(identity, []).append(row)
     if len(set(commits.values())) != 3:
         raise ValueError("Expected three different app commits")
+    if len(set(hashes.values())) != 3:
+        raise ValueError("Expected three different app hashes")
     items = list(groups.values())
     random.Random(seed).shuffle(items)
     by_id = {q["id"]: q for q in questions}
@@ -339,7 +360,8 @@ def write_sheet(runs: dict[str, Path], questions: list[dict], output: Path, seed
                           rate="yes" if any(auto_rating(r) is None for r in group) else "no"))
         for row in group:
             key.append(dict(item_id=item, question_id=q["id"], version=row["version"], writer=row["writer"],
-                            app_commit=row["app_commit"], automatic=(auto_rating(row) or {}).get("rating", "")))
+                            app_commit=row["app_commit"], app_hash=row["app_hash"],
+                            automatic=(auto_rating(row) or {}).get("rating", "")))
     _csv(sheet_path, sheet)
     _csv(key_path, key)
 
