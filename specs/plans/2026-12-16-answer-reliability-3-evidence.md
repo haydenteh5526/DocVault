@@ -1,6 +1,6 @@
 # Plan: give the writer whole documents, check each answer, then run the measured test
 
-**Status:** awaiting the owner's approval.
+**Status:** approved by the owner on 16 December 2026, with E1 to E4 as recommended.
 **Issue:** [#84](https://github.com/haydenteh5526/DocVault/issues/84), PR 3 of 3. The [approved plan](2026-12-16-answer-reliability.md) and the [frozen protocol](../../evaluation/answers/README.md) set the questions, the bar and the decision rule.
 **Branch:** `feature/answer-reliability-3-evidence`, from `main` at `877b81d`. That commit is V2.
 **Size:** about 90 lines of app code and 130 of tests, then the results. No migration, frontend or router change.
@@ -127,7 +127,7 @@ Run stage 2 on a different day from the Gemini pass in stage 1, so the two don't
 
 ## Owner decisions
 
-| # | Decision | Recommendation |
+| # | Decision | Approved, 16 December 2026 |
 | --- | --- | --- |
 | E1 | Use whole short documents, not one piece either side as the outline said | Yes |
 | E2 | Add the check, and judge both changes together. The outline said one at a time, each gaining two questions and losing no decline | Yes. More text alone makes it guess more, so neither should ship without the other |
