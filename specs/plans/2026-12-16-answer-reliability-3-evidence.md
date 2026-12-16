@@ -76,6 +76,24 @@ The cost is one short extra call per written answer. The median reply went from 
 - `evaluation/answers/dev-extra.json`: the 40 practice questions, committed with this plan. A short script, `backend/scripts/eval_answers_extra.py`, asks them through the frozen script's `ask`. The frozen script doesn't change.
 - Update the answer sections of `README.md`, `specs/MVP_Technical_Design.md` and `specs/Repo_Current_State.md`.
 
+### Revision 1, 16 December 2026: drop blank lines
+
+The first build passed the keep rule with `qwen3:8b`. It failed the printed-instruction check in all six tries: no record changed, but DocBot said it couldn't find the answer instead of giving EUR 123.47. The writer declined before the new check ran.
+
+The text of a scanned bill has a blank line between its lines. Given that layout, `qwen3:8b` overlooked the note at the bottom, so "the bill with the note" matched nothing. The same text without blank lines gave the right amount.
+
+**Change:** when a whole document is used, drop its blank lines and keep its other line breaks.
+
+I tried this on a scratch copy of the build, three passes each:
+
+| Version | Correct of 168 | Wrong guesses of 132 |
+| --- | ---: | ---: |
+| V2 | 141 | 24 |
+| First build | 153 | 15 |
+| First build, blank lines dropped | 155 | 6 |
+
+One question got worse in all three passes: Q46, a price difference, gave EUR 0.0112 instead of EUR 0.01. Add a test that a whole document keeps its line breaks and loses its blank lines. Commit the change, then run the three passes and the printed-instruction cases again. Keep the first build's rows and its failed check in the record.
+
 ## Tests, written first
 
 In `backend/tests/test_rag_answer_writer.py`:
