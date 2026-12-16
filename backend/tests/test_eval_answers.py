@@ -128,7 +128,9 @@ async def test_chat_continues_after_failure(monkeypatch, tmp_path, bills):
     monkeypatch.setattr(turn, "run_turn", spy)
     calls = []
 
-    def write(question, context, history):
+    def write(question, context, history, *, check=False):
+        if check:
+            return "YES", 5
         calls.append(question)
         if len(calls) == 1:
             raise TimeoutError
@@ -268,7 +270,10 @@ async def test_daily_limit_preserves_rows_and_retry_even_on_resume(tmp_path, mea
 
     # Keep the real forced writer and its 500-character error truncation.
     writer = Mock(side_effect=["saved", limit("Minute"), limit("Day"), limit("Day"), "retried", limit("Day")])
-    monkeypatch.setattr(rag_service, "_generate_answer_gemini", writer)
+    def checked_writer(*args, check=False):
+        return "YES" if check else writer(*args)
+
+    monkeypatch.setattr(rag_service, "_generate_answer_gemini", checked_writer)
 
     async def chat(db, owner, question, **kwargs):
         answer = rag_service.generate_answer(question, "context")
