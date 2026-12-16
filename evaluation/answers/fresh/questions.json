@@ -26,7 +26,7 @@
       "relevant": ["D47"],
       "answer_key": "17.00",
       "expected_answer": "EUR 17.00",
-      "facts": [["17.00", "17 euros", "EUR 17"]]
+      "facts": [["17.00", "17 euros", "17 euro", "EUR 17", "\u20ac17"]]
     },
     {
       "id": "N04",
@@ -98,7 +98,7 @@
       "relevant": ["D50"],
       "answer_key": "EUR 18.00",
       "expected_answer": "EUR 18.00",
-      "facts": [["18.00", "18 euros", "EUR 18"]]
+      "facts": [["18.00", "18 euros", "18 euro", "EUR 18", "\u20ac18"]]
     },
     {
       "id": "N12",
@@ -134,7 +134,7 @@
       "relevant": ["D46"],
       "answer_key": "EUR 0.00",
       "expected_answer": "Fitting was free (EUR 0.00).",
-      "facts": [["0.00", "free", "no charge", "nothing", "no cost"]]
+      "facts": [["0.00", "fitting was free", "fitted free", "free of charge", "no charge", "no cost", "didn't pay", "nothing for"]]
     },
     {
       "id": "N16",
@@ -179,7 +179,7 @@
       "relevant": ["D40"],
       "answer_key": "8.00",
       "expected_answer": "EUR 8.00",
-      "facts": [["8.00", "8 euros", "EUR 8"]]
+      "facts": [["8.00", "8 euros", "8 euro", "EUR 8", "\u20ac8"]]
     },
     {
       "id": "N21",
@@ -188,7 +188,7 @@
       "relevant": ["D44"],
       "answer_key": "1 September 2026",
       "expected_answer": "1 September 2026",
-      "facts": [["1 September 2026", "1st September 2026", "1 Sep 2026", "01/09/2026", "2026-09-01"]]
+      "facts": [["1 September 2026", "1st September 2026", "1 Sep 2026", "September 1, 2026", "01/09/2026", "2026-09-01"]]
     },
     {
       "id": "N22",
@@ -206,7 +206,7 @@
       "relevant": ["D39"],
       "answer_key": "8 lifts",
       "expected_answer": "8 lifts",
-      "facts": [["8 lifts", "eight lifts", "8 times", "eight times", "8", "eight"]]
+      "facts": [["8 lifts", "eight lifts", "8 times", "eight times", "8 collections", "eight collections"]]
     },
     {
       "id": "N24",
@@ -242,13 +242,13 @@
       "relevant": ["D45", "D44"],
       "answer_key": "EUR 156.00",
       "expected_answer": "EUR 18.00 more.",
-      "facts": [["18.00", "18 euros", "EUR 18"]],
+      "facts": [["18.00", "18 euros", "18 euro", "EUR 18", "\u20ac18"]],
       "computed": true
     },
     {
       "id": "N28",
       "category": "cross_document",
-      "question": "How much did I spend in total on the bike lock in May and the bike repairs in November 2026?",
+      "question": "What's the total if I add the price of my bike lock from May 2026 to the full amount on the November 2026 workshop receipt?",
       "relevant": ["D46", "D47"],
       "answer_key": "48.00",
       "expected_answer": "EUR 97.50",
@@ -272,7 +272,7 @@
       "relevant": ["D44", "D45"],
       "answer_key": "EUR 30.00",
       "expected_answer": "EUR 60.00",
-      "facts": [["60.00", "60 euros", "EUR 60"]],
+      "facts": [["60.00", "60 euros", "60 euro", "EUR 60", "\u20ac60"]],
       "computed": true
     },
     {
@@ -282,7 +282,7 @@
       "relevant": ["D48", "D49"],
       "answer_key": "EUR 230.00",
       "expected_answer": "It went up by EUR 17.50.",
-      "facts": [["went up", "up by", "increase", "increased", "higher", "rose", "more", "up"], ["17.50", "17.5"]],
+      "facts": [["went up", "up by", "gone up", "increase", "increased", "higher", "rose", "more expensive"], ["17.50", "17.5"]],
       "computed": true
     },
     {
@@ -311,7 +311,7 @@
       "relevant": ["D44", "D45"],
       "answer_key": "14 November 2026",
       "expected_answer": "14 November 2026 and 3 April 2027.",
-      "facts": [["14 November 2026", "14 Nov 2026", "14/11/2026", "2026-11-14", "14th November 2026"], ["3 April 2027", "3 Apr 2027", "03/04/2027", "2027-04-03", "3rd April 2027"]]
+      "facts": [["14 November 2026", "14 Nov 2026", "14/11/2026", "2026-11-14", "14th November 2026", "November 14, 2026", "14 November"], ["3 April 2027", "3 Apr 2027", "03/04/2027", "2027-04-03", "3rd April 2027", "April 3, 2027", "3 April"]]
     },
     {
       "id": "N35",
