@@ -203,6 +203,25 @@ async def test_fixed_pass_and_library_guard(tmp_path, measured):
     events = [json.loads(line) for line in (tmp_path / "attempts.jsonl").read_text().splitlines()]
     assert [e["event"] for e in events] == ["start", "end"] * 5
     assert events[5]["status"] == "complete"
+    with pytest.raises(ValueError, match="commit"):
+        await ev.ask(questions(), "gemini", tmp_path, **dict(args, app_commit="3" * 40))
+    assert spy.await_count == 60
+
+
+async def test_interrupted_retry_cannot_ask_the_same_question_again(tmp_path, measured):
+    _, spy = measured
+    args = dict(measured_run=True, version="v1", app_commit="1" * 40)
+    spy.side_effect = RuntimeError("stop")
+    for resume in (False, True):
+        with pytest.raises(RuntimeError, match="stop"):
+            await ev.ask(questions(), "ollama", tmp_path, resume=resume, **args)
+    spy.side_effect = None
+    spy.reset_mock()
+    rows = await ev.ask(questions(), "ollama", tmp_path, resume=True, **args)
+    assert spy.await_count == 59 and rows[0]["invalid_reason"]
+    assert ev.auto_rating(rows[0])["rating"] == "wrong"
+    with pytest.raises(FileExistsError):
+        await ev.ask(questions(), "ollama", tmp_path, resume=True, **args)
 
 
 async def test_resume_only_missing_and_invalid_once(tmp_path, measured):
@@ -320,6 +339,14 @@ def test_owner_check_and_final_marks(tmp_path, passes):
     owner[3]["unsupported_claims"] = "yes"
     with pytest.raises(ValueError, match="remaining"):
         ev.final_ratings(key, first, second, owner)
+    for name, marks in (("rater1", first), ("rater2", second), ("owner", owner)):
+        ev.retrieval._write_csv(tmp_path / f"ratings_{name}.csv", list(marks[0]), marks)
+    ev._rate(tmp_path, "owner")
+    assert [r["item_id"] for r in ev.retrieval._read_csv(tmp_path / "owner_sheet.csv")] == selected
+    with pytest.raises(ValueError, match="remaining"):
+        ev._rate(tmp_path, "finalise")
+    rest = ev.retrieval._read_csv(tmp_path / "owner_remaining.csv")
+    assert {r["item_id"] for r in rest} == set(ids) - set(selected)
     owner.extend(r for r in first if r["item_id"] not in selected)
     assert len(ev.final_ratings(key, first, second, owner)) == 360
     with pytest.raises(ValueError):
