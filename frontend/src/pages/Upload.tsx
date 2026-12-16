@@ -63,8 +63,10 @@ export default function UploadPage() {
       rejected && `${rejected} unsupported ${rejected === 1 ? 'file' : 'files'} skipped.`,
       skipped.length && `${skipped.length} ${skipped.length === 1 ? 'duplicate' : 'duplicates'} skipped.`,
     ].filter(Boolean).join(' '))
-    if (!supported.length) toast('Only images and PDFs are supported', 'error')
-    if (skipped.length) toast(skipped.length === 1 ? skipped[0].name + ' is already in the queue.' : skipped.length + ' files are already in the queue.', 'info')
+    // Announced by the page's own status line.
+    if (!supported.length) toast('Only images and PDFs are supported', 'error', { announce: false })
+    // Announced by the page's own status line.
+    if (skipped.length) toast(skipped.length === 1 ? skipped[0].name + ' is already in the queue.' : skipped.length + ' files are already in the queue.', 'info', { announce: false })
     if (!fresh.length) return
     const items = fresh.map(file => ({file, id:crypto.randomUUID(), status:'pending' as const}))
     setQueue(prev => [...prev,...items])

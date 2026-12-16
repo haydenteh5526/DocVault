@@ -15,6 +15,10 @@ vi.mock('@/lib/api', async importOriginal => {
   return { ...actual, uploadDocument: vi.fn() }
 })
 
+// The toasts' own hidden live regions (Toast.tsx), not any region the page keeps for itself.
+const toastStatus = () => document.querySelector('div.sr-only[role="status"]')
+const toastAlert = () => document.querySelector('div.sr-only[role="alert"]')
+
 function Where() {
   return <p data-testid="where">{useLocation().pathname}</p>
 }
@@ -125,6 +129,24 @@ describe('queue dedupe', () => {
     expect(screen.getByText('bill.pdf is already in the queue.')).toBeVisible()
   })
 
+  it('announces an unsupported file and a duplicate once, in the page status line only', async () => {
+    const { container } = renderUpload()
+    const pageStatus = () => container.querySelector('p.sr-only[role="status"]')
+    const silent = () => {
+      expect(toastStatus()).toBeEmptyDOMElement()
+      expect(toastAlert()).toBeEmptyDOMElement()
+    }
+    await userEvent.upload(input(container), new File(['x'], 'notes.txt', { type: 'text/plain' }), { applyAccept: false })
+    expect(pageStatus()).toHaveTextContent('1 unsupported file skipped.')
+    expect(document.querySelector('.toast-stack')).toHaveTextContent('Only images and PDFs are supported')
+    silent()
+    await userEvent.upload(input(container), pdf('bill.pdf'))
+    await userEvent.upload(input(container), pdf('bill.pdf'))
+    expect(pageStatus()).toHaveTextContent('1 duplicate skipped.')
+    expect(document.querySelector('.toast-stack')).toHaveTextContent('bill.pdf is already in the queue.')
+    silent()
+  })
+
   it('queues a file once when a selection repeats it', async () => {
     const { container } = renderUpload()
     await userEvent.upload(input(container), [pdf('bill.pdf'), pdf('bill.pdf'), pdf('other.pdf')])
@@ -177,7 +199,7 @@ describe('files handed over from the Overview', () => {
       </QueryClientProvider>,
     )
     fireEvent.drop(screen.getByRole('region', { name: 'Add your first document' }), { dataTransfer: { files } })
-    const status = screen.getByRole('status')
+    const status = document.querySelector('p[role="status"]')
     expect(status).toHaveTextContent('1 unsupported file skipped.')
     if (mixed) {
       expect(status).toHaveTextContent('1 file added to the queue.')
@@ -204,7 +226,7 @@ describe('files handed over from the Overview', () => {
     )
     const queue = await screen.findByRole('region', { name: 'Upload queue' })
     expect(queue).toHaveTextContent('Files (2)')
-    expect(screen.getByRole('status')).toHaveTextContent('2 files added to the queue.')
+    expect(document.querySelector('p[role="status"]')).toHaveTextContent('2 files added to the queue.')
     expect(screen.getAllByText('bill.pdf')).toHaveLength(1)
     expect(screen.getAllByText('receipt.png')).toHaveLength(1)
     await waitFor(() => expect(screen.getByTestId('handed')).toHaveTextContent('cleared'))

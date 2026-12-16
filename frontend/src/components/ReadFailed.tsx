@@ -41,7 +41,8 @@ export function ReadFailed({ doc, failedAgain, onAnnounce, onRetried }: {
     } catch (error) {
       if (!panel.current) return
       const message = error instanceof ApiError ? error.message : RETRY_FAILED_MESSAGE
-      toast(message, 'error')
+      // Announced by the page's own status line.
+      toast(message, 'error', { announce: false })
       onAnnounce(message)
       if (error instanceof ApiError && error.status === 409) {
         const fresh = await getDocument(doc.id).catch(() => null)

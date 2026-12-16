@@ -115,6 +115,10 @@ function savedFor(documentId: string, total: string): BillSplit {
   }
 }
 
+// The toasts' own hidden live regions (Toast.tsx), not any region the page keeps for itself.
+const toastStatus = () => document.querySelector('div.sr-only[role="status"]')
+const toastAlert = () => document.querySelector('div.sr-only[role="alert"]')
+
 function DocumentsLocation() {
   const { pathname, search } = useLocation()
   return <p>{pathname + search}</p>
@@ -322,6 +326,8 @@ describe('a failed read', () => {
     await userEvent.click(button)
     expect(document.querySelector('.toast-stack')).toHaveTextContent(RETRY_FAILED_MESSAGE)
     expect(retryStatus()).toHaveTextContent(RETRY_FAILED_MESSAGE)
+    expect(toastStatus()).toBeEmptyDOMElement()
+    expect(toastAlert()).toBeEmptyDOMElement()
     expect(button).toBeEnabled()
     expect(button).toHaveFocus()
   })
@@ -607,7 +613,7 @@ describe('DocumentDetail page head', () => {
     const invalidate = vi.spyOn(client, 'invalidateQueries')
 
     await confirmDelete()
-    expect(await screen.findByText('This document has already been deleted.')).toBeVisible()
+    expect(await screen.findByText('This document has already been deleted.', { selector: 'p' })).toBeVisible()
     expect(screen.getByRole('heading', { name: 'Bill x' })).toBeVisible()
     expect(screen.queryByText('/app/documents')).toBeNull()
     expect(invalidate).toHaveBeenCalledTimes(5)
@@ -628,11 +634,11 @@ describe('DocumentDetail page head', () => {
     const client = renderPage('/app/documents/x')
     const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status }))
     try { await confirmDelete() } finally { fetch.mockRestore() }
-    expect(await screen.findByText(status === 404 ? 'This document has already been deleted.' : 'Failed to delete document')).toBeVisible()
+    expect(await screen.findByText(status === 404 ? 'This document has already been deleted.' : 'Failed to delete document', { selector: 'p' })).toBeVisible()
     expect(screen.queryByText('Document deleted')).toBeNull()
     await confirmDelete()
     expect(await screen.findByText('/app/documents')).toBeVisible()
-    expect(screen.getByText('Document deleted')).toBeVisible()
+    expect(screen.getByText('Document deleted', { selector: 'p' })).toBeVisible()
     expect(client.getQueryState(['document', 'x'])?.isInvalidated).toBe(true)
   })
 
@@ -676,6 +682,9 @@ describe('DocumentDetail page head', () => {
     renderPage('/app/documents/x')
     await user.click(await screen.findByRole('button', { name: 'Share' }))
     await waitFor(() => expect(screen.getByRole('status', { name: 'Share link' })).toHaveTextContent('Could not copy the link.'))
+    expect(document.querySelector('.toast-stack')).toHaveTextContent('Could not copy the link.')
+    expect(toastStatus()).toBeEmptyDOMElement()
+    expect(toastAlert()).toBeEmptyDOMElement()
     expect(screen.getByRole('button', { name: 'Share' })).toBeInTheDocument()
   })
 
@@ -904,7 +913,7 @@ describe('DocBot filing suggestion', () => {
     renderPage('/app/documents/x')
 
     await user.click(await screen.findByRole('button', { name: 'File in bill' }))
-    expect(await screen.findByText('Could not file this document. Try again.')).toBeVisible()
+    expect(await screen.findByText('Could not file this document. Try again.', { selector: 'p' })).toBeVisible()
     expect(screen.getByRole('button', { name: 'File in bill' })).toBeEnabled()
   })
 })

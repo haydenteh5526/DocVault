@@ -119,7 +119,7 @@ test('a failed read can be retried and a second tab sees the read in progress', 
       const conflict = other.waitForResponse(endpoint);
       await listRetry.click();
       expect((await conflict).status()).toBe(409);
-      await expect(other.getByText('This document is already being read.')).toBeVisible();
+      await expect(other.locator('.toast-stack').getByText('This document is already being read.')).toBeVisible();
       await expect(row.getByText('Reading the text')).toBeVisible();
       await expect(other.getByText('1 needs your yes', { exact: true })).toHaveCount(0);
       await expect(other.getByRole('button', { name: 'DocBot, Reading 1 document' })).toBeVisible();

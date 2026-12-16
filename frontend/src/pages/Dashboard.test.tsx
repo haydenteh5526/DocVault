@@ -85,11 +85,11 @@ describe('Dashboard rows', () => {
     await user.click(screen.getByText('New Folder'))
     const name = screen.getByLabelText('Folder name')
     await user.type(name, 'Bills{Enter}')
-    expect(await screen.findByText('Could not create folder. Try again.')).toBeVisible()
+    expect(await screen.findByText('Could not create folder. Try again.', { selector: 'p' })).toBeVisible()
     expect(name).toHaveValue('Bills')
     fireEvent.dragStart(row)
     fireEvent.drop(screen.getByText('All Documents'))
-    expect(await screen.findByText('Could not move document. Try again.')).toBeVisible()
+    expect(await screen.findByText('Could not move document. Try again.', { selector: 'p' })).toBeVisible()
     expect(screen.queryByText(/Moved to/)).toBeNull()
   })
 
@@ -137,7 +137,7 @@ describe('Documents motion (plan PR 7, Revision 2)', () => {
   it('shows row-shaped skeletons while the list loads, keeping the status for screen readers', () => {
     vi.mocked(getDocuments).mockImplementation(() => new Promise(() => {}))
     renderDashboard()
-    expect(screen.getByRole('status')).toHaveTextContent('Loading your files...')
+    expect(screen.getByText('Loading your files...').closest('[role="status"]')).toBeVisible()
     expect(document.querySelectorAll('.skeleton').length).toBeGreaterThanOrEqual(3)
   })
 
@@ -165,8 +165,20 @@ describe('renaming a document', () => {
     await userEvent.type(input, ' x ')
     await userEvent.keyboard('{Enter}')
 
-    await waitFor(() => expect(screen.getByText('Title cannot be blank.')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Title cannot be blank.', { selector: 'p' })).toBeInTheDocument())
     expect(screen.queryByText('Document renamed')).not.toBeInTheDocument()
+  })
+
+  it('announces a rename through the toast, as the page has no line of its own for it', async () => {
+    localStorage.setItem('docvault-view', 'grid')
+    vi.mocked(renameDocument).mockResolvedValue(doc({ title: 'Renamed' }))
+    renderDashboard()
+    await userEvent.dblClick(await screen.findByText('October electricity bill'))
+    const input = screen.getByDisplayValue('October electricity bill')
+    await userEvent.clear(input)
+    await userEvent.type(input, 'Renamed{Enter}')
+    await waitFor(() => expect(document.querySelector('div.sr-only[role="status"]')).toHaveTextContent(/^Document renamed$/))
+    expect(document.querySelector('div.sr-only[role="alert"]')).toBeEmptyDOMElement()
   })
 
   it('says so when the new title is blank, without calling the API', async () => {
@@ -178,7 +190,7 @@ describe('renaming a document', () => {
     await userEvent.type(input, '   ')
     await userEvent.keyboard('{Enter}')
 
-    await waitFor(() => expect(screen.getByText('Title cannot be blank.')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Title cannot be blank.', { selector: 'p' })).toBeInTheDocument())
     expect(renameDocument).not.toHaveBeenCalled()
   })
 })
@@ -347,7 +359,7 @@ describe('an upload turning into a document in the list (R7)', () => {
     const attention = await screen.findByRole('link', { name: '1 needs your yes' })
     await userEvent.click(await screen.findByRole('button', { name: 'Try again' }))
     expect(retryDocumentProcessing).toHaveBeenCalledWith('d1')
-    expect(await screen.findByText(message)).toBeVisible()
+    expect(await screen.findByText(message, { selector: 'p' })).toBeVisible()
     expect(await screen.findByText('Reading the text')).toBeVisible()
     await waitFor(() => expect(attention).not.toBeInTheDocument())
     expect(getOverview).toHaveBeenCalledTimes(2)
@@ -416,7 +428,7 @@ describe('deleting selected documents', () => {
     const dialog = await screen.findByRole('alertdialog', { name: 'Delete 2 documents? This cannot be undone.' })
     await screen.findByText('1 of 2 documents')
     await user.click(within(dialog).getByRole('button', { name: 'Delete' }))
-    expect(await screen.findByText('The list changed. Check your selection and try again.')).toBeVisible()
+    expect(await screen.findByText('The list changed. Check your selection and try again.', { selector: 'p' })).toBeVisible()
     expect(bulkDeleteDocuments).not.toHaveBeenCalled()
   })
 
@@ -430,7 +442,7 @@ describe('deleting selected documents', () => {
     const refresh = client.invalidateQueries({ queryKey: ['documents'] })
     vi.mocked(getDocuments).mockResolvedValue({ documents: [], total: 0 })
     await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
-    expect(await screen.findByText('1 document deleted')).toBeVisible()
+    expect(await screen.findByText('1 document deleted', { selector: 'p' })).toBeVisible()
     respond({ documents: [doc()], total: 1 })
     await refresh
     expect(client.getQueryData(['documents'])).toEqual([])
@@ -465,7 +477,7 @@ describe('deleting selected documents', () => {
       finish = () => resolve({ documents: [doc({ id: 'new', title: 'New upload' })], total: 1 })
     }))
     await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
-    expect(await screen.findByText('1 document deleted')).toBeVisible()
+    expect(await screen.findByText('1 document deleted', { selector: 'p' })).toBeVisible()
     view.unmount()
     finish()
     await waitFor(() => expect(client.isFetching()).toBe(0))
@@ -479,7 +491,7 @@ describe('deleting selected documents', () => {
     vi.mocked(bulkDeleteDocuments).mockRejectedValueOnce(new Error('Storage error'))
     await user.click(screen.getByRole('button', { name: 'Delete selected' }))
     await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
-    expect(await screen.findByText('Could not delete the documents. Try again.')).toBeVisible()
+    expect(await screen.findByText('Could not delete the documents. Try again.', { selector: 'p' })).toBeVisible()
     expect(screen.getAllByRole('checkbox', { checked: true })).toHaveLength(2)
     expect(screen.getByText('2 selected')).toBeVisible()
   })
@@ -528,7 +540,7 @@ describe('row deletion during list refreshes', () => {
     vi.mocked(getDocuments).mockImplementationOnce(() => new Promise(() => {}))
     vi.mocked(deleteDocument).mockRejectedValueOnce(error)
     await advance(5000)
-    expect(screen.getByText('Failed to delete document')).toBeVisible()
+    expect(screen.getByText('Failed to delete document', { selector: 'p' })).toBeVisible()
     expect(client.getQueryData(['documents'])).toEqual([updated[1], updated[0]])
     expect(getDocuments).toHaveBeenCalledTimes(3)
   })
@@ -544,7 +556,7 @@ describe('row deletion during list refreshes', () => {
     for (const queryKey of [['overview'], ['warranties'], ['document', bill.id], ['document-search']]) {
       expect(invalidate).toHaveBeenCalledWith({ queryKey })
     }
-    expect(screen.getByText('This document has already been deleted.')).toBeVisible()
+    expect(screen.getByText('This document has already been deleted.', { selector: 'p' })).toBeVisible()
     expect(getDocuments).toHaveBeenCalledTimes(2)
     expect(rows()).toEqual([])
     expect(screen.getByRole('button', { name: 'Undo' })).toBeVisible()
@@ -640,7 +652,7 @@ describe('row deletion during list refreshes', () => {
     finish()
     await old
     await advance(4989)
-    expect(screen.getByText('Deleting "October electricity bill"')).toBeVisible()
+    expect(screen.getByText('Deleting "October electricity bill"', { selector: 'p' })).toBeVisible()
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
     await advance()
     expect(rows()).toEqual(['Select Updated bill'])
@@ -678,7 +690,7 @@ describe('row deletion during list refreshes', () => {
     await remove(receipt)
     await client.invalidateQueries({ queryKey: ['documents'] })
     await advance()
-    const toast = screen.getByText('Deleting "Kettle receipt"').parentElement!
+    const toast = screen.getByText('Deleting "Kettle receipt"', { selector: 'p' }).parentElement!
     fireEvent.click(within(toast).getByRole('button', { name: 'Undo' }))
     await advance()
     expect(rows()).toEqual(['Select Kettle receipt'])
@@ -710,7 +722,9 @@ describe('a warranty row follows its document', () => {
     clientRender(client)
     await userEvent.click(await screen.findByRole('button', { name: 'Actions for October electricity bill' }))
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }))
+    expect(document.querySelector('div.sr-only[role="status"]')).toHaveTextContent('Deleting "October electricity bill"')
     await userEvent.click(await screen.findByRole('button', { name: 'Undo' }))
+    expect(await screen.findByRole('button', { name: 'Actions for October electricity bill' })).toBeVisible()
 
     expect(invalidate).not.toHaveBeenCalledWith({ queryKey: ['warranties'] })
   })

@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import '@testing-library/jest-dom/vitest'
-import { render, screen, cleanup } from '@testing-library/react'
+import { act, fireEvent, render, screen, cleanup } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ToastProvider, useToast } from './Toast'
 
@@ -40,7 +40,7 @@ describe('where toasts sit (plan PR 7, Revision 6)', () => {
     reduced(false)
     render(<ToastProvider><Saver /></ToastProvider>)
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
-    const toast = screen.getByText('Saved.').closest('.toast-stack > *')!
+    const toast = screen.getByText('Saved.', { selector: 'p' }).closest('.toast-stack > *')!
     expect(toast.parentElement).toHaveClass('toast-stack')
     expect(toast.className).not.toMatch(/(^|\s)min-w-\[280px\]/)
     expect(toast.className).toMatch(/lg:min-w-\[280px\]/)
@@ -52,12 +52,12 @@ describe('toast motion (plan PR 7, Revision 2)', () => {
     reduced(false)
     render(<ToastProvider><Saver /></ToastProvider>)
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
-    expect(screen.getByText('Saved.').closest('.toast-stack > *')).toHaveClass('toast-enter')
+    expect(screen.getByText('Saved.', { selector: 'p' }).closest('.toast-stack > *')).toHaveClass('toast-enter')
     cleanup()
     reduced(true)
     render(<ToastProvider><Saver /></ToastProvider>)
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
-    expect(screen.getByText('Saved.').closest('.toast-stack > *')).not.toHaveClass('toast-enter')
+    expect(screen.getByText('Saved.', { selector: 'p' }).closest('.toast-stack > *')).not.toHaveClass('toast-enter')
   })
 
   it('animates the entrance with the spring token, inside the reduced-motion guard', () => {
@@ -66,10 +66,138 @@ describe('toast motion (plan PR 7, Revision 2)', () => {
   })
 })
 
+describe('screen reader announcements', () => {
+  const polite = () => document.querySelector('div.sr-only[role="status"][aria-live="polite"]')
+  const assertive = () => document.querySelector('div.sr-only[role="alert"][aria-live="assertive"]')
+  type Args = Parameters<ReturnType<typeof useToast>['toast']>
+  function Caller({ args }: { args: Args }) {
+    const { toast } = useToast()
+    return <button onClick={() => toast(...args)}>Show</button>
+  }
+  function setup(...args: Args) {
+    reduced(false)
+    vi.useFakeTimers()
+    render(<ToastProvider><Caller args={args} /></ToastProvider>)
+    return () => fireEvent.click(screen.getByRole('button', { name: 'Show' }))
+  }
+  const visible = () => document.querySelector('.toast-stack')
+  afterEach(() => vi.useRealTimers())
+
+  it('announces a success politely, in a region that was already there and outside the visible toasts', () => {
+    const show = setup('Saved.')
+    const region = polite()
+    expect(region).toBeEmptyDOMElement()
+    expect(assertive()).toBeEmptyDOMElement()
+    expect(region!.closest('.toast-stack')).toBeNull()
+    show()
+    expect(polite()).toBe(region)
+    expect(region).toHaveTextContent(/^Saved\.$/)
+    expect(assertive()).toBeEmptyDOMElement()
+    expect(visible()).toHaveTextContent('Saved.')
+  })
+
+  it('announces an error assertively', () => {
+    const show = setup('Could not save.', 'error')
+    show()
+    expect(assertive()).toHaveTextContent(/^Could not save\.$/)
+    expect(polite()).toBeEmptyDOMElement()
+  })
+
+  it('announces the same message again by clearing the region first', () => {
+    const show = setup('Saved.')
+    show()
+    act(() => { vi.advanceTimersByTime(1000) })
+    expect(polite()).toHaveTextContent('Saved.')
+    show()
+    expect(polite()).toBeEmptyDOMElement()
+    act(() => { vi.advanceTimersByTime(0) })
+    expect(polite()).toHaveTextContent('Saved.')
+  })
+
+  it('clears the region 7 s after the latest message', () => {
+    const show = setup('Saved.')
+    show()
+    act(() => { vi.advanceTimersByTime(5000) })
+    show()
+    act(() => { vi.advanceTimersByTime(0) })
+    act(() => { vi.advanceTimersByTime(6999) })
+    expect(polite()).toHaveTextContent('Saved.')
+    act(() => { vi.advanceTimersByTime(1) })
+    expect(polite()).toBeEmptyDOMElement()
+  })
+
+  function Pair() {
+    const { toast } = useToast()
+    return <>
+      <button onClick={() => toast('Saved.')}>Succeed</button>
+      <button onClick={() => toast('Could not save.', 'error')}>Fail</button>
+    </>
+  }
+  const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+
+  it('holds a polite and an assertive message together, each cleared on its own 7 s timer', () => {
+    reduced(false)
+    vi.useFakeTimers()
+    render(<ToastProvider><Pair /></ToastProvider>)
+    press('Succeed')
+    act(() => { vi.advanceTimersByTime(2000) })
+    press('Fail')
+    expect(polite()).toHaveTextContent(/^Saved\.$/)
+    expect(assertive()).toHaveTextContent(/^Could not save\.$/)
+    act(() => { vi.advanceTimersByTime(4999) })
+    expect(polite()).toHaveTextContent('Saved.')
+    act(() => { vi.advanceTimersByTime(1) })
+    expect(polite()).toBeEmptyDOMElement()
+    expect(assertive()).toHaveTextContent('Could not save.')
+    act(() => { vi.advanceTimersByTime(1999) })
+    expect(assertive()).toHaveTextContent('Could not save.')
+    act(() => { vi.advanceTimersByTime(1) })
+    expect(assertive()).toBeEmptyDOMElement()
+  })
+
+  it('leaves no timer behind when it unmounts with a repeat and a clear still pending', () => {
+    reduced(false)
+    vi.useFakeTimers()
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { unmount } = render(<ToastProvider><Pair /></ToastProvider>)
+    press('Fail') // Its region is waiting to be cleared.
+    press('Succeed')
+    press('Succeed') // The repeat is waiting for the next tick.
+    expect(polite()).toBeEmptyDOMElement()
+    expect(assertive()).toHaveTextContent('Could not save.')
+    unmount()
+    // React no longer warns about a state update after unmount, so count the timers that could make one.
+    expect(vi.getTimerCount()).toBe(0)
+    expect(() => vi.advanceTimersByTime(10_000)).not.toThrow()
+    expect(errors).not.toHaveBeenCalled()
+    errors.mockRestore()
+  })
+
+  it('announces an info toast with an action politely, and the action still works', () => {
+    const onClick = vi.fn()
+    const show = setup('Deleting "Bill"', 'info', { action: { label: 'Undo', onClick } })
+    show()
+    expect(polite()).toHaveTextContent(/^Deleting "Bill"$/)
+    expect(assertive()).toBeEmptyDOMElement()
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(onClick).toHaveBeenCalledOnce()
+    expect(visible()).toBeEmptyDOMElement()
+  })
+
+  it.each(['success', 'info', 'error'] as const)('shows a %s toast without announcing it when the caller already does', type => {
+    const show = setup('Said elsewhere.', type, { announce: false })
+    show()
+    act(() => { vi.advanceTimersByTime(0) })
+    expect(visible()).toHaveTextContent('Said elsewhere.')
+    expect(polite()).toBeEmptyDOMElement()
+    expect(assertive()).toBeEmptyDOMElement()
+  })
+})
+
 describe('toast buttons (PR 7b, design review M3)', () => {
   function Deleter() {
     const { toast } = useToast()
-    return <button onClick={() => toast('Deleted.', 'success', { label: 'Undo', onClick: () => {} })}>Delete</button>
+    return <button onClick={() => toast('Deleted.', 'success', { action: { label: 'Undo', onClick: () => {} } })}>Delete</button>
   }
   it('gives Dismiss a name and both buttons a 44 px target', async () => {
     reduced(false)

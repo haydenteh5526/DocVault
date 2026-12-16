@@ -201,7 +201,7 @@ describe('household settings', () => {
     await userEvent.type(input, '99')
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Enter a number of days from 0 to 60.')
+    expect(await screen.findByText('Enter a number of days from 0 to 60.', { selector: '[role="alert"]' })).toBeVisible()
     expect(screen.queryByText('Saved.')).not.toBeInTheDocument()
   })
 
@@ -211,11 +211,11 @@ describe('household settings', () => {
 
     await userEvent.clear(input)
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('Enter a number of days from 0 to 60.')
+    expect(await screen.findByText('Enter a number of days from 0 to 60.', { selector: '[role="alert"]' })).toBeVisible()
 
     await userEvent.type(input, '2.5')
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
-    expect(screen.getByRole('alert')).toHaveTextContent('Enter a number of days from 0 to 60.')
+    expect(screen.getByText('Enter a number of days from 0 to 60.', { selector: '[role="alert"]' })).toBeVisible()
     expect(saveHouseholdPreferences).not.toHaveBeenCalled()
   })
 
@@ -226,7 +226,7 @@ describe('household settings', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Could not save. Try again.')
+    expect(await screen.findByText('Could not save. Try again.', { selector: '[role="alert"]' })).toBeVisible()
   })
 
   it('adds a housemate', async () => {
@@ -248,7 +248,7 @@ describe('household settings', () => {
     const field = screen.getByLabelText('Add a housemate')
 
     await userEvent.click(screen.getByRole('button', { name: 'Add' }))
-    expect(screen.getByRole('alert')).toHaveTextContent('Enter a name.')
+    expect(screen.getByText('Enter a name.', { selector: '[role="alert"]' })).toBeVisible()
 
     await userEvent.type(field, 'Aoife')
     await userEvent.click(screen.getByRole('button', { name: 'Add' }))
@@ -261,7 +261,7 @@ describe('household settings', () => {
     await userEvent.clear(field)
     await userEvent.type(field, 'x'.repeat(41))
     await userEvent.click(screen.getByRole('button', { name: 'Add' }))
-    expect(screen.getByRole('alert')).toHaveTextContent('Use 40 characters or fewer.')
+    expect(screen.getByText('Use 40 characters or fewer.', { selector: '[role="alert"]' })).toBeVisible()
   })
 
   it('removes a housemate', async () => {

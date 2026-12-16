@@ -127,7 +127,7 @@ describe('Recent chats', () => {
     renderPage()
     await openMenu(user, 'When is my bill due')
     await user.click(await screen.findByRole('menuitem', { name: 'Pin conversation' }))
-    expect(await screen.findByText('Could not update the conversation.')).toBeVisible()
+    expect(await screen.findByText('Could not update the conversation.', { selector: 'p' })).toBeVisible()
   })
 })
 
@@ -161,7 +161,7 @@ describe('Recent chats loading (PR 7b design review round 4)', () => {
   it('holds the "Recent" label open while loading, so the list does not drop when it loads', () => {
     vi.mocked(listConversations).mockImplementation(() => new Promise(() => {}))
     renderPage()
-    const status = screen.getByRole('status')
+    const status = screen.getByText('Loading chats…').closest<HTMLElement>('[role="status"]')!
     expect(status.querySelector('[data-skeleton="label"]')).toHaveClass('mb-3', 'h-4')
     expect(status.querySelector('.divide-y')).not.toBeNull()
   })

@@ -22,6 +22,10 @@ vi.mock('@/lib/api', async importOriginal => {
 })
 vi.mock('@/lib/auth', () => ({ useAuth: () => ({ accountId: 'a1' }) }))
 
+// The toasts' own hidden live regions (Toast.tsx), not any region the page keeps for itself.
+const toastStatus = () => document.querySelector('div.sr-only[role="status"]')
+const toastAlert = () => document.querySelector('div.sr-only[role="alert"]')
+
 let reduced = false
 function setViewport(width: number, reducedMotion = false) {
   reduced = reducedMotion
@@ -446,6 +450,8 @@ describe('Overview (4b-2): Needs your yes, EmptyVault and calm state', () => {
     await user.click(button)
     await waitFor(() => expect(live()).toHaveTextContent(RETRY_FAILED_MESSAGE))
     expect(document.querySelector('.toast-stack')).toHaveTextContent(RETRY_FAILED_MESSAGE)
+    expect(toastStatus()).toBeEmptyDOMElement()
+    expect(toastAlert()).toBeEmptyDOMElement()
   })
 
   it('announces the server message when another read has already started', async () => {
@@ -509,6 +515,7 @@ describe('Overview (4b-2): Needs your yes, EmptyVault and calm state', () => {
     await user.click(button)
     expect((await screen.findAllByText('DocBot checked your bills: 1 reminder proposed.')).length).toBeGreaterThan(0)
     expect(live()).toHaveTextContent('DocBot checked your bills: 1 reminder proposed.')
+    expect(toastStatus()).toBeEmptyDOMElement()
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['documents'] })
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['overview'] })
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['document'] })
@@ -530,6 +537,8 @@ describe('Overview (4b-2): Needs your yes, EmptyVault and calm state', () => {
     await waitFor(() => expect(live()).toHaveTextContent('DocBot could not check your bills. Try again.'))
 
     expect(document.querySelectorAll('.toast-stack .text-destructive')).toHaveLength(3)
+    expect(toastStatus()).toBeEmptyDOMElement()
+    expect(toastAlert()).toBeEmptyDOMElement()
 
     // Clearing the live region before repeating an identical result, and guarding double clicks.
     vi.mocked(checkBillsNow).mockResolvedValueOnce(nothing)

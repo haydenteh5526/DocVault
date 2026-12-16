@@ -66,12 +66,14 @@ export function NeedsYourYes({ items, statuses, isPending, isError, onAnnounce }
     let message: string
     try {
       message = checkMessage((await checkBillsNow()).proposed.length)
-      toast(message)
+      // Announced by the page's own status line.
+      toast(message, 'success', { announce: false })
     } catch (failure) {
       message = failure instanceof ApiError && failure.status === 409 ? failure.message
         : failure instanceof ApiError && failure.status === 429 ? `${ASSISTANT_NAME} has checked several times this hour. Try again later.`
           : `${ASSISTANT_NAME} could not check your bills. Try again.`
-      toast(message, 'error')
+      // Announced by the page's own status line.
+      toast(message, 'error', { announce: false })
     }
     onAnnounce?.(message)
     await Promise.all([
@@ -92,7 +94,8 @@ export function NeedsYourYes({ items, statuses, isPending, isError, onAnnounce }
       onAnnounce?.(`Reading ${item.title} again.`)
     } catch (error) {
       const message = error instanceof ApiError ? error.message : RETRY_FAILED_MESSAGE
-      toast(message, 'error')
+      // Announced by the page's own status line.
+      toast(message, 'error', { announce: false })
       onAnnounce?.(message)
       if (error instanceof ApiError && error.status === 409) {
         await refreshAfterRetry(queryClient, item.document_id)
