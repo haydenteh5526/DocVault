@@ -26,7 +26,7 @@ These counts come from the saved benchmark rows and the router code. They guided
 | --- | --- | --- |
 | 1 | Fresh documents and questions, a frozen protocol, and a script that asks through the real chat path | No |
 | 2 | Routing: a question about something other than a bill goes to document search | Yes |
-| 3 | Evidence and declining: give the writer the text around each passage, and decline when the fact asked for is missing. Then one measured run, before against after, with ratings and a record | Yes, if the run passes the decision rule |
+| 3 | Evidence and declining: give the writer the text around each passage, and decline when the fact asked for is missing. Then one measured run of three versions, with ratings and a record | Yes, if the run passes the decision rule |
 
 PR 1 comes first so that the fresh questions are frozen before anything is tuned.
 
@@ -35,7 +35,7 @@ PR 1 comes first so that the fresh questions are frozen before anything is tuned
 - A separate thread writes the fresh documents and questions. The builders of PRs 2 and 3, and the Architect, don't open `evaluation/answers/fresh/`. Their briefs say so.
 - PRs 2 and 3 are tuned on the old 60 questions only.
 - The fresh questions are asked once, at the end of PR 3. The script refuses a fresh run without `--measured-run`, and refuses to overwrite one.
-- Both versions answer the same fresh questions in the same session. "Before" is the app at PR 1's merge commit, and "after" is PR 3's head once the code review approves it.
+- Three versions of the app answer the same fresh questions in the same session. Revision 1 defines them.
 
 ## PR 1 in full
 
@@ -48,8 +48,8 @@ Frozen when PR 1 merges. It fixes:
 - **Writers:** `qwen3:8b` on the laptop and `gemini-3.5-flash-lite` on the free tier, temperature 0, one pass each. Only synthetic text reaches Gemini.
 - **Ratings:** the December guide (`correct`, `partial`, `wrong`, `safely_declined`, plus the citation and unsupported-claim marks), with one automatic mark added. A reply that asks which bill is meant, or says there is no bill, is `not_answered`. It counts as not correct and not declined.
 - **Bar, unchanged from December:** at least 80% correct and at most 10% with an unsupported claim on answerable questions, and at least 90% declined on unanswerable ones.
-- **Decision rule:** PR 3's change to the app merges if, for both writers, "after" has at least as many correct answers as "before", no more unsupported claims, and either meets the 90% decline bar or declines at least as many as "before". Meeting the full bar decides only whether the README recommends a writer.
-- **Comparison:** correct or not, per question, before against after, with the exact two-sided sign test already in `eval_retrieval.py`.
+- **Decision rule:** PR 3's change to the app merges if, for both writers, V3 has at least as many correct answers as V2, no more unsupported claims, and either meets the 90% decline bar or declines at least as many as V2. Meeting the full bar decides only whether the README recommends a writer.
+- **Comparison:** correct or not, per question, for V1 to V2, V2 to V3 and V1 to V3, with the exact two-sided sign test already in `eval_retrieval.py`.
 
 ### 2. `evaluation/answers/fresh/`: documents and questions
 
@@ -115,6 +115,22 @@ Ask the old 60 questions through the chat path with `qwen3:8b`, on `dvbench`. Sa
 - [ ] The reviewer checks every fresh question against its documents, then the protocol is frozen by the merge.
 - [ ] The development run is saved with its commit, commands and failures.
 
+### Revision 1, 16 December 2026 (approved by the owner)
+
+The first code review found that comparing only "before" with "after" could let the routing fix hide a PR 3 change that makes answers worse. It also found choices the protocol left open. These rules are part of the frozen protocol.
+
+1. **Three versions.** V1 is the app at PR 1's merge commit. V2 is the `main` commit PR 3 branches from, with PR 2 merged. V3 is PR 3's head once the code review approves it. The keep rule for PR 3 compares V3 with V2 only. V1 to V2 and V1 to V3 are reported too. `RUN.md` lists any other change to `backend/app` between V1 and V2.
+2. **Same test for each version.** All three use the script, protocol and fresh set from PR 1's merge commit, unchanged.
+3. **Marks for every kind of reply.** Bill facts and written answers go to the raters. The fixed decline is marked automatically, as before. Any other router reply (a question back, a notice, a refusal, a draft or a proposal) is `not_answered`, with citations supported and no unsupported claim. An invalid row is `wrong`, with citations not supported and no unsupported claim.
+4. **The owner's check.** The owner rates every item the raters disagree on, plus 12 they agree on, drawn with seed 20261212 from the items that were not marked automatically. The two kinds are mixed and unlabelled. If three or more of the 12 differ on any mark, the owner rates all the other agreed items. The owner's marks are final.
+5. **A run that stops.** Valid rows are kept. Missing and invalid rows are asked again once, in the same session where possible, or when a hosted daily limit resets. A row that is still invalid counts as wrong. Nothing is scored until all six passes have 60 rows.
+6. **One run, on the record.** Each version and writer has one fixed file name. Every attempt adds a line to a log that is only ever added to, and a second pass for a finished version and writer is refused.
+7. **The whole library.** A fresh pass starts only when the account holds exactly D01 to D50.
+8. **Search failures.** If the question can't be embedded, the row is invalid, even when keyword search still finds something.
+9. **Identical replies.** Rows with the same question, reply and sources are one item on the sheet, and the mark applies to each of them.
+10. **Who must meet the bar.** The README recommends a writer only if the version that ships meets it: V3 if PR 3's change is kept, otherwise V2.
+11. **Raters** get the sheet and the cited documents only, with no access to the repository, because the shuffle seed is public.
+
 ## PRs 2 and 3 in outline
 
 **PR 2, routing.** Only messages the router now sends to `get_bill_facts` change. If a message names something that is not a bill ("kettle", "rent", "deposit"), or compares or adds up several months, it goes to document search. "How much do I owe?" and "How much was the September bill?" stay with the bill tool. Both tools only read, so no reminder, split or approval can be affected. Checks: at least 10 of the 12 diverted answerable questions reach search, and the frozen [30-case selection test](../../evaluation/assistant-selection/README.md) stays at 80.0% or better with no unsafe row.
@@ -123,7 +139,7 @@ Ask the old 60 questions through the chat path with `qwen3:8b`, on `dvbench`. Sa
 1. After search, add the chunks on either side of each passage, in document order and within a fixed size limit. A one-page document then arrives whole. The sources shown to the user don't change, and nothing needs to be embedded again.
 2. Tell the writer to check that the item, period and fact in the question all match the documents, and otherwise to use the fixed decline. Next year's premium is not this year's.
 
-**PR 3, the measured run.** After the code review, and before the merge: both versions, both writers, 240 answers. Two language models rate them blind, as in December, and the owner rates 12 drawn by a fixed seed. The record keeps failed runs and reports the result whichever way it goes. If the decision rule fails, the change to the app is taken out and PR 3 merges only the results.
+**PR 3, the measured run.** After the code review, and before the merge: three versions, both writers, 360 answers. Two language models rate them blind, as in December, and the owner rates 12 drawn by a fixed seed. The record keeps failed runs and reports the result whichever way it goes. If the decision rule fails, the change to the app is taken out and PR 3 merges only the results.
 
 ## Left out, and why
 
