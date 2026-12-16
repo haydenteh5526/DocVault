@@ -789,7 +789,7 @@ async def test_commands_round_trip_through_the_database(monkeypatch, tmp_path):
     monkeypatch.setattr(embedding_service, "get_embeddings", lambda texts: [embed(t) for t in texts])
     monkeypatch.setattr(embedding_service, "get_embedding", embed)
     monkeypatch.setattr(settings, "ANSWER_MODEL", "stub-model")
-    monkeypatch.setattr(rag_service, "_generate_answer_ollama", lambda *args: ("Stub answer", 300))
+    monkeypatch.setattr(rag_service, "_generate_answer_ollama", lambda *args, **kw: ("YES" if kw.get("check") else "Stub answer", 300))
     token = uuid.uuid4().hex[:8]
 
     def email_for(profile):
@@ -948,7 +948,9 @@ def _gemini_stub(monkeypatch, rag_service, fail_for=(), per_day_at=None):
     """Replace the Gemini writer. Calls are numbered from 1; `fail_for` lists calls that hit a per-minute 429."""
     calls = []
 
-    def stub(question, context, history=None):
+    def stub(question, context, history=None, *, check=False):
+        if check:
+            return "YES"
         calls.append(question)
         number = len(calls)
         if number == per_day_at:
@@ -1005,7 +1007,7 @@ async def test_a_daily_quota_error_stops_the_run_and_keeps_the_completed_rows(li
     assert len(saved) == 3 and not any(r["invalid_reason"] for r in saved)
 
     calls.clear()
-    monkeypatch.setattr(library.rag_service, "_generate_answer_gemini", lambda *args: "Later answer")
+    monkeypatch.setattr(library.rag_service, "_generate_answer_gemini", lambda *args, **kw: "YES" if kw.get("check") else "Later answer")
     resumed = await ev.run_answers("gemini", 0.0, library.questions, library.output, library.email_for, resume=True)
     assert len(resumed) == 40 and not any(r["invalid_reason"] for r in resumed)
     assert [r["answer"] for r in resumed[:3]] == [r["answer"] for r in saved]  # the saved rows were kept
