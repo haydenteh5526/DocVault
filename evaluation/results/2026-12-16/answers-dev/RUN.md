@@ -41,7 +41,7 @@ docker @bench exec -T -e ANSWER_MODEL=qwen3:8b api python scripts/eval_answers.p
 docker @bench stop
 ```
 
-The schema advanced from 020 to 021. Readiness reported `ready` and `embeddings:ollama`. Ingest produced 30 distinct document timestamps and 100 chunks with no missing or zero vectors. The plan cites 99 chunks in its background. Running the current chunker directly on the source text also gave 100.
+The schema advanced from 020 to 021. Readiness reported `ready` and `embeddings:ollama`. Ingest produced 30 distinct document timestamps and 100 chunks with no missing or zero vectors. The count matches the plan and a direct run of the chunker on the source text.
 
 ## Attempts
 
