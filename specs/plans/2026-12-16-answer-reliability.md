@@ -129,7 +129,9 @@ The first code review found that comparing only "before" with "after" could let 
 8. **Search failures.** If the question can't be embedded, the row is invalid, even when keyword search still finds something.
 9. **Identical replies.** Rows with the same question, reply and sources are one item on the sheet, and the mark applies to each of them.
 10. **Who must meet the bar.** The README recommends a writer only if the version that ships meets it: V3 if PR 3's change is kept, otherwise V2.
-11. **Raters** get the sheet and the cited documents only, with no access to the repository, because the shuffle seed is public.
+11. **Raters** get the sheet, the cited documents and the rating guide only, with no access to the repository, because the shuffle seed is public. They and the owner use the four December marks. `not_answered` is automatic only.
+12. **Proof of the version.** Every row carries a hash of the code in `backend/app`. Each version has one hash, the three differ, and the sheet is refused otherwise. (Added after the second review.)
+13. **Gemini's pace and daily limit.** Wait 5 seconds between Gemini questions. A daily limit stops the pass at once and leaves the unasked rows for the resume. (Added after the second review.)
 
 ## PRs 2 and 3 in outline
 
