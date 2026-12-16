@@ -1,4 +1,6 @@
 """The keyword router and the readers for answers to the assistant's questions."""
+import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -38,6 +40,31 @@ BILLS = [_bill("bill-1", "October electricity bill"), _bill("bill-2", "September
         ("What period does it cover?", "get_bill_facts", None),
         ("How much do I have to pay?", "get_bill_facts", None),
         ("When is the payment due?", "get_bill_facts", None),
+        ("Hi, how much do we owe?", "get_bill_facts", None),
+        ("How much was the September bill?", "get_bill_facts", None),
+        ("How much does Aoife owe?", "get_bill_facts", None),
+        ("When is Ben’s payment due?", "get_bill_facts", None),
+        ("How much was my phone bill?", "get_bill_facts", None),
+        ("How much do I owe for electricity?", "get_bill_facts", None),
+        ("What's October's total?", "get_bill_facts", None),
+        ("What is the total for October 2026?", "get_bill_facts", None),
+        ("What amount is outstanding?", "get_bill_facts", None),
+        ("Can you tell me what I owe now?", "get_bill_facts", None),
+        ("Show me the latest bill's due date.", "get_bill_facts", None),
+        ("When is this month's deadline?", "get_bill_facts", None),
+        ("What billing period does that cover?", "get_bill_facts", None),
+        ("How much is left to pay?", "get_bill_facts", None),
+        ("Is anything due in two weeks?", "get_bill_facts", None),
+        ("How much will it cost us?", "get_bill_facts", None),
+        ("Is it due today?", "get_bill_facts", None),
+        ("How much do we owe on our most recent bill?", "get_bill_facts", None),
+        ("How many days until the bill is due?", "get_bill_facts", None),
+        ("Is the October bill due in October?", "get_bill_facts", None),
+        ("Remind me two days before the rent bill is due", "propose_reminder", None),
+        ("Split the rent payment due tomorrow", "split_bill", None),
+        ("Draft a question about the standing charge amount", "draft_enquiry", None),
+        ("Pay the rent due tomorrow", "decline", "payment"),
+        ("Send the receipt total to Pat", "decline", "external_sending"),
         ("Split it between the four of us.", "split_bill", None),
         ("What does each of us pay?", "split_bill", None),
         ("Divide it between Aoife and Ben", "split_bill", None),
@@ -64,6 +91,53 @@ def test_requests_route_to_the_right_tool(text, tool, reason):
     selection = select_by_rules(text, BILLS, FOUR)
     assert selection.tool == tool
     assert selection.decline_reason == reason
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "How much did I pay for the kettle?",
+        "How much will my rent go up to?",
+        "How much more was the November bill than the September one?",
+        "How much is the standing charge on the October bill?",
+        "How much notice do I give the landlord?",
+        "How much was September and October altogether?",
+        "What is the total for March and April?",
+        "What is the cost of the repair?",
+        "When is my insurance due?",
+        "What is the deadline for returns?",
+        "What period does the warranty cover?",
+        "How much is the deposit?",
+        "What amount was refunded?",
+        "When do I have to pay for parking?",
+        "What was the total on my receipt?",
+        "What is the last day to cancel?",
+        "How much did the train ticket cost?",
+        "How much is the late fee on the phone bill?",
+        "What is the total for Aoife's course?",
+        "How much electricity did I use?",
+    ],
+)
+def test_other_money_and_date_questions_search_documents(question):
+    assert select_by_rules(question, BILLS, FOUR).tool == "answer_from_documents"
+
+
+def test_the_sixteen_december_bill_clarifications_reach_search():
+    root = Path(__file__).resolve().parents[2] / "evaluation" / "retrieval"
+    questions = json.loads((root / "questions.json").read_text(encoding="utf-8"))["questions"]
+    by_id = {q["id"]: q["question"] for q in questions}
+    bills = [
+        _bill(f"bill-{i}", path.read_text(encoding="utf-8").splitlines()[0].removeprefix("Title: "))
+        for i, path in enumerate(sorted((root / "corpus").glob("D0[1-6]-*.txt"), reverse=True), 1)
+    ]
+    assert len(bills) == 6
+    ids = "Q04 Q05 Q06 Q09 Q10 Q13 Q30 Q32 Q33 Q36 Q46 Q47 Q49 Q54 Q56 Q60".split()
+    assert [qid for qid in ids if select_by_rules(by_id[qid], bills, []).tool != "answer_from_documents"] == []
+
+
+def test_a_new_question_about_a_housemate_does_not_fill_a_split():
+    reply = "How much does Aoife owe for the kettle?"
+    assert fill_pending(_pending("split_bill"), "which_people", reply, BILLS, FOUR) is None
 
 
 def test_the_router_passes_the_arguments_it_can_read():
