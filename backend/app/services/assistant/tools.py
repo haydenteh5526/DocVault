@@ -111,15 +111,14 @@ async def run_selection(
         reason = selection.decline_reason or "other"
         return reply(DECLINES[reason], "declined", reason=reason)
 
+    non_bill_scope = selection.document_ref is None and scope_id is not None and scope_id not in ids.values()
+    if tool == "get_bill_facts" and non_bill_scope:
+        tool = "answer_from_documents"
+
     if tool in NEEDS_BILL and not bills:
         return reply(NO_BILLS, "notice", reason="no_bills")
 
-    if (
-        tool in NEEDS_BILL
-        and selection.document_ref is None
-        and scope_id is not None
-        and scope_id not in ids.values()
-    ):
+    if tool in NEEDS_BILL and non_bill_scope:
         action = AssistantAction(
             kind="notice",
             meta=meta,

@@ -15,6 +15,17 @@ _NUMBERS = {
     "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6,
     "seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12,
 }  # fmt: skip
+_BILL_WORDS = frozenset("""
+    a an the this that these those it its is are was were be been do does did have has had i i'm we we're us you my our
+    me to of on in for by at from with and or so but ok okay actually please now still yet just then about if without
+    being what when whats which how much can could will would should must need want tell know show get see bill bills
+    amount due owe owed owing pay paid paying payable payment cost costs total deadline date day days period cover covers
+    billing billed late balance statement say says said latest newest current last next month months year week weeks left
+    outstanding again there any anything exactly roughly altogether soon money hi hello hey thanks thank
+    today most many until right tomorrow got overdue full weekend tonight going
+    monday tuesday wednesday thursday friday saturday sunday
+""".split()).union(_MONTHS, _NUMBERS)
+_ORDINAL_DATE = re.compile(r"(?:1|21|31)st|(?:2|22)nd|(?:3|23)rd|(?:[4-9]|1[0-9]|20|2[4-9]|30)th")
 _ORDINALS = {
     "first": 1, "second": 2, "third": 3, "fourth": 4, "fifth": 5,
     "sixth": 6, "seventh": 7, "eighth": 8, "ninth": 9, "tenth": 10,
@@ -176,14 +187,45 @@ def read_topic(text: str) -> str | None:
     return _clean(match[1])[:80].strip() or None
 
 
+def _words(folded: str) -> list[str]:
+    return [word.removesuffix("'s") for word in re.findall(r"[^\W_]+(?:'[^\W_]+)*", folded)]
+
+
+def _without_modal_may(text: str) -> str:
+    # "May I" and "may we" neither name a bill nor add a month to a comparison.
+    return re.sub(r"\bmay(?=\s+(?:i|we)\b)", "", text, flags=re.I)
+
+
+def is_bill_question(text: str, bills: list[BillRef], housemates: list[str]) -> bool:
+    words = _words(_fold(_without_modal_may(text)))
+    if len(set(words).intersection(_MONTHS)) > 1:
+        return False
+    labels = [bill.title for bill in bills] + housemates
+    known = _BILL_WORDS.union(word for label in labels for word in _words(_fold(label)))
+    return all(
+        word in known
+        or word.isdecimal()
+        or _ORDINAL_DATE.fullmatch(word)
+        or (i + 1 < len(words) and words[i + 1] == "bill")
+        for i, word in enumerate(words)
+    )
+
+
+def _route(folded: str) -> tuple[str, str | None]:
+    for pattern, tool, reason in _RULES:
+        if pattern.search(folded):
+            return tool, reason
+    return "answer_from_documents", None
+
+
 def select_by_rules(question: str, bills: list[BillRef], housemates: list[str]) -> Selection:
     try:
-        folded = _fold(question).strip()
-        for pattern, tool, reason in _RULES:
-            if pattern.search(folded):
-                break
-        else:
-            tool, reason = "answer_from_documents", None
+        tool, reason = _route(_fold(question).strip())
+        if tool == "get_bill_facts":
+            if is_bill_question(question, bills, housemates):
+                question = _without_modal_may(question)
+            else:
+                tool = "answer_from_documents"
         arguments: dict = {"tool": tool, "document_ref": read_bill(question, bills)}
         if tool == "propose_reminder":
             arguments["days_before_due"] = read_days(question)
@@ -206,8 +248,8 @@ def fill_pending(
         # A reply that is itself a different request is a new request, not the answer. Bill facts count as a
         # different request after "which bill" when the reply is phrased as a question, and after "who" or
         # "how many days" when the reply opens with a question word.
-        other = select_by_rules(reply, bills, housemates).tool
         folded = _fold(reply).strip()
+        other, _ = _route(folded)
         if other not in ("answer_from_documents", pending.tool) and (
             other != "get_bill_facts"
             or (missing == "which_bill" and _ASKS.search(folded))
