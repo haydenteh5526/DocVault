@@ -3,6 +3,7 @@ import argparse
 import asyncio
 import csv
 import json
+import math
 import random
 import re
 import sys
@@ -187,8 +188,18 @@ def _save(path, rows):
 
 async def _turn(db, owner, codes, q, row):
     generate = rag_service.generate_answer
+    gemini = rag_service._generate_answer_gemini
     embed = embedding_service.get_embedding
     quota = False
+
+    def observe_gemini(*args, **kwargs):
+        nonlocal quota
+        try:
+            return gemini(*args, **kwargs)
+        except Exception as error:
+            # Inspect the full quota ID before the forced writer abbreviates the error.
+            quota = "PerDay" in str(error)
+            raise
 
     def observe(text):
         try:
@@ -198,15 +209,17 @@ async def _turn(db, owner, codes, q, row):
             raise
 
     def capture(*args, **kwargs):
-        nonlocal quota
         result = generate(*args, **kwargs, writer=row["writer"])
-        quota = "PerDay" in (result.error_detail or "")
         row.update(model=result.model, latency_ms=result.latency_ms, prompt_tokens=result.prompt_tokens,
                    invalid_reason=row["invalid_reason"] or result.invalid_reason)
         return result
 
     try:
-        with patch.object(rag_service, "generate_answer", capture), patch.object(embedding_service, "get_embedding", observe):
+        with (
+            patch.object(rag_service, "generate_answer", capture),
+            patch.object(rag_service, "_generate_answer_gemini", observe_gemini),
+            patch.object(embedding_service, "get_embedding", observe),
+        ):
             reply = await turn.run_turn(db, owner, q["question"], scope_id=None, earlier=[])
     finally:
         await db.rollback()
@@ -228,6 +241,8 @@ async def ask(questions: list[dict], writer: str, output: Path, pace_seconds: fl
     fresh = any(q["id"].startswith("N") for q in questions)
     if fresh and not measured_run:
         raise RuntimeError("Fresh questions require --measured-run")
+    if fresh and writer == "gemini" and (not math.isfinite(pace_seconds) or pace_seconds < 5):
+        raise ValueError("Measured Gemini passes require --pace-seconds 5 or more")
     if version not in VERSIONS or writer not in WRITERS or not re.fullmatch("[0-9a-f]{40}", app_commit or ""):
         raise ValueError("Supply the version, writer and full app commit")
     if settings.ASSISTANT_MODEL:
@@ -255,7 +270,8 @@ async def ask(questions: list[dict], writer: str, output: Path, pace_seconds: fl
                 path.touch(exist_ok=False)
             for q in questions:
                 qid = q["id"]
-                if not _pending(rows.get(qid)):
+                previous = rows.get(qid)
+                if not _pending(previous):
                     continue
                 if rows and pace_seconds:
                     await asyncio.sleep(pace_seconds)
@@ -266,12 +282,19 @@ async def ask(questions: list[dict], writer: str, output: Path, pace_seconds: fl
                     rows[qid] = dict(row, invalid_reason="interrupted retry", answer="", sources=[], kind="invalid", searched=False)
                     _save(path, rows)
                 quota = await _turn(db, owner, codes, q, row)
+                if quota:
+                    # The provider refused this request. Undo the retry reservation.
+                    if resume:
+                        if previous is None:
+                            del rows[qid]
+                        else:
+                            rows[qid] = previous
+                        _save(path, rows)
+                    raise RuntimeError("Daily quota reached. Resume after reset")
                 if not fresh:
                     row["score"] = "fail" if row["invalid_reason"] else score_facts(row["answer"], row["kind"], q)
                 rows[qid] = row
                 _save(path, rows)
-                if quota:
-                    raise RuntimeError("Daily quota reached. Resume after reset")
     return list(rows.values())
 
 
