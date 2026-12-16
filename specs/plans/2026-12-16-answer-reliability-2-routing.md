@@ -1,6 +1,6 @@
 # Plan: send questions that are not about a bill to document search
 
-**Status:** awaiting the owner's approval.
+**Status:** approved by the owner on 16 December 2026, with R1 and R2 as recommended.
 **Issue:** [#84](https://github.com/haydenteh5526/DocVault/issues/84), PR 2 of 3. The [approved plan](2026-12-16-answer-reliability.md) holds the reasons, the order and decisions A1 to A6.
 **Branch:** `feature/answer-reliability-2-routing`, from `main` at `8a1fb1a`.
 **Size:** about 50 lines of app code and 100 of tests, in one PR. No migration, frontend or prompt change.
@@ -112,7 +112,7 @@ These are development checks on questions we have read. They are not a result.
 
 ## Owner decisions
 
-| # | Decision | Recommendation |
+| # | Decision | Approved, 16 December 2026 |
 | --- | --- | --- |
 | R1 | Use the "every word fits" rule, not a list of things that are not bills | Yes |
 | R2 | On the document page, answer money and date questions about a document that isn't a bill, where DocBot now refuses. This changes a reply chosen in November | Yes. It is the same fault, and about five lines |
