@@ -103,32 +103,73 @@ def _passage_dict(passage: Passage) -> dict:
     }
 
 
-async def build_context(db: AsyncSession, top: list[dict]) -> str:
-    """The text the answer writer reads: each passage under its document, then any warranty dates."""
-    context = "\n\n---\n\n".join(
-        f"[From: {e['document_title']}]\n{e['chunk_text']}" for e in top
-    )
+WHOLE_DOCUMENT_CHARS = 3000
+CONTEXT_CHARS = 12000
 
-    # Append warranty info if relevant documents have warranties
-    doc_ids = list(set(str(e["document_id"]) for e in top))
-    if doc_ids:
-        warranty_result = await db.execute(
-            text("""
-                SELECT w.purchase_date, w.expiry_date, d.title as document_title
-                FROM warranties w
-                JOIN documents d ON d.id = w.document_id
-                WHERE w.document_id = ANY(cast(:doc_ids as uuid[]))
-            """),
-            {"doc_ids": doc_ids},
-        )
-        warranty_rows = warranty_result.fetchall()
-        if warranty_rows:
-            warranty_context = "\n\n---\n\n[Warranty Information]\n" + "\n".join(
-                f"• {wr.document_title}: purchased {wr.purchase_date or 'unknown'}, expires {wr.expiry_date or 'unknown'}"
-                for wr in warranty_rows
-            )
-            context += warranty_context
-    return context
+
+def _merge_chunks(chunks: dict[int, str]) -> str:
+    result = ""
+    previous = None
+    for index, piece in sorted(chunks.items()):
+        if previous is None:
+            result = piece
+        elif index != previous + 1:
+            result += "\n[...]\n" + piece
+        else:
+            # The chunker carries the last 50 characters, including mid-word splits.
+            tail = chunks[previous][-50:]
+            if piece.startswith(tail):
+                result += piece[len(tail):]
+            else:
+                result += " " + piece
+        previous = index
+    return result
+
+
+async def build_context(db: AsyncSession, top: list[dict]) -> str:
+    """Expand only hits from the owner-scoped retrieval, preserving document rank."""
+    if not top:
+        return ""
+    titles = {hit["document_id"]: hit["document_title"] for hit in top}
+    result = await db.execute(
+        text("""
+            SELECT d.id AS document_id,
+                   CASE WHEN length(d.raw_text) <= :limit THEN d.raw_text END AS raw_text,
+                   c.chunk_index, c.chunk_text, w.id AS warranty_id, w.purchase_date, w.expiry_date
+            FROM doc_chunks hit
+            JOIN documents d ON d.id = hit.document_id
+            LEFT JOIN warranties w ON w.document_id = d.id
+            LEFT JOIN doc_chunks c ON c.document_id = hit.document_id
+                AND (d.raw_text IS NULL OR length(d.raw_text) > :limit)
+                AND c.chunk_index BETWEEN hit.chunk_index - 1 AND hit.chunk_index + 1
+            WHERE hit.id = ANY(cast(:hits as uuid[])) AND d.id = ANY(cast(:docs as uuid[]))
+        """),
+        {"hits": [e["chunk_id"] for e in top], "docs": list(titles), "limit": WHOLE_DOCUMENT_CHARS},
+    )
+    documents = {}
+    chunks = {}
+    for row in result.fetchall():
+        documents[row.document_id] = row
+        if row.raw_text is None:
+            chunks.setdefault(row.document_id, {})[row.chunk_index] = row.chunk_text
+
+    context = accepted = ""
+    dates = []
+    for doc_id, title in titles.items():
+        doc = documents.get(doc_id)
+        if doc is None:
+            continue
+        body = doc.raw_text if doc.raw_text is not None else _merge_chunks(chunks[doc_id])
+        block = f"[From: {title}]\n{body}"
+        candidate = context + "\n\n---\n\n" + block if context else block
+        if doc.warranty_id:
+            dates.append(f"\u2022 {title}: purchased {doc.purchase_date or 'unknown'}, expires {doc.expiry_date or 'unknown'}")
+        warranty = "\n\n---\n\n[Warranty Information]\n" + "\n".join(dates) if dates else ""
+        if context and len(candidate + warranty) > CONTEXT_CHARS:
+            break
+        context = candidate
+        accepted = context + warranty
+    return accepted
 
 
 async def generate_rag_answer(
