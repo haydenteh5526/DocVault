@@ -1,0 +1,26 @@
+Title: Harbourline Gas bill, June to August 2026
+HARBOURLINE GAS LTD
+Natural gas bill (synthetic example, not a real account)
+
+Account number: ACC-SYN-552901
+Bill number: HG-2026-08-1732
+Meter reference: GPRN-SYN-0000-4471
+Bill date: 15 August 2026
+Billing period: 15 June 2026 to 14 August 2026
+
+Meter readings
+Previous reading: 17,942 kWh
+Current reading: 18,442 kWh
+Gas used: 500 kWh
+
+Your charges
+Gas used: 500 kWh at EUR 0.1084 per kWh ............ EUR 54.20
+Standing charge: 61 days at EUR 0.3200 per day ..... EUR 19.52
+Subtotal ........................................... EUR 73.72
+VAT at 13.5% ....................................... EUR 9.95
+Total due: EUR 83.67
+Payment due date: 4 September 2026
+
+Gas is billed every two months. You can pay by direct debit, online or at any
+post office. If you have sent a reading since the bill date, we will use it
+when working out your next bill.

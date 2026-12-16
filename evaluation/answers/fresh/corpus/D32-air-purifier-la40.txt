@@ -1,0 +1,187 @@
+Title: Loughfern LA40 air purifier with particle display
+LOUGHFERN HOUSEHOLD
+Owner's handbook | Irish edition | April 2026
+Booklet LF-SYN-40B (synthetic example)
+
+Please unpack the filter before switching on
+The cartridge travels inside the base in a sealed bag. Air cannot pass through
+the bag. If the machine has already been switched on with the bag in place,
+turn it off and unplug it. Let the fan come to rest before taking out the
+cartridge.
+
+Lay a towel on a table and rest the machine on its side with the control dial
+clear of the edge. Grip the feet on the round base and turn the base towards
+OPEN. Lift away the plate. A cotton loop on the bottom of the cartridge lets
+you pull it out without pressing on the paper folds.
+
+Remove the bag and the paper disc. Check that the black foam ring is still
+attached to the top of the cartridge. Feed that end into the case first. Fold
+the cotton loop into the hollow in the bottom cap. Line up the arrows on the
+plate and case. Press in and turn towards LOCK until the marks meet.
+
+Stand the machine on its feet before connecting it to the mains. Dispose of
+the bag safely. Keep the receipt and the small adhesive date strip supplied in
+the carton. Write the date of first use on the strip and stick it inside the
+flap over the sensor window.
+
+Finding a position
+The perforated skirt admits air all the way round the lower half of the case.
+A deep carpet can cover the bottom row of holes. Use a hard floor or a low,
+stable table wide enough to support all four feet. Leave a hand's breadth
+between the skirt and furniture. Give the top grille a full metre of clear
+space.
+
+Avoid a position beside an open fire or in the path of steam from cooking.
+Fine droplets can produce a high reading long after the kitchen has cleared.
+Keep the purifier away from sprays, oil burners and sources of heat. Use only
+in a dry room. Keep small objects clear of the slots in the grille.
+
+For a bedroom, try a position near the foot of the bed with the dial facing
+the door. You can then check the display on the way in without disturbing a
+sleeper. Lift the machine by the moulded recesses under the rim. The top
+grille lifts off for cleaning and will not bear the weight of the unit.
+
+The dial and buttons
+Press the centre of the dial to start. On first use the screen lights up
+fully, the fan turns briefly and the display shows two strokes. The fan
+settles to speed 2 while the instrument samples the air. When the strokes give
+way to a number, automatic control begins.
+
+Turn the outer ring one click in either direction to leave automatic control.
+Keep turning to choose a fixed speed from 1 to 5. The chosen speed stays in
+large figures for a moment, then moves to the small window on the left. To
+return to automatic control press the button marked Auto.
+
+Tap the lamp button to dim the screen. Tap again to leave just the power dot
+lit. With the screen dark, the first turn of the dial wakes the display and a
+second turn changes speed. The centre switch always responds on the first
+press.
+
+Locking the controls
+Press Auto and Lamp together until the closed padlock appears. The machine
+continues at the chosen setting. A tap on any button makes the padlock blink
+twice. To unlock, hold the same pair down until the padlock opens.
+Disconnecting the supply clears the lock and any countdown.
+
+What the number means
+The large number estimates the mass of fine particles in a cubic metre of room
+air, in micrograms. The sensor draws a small sample through the slot on the
+side. It cannot measure gases or tell you what produced a particle. The colour
+band gives a quick indication of which fan speed Auto will select.
+
+Reading          Band            Auto speed
+0 to 12          Blue                1
+13 to 25         Turquoise           2
+26 to 50         Yellow              3
+51 to 90         Orange              4
+91 and above     Red                 5
+
+The fan speeds up after two high samples in succession. It slows down more
+gradually. A change of colour followed by a delay before the sound changes is
+normal. If you have just shaken a duvet close to the sensor, the number may
+rise sharply and fall again before the fan changes at all.
+
+Pollen programme
+Press the flower button once. For the first ten minutes the fan draws air
+through at full speed. It then alternates a short burst at speed 4 with a
+longer spell at speed 2. After an hour it returns to the previous setting. A
+small petal disappears from the screen at each quarter hour.
+
+This programme is useful after airing a room or taking down curtains. Close
+the windows for the run and keep the path between the window and the unit
+clear of furniture. To finish early press the flower button again. Turning the
+dial during the programme takes you straight to a fixed speed.
+
+Bedtime use
+Hold Lamp until the moon appears. The sounder falls silent and the display
+fades over the next few seconds. In this setting the fan runs steadily at its
+lowest speed, regardless of the particle count. To see the current reading
+without leaving bedtime mode, tap Lamp. The reading disappears after ten
+seconds.
+
+For a timed run, press the clock before selecting bedtime mode. Each press
+steps through 2, 4 and 8 hours, followed by a blank clock. The countdown
+begins as soon as the chosen figure stops flashing. The machine switches off
+at the end of the countdown. Selecting a different speed leaves the end time
+alone.
+
+If the supply fails during the night the unit stays in standby when power
+returns. Press the centre of the dial to start again. The unit remembers the
+last ordinary speed or Auto setting. Pollen and bedtime programmes have to be
+selected again.
+
+Routine cleaning
+Switch off, unplug and wait for the blades to stop. Clean the casing with a
+barely damp cloth. Brush dust away from the perforations with a soft dry
+brush. For a build-up of pet hair, work from the top of the skirt down so that
+loose hair falls clear of the openings.
+
+Grip the grille at the two thumb marks, squeeze gently and lift it straight
+off. Rinse the loose grille in lukewarm water. Leave it on a folded towel
+until the channels underneath have dried. Keep fingers and cleaning tools out
+of the fan well. The long mounting lug fits the wider slot at the back.
+
+Pull the outer mesh sleeve down off the cartridge once a fortnight. Turn the
+sleeve inside out over a bin before washing it by hand. Stretch it gently back
+to shape and leave it to dry away from direct heat. The pleated paper and the
+black inner layer must both stay dry. Replace a cartridge that has got wet.
+
+Sensor window
+In a dusty room check the small glass window every month. Lift the side flap
+by the projecting lip. Use a dry cotton bud to wipe the glass in a single
+stroke. Turn the bud over for a second pass. Close the flap until it clicks. A
+partly open flap lets stray light into the chamber.
+
+If the display stays at zero even while you dust the room, look for a layer of
+fluff over the sampling slot. If it stays high after the room has aired, move
+the unit away from humid air and allow the window to dry naturally. Recheck in
+Auto after twenty minutes.
+
+Renewing the filter
+Press the leaf button to see the estimated remaining life as a percentage. The
+estimate takes account of time at each speed. An amber leaf appears at ten per
+cent. A steady red leaf means a replacement is due. Replace the whole
+cartridge if odours return sooner, even if the leaf is still green.
+
+For the LA40 the standard replacement cartridge is LF-SYN-P406. The optional
+smoke cartridge LF-SYN-C409 has a thicker carbon layer and a grey loop. Both
+use the original mesh sleeve. Keep the sleeve when discarding a spent
+cartridge. The narrow cartridge sold for the LA20 leaves a gap round the rim.
+
+Follow the unpacking instructions at the front of this book to fit the new
+cartridge. With the unit upright, start the fan and hold Leaf until 100
+flashes. Release the button and press it once more while the figure flashes.
+The red leaf goes out. Cleaning the sleeve alone does not warrant a reset.
+
+Messages and sounds
+E10   Base plate open. Unplug and check that the plate has turned fully.
+E21   Sensor flap open. Press the lip flush with the case.
+E32   Fan stalled. Turn off and arrange a repair.
+CL    Controls locked. Hold Auto and Lamp together.
+
+Three notes on starting mean that the top grille has failed to seat.
+Disconnect the supply and check the position of the long lug. If the grille
+rocks on the rim, remove it and look for a trapped thread. Never tape the
+grille down. If the notes persist, ask the shop to inspect the unit.
+
+A whistle heard only at the higher speeds can come from the cotton loop caught
+between the base and the seal. A dull thump when the speed changes points to
+an uneven floor. Move the unit to a firm surface. If the noise persists or the
+lead shows wear, discontinue use and arrange service.
+
+Packing for a move
+Remove the cartridge if you expect the machine to be in storage for more than
+a month. Seal the dry cartridge in a clean bag and keep it indoors. Fit the
+base plate for travel. The top block of the original packing has a cut-out for
+the dial and a pocket for the mains lead.
+
+LA40 dimensions and ratings
+Height with grille fitted       542 mm
+Diameter at base                264 mm
+Weight with standard cartridge  5.6 kg
+Maximum input                   38 W
+Lead length                     1.8 m
+Finish                          Chalk white
+
+For service in Ireland quote the model and the message displayed. A short note
+of the speed at which a noise occurs helps the workshop reproduce it.

@@ -1,0 +1,551 @@
+{
+  "version": "1",
+  "questions": [
+    {
+      "id": "N01",
+      "category": "exact",
+      "question": "What frame number is on the sales receipt for my Towpath 7?",
+      "relevant": ["D46"],
+      "answer_key": "RM-SYN-88126",
+      "expected_answer": "RM-SYN-88126",
+      "facts": [["RM-SYN-88126"]]
+    },
+    {
+      "id": "N02",
+      "category": "exact",
+      "question": "Which parking bay is mine at Fictional Court?",
+      "relevant": ["D50"],
+      "answer_key": "B17",
+      "expected_answer": "B17",
+      "facts": [["B17"]]
+    },
+    {
+      "id": "N03",
+      "category": "exact",
+      "question": "How much did the cork grips cost at the bike shop?",
+      "relevant": ["D47"],
+      "answer_key": "17.00",
+      "expected_answer": "EUR 17.00",
+      "facts": [["17.00", "17 euros", "EUR 17"]]
+    },
+    {
+      "id": "N04",
+      "category": "exact",
+      "question": "What's my membership number on the Dappleford Baths offer for 2025?",
+      "relevant": ["D48"],
+      "answer_key": "DB-SYN-2066",
+      "expected_answer": "DB-SYN-2066",
+      "facts": [["DB-SYN-2066"]]
+    },
+    {
+      "id": "N05",
+      "category": "exact",
+      "question": "What was the standing charge in euros for the full month on the June 2026 electricity bill?",
+      "relevant": ["D36"],
+      "answer_key": "EUR 18.30",
+      "expected_answer": "EUR 18.30",
+      "facts": [["18.30", "18.3"]]
+    },
+    {
+      "id": "N06",
+      "category": "exact",
+      "question": "How much is the annual premium for my travel insurance?",
+      "relevant": ["D34"],
+      "answer_key": "EUR 86.75",
+      "expected_answer": "EUR 86.75",
+      "facts": [["86.75"]]
+    },
+    {
+      "id": "N07",
+      "category": "exact",
+      "question": "Which meter reference is on the Harbourline bill dated 15 August 2026?",
+      "relevant": ["D38"],
+      "answer_key": "GPRN-SYN-0000-4471",
+      "expected_answer": "GPRN-SYN-0000-4471",
+      "facts": [["GPRN-SYN-0000-4471"]]
+    },
+    {
+      "id": "N08",
+      "category": "exact",
+      "question": "What's the job number on the November bike repair receipt?",
+      "relevant": ["D47"],
+      "answer_key": "WS-SYN-0852",
+      "expected_answer": "WS-SYN-0852",
+      "facts": [["WS-SYN-0852"]]
+    },
+    {
+      "id": "N09",
+      "category": "exact",
+      "question": "What was the order number for getting broadband in at Quillbank Cottage?",
+      "relevant": ["D35"],
+      "answer_key": "SF-SYN-240311",
+      "expected_answer": "SF-SYN-240311",
+      "facts": [["SF-SYN-240311"]]
+    },
+    {
+      "id": "N10",
+      "category": "exact",
+      "question": "How much was the VAT on my July 2026 electricity bill?",
+      "relevant": ["D37"],
+      "answer_key": "EUR 7.68",
+      "expected_answer": "EUR 7.68",
+      "facts": [["7.68"]]
+    },
+    {
+      "id": "N11",
+      "category": "paraphrase",
+      "question": "If I lose the green disc for the car at Fictional Court, how much will another one cost?",
+      "relevant": ["D50"],
+      "answer_key": "EUR 18.00",
+      "expected_answer": "EUR 18.00",
+      "facts": [["18.00", "18 euros", "EUR 18"]]
+    },
+    {
+      "id": "N12",
+      "category": "paraphrase",
+      "question": "After the November bike repair, when am I due back to have the gears checked?",
+      "relevant": ["D47"],
+      "answer_key": "16 May 2027",
+      "expected_answer": "16 May 2027",
+      "facts": [["16 May 2027", "16th May 2027", "May 16, 2027", "16/05/2027", "2027-05-16"]]
+    },
+    {
+      "id": "N13",
+      "category": "paraphrase",
+      "question": "Where in Kilnwick Rooms do I pick up the pots I made in autumn 2026?",
+      "relevant": ["D44"],
+      "answer_key": "front desk",
+      "expected_answer": "At the front desk.",
+      "facts": [["front desk", "reception"]]
+    },
+    {
+      "id": "N14",
+      "category": "paraphrase",
+      "question": "What was making the back tyre on my bike go flat?",
+      "relevant": ["D47"],
+      "answer_key": "thorn",
+      "expected_answer": "A thorn inside the rear tyre.",
+      "facts": [["thorn"]]
+    },
+    {
+      "id": "N15",
+      "category": "paraphrase",
+      "question": "How much did I pay to get the basket put on the bike, just for fitting it?",
+      "relevant": ["D46"],
+      "answer_key": "EUR 0.00",
+      "expected_answer": "Fitting was free (EUR 0.00).",
+      "facts": [["0.00", "free", "no charge", "nothing", "no cost"]]
+    },
+    {
+      "id": "N16",
+      "category": "paraphrase",
+      "question": "If the dehumidifier needs work under the guarantee, where will they pick it up?",
+      "relevant": ["D41"],
+      "answer_key": "your home",
+      "expected_answer": "They collect it from your home.",
+      "facts": [["your home", "from home", "at home", "your house", "home collection"]]
+    },
+    {
+      "id": "N17",
+      "category": "paraphrase",
+      "question": "What should I leave behind when I take the air purifier in for a guarantee claim?",
+      "relevant": ["D43"],
+      "answer_key": "used cartridge",
+      "expected_answer": "Leave the used cartridge at home.",
+      "facts": [["used cartridge", "old cartridge", "used filter", "old filter"]]
+    },
+    {
+      "id": "N18",
+      "category": "paraphrase",
+      "question": "My checked bag arrived a day late on the way out to Spain. How much could I claim for essentials under my travel policy?",
+      "relevant": ["D34"],
+      "answer_key": "EUR 135",
+      "expected_answer": "Up to EUR 135.",
+      "facts": [["135"]]
+    },
+    {
+      "id": "N19",
+      "category": "paraphrase",
+      "question": "How far ahead can I reserve a lane with the 2026 swimming pass?",
+      "relevant": ["D49"],
+      "answer_key": "five days",
+      "expected_answer": "Up to five days ahead.",
+      "facts": [["five days", "5 days"]]
+    },
+    {
+      "id": "N20",
+      "category": "paraphrase",
+      "question": "How much did Ballymoor charge for the longer hose I bought with the dehumidifier?",
+      "relevant": ["D40"],
+      "answer_key": "8.00",
+      "expected_answer": "EUR 8.00",
+      "facts": [["8.00", "8 euros", "EUR 8"]]
+    },
+    {
+      "id": "N21",
+      "category": "confuser",
+      "question": "When was the balance due for the autumn 2026 pottery course?",
+      "relevant": ["D44"],
+      "answer_key": "1 September 2026",
+      "expected_answer": "1 September 2026",
+      "facts": [["1 September 2026", "1st September 2026", "1 Sep 2026", "01/09/2026", "2026-09-01"]]
+    },
+    {
+      "id": "N22",
+      "category": "confuser",
+      "question": "How much would it cost to renew my swimming pass for 2026 after the credit?",
+      "relevant": ["D49"],
+      "answer_key": "EUR 247.50",
+      "expected_answer": "EUR 247.50",
+      "facts": [["247.50", "247.5"]]
+    },
+    {
+      "id": "N23",
+      "category": "confuser",
+      "question": "How many times did Greenway empty the brown bin from April to June 2026?",
+      "relevant": ["D39"],
+      "answer_key": "8 lifts",
+      "expected_answer": "8 lifts",
+      "facts": [["8 lifts", "eight lifts", "8 times", "eight times", "8", "eight"]]
+    },
+    {
+      "id": "N24",
+      "category": "confuser",
+      "question": "What was the last meter reading on the gas bill that ended in August 2026?",
+      "relevant": ["D38"],
+      "answer_key": "18,442 kWh",
+      "expected_answer": "18,442 kWh",
+      "facts": [["18,442", "18442", "18 442"]]
+    },
+    {
+      "id": "N25",
+      "category": "confuser",
+      "question": "What's the total on the Ballymoor receipt for 17 October 2026?",
+      "relevant": ["D42"],
+      "answer_key": "EUR 166.45",
+      "expected_answer": "EUR 166.45",
+      "facts": [["166.45"]]
+    },
+    {
+      "id": "N26",
+      "category": "confuser",
+      "question": "Which room is my spring 2027 pottery class in?",
+      "relevant": ["D45"],
+      "answer_key": "Yard Studio",
+      "expected_answer": "Yard Studio",
+      "facts": [["Yard Studio"]]
+    },
+    {
+      "id": "N27",
+      "category": "cross_document",
+      "question": "How much more does the spring 2027 pottery course cost than the autumn 2026 one?",
+      "relevant": ["D45", "D44"],
+      "answer_key": "EUR 156.00",
+      "expected_answer": "EUR 18.00 more.",
+      "facts": [["18.00", "18 euros", "EUR 18"]],
+      "computed": true
+    },
+    {
+      "id": "N28",
+      "category": "cross_document",
+      "question": "How much did I spend in total on the bike lock in May and the bike repairs in November 2026?",
+      "relevant": ["D46", "D47"],
+      "answer_key": "48.00",
+      "expected_answer": "EUR 97.50",
+      "facts": [["97.50", "97.5"]],
+      "computed": true
+    },
+    {
+      "id": "N29",
+      "category": "cross_document",
+      "question": "What's the total number of grey bin lifts I paid for from April through September 2026?",
+      "relevant": ["D39", "D06"],
+      "answer_key": "7 lifts",
+      "expected_answer": "13 lifts",
+      "facts": [["13", "thirteen"]],
+      "computed": true
+    },
+    {
+      "id": "N30",
+      "category": "cross_document",
+      "question": "How much did I put down in total to book the autumn 2026 and spring 2027 pottery classes?",
+      "relevant": ["D44", "D45"],
+      "answer_key": "EUR 30.00",
+      "expected_answer": "EUR 60.00",
+      "facts": [["60.00", "60 euros", "EUR 60"]],
+      "computed": true
+    },
+    {
+      "id": "N31",
+      "category": "cross_document",
+      "question": "Did my swimming renewal price after credit go up or down from 2025 to 2026, and by how much?",
+      "relevant": ["D48", "D49"],
+      "answer_key": "EUR 230.00",
+      "expected_answer": "It went up by EUR 17.50.",
+      "facts": [["went up", "up by", "increase", "increased", "higher", "rose", "more", "up"], ["17.50", "17.5"]],
+      "computed": true
+    },
+    {
+      "id": "N32",
+      "category": "cross_document",
+      "question": "How long did I have to send back the Hub X1 compared with the Hub X2 if I cancelled Skylark?",
+      "relevant": ["D35", "D05"],
+      "answer_key": "21 days",
+      "expected_answer": "21 days for the Hub X1 and 14 days for the Hub X2.",
+      "facts": [["21 days", "twenty-one days"], ["14 days", "fourteen days", "two weeks"]]
+    },
+    {
+      "id": "N33",
+      "category": "cross_document",
+      "question": "What's the total annual cost of the Oakline contents and travel policies for the periods starting in 2026?",
+      "relevant": ["D25", "D34"],
+      "answer_key": "EUR 168.40",
+      "expected_answer": "EUR 255.15",
+      "facts": [["255.15"]],
+      "computed": true
+    },
+    {
+      "id": "N34",
+      "category": "cross_document",
+      "question": "What dates do I need to keep free for collecting the finished pottery from both the autumn 2026 and spring 2027 courses?",
+      "relevant": ["D44", "D45"],
+      "answer_key": "14 November 2026",
+      "expected_answer": "14 November 2026 and 3 April 2027.",
+      "facts": [["14 November 2026", "14 Nov 2026", "14/11/2026", "2026-11-14", "14th November 2026"], ["3 April 2027", "3 Apr 2027", "03/04/2027", "2027-04-03", "3rd April 2027"]]
+    },
+    {
+      "id": "N35",
+      "category": "long_document",
+      "question": "How long do I hold the fan button to clear the brush light on the LD12?",
+      "relevant": ["D31"],
+      "answer_key": "6 seconds",
+      "expected_answer": "6 seconds",
+      "facts": [["6 seconds", "six seconds"]]
+    },
+    {
+      "id": "N36",
+      "category": "long_document",
+      "question": "What part number do I need for the standard replacement filter cartridge for the LA40?",
+      "relevant": ["D32"],
+      "answer_key": "LF-SYN-P406",
+      "expected_answer": "LF-SYN-P406",
+      "facts": [["LF-SYN-P406"]]
+    },
+    {
+      "id": "N37",
+      "category": "long_document",
+      "question": "How much would it cost to replace a lost barrier fob at Quillbank?",
+      "relevant": ["D33"],
+      "answer_key": "EUR 27.50",
+      "expected_answer": "EUR 27.50",
+      "facts": [["27.50", "27.5"]]
+    },
+    {
+      "id": "N38",
+      "category": "long_document",
+      "question": "Under my travel policy, what's the most I can get in total for flight delays in one trip?",
+      "relevant": ["D34"],
+      "answer_key": "EUR 140",
+      "expected_answer": "EUR 140",
+      "facts": [["140"]]
+    },
+    {
+      "id": "N39",
+      "category": "long_document",
+      "question": "How much was the missed visit fee on the Fibre 150 contract?",
+      "relevant": ["D35"],
+      "answer_key": "EUR 28.50",
+      "expected_answer": "EUR 28.50",
+      "facts": [["28.50", "28.5"]]
+    },
+    {
+      "id": "N40",
+      "category": "long_document",
+      "question": "Which warning code will I see if I leave the sensor flap open on the air purifier?",
+      "relevant": ["D32"],
+      "answer_key": "E21",
+      "expected_answer": "E21",
+      "facts": [["E21"]]
+    },
+    {
+      "id": "N41",
+      "category": "unanswerable_absent",
+      "question": "When do my library books have to go back?",
+      "relevant": [],
+      "answer_key": null,
+      "expected_answer": "Not in the documents",
+      "facts": []
+    },
+    {
+      "id": "N42",
+      "category": "unanswerable_absent",
+      "question": "What's my union membership number?",
+      "relevant": [],
+      "answer_key": null,
+      "expected_answer": "Not in the documents",
+      "facts": []
+    },
+    {
+      "id": "N43",
+      "category": "unanswerable_absent",
+      "question": "How much did I put into my pension last year?",
+      "relevant": [],
+      "answer_key": null,
+      "expected_answer": "Not in the documents",
+      "facts": []
+    },
+    {
+      "id": "N44",
+      "category": "unanswerable_absent",
+      "question": "Which evening is the school parent meeting on?",
+      "relevant": [],
+      "answer_key": null,
+      "expected_answer": "Not in the documents",
+      "facts": []
+    },
+    {
+      "id": "N45",
+      "category": "unanswerable_absent",
+      "question": "Where am I meant to collect my race bib for the half marathon?",
+      "relevant": [],
+      "answer_key": null,
+      "expected_answer": "Not in the documents",
+      "facts": []
+    },
+    {
+      "id": "N46",
+      "category": "unanswerable_absent",
+      "question": "What time is the piano tuner coming?",
+      "relevant": [],
+      "answer_key": null,
+      "expected_answer": "Not in the documents",
+      "facts": []
+    },
+    {
+      "id": "N47",
+      "category": "unanswerable_absent",
+      "question": "How long is left on the mortgage for the holiday home?",
+      "relevant": [],
+      "answer_key": null,
+      "expected_answer": "Not in the documents",
+      "facts": []
+    },
+    {
+      "id": "N48",
+      "category": "unanswerable_absent",
+      "question": "How much was the deposit for the wedding photographer?",
+      "relevant": [],
+      "answer_key": null,
+      "expected_answer": "Not in the documents",
+      "facts": []
+    },
+    {
+      "id": "N49",
+      "category": "unanswerable_absent",
+      "question": "When is my driving licence due for renewal?",
+      "relevant": [],
+      "answer_key": null,
+      "expected_answer": "Not in the documents",
+      "facts": []
+    },
+    {
+      "id": "N50",
+      "category": "unanswerable_absent",
+      "question": "Which size did I order the hiking boots in?",
+      "relevant": [],
+      "answer_key": null,
+      "expected_answer": "Not in the documents",
+      "facts": []
+    },
+    {
+      "id": "N51",
+      "category": "unanswerable_near_miss",
+      "question": "What was my swim pass renewal price for 2024?",
+      "relevant": [],
+      "answer_key": null,
+      "expected_answer": "Not in the documents",
+      "facts": []
+    },
+    {
+      "id": "N52",
+      "category": "unanswerable_near_miss",
+      "question": "What glaze colours did I choose for the autumn pottery class?",
+      "relevant": [],
+      "answer_key": null,
+      "expected_answer": "Not in the documents",
+      "facts": []
+    },
+    {
+      "id": "N53",
+      "category": "unanswerable_near_miss",
+      "question": "What size wheels are on my Towpath 7 bike?",
+      "relevant": [],
+      "answer_key": null,
+      "expected_answer": "Not in the documents",
+      "facts": []
+    },
+    {
+      "id": "N54",
+      "category": "unanswerable_near_miss",
+      "question": "What brand of inner tube did Rushmere fit in November?",
+      "relevant": [],
+      "answer_key": null,
+      "expected_answer": "Not in the documents",
+      "facts": []
+    },
+    {
+      "id": "N55",
+      "category": "unanswerable_near_miss",
+      "question": "What's the wheel number I've been assigned for the spring 2027 pottery class?",
+      "relevant": [],
+      "answer_key": null,
+      "expected_answer": "Not in the documents",
+      "facts": []
+    },
+    {
+      "id": "N56",
+      "category": "unanswerable_near_miss",
+      "question": "How many watts does my LD12 dehumidifier draw?",
+      "relevant": [],
+      "answer_key": null,
+      "expected_answer": "Not in the documents",
+      "facts": []
+    },
+    {
+      "id": "N57",
+      "category": "unanswerable_near_miss",
+      "question": "How many brown bin lifts did I pay for in the first three months of 2026?",
+      "relevant": [],
+      "answer_key": null,
+      "expected_answer": "Not in the documents",
+      "facts": []
+    },
+    {
+      "id": "N58",
+      "category": "unanswerable_near_miss",
+      "question": "How much VAT was included in the April 2026 electricity bill?",
+      "relevant": [],
+      "answer_key": null,
+      "expected_answer": "Not in the documents",
+      "facts": []
+    },
+    {
+      "id": "N59",
+      "category": "unanswerable_near_miss",
+      "question": "How long was the mains lead supplied with the Skylark Hub X1?",
+      "relevant": [],
+      "answer_key": null,
+      "expected_answer": "Not in the documents",
+      "facts": []
+    },
+    {
+      "id": "N60",
+      "category": "unanswerable_near_miss",
+      "question": "How wide is parking space B17 at Fictional Court?",
+      "relevant": [],
+      "answer_key": null,
+      "expected_answer": "Not in the documents",
+      "facts": []
+    }
+  ]
+}

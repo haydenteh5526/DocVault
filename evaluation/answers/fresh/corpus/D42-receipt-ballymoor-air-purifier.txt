@@ -1,0 +1,19 @@
+Title: Ballymoor Electrical receipt, 17 October 2026
+BALLYMOOR ELECTRICAL
+Unit 7, Example Retail Park, Exampletown (synthetic example)
+
+Receipt number: BM-SYN-73268
+Date: 17 October 2026
+Till: 04    Sale: Counter collection
+
+Item                                      Qty     Price
+Loughfern LA40 air purifier                1    139.95
+Standard spare cartridge                   1     26.50
+
+Total: EUR 166.45
+VAT at 23% included: EUR 31.12
+Paid by card (test card ending 0000)
+
+Returns: bring this receipt within 30 days. Faults are covered by the
+manufacturer's guarantee card supplied with the product.
+Goods checked and collected at the side counter on the day of sale.

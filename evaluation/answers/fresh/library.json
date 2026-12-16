@@ -1,0 +1,24 @@
+{
+  "documents": [
+    {"id": "D31", "document_type": "Manual"},
+    {"id": "D32", "document_type": "Manual"},
+    {"id": "D33", "document_type": "Contract"},
+    {"id": "D34", "document_type": "Insurance"},
+    {"id": "D35", "document_type": "Contract"},
+    {"id": "D36", "document_type": "Bill"},
+    {"id": "D37", "document_type": "Bill"},
+    {"id": "D38", "document_type": "Bill"},
+    {"id": "D39", "document_type": "Bill"},
+    {"id": "D40", "document_type": "Receipt"},
+    {"id": "D41", "document_type": "Warranty"},
+    {"id": "D42", "document_type": "Receipt"},
+    {"id": "D43", "document_type": "Warranty"},
+    {"id": "D44", "document_type": "Other"},
+    {"id": "D45", "document_type": "Other"},
+    {"id": "D46", "document_type": "Receipt"},
+    {"id": "D47", "document_type": "Receipt"},
+    {"id": "D48", "document_type": "Other"},
+    {"id": "D49", "document_type": "Other"},
+    {"id": "D50", "document_type": "Other"}
+  ]
+}

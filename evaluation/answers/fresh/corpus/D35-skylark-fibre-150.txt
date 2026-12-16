@@ -1,0 +1,203 @@
+Title: Skylark Fibre 150 broadband contract, Quillbank Cottage
+SKYLARK FIBRE LTD
+Residential service agreement (synthetic example)
+Order number: SF-SYN-240311
+Account number: ACC-SYN-770118
+Customer: Aoife Brennan (invented name)
+Installation: Quillbank Cottage, 2 Sample Orchard, Exampletown
+Contract start date: 15 March 2024
+Contract ends: 14 March 2025
+Minimum term: 12 months
+
+Order accepted on 1 March 2024
+Product                                  Monthly price
+Skylark Fibre 150                            EUR 32.95
+Router hire (Skylark Hub X1)                  EUR 3.50
+Total monthly charge                         EUR 36.45
+
+Standard connection                          EUR 45.00
+New customer connection credit              -EUR 45.00
+Amount to pay on installation                 EUR 0.00
+
+All prices include VAT. This order covers a broadband connection only. The
+customer has chosen electronic billing and payment by direct debit. The
+household has asked for a morning visit and agreed that the existing duct may
+be used for the connection.
+
+A. What we supply
+We bring a fibre line to an indoor termination box and supply a router on
+hire. Our network ends at the wired socket on that router. A short network
+lead and a power unit travel with it. You may use a longer network lead of
+your own. Equipment you buy separately remains yours, even where we help you
+connect it during the visit.
+
+This service carries data. It does not include a telephone line, a telephone
+number or a television package. If you have an existing service with another
+supplier, confirm the date it will end with them. We can only end a service on
+your behalf if you have asked us to do so and we have confirmed that request
+in writing.
+
+B. Getting the line in
+A person aged 18 or over must be at the cottage throughout the appointment.
+Show the installer where the duct enters the building and agree a position for
+the indoor box within reach of a mains socket. Leave sufficient room to read
+the lights on the box after the furniture goes back.
+
+An ordinary installation uses the existing duct and includes up to ten metres
+of surface cable indoors. The installer will clip this cable along a skirting
+board or a door frame. If the duct is blocked or the proposed route requires
+building work, we will stop and give you a separate written price. You may
+decline this work without a call-out charge.
+
+Where the premises are let, you must obtain any permission required for
+drilling or external fittings before we arrive. Our installer will leave a
+note of the work carried out and the location of both ends of the cable. Keep
+the note for the owner if you move. The box attached to the wall stays with
+the premises.
+
+At the end of the visit we run a wired speed test and demonstrate that a web
+page opens. We record the result on the installation docket and give you a
+copy. We only begin charging once the line is working. If connection is
+delayed, we will issue a revised start and end date before we take the first
+payment.
+
+C. Speeds on this plan
+The following figures apply to one wired device with other traffic stopped.
+All speeds are in megabits per second (Mbps).
+
+                       Download       Upload
+Maximum                   150           30
+Normally available        135           24
+Minimum                    90           15
+
+A wireless device in a room behind a thick wall can give a much lower result.
+Some older wired devices also have a port speed below the maximum on this
+plan. If you report a slow connection, we may ask you to repeat the test
+directly at the router using the lead supplied with the equipment.
+
+For a continuing speed complaint, record readings on three different days,
+including one reading between 7 pm and 10 pm. Stop other downloads during each
+test. Tell us which socket you used and whether any other device was
+connected. We will compare the readings with the figures above and test the
+line from our end.
+
+If a persistent shortfall below the minimum is on our side and we cannot
+remedy it within thirty days of the report, you can leave without paying an
+early termination charge. We will confirm the release in writing. You still
+have to return the hired equipment.
+
+D. Use in the home
+There is no monthly data allowance. We do not apply a charge for the volume of
+downloads or uploads. The connection is for the use of the household and
+guests at the installation address. You may use it for ordinary work from
+home. Resale of access or extension of the service to a separate property
+requires a business agreement.
+
+During an unexpected period of congestion we share available capacity between
+active connections on the local network. We lift the restriction as capacity
+returns. Routine maintenance generally takes place overnight. For planned work
+likely to interrupt service for more than half an hour, we aim to give two
+working days' notice.
+
+E. Billing
+We issue a bill on the first of each month for that calendar month. The
+opening bill also includes service from activation to the end of the previous
+month. For part of a month we divide the monthly price by the number of
+calendar days in that month and multiply by the days of service. We round the
+result to the nearest cent.
+
+Direct debit falls on the fifteenth or the next banking day. If we have agreed
+a credit before the bill is issued, the amount collected will reflect that
+credit. A credit agreed after issue appears on the following bill. We send a
+final account to your correspondence address if the online account has already
+closed.
+
+Please give the account number and the line you are querying when you dispute
+a charge. We will leave that amount out of collection while we check it,
+provided you contact us before the debit instruction has gone to the bank. Pay
+the balance as usual. If we have collected an incorrect amount we will offer a
+refund to the original payment account.
+
+F. Faults and lost service
+Report a complete loss of connection as soon as you notice it. Our desk will
+record the time and give you a fault reference. Keep this reference if you
+have to contact us again. We count an interruption from the first report until
+the line test confirms the connection has returned or you tell us it is
+working, whichever is earlier.
+
+For a continuous loss of service on our network lasting longer than a day, we
+credit one day's subscription for each complete day without service. We use
+the monthly price including router hire. We leave out any period during which
+we were ready to carry out a repair but could not gain agreed access to the
+premises.
+
+The credit does not apply to a failure of your own device, a loss of mains
+power at the house or work you requested to move the box. If the line works
+over the supplied lead and only a wireless device is affected, we will help
+you check the position of the router before arranging a visit.
+
+G. Visits after connection
+We offer a choice of morning or afternoon appointments. There is no charge to
+repair our network or replace a hired router that fails in ordinary use. We
+will tell you before booking if a charge might apply for work inside the
+house. The installer must agree any additional work with you before starting
+it.
+
+You can move a repair appointment free of charge up to 4 pm on the working day
+before the visit. If our installer arrives in the agreed slot and no adult is
+there to give access, the missed visit fee is EUR 28.50. We waive the fee if
+the installer arrives outside the agreed slot. We will send the arrival time
+with any charge.
+
+H. Moving house
+Give us the new address and your preferred moving date as soon as you know
+them. We will check the line at the new property and quote for any work. The
+old service continues until the agreed stop date. We can leave a gap between
+stopping one line and starting the other if you give us the dates in advance.
+
+Take the Hub X1 and its power unit with you if we confirm a transfer. Leave
+the fixed box on the wall. Where the new address already has a working box, we
+may be able to connect you without a visit. If you take a different package,
+its order summary will show any new minimum term.
+
+I. Ending the agreement
+After the minimum term the service continues monthly unless you change plan or
+give notice. You can give thirty days' notice during the minimum term to
+finish on its last day. We will send confirmation of the stop date and give
+the estimated final payment. A request to stop the direct debit alone leaves
+the service active.
+
+For a voluntary early cancellation of Fibre 150, the charge is EUR 12.00 for
+each whole month of the minimum term left after disconnection. We disregard
+any final part month. The charge is waived if we agree a transfer to another
+Skylark package with no break in paid service or if you qualify for release
+under section C.
+
+If we change a term to your disadvantage during the minimum term, our letter
+will set out your right to cancel and the date by which to tell us. If you
+exercise that right on time, no early cancellation charge applies. A reduction
+in price with no other change takes effect automatically.
+
+J. Equipment returns
+Unless we have agreed a transfer, return the Hub X1 and power unit
+within 21 days of disconnection. We supply a prepaid bag.
+Put the router in the padded
+section and fold the cable into the side pocket. Take the closed bag to a
+parcel counter and keep the posting receipt until the final account is
+settled.
+
+An unreturned Hub X1 costs EUR 48.00. If we receive it after charging you, we
+will reverse the charge on inspection provided it is in working order apart
+from normal wear. The return bag has space for the loose network lead, though
+there is no charge if you keep that lead.
+
+K. Getting a decision in writing
+Quote the order number on the first page when writing about installation. For
+a billing complaint use the account number and bill date. We acknowledge a
+written complaint within two working days and give the name of the person
+dealing with it. You may ask for a second decision by a different member of
+the service team.
+
+Accepted electronically by Aoife Brennan on 1 March 2024
+Skylark Fibre, Residential Orders, Exampletown
+Terms SF-SYN-150-24, copy for the account holder

@@ -1,0 +1,29 @@
+Title: Brightwell Energy electricity bill, July 2026
+BRIGHTWELL ENERGY LTD
+Electricity bill (synthetic example, not a real account)
+
+Account number: ACC-SYN-410233
+Bill number: BE-2026-07-0359
+Meter reference: MPRN-SYN-0000-1187
+Bill date: 1 August 2026
+Billing period: 1 July 2026 to 31 July 2026
+
+Meter readings
+Previous reading: 40,800 kWh
+Current reading: 40,990 kWh
+Units used: 190 kWh
+Reading type: Actual
+
+Your charges
+Day rate: 190 kWh at EUR 0.3412 per kWh ........ EUR 64.83
+Standing charge: 31 days at EUR 0.6100 per day .. EUR 18.91
+PSO levy ........................................ EUR 1.62
+Subtotal ........................................ EUR 85.36
+VAT at 9% ....................................... EUR 7.68
+Total due: EUR 93.04
+Payment due date: 21 August 2026
+
+How to pay
+Pay by direct debit, online or at any post office. Quote your account number.
+Direct debit customers are charged on the due date.
+Keep the top half of this bill if you pay at a post office.
