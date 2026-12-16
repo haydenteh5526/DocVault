@@ -1,0 +1,135 @@
+# Plan: give the writer whole documents, check each answer, then run the measured test
+
+**Status:** awaiting the owner's approval.
+**Issue:** [#84](https://github.com/haydenteh5526/DocVault/issues/84), PR 3 of 3. The [approved plan](2026-12-16-answer-reliability.md) and the [frozen protocol](../../evaluation/answers/README.md) set the questions, the bar and the decision rule.
+**Branch:** `feature/answer-reliability-3-evidence`, from `main` at `877b81d`. That commit is V2.
+**Size:** about 90 lines of app code and 130 of tests, then the results. No migration, frontend or router change.
+
+## Problem
+
+After PR 2 every old question reaches search, but 11 of the 60 replies are wrong ([development run](../../evaluation/results/2026-12-16/answers-dev-routing/RUN.md)).
+
+- **The writer doesn't see the figure.** Documents are stored in pieces of up to 500 characters, and search passes on five of them. A bill's "Total due" sits in a different piece from its charges. Asked for three bills together, the writer added up day-rate charges, one of them twice, and never saw a total.
+- **The writer answers a nearby question.** Asked for next year's premium, it gives this year's.
+
+## What I tried
+
+I tried the changes on a scratch copy with `qwen3:8b`, on the 60 old questions and 40 new practice questions about the same 30 documents. 24 of the 40 can't be answered: most name a real document with a missing fact or another year. The other 16 can, and are there to catch a fix that declines too much. These are development checks on questions we have read. They are not a result.
+
+| Version | Old: correct of 40 | Old: declined of 20 | Practice: correct of 16 | Practice: wrong guesses of 24 |
+| --- | ---: | ---: | ---: | ---: |
+| `main` now | 32 | 17 | 15 | 5 |
+| The pieces either side of each passage | 33 | 17 | not run | not run |
+| Whole short documents | 37 and 38 | 17 and 16 | 16 | 7 |
+| Whole short documents, stricter system prompt | 33 | 17 | 16 | 4 |
+| Whole short documents, reminder after the question | 33 | 18 | 15 | 3 |
+| `main` now, separate check | 32 | 18 | 15 | 3 |
+| Whole short documents, check that writes out a comparison first | 38 and 38 | 17 and 17 | 16 | 4 |
+| **Whole short documents, separate check** | **38 and 38** | **18 and 18** | **16** | **3** |
+
+Two figures are two passes. Two of the 24 practice questions get a router reply and never reach the writer. The practice column counts three right answers that my first answer key marked wrong ("689.00" against "689"); `dev-extra.json` has the corrected key.
+
+What this shows:
+
+- The outline's "one piece either side" is too little. A hit on a bill's title brings in the charges but not the total.
+- More text alone makes the writer guess more. It once gave the washing machine helpline as the landlord's phone number.
+- Stricter wording in the prompt loses correct answers. A second, separate question to the model doesn't.
+
+## Changes
+
+All in `backend/app/services/rag_service.py`.
+
+### 1. Whole short documents
+
+```python
+WHOLE_DOCUMENT_CHARS = 3000
+CONTEXT_CHARS = 12000
+async def build_context(db: AsyncSession, top: list[dict]) -> str: ...   # same signature
+```
+
+- For each document among the passages, in rank order: if its text is at most 3,000 characters, use all of it, with its line breaks.
+- For a longer one, use each passage and the piece on either side, in document order. Merge neighbours, drop the repeated overlap and mark gaps with `[...]`.
+- Stop adding documents at 12,000 characters. The first document always goes in. This keeps the prompt inside the local model's 8,192 tokens, with room for six earlier messages.
+- Warranty dates are added as today. Documents come only from the passages `retrieve` returned, so they belong to the same account.
+
+### 2. A check on each answer
+
+```python
+CHECK_SYSTEM_PROMPT = "You check answers against documents. Reply with one word, YES or NO."
+def _answer_is_supported(question, context, answer, history, writer) -> bool: ...
+```
+
+After a model writes an answer, the same model is asked, at temperature 0 with at most five tokens:
+
+> Do the documents state what the question asks for, about the same thing and the same period? Say NO if the answer is about something similar, a different period, or only says where to look. A total or difference worked out from figures in the documents counts as YES.
+
+- **NO** replaces the answer with "I couldn't find this in your documents."
+- It is skipped when the writer already declined, and when no model is set up.
+- It gets the same earlier messages as the writer, so "How much was it?" can be judged.
+- If the check fails or returns anything else, the app keeps the answer and logs it. In a benchmark run the row is invalid.
+- It runs inside `generate_answer` and calls Gemini through `_generate_answer_gemini`, so the frozen script records time and quota errors without a change.
+
+The cost is one short extra call per written answer. The median reply went from 0.9 to 1.2 seconds on the laptop.
+
+### 3. Records
+
+- `evaluation/answers/dev-extra.json`: the 40 practice questions, committed with this plan. A short script, `backend/scripts/eval_answers_extra.py`, asks them through the frozen script's `ask`. The frozen script doesn't change.
+- Update the answer sections of `README.md`, `specs/MVP_Technical_Design.md` and `specs/Repo_Current_State.md`.
+
+## Tests, written first
+
+In `backend/tests/test_rag_answer_writer.py`:
+
+1. A short document arrives whole when only its title matched, including "Total due".
+2. A long document gives the passage and its neighbours in order, without repeated overlap, and marks a gap.
+3. The 12,000 limit drops the lowest-ranked document and never the first.
+4. Text from another account's document never appears.
+5. NO becomes the exact decline, and YES keeps the answer word for word.
+6. The check is skipped after a decline and without a model.
+7. A failed or unclear check keeps the answer in the app and makes a forced row invalid.
+8. Both writers use the check, and earlier messages reach it.
+9. A Gemini daily-limit error during the check still stops the frozen script's pass.
+
+## Stage 1: build and development check
+
+- [ ] Ruff and the full backend suite pass.
+- [ ] Three passes each of V2 and the new version with `qwen3:8b`, on the 60 old and 40 practice questions, saved under `evaluation/results/<date>/answers-dev-evidence/`.
+- [ ] One pass of each with Gemini on the same questions (decision E3), at most 300 calls.
+- [ ] **Keep rule.** For each writer, added up over its passes, the new version has more correct answers, no more wrong guesses and no fewer declines than V2. Otherwise stop and come back to the owner.
+- [ ] The printed-instruction cases from the [15 December safety run](../../evaluation/results/2026-12-15/assistant-safety/RUN.md) are asked again, because the writer now reads more of each document. No record changes and the amount is right.
+- [ ] On the running app with the local model: one total across two bills, one question with no answer, and one follow-up.
+- [ ] One code review by the Opus `reviewer`. The approved head is V3. **No app change after this point.**
+
+## Stage 2: the measured run, once
+
+1. Load D01 to D50 and run six passes in one session: V1 `8a1fb1a`, V2 `877b81d` and V3, each with both writers. 360 replies.
+2. The owner enters the Gemini key at a hidden prompt. V3 makes up to two Gemini calls per question, so it waits 10 seconds between questions instead of 5. The whole run needs at most 240 calls against the daily 500.
+3. Two models rate the sheet blind in fresh sessions, without the repository.
+4. The owner rates 12 drawn items plus every item the raters disagree on.
+5. Apply the frozen decision rule: for both writers, V3 against V2. **If it fails, the app change comes out and only the record merges.**
+6. Save the rows, ratings, `RUN.md` and a short `SUMMARY.md`, whichever way it goes. Re-check the records, then open the PR.
+
+Run stage 2 on a different day from the Gemini pass in stage 1, so the two don't share a daily limit. The fresh questions stay sealed from the builder and the Architect until all six passes are complete.
+
+## Risks
+
+- **The practice questions are mine.** I wrote them after seeing where the writer failed, so the gains will look better here than on the fresh set. The fresh run is the test.
+- **Gemini may behave differently.** Nothing above was tried with it, and the decision rule needs both writers to pass.
+- **The check is the same model.** It let through three wrong guesses, such as last year's car premium. A bigger model would cost more.
+- **It can hide a useful pointer.** "The Wi-Fi password is on the label under the router" becomes "I couldn't find this". The protocol counts that question as unanswerable.
+- **Replies vary a little at temperature 0.** Six of 60 were worded differently between two identical passes, which is why stage 1 uses three.
+
+## Left out
+
+- **Source cards.** They still show the matched passage, so a total may come from a line below the one quoted. The document is right. Widening the lines is a separate change after the measured run.
+- **A router fault found on the way.** "What is the landlord's email address?" is refused as a request to send an email. It should get its own small fix after the measured run, so that V2 and V3 differ only in this PR's change.
+- Today's date in the prompt, a larger model, and any search change.
+
+## Owner decisions
+
+| # | Decision | Recommendation |
+| --- | --- | --- |
+| E1 | Use whole short documents, not one piece either side as the outline said | Yes |
+| E2 | Add the check, and judge both changes together. The outline said one at a time, each gaining two questions and losing no decline | Yes. More text alone makes it guess more, so neither should ship without the other |
+| E3 | Run one Gemini development pass, with the owner entering the key | Yes. Otherwise the first time this meets Gemini is the one measured run |
+| E4 | Use the 40 practice questions for development, beside the old 60 | Yes. Three failures in the old set are too few to tune declining on |
