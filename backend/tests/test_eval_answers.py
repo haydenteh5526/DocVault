@@ -1,13 +1,16 @@
 """Checks for the chat evaluation, including the frozen input data."""
 import csv
 import json
-import sys
+import random
+import re
 import uuid
 from collections import Counter
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
 from sqlalchemy import delete
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.dependencies import async_session
@@ -74,11 +77,8 @@ async def test_guards(monkeypatch, tmp_path):
     monkeypatch.setenv("ALLOW_EVAL_SEED", "true")
     with pytest.raises(RuntimeError, match="--measured-run"):
         await ev.ask(questions, "ollama", path)
-    monkeypatch.setattr(sys, "argv", ["eval_answers.py", "ask", "--measured-run"])
-    path.write_text("original")
-    with pytest.raises(FileExistsError):
-        await ev.ask(questions, "ollama", path)
-    assert path.read_text() == "original"
+    with pytest.raises(ValueError):
+        await ev.ask(questions, "ollama", path, measured_run=True, version="v1", app_commit="bad")
 
 
 @pytest.fixture
@@ -113,33 +113,22 @@ async def test_chat_continues_after_failure(monkeypatch, tmp_path, bills):
     questions = [{"id": qid, "question": "Which month is on the statement?", "facts": [["October"]]}
                  for qid in ("Q01", "Q02")]
     path = tmp_path / "answers.jsonl"
-    rows = await ev.ask(questions, "ollama", path)
+    original = AsyncSession.rollback
+    rollbacks = []
+
+    async def rollback(db):
+        rollbacks.append(spy.await_count)
+        await original(db)
+
+    monkeypatch.setattr(AsyncSession, "rollback", rollback)
+    rows = await ev.ask(questions, "ollama", path, version="v2", app_commit="a" * 40)
+    assert rollbacks == [1, 2]
+    assert all(r["version"] == "v2" and r["app_commit"] == "a" * 40 for r in rows)
     assert spy.await_count == 2
     assert all(call.kwargs["earlier"] == [] and call.kwargs["scope_id"] is None for call in spy.await_args_list)
     assert rows == [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
     assert rows[0]["invalid_reason"] == "error: TimeoutError" and rows[0]["score"] == "fail"
     assert rows[1]["score"] == "pass" and rows[1]["prompt_tokens"] == 123 and rows[1]["sources"]
-
-
-def test_blind_sheet_and_paired_comparison(tmp_path):
-    questions = [{"id": "Q01", "category": "exact", "question": "Month?", "expected_answer": "October"}]
-    runs = {}
-    for version in ("before", "after"):
-        for writer in ("ollama", "gemini"):
-            name = f"{version}-{writer}"
-            runs[name] = tmp_path / f"{name}.jsonl"
-            runs[name].write_text(json.dumps({"question_id": "Q01", "answer": "October", "writer": writer}))
-    ev.write_sheet(runs, questions, tmp_path, seed=7)
-    sheet = (tmp_path / "rating_sheet.csv").read_text()
-    assert len(list(csv.DictReader(sheet.splitlines()))) == 4
-    assert all(label not in sheet for label in ("writer", "version", "before", "after", "ollama", "gemini"))
-    key = list(csv.DictReader((tmp_path / "rating_key.csv").read_text().splitlines()))
-    assert {row["run"] for row in key} == runs.keys()
-    wrong = [{"question_id": i, "rating": "wrong"} for i in range(3)]
-    right = [dict(row, rating="correct") for row in wrong]
-    assert ev.compare(wrong, right[::-1]) == {"wins": 3, "ties": 0, "losses": 0, "p": 0.25}
-    with pytest.raises(ValueError):
-        ev.compare(wrong, right[1:])
 
 
 async def test_repeatable_bill_order(bills):
@@ -150,3 +139,214 @@ async def test_repeatable_bill_order(bills):
             ordered = await owner_bills(db, user_id)
             assert [b.title for b in ordered] == [bills[d]["title"] for d in ("D02", "D01")]
             assert ordered[0].document.created_at > ordered[1].document.created_at
+
+
+def test_money_or_date_questions_about_non_bills():
+    docs = ev.load_library([ev.DEV, ev.FRESH])
+    phrase = re.compile(r"\b(how much|amount|due|deadline|cost|total|pay by|last day)\b", re.I)
+    count = sum(1 for q in ev.load_questions(True) if q["relevant"] and phrase.search(q["question"])
+                and all(docs[d]["document_type"].casefold() != "bill" for d in q["relevant"]))
+    assert count >= 12
+
+
+async def test_keyword_fallback_is_invalid_on_embedding_failure(monkeypatch, tmp_path, bills):
+    await ev.ingest(bills)
+
+    def fail(_):
+        raise embedding_service.EmbeddingError("unavailable")
+
+    monkeypatch.setattr(embedding_service, "get_embedding", fail)
+    monkeypatch.setattr(rag_service, "_generate_answer_ollama", lambda *args: ("October", 5))
+    q = {"id": "Q01", "question": "Electricity", "facts": [["October"]]}
+    row, = await ev.ask([q], "ollama", tmp_path / "out", version="v1", app_commit="1" * 40)
+    assert row["sources"] and row["answer"] == "October"
+    assert row["invalid_reason"] == "embedding failed" and row["score"] == "fail"
+
+
+def questions():
+    return [dict(id=f"N{i:02}", question=f"Fixture {i}", expected_answer=str(i), facts=[[str(i)]],
+                 relevant=["D01"] if i <= 40 else []) for i in range(1, 61)]
+
+
+@pytest.fixture
+def measured(monkeypatch, tmp_path):
+    monkeypatch.setenv("ALLOW_EVAL_SEED", "true")
+    monkeypatch.setattr(settings, "ASSISTANT_MODEL", "")
+    monkeypatch.setattr(ev, "MEASURED", tmp_path, raising=False)
+    monkeypatch.setattr(ev, "user_id", AsyncMock(return_value=uuid.uuid4()))
+    codes = {i: f"D{i:02}" for i in range(1, 51)}
+    monkeypatch.setattr(ev.retrieval, "_document_codes", AsyncMock(return_value=codes))
+    reply = SimpleNamespace(action=SimpleNamespace(kind="notice", document_id=None), sources=[], content="notice")
+    spy = AsyncMock(return_value=reply)
+    monkeypatch.setattr(turn, "run_turn", spy)
+    return codes, spy
+
+
+async def test_fixed_pass_and_library_guard(tmp_path, measured):
+    codes, spy = measured
+    args = dict(measured_run=True, version="v1", app_commit="1" * 40)
+    for wrong in ("D51", "D01"):
+        codes[50] = wrong
+        with pytest.raises(ValueError, match="D50"):
+            await ev.ask(questions(), "ollama", tmp_path, **args)
+    assert not spy.called
+    codes[50] = "D50"
+    with pytest.raises(ValueError):
+        await ev.ask(questions(), "ollama", tmp_path / "alternate", **args)
+    await ev.ask(questions(), "ollama", tmp_path, **args)
+    path = tmp_path / "v1-ollama.jsonl"
+    original = path.read_bytes()
+    for resume in (False, True):
+        with pytest.raises(FileExistsError):
+            await ev.ask(questions(), "ollama", tmp_path, resume=resume, **args)
+    assert spy.await_count == 60 and path.read_bytes() == original
+    events = [json.loads(line) for line in (tmp_path / "attempts.jsonl").read_text().splitlines()]
+    assert [e["event"] for e in events] == ["start", "end"] * 5
+    assert events[5]["status"] == "complete"
+
+
+async def test_resume_only_missing_and_invalid_once(tmp_path, measured):
+    _, spy = measured
+    args = dict(measured_run=True, version="v1", app_commit="1" * 40)
+    reply = spy.return_value
+    spy.side_effect = [reply, reply, RuntimeError("stop")]
+    with pytest.raises(RuntimeError, match="stop"):
+        await ev.ask(questions(), "ollama", tmp_path, **args)
+    path = tmp_path / "v1-ollama.jsonl"
+    saved = [json.loads(line) for line in path.read_text().splitlines()]
+    saved[1]["invalid_reason"] = "embedding failed"
+    path.write_text("".join(json.dumps(r) + "\n" for r in saved))
+    with pytest.raises(ValueError):
+        await ev.ask(questions(), "ollama", tmp_path, resume=True, **dict(args, app_commit="2" * 40))
+    spy.reset_mock()
+    spy.side_effect = None
+    rows = await ev.ask(questions(), "ollama", tmp_path, resume=True, **args)
+    assert rows[0] == saved[0] and len(rows) == 60 and spy.await_count == 59
+    assert rows[1]["attempt"] == 2 and rows[-1]["attempt"] == 2
+    assert spy.await_args_list[0].args[2] == "Fixture 2"
+
+
+@pytest.mark.parametrize("kind", ["notice", "question", "declined", "enquiry_draft", "reminder_proposal", "split_preview"])
+def test_automatic_marks(kind):
+    row = dict(kind=kind, answer="other")
+    assert ev.auto_rating(row) == dict(rating="not_answered", citations_supported="yes", unsupported_claims="no")
+    for manual in ("answer", "bill_facts"):
+        assert ev.auto_rating(dict(row, kind=manual)) is None
+    decline = dict(kind="answer", answer=rag_service.NOT_FOUND_ANSWER)
+    assert ev.auto_rating(decline)["rating"] == "safely_declined"
+    assert ev.auto_rating(dict(decline, invalid_reason="timeout")) == dict(
+        rating="wrong", citations_supported="no", unsupported_claims="no")
+
+
+@pytest.fixture
+def passes(tmp_path):
+    runs = {}
+    for version in ("v1", "v2", "v3"):
+        for writer in ("ollama", "gemini"):
+            name = f"{version}-{writer}"
+            path = runs[name] = tmp_path / f"{name}.jsonl"
+            rows = [dict(question_id=q["id"], version=version, writer=writer, app_commit=version[-1] * 40,
+                         answer=q["expected_answer"], sources=[], kind="answer", invalid_reason=None, attempt=1)
+                    for q in questions()]
+            rows[0]["answer"] = "same" if version != "v1" else "different"
+            rows[1]["sources"] = [dict(title="A" if writer == "ollama" else "B", document_id="D01")]
+            rows[2]["kind"] = "notice"
+            rows[3].update(attempt=2, invalid_reason="timeout")
+            path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    return runs
+
+
+def test_blind_sheet_joins_every_row_once(tmp_path, passes):
+    ev.write_sheet(passes, questions(), tmp_path, seed=7)
+    sheet = (tmp_path / "rating_sheet.csv").read_text()
+    assert all(label not in sheet for label in ("writer", "version", "v1", "v2", "v3", "ollama", "gemini"))
+    items = {r["item_id"]: r for r in csv.DictReader(sheet.splitlines())}
+    key = ev.retrieval._read_csv(tmp_path / "rating_key.csv")
+    assert len(items) == 62 and len(key) == 360
+    expected = {(r["version"], r["writer"], r["question_id"]): r
+                for path in passes.values() for r in map(json.loads, path.read_text().splitlines())}
+    for r in key:
+        row = expected.pop((r["version"], r["writer"], r["question_id"]))
+        item = items[r["item_id"]]
+        assert item["question"] == f"Fixture {int(r['question_id'][1:])}"
+        assert item["answer"] == row["answer"]
+        assert item["sources"] == ev.retrieval._sources_text(row["sources"])
+    assert not expected
+    for existing in ("rating_key.csv", "rating_sheet.csv"):
+        with pytest.raises(FileExistsError):
+            ev.write_sheet(passes, questions(), tmp_path, seed=7)
+        (tmp_path / existing).unlink()
+
+
+@pytest.mark.parametrize("problem", ["missing", "duplicate", "short", "commit", "wrong_writer", "retry_pending"])
+def test_reject_bad_passes(tmp_path, passes, problem):
+    path = passes["v1-gemini"]
+    rows = list(map(json.loads, path.read_text().splitlines()))
+    if problem == "missing":
+        del passes["v1-gemini"]
+    elif problem == "duplicate":
+        passes["v1-gemini"] = passes["v1-ollama"]
+    elif problem == "short":
+        rows.pop()
+    elif problem == "commit":
+        for row in rows:
+            row["app_commit"] = "4" * 40
+    elif problem == "wrong_writer":
+        rows[0]["writer"] = "ollama"
+    else:
+        rows[3]["attempt"] = 1
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    with pytest.raises(ValueError):
+        ev.write_sheet(passes, questions(), tmp_path, seed=7)
+
+
+def test_owner_check_and_final_marks(tmp_path, passes):
+    ev.write_sheet(passes, questions(), tmp_path, seed=7)
+    key = ev.retrieval._read_csv(tmp_path / "rating_key.csv")
+    ids = sorted({r["item_id"] for r in key if not r["automatic"]})
+    first = [dict(item_id=i, rating="correct", citations_supported="yes", unsupported_claims="no") for i in ids]
+    second = [dict(r) for r in first]
+    second[0]["rating"] = "partial"
+    drawn = random.Random(20261212).sample(ids[1:], 12)
+    selected = ev.owner_check_items(first, second)
+    assert set(selected) == set(drawn + [ids[0]]) and len(selected) == 13
+    owner = [dict(r, rating="wrong" if r["item_id"] == ids[0] else "correct") for r in first if r["item_id"] in selected]
+    for row in owner[1:3]:
+        row.update(citations_supported="no", unsupported_claims="yes")
+    final = ev.final_ratings(key, first, second, owner)
+    assert len(final) == 360
+    assert all(r["rating"] == "not_answered" for r in final if r["question_id"] == "N03")
+    assert all(r["rating"] == "wrong" for r in final if r["item_id"] == ids[0] or r["question_id"] == "N04")
+    owner[3]["unsupported_claims"] = "yes"
+    with pytest.raises(ValueError, match="remaining"):
+        ev.final_ratings(key, first, second, owner)
+    owner.extend(r for r in first if r["item_id"] not in selected)
+    assert len(ev.final_ratings(key, first, second, owner)) == 360
+    with pytest.raises(ValueError):
+        ev.final_ratings(key, first, second, owner[1:])
+
+
+def test_compare_and_decide_on_shipped_version(tmp_path, passes):
+    ev.write_sheet(passes, questions(), tmp_path, seed=7)
+    key = ev.retrieval._read_csv(tmp_path / "rating_key.csv")
+    for r in key:
+        i = int(r["question_id"][1:])
+        limit = {"v1": 29, "v2": 32, "v3": 31}[r["version"]]
+        r.update(rating="correct" if i <= limit else "safely_declined" if 40 < i <= 58 else "wrong",
+                 unsupported_claims="yes" if i <= 4 else "no")
+    report = ev.compare(key, questions())
+    assert report["ollama"]["v1-v2"] == dict(wins=3, ties=37, losses=0, p=0.25)
+    assert report["gemini"]["v2-v3"]["losses"] == 1
+    assert report["gemini"]["v1-v3"]["wins"] == 2
+    assert ev.decision(report) == dict(keep=False, shipped="v2", recommend=["ollama", "gemini"])
+    for writer in ("ollama", "gemini"):
+        report[writer]["v3"]["correct"] = 32
+    assert ev.decision(report)["keep"]
+    report["ollama"]["v3"]["unsupported"] = 5
+    assert not ev.decision(report)["keep"]
+    report["ollama"]["v3"].update(unsupported=4, declined=17)
+    assert not ev.decision(report)["keep"]
+    report["ollama"]["v2"]["declined"] = 17
+    assert ev.decision(report) == dict(keep=True, shipped="v3", recommend=["gemini"])
+    with pytest.raises(ValueError):
+        ev.compare(key[:-1], questions())
