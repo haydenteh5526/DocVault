@@ -264,6 +264,28 @@ def _model_name(writer: str) -> str:
     return {"ollama": settings.ANSWER_MODEL, "gemini": settings.GEMINI_MODEL}[writer]
 
 
+CHECK_SYSTEM_PROMPT = "You check answers against documents. Reply with one word, YES or NO."
+
+
+def _answer_is_supported(question: str, context: str, answer: str, history: list[ChatTurn] | None, writer: str) -> bool:
+    prompt = (
+        f"{question}\n\nAnswer: {answer}\n\n"
+        "Do the documents state what the question asks for, about the same thing and the same period? "
+        "Say NO if the answer is about something similar, a different period, or only says where to look. "
+        "A total or difference worked out from figures in the documents counts as YES."
+    )
+    if writer == "ollama":
+        decision, tokens = _generate_answer_ollama(prompt, context, history, check=True)
+        if tokens is not None and tokens >= OLLAMA_NUM_CTX:
+            raise ValueError("Check context truncated")
+    else:
+        decision = _generate_answer_gemini(prompt, context, history, check=True)
+    decision = decision.strip()
+    if decision not in ("YES", "NO"):
+        raise ValueError("Unclear answer check")
+    return decision == "YES"
+
+
 def generate_answer(
     question: str,
     context: str,
@@ -301,6 +323,14 @@ def generate_answer(
                     invalid_reason = "context truncated"
             else:
                 answer = _generate_answer_gemini(question, context, history)
+            if answer.strip() != NOT_FOUND_ANSWER:
+                try:
+                    if not _answer_is_supported(question, context, answer, history, chosen):
+                        answer = NOT_FOUND_ANSWER
+                except Exception as error:  # noqa: BLE001 - a failed check leaves the original answer intact
+                    logger.warning("answer_check_failed writer=%s error=%s", chosen, type(error).__name__)
+                    if forced and not invalid_reason:
+                        invalid_reason = f"answer check failed: {type(error).__name__}"
             record_output(answer)
     except Exception as error:  # noqa: BLE001 - only the local writer or a forced writer may fail quietly
         if chosen != "ollama" and not forced:
@@ -328,14 +358,14 @@ def _generate_answer(
 
 
 def _generate_answer_ollama(
-    question: str, context: str, history: list[ChatTurn] | None = None
+    question: str, context: str, history: list[ChatTurn] | None = None, *, check: bool = False
 ) -> tuple[str, int | None]:
     """Answer with the local model. Returns the text and Ollama's prompt token count."""
     from app.config import settings
 
     if not settings.OLLAMA_URL:
         raise RuntimeError("OLLAMA_URL is not set")
-    messages: list[dict] = [{"role": "system", "content": ANSWER_SYSTEM_PROMPT}]
+    messages: list[dict] = [{"role": "system", "content": CHECK_SYSTEM_PROMPT if check else ANSWER_SYSTEM_PROMPT}]
     if history:
         for turn in history[-6:]:
             if turn.role in ("user", "assistant"):
@@ -353,7 +383,7 @@ def _generate_answer_ollama(
             "temperature": ANSWER_TEMPERATURE,
             "seed": 0,
             "num_ctx": OLLAMA_NUM_CTX,
-            "num_predict": ANSWER_MAX_TOKENS,
+            "num_predict": 5 if check else ANSWER_MAX_TOKENS,
         },
         "keep_alive": "30m",
     }
@@ -378,7 +408,9 @@ def gemini_thinking_config(model: str) -> dict:
     return {"thinking_config": {"thinking_budget": 0}} if model.startswith("gemini-2.5") else {}
 
 
-def _generate_answer_gemini(question: str, context: str, history: list[ChatTurn] | None = None) -> str:
+def _generate_answer_gemini(
+    question: str, context: str, history: list[ChatTurn] | None = None, *, check: bool = False
+) -> str:
     from google import genai
 
     from app.config import settings
@@ -403,9 +435,9 @@ def _generate_answer_gemini(question: str, context: str, history: list[ChatTurn]
         model=settings.GEMINI_MODEL,
         contents=contents,
         config={
-            "system_instruction": ANSWER_SYSTEM_PROMPT,
+            "system_instruction": CHECK_SYSTEM_PROMPT if check else ANSWER_SYSTEM_PROMPT,
             "temperature": ANSWER_TEMPERATURE,
-            "max_output_tokens": ANSWER_MAX_TOKENS,
+            "max_output_tokens": 5 if check else ANSWER_MAX_TOKENS,
             **gemini_thinking_config(settings.GEMINI_MODEL),
         },
     ), label="gemini.chat")
