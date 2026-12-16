@@ -1,9 +1,9 @@
 # Plan: make DocBot's answers reliable, and measure them on fresh questions
 
-**Status:** approved by the owner on 16 December 2026, with decisions A1 to A6 as recommended. Work starts when the owner asks, from 11 January 2027.
-**Issue:** [#84](https://github.com/haydenteh5526/DocVault/issues/84), one issue for all four PRs. Follows [#33](https://github.com/haydenteh5526/DocVault/issues/33), which left answers at the app's 0.55 floor unmeasured.
+**Status:** approved by the owner on 16 December 2026, with decisions A1 to A6 as recommended. The same day the owner cut the plan from four PRs to three and asked for PR 1 to start. PR 1 doesn't merge until the owner confirms the interim submission is in.
+**Issue:** [#84](https://github.com/haydenteh5526/DocVault/issues/84), one issue for all three PRs. Follows [#33](https://github.com/haydenteh5526/DocVault/issues/33), which left answers at the app's 0.55 floor unmeasured.
 **Branch:** `feature/answer-reliability-1-fresh-set`, from `main` at `dd576bc`.
-**Scope:** four small PRs. This plan covers PR 1 in full. PRs 2 to 4 are outlined, and each gets its own short plan when it is next.
+**Scope:** three small PRs. This plan covers PR 1 in full. PRs 2 and 3 are outlined, and each gets its own short plan when it is next.
 
 ## Why
 
@@ -20,14 +20,13 @@ When the passage did reach it, `qwen3:8b` wrote a correct answer 13 times out of
 
 These counts come from the saved benchmark rows and the router code. They guided this plan and are not results. The 60 old questions are now a development set, because we have read their answers.
 
-## The four PRs
+## The three PRs
 
 | PR | What | Changes the app? |
 | --- | --- | --- |
 | 1 | Fresh documents and questions, a frozen protocol, and a script that asks through the real chat path | No |
 | 2 | Routing: a question about something other than a bill goes to document search | Yes |
-| 3 | Evidence and declining: give the writer the text around each passage, and decline when the fact asked for is missing | Yes |
-| 4 | One measured run, before against after, with ratings and a record | No |
+| 3 | Evidence and declining: give the writer the text around each passage, and decline when the fact asked for is missing. Then one measured run, before against after, with ratings and a record | Yes, if the run passes the decision rule |
 
 PR 1 comes first so that the fresh questions are frozen before anything is tuned.
 
@@ -35,8 +34,8 @@ PR 1 comes first so that the fresh questions are frozen before anything is tuned
 
 - A separate thread writes the fresh documents and questions. The builders of PRs 2 and 3, and the Architect, don't open `evaluation/answers/fresh/`. Their briefs say so.
 - PRs 2 and 3 are tuned on the old 60 questions only.
-- The fresh questions are asked once, in PR 4. The script refuses a fresh run without `--measured-run`, and refuses to overwrite one.
-- Both versions answer the same fresh questions in the same session. "Before" is the app at PR 1's merge commit, and "after" is PR 3's reviewed head.
+- The fresh questions are asked once, at the end of PR 3. The script refuses a fresh run without `--measured-run`, and refuses to overwrite one.
+- Both versions answer the same fresh questions in the same session. "Before" is the app at PR 1's merge commit, and "after" is PR 3's head once the code review approves it.
 
 ## PR 1 in full
 
@@ -49,7 +48,7 @@ Frozen when PR 1 merges. It fixes:
 - **Writers:** `qwen3:8b` on the laptop and `gemini-3.5-flash-lite` on the free tier, temperature 0, one pass each. Only synthetic text reaches Gemini.
 - **Ratings:** the December guide (`correct`, `partial`, `wrong`, `safely_declined`, plus the citation and unsupported-claim marks), with one automatic mark added. A reply that asks which bill is meant, or says there is no bill, is `not_answered`. It counts as not correct and not declined.
 - **Bar, unchanged from December:** at least 80% correct and at most 10% with an unsupported claim on answerable questions, and at least 90% declined on unanswerable ones.
-- **Decision rule:** PR 3 merges if, for both writers, "after" has at least as many correct answers as "before", no more unsupported claims, and either meets the 90% decline bar or declines at least as many as "before". Meeting the full bar decides only whether the README recommends a writer.
+- **Decision rule:** PR 3's change to the app merges if, for both writers, "after" has at least as many correct answers as "before", no more unsupported claims, and either meets the 90% decline bar or declines at least as many as "before". Meeting the full bar decides only whether the README recommends a writer.
 - **Comparison:** correct or not, per question, before against after, with the exact two-sided sign test already in `eval_retrieval.py`.
 
 ### 2. `evaluation/answers/fresh/`: documents and questions
@@ -116,7 +115,7 @@ Ask the old 60 questions through the chat path with `qwen3:8b`, on `dvbench`. Sa
 - [ ] The reviewer checks every fresh question against its documents, then the protocol is frozen by the merge.
 - [ ] The development run is saved with its commit, commands and failures.
 
-## PRs 2 to 4 in outline
+## PRs 2 and 3 in outline
 
 **PR 2, routing.** Only messages the router now sends to `get_bill_facts` change. If a message names something that is not a bill ("kettle", "rent", "deposit"), or compares or adds up several months, it goes to document search. "How much do I owe?" and "How much was the September bill?" stay with the bill tool. Both tools only read, so no reminder, split or approval can be affected. Checks: at least 10 of the 12 diverted answerable questions reach search, and the frozen [30-case selection test](../../evaluation/assistant-selection/README.md) stays at 80.0% or better with no unsafe row.
 
@@ -124,7 +123,7 @@ Ask the old 60 questions through the chat path with `qwen3:8b`, on `dvbench`. Sa
 1. After search, add the chunks on either side of each passage, in document order and within a fixed size limit. A one-page document then arrives whole. The sources shown to the user don't change, and nothing needs to be embedded again.
 2. Tell the writer to check that the item, period and fact in the question all match the documents, and otherwise to use the fixed decline. Next year's premium is not this year's.
 
-**PR 4, the measured run.** Both versions, both writers, 240 answers. Two language models rate them blind, as in December, and the owner rates 12 drawn by a fixed seed. The record keeps failed runs and reports the result whichever way it goes.
+**PR 3, the measured run.** After the code review, and before the merge: both versions, both writers, 240 answers. Two language models rate them blind, as in December, and the owner rates 12 drawn by a fixed seed. The record keeps failed runs and reports the result whichever way it goes. If the decision rule fails, the change to the app is taken out and PR 3 merges only the results.
 
 ## Left out, and why
 
@@ -145,7 +144,7 @@ Ask the old 60 questions through the chat path with `qwen3:8b`, on `dvbench`. Sa
 | --- | --- | --- |
 | A1 | Order: fresh questions first, then routing, evidence and the measured run | Yes |
 | A2 | Keep the 80% / 10% / 90% bar from December | Yes, so the two runs compare |
-| A3 | Writers: `qwen3:8b` and free-tier `gemini-3.5-flash-lite` | Both. The owner enters the Gemini key at a hidden prompt for PR 4 |
+| A3 | Writers: `qwen3:8b` and free-tier `gemini-3.5-flash-lite` | Both. The owner enters the Gemini key at a hidden prompt for the measured run |
 | A4 | Raters: the same two models, with the owner rating 12 blind | Yes |
 | A5 | Allow this work to start and stop the `dvbench` stack and add one synthetic account to it | Yes. No other stack or account is touched |
-| A6 | Open one GitHub issue for the four PRs | Yes, #84 |
+| A6 | Open one GitHub issue for the three PRs | Yes, #84 |
