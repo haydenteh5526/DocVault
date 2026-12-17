@@ -1,0 +1,15 @@
+{"question_id": "P41", "hits": ["L01", "L01", "L01", "L01", "L01"], "included": ["L01"], "characters": 4269, "dropped": [], "long_used": true, "fact_offsets": [1652]}
+{"question_id": "P42", "hits": ["L01", "L01", "L01", "L01", "D08"], "included": ["L01", "D08"], "characters": 5280, "dropped": [], "long_used": true, "fact_offsets": [2690]}
+{"question_id": "P43", "hits": ["L02", "D26", "L02", "L02", "L01"], "included": ["L02", "D26", "L01"], "characters": 4150, "dropped": [], "long_used": true, "fact_offsets": [1640]}
+{"question_id": "P44", "hits": ["L02", "L02", "D26", "L02", "L02"], "included": ["L02", "D26"], "characters": 3586, "dropped": [], "long_used": true, "fact_offsets": [2047]}
+{"question_id": "P45", "hits": ["L03", "L03", "L03", "L03", "L03"], "included": ["L03"], "characters": 3995, "dropped": [], "long_used": true, "fact_offsets": [1688]}
+{"question_id": "P46", "hits": ["L01", "L01", "L01", "L01", "L01"], "included": ["L01"], "characters": 4269, "dropped": [], "long_used": true, "fact_offsets": [314, 3730]}
+{"question_id": "P47", "hits": ["L02", "L02", "L02", "L02", "L02"], "included": ["L02"], "characters": 4287, "dropped": [], "long_used": true, "fact_offsets": [279, 3388]}
+{"question_id": "P48", "hits": ["L03", "L03", "L03", "L03", "L03"], "included": ["L03"], "characters": 3995, "dropped": [], "long_used": true, "fact_offsets": [304, 2453]}
+{"question_id": "P49", "hits": ["L01", "L01", "L01", "L01", "L01"], "included": ["L01"], "characters": 4269, "dropped": [], "long_used": true, "fact_offsets": []}
+{"question_id": "P50", "hits": ["L02", "D28", "L02", "L02", "L02"], "included": ["L02", "D28"], "characters": 5252, "dropped": [], "long_used": true, "fact_offsets": []}
+{"question_id": "P51", "hits": ["L03", "L03", "L03", "L03", "L03"], "included": ["L03"], "characters": 5186, "dropped": [], "long_used": true, "fact_offsets": []}
+{"question_id": "P52", "hits": ["L03", "L03", "L03", "L03", "D25"], "included": ["L03", "D25"], "characters": 4695, "dropped": [], "long_used": true, "fact_offsets": []}
+{"probe": "all chunks", "order": ["L01", "L02"], "chunks": 42, "candidate_characters": 16901, "characters": 8322, "included": ["L01"], "dropped": ["L02"]}
+{"probe": "all chunks", "order": ["L02", "L03"], "chunks": 44, "candidate_characters": 17173, "characters": 8572, "included": ["L02"], "dropped": ["L03"]}
+{"probe": "all chunks", "order": ["L03", "L01"], "chunks": 42, "candidate_characters": 16923, "characters": 8594, "included": ["L03"], "dropped": ["L01"]}

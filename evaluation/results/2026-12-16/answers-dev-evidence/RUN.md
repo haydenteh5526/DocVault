@@ -1,10 +1,12 @@
 # Development run, not a result
 
+[Revision 2](#revision-2-17-december-2026) tied V2 on all 12 long questions for both writers and passed the agreed keep rule. Both took longer. The local writer still guessed the rent for a month outside the tenancy. Its 100 short replies matched Revision 1 pass 1 exactly.
+
 Revision 1 passed the local keep rule. Against V2 it gained 14 fact matches out of 168 answerable questions and declined 18 more of the 132 unanswerable ones. Wrong guesses fell from 24 to 6. Median writer time rose from 696 to 1,130 ms. Gemini also passed, gaining seven matches out of 56 and declining three more of the 44 unanswerable questions. Wrong guesses fell from five to two.
 
-These are automatic checks on 60 familiar December questions and 40 practice questions about the same 30 synthetic documents. They cannot establish accuracy on unseen questions. The measured comparison for [issue #84](https://github.com/haydenteh5526/DocVault/issues/84) is pending.
+The original automatic checks covered 60 familiar December questions and 40 practice questions about the same 30 synthetic documents. Revision 2 adds 12 questions about three longer documents. They cannot establish accuracy on unseen questions. The measured comparison for [issue #84](https://github.com/haydenteh5526/DocVault/issues/84) is pending.
 
-## Development decision
+## Original development decision
 
 For each writer, the [plan](../../../../specs/plans/2026-12-16-answer-reliability-3-evidence.md) requires more correct answers, no more wrong guesses and no fewer declines than V2 across all passes.
 
@@ -105,7 +107,7 @@ Windows, Docker Desktop, Python 3.12.16 in the cached dvbench API image. Local O
 | First | `e9c0abdacbe3fd8df85b0f010802cf7fa1b634e9` | `5817c36c2bc1901afdfede1569df74b348be2bd0c4057f20215b52294632e682` |
 | Revision 1 | `b4f9cb1b943a5380927e2f510578e1db061cf476` | `3b9809e17a011210529762fddf5a1521d35963b665381b9d60cffe16881245e3` |
 
-The [practice runner](../../../../backend/scripts/eval_answers_extra.py) came from `119daf6` for all builds. A temporary `git archive` of V2 included only `backend/app` and `backend/scripts`. I added the practice runner to that export. The Compose files and model volume followed the [routing run](../answers-dev-routing/RUN.md). A local override cleared both service environment files, set a disposable JWT secret and mounted the exported backend read-only at `/baseline/backend`. Its sibling evaluation directory had read-only mounts for retrieval, dev-library.json, dev-facts.json and dev-extra.json.
+The [practice runner](../../../../backend/scripts/eval_answers_extra.py) came from `119daf6` for the original comparisons. A temporary `git archive` of V2 included only `backend/app` and `backend/scripts`. I added the practice runner to that export. The Compose files and model volume followed the [routing run](../answers-dev-routing/RUN.md). A local override cleared both service environment files, set a disposable JWT secret and mounted the exported backend read-only at `/baseline/backend`. Its sibling evaluation directory had read-only mounts for retrieval, dev-library.json, dev-facts.json and dev-extra.json.
 
 The commands below show the local runs together. The V3 commit shown is Revision 1. The first V3 run used the earlier commit in its place. I ran V2 and the first build on 16 December, then moved the first build's files, restarted dvbench from this worktree and ran only the revised local build on 17 December. I checked the account again and reused the same 30 documents.
 
@@ -141,3 +143,69 @@ On 17 December I ran the same two scripts once each on V2 and Revision 1 with `-
 - Before implementation, 10 new cases failed and the decline/no-model case passed. The focused run after the change passed 116 tests. The initial Windows Python 3.11 run had 1,288 passes and three failures at 84.06% coverage. Two writer stubs needed separate check replies (`test_chat_continues_after_failure`, `test_daily_limit_preserves_rows_and_retry_even_on_resume`). All 41 answer evaluation tests then passed. The remaining `test_summarise_reads_committed_retrieval_results` difference was confined to floating-point rounding in historical precision at five.
 - With Python 3.12.16 in a disposable container, the checkout read-only and a separate pgvector database at migration 021, `python -m ruff check --no-cache app/ tests/ scripts/` passed. `python -m pytest tests/ -o cache_dir=/tmp/pytest-cache -q --tb=line --cov=app --cov-fail-under=65` passed 1,291 tests in 308.06 seconds at 83.92% coverage on the first build.
 - The Revision 1 test failed before the change because blank lines remained in the context. All 63 writer and retrieval unit tests passed afterwards. On the same Python 3.12 setup with a new disposable database, Ruff passed and all 1,292 tests passed in 268.53 seconds with 83.93% coverage and 687 warnings.
+
+## Revision 2, 17 December 2026
+
+The longest original document, D03, contains 1,155 characters with Windows line endings and 1,124 after the loader normalises its 31 line endings. None of the 800 V2 and Revision 1 replies above exercised the long-document path or the 12,000-character limit. The earlier 300 first-build replies used the same short library. Only unit tests covered those paths before this revision.
+
+The [new rows](revision-2/) use the V2 app above or Revision 2 at `66266a21d9a3c2b6e49fa06d94893304a7a69ad4`, fingerprint `15bae4e10e60e4a4c488508532223304c514f41e239481089a584f45ee55705e`. All V3 rows in the parent folder still describe `b4f9cb1`. The three new regression tests failed on the previous code. The revised merge recognises a trimmed leading space in a real chunk overlap. Of the 61 adjacent chunk pairs across the three long documents, 15 matched only after stripping leading whitespace from the overlap (3 in L01, 7 in L02 and 5 in L03). A document reprocessed during retrieval keeps its original passages as evidence. Forced checks now return the error detail as well as marking the row invalid.
+
+### Short documents
+
+On D01 to D30 only, the new local pass matched Revision 1 pass 1 exactly, including all 100 reply texts and marks. December scored 36 / 2 / 18 and practice scored 16 / 0 / 22, giving 52 / 2 / 40 with two router replies, zero invalid rows and a median of 1,170 ms. Compared with V2 pass 1, Q04, Q09, Q45, Q49 and P27 became passes. Q53, P01, P09, P13, P17 and P20 became declines. No mark got worse. Q11 and Q54 were still guesses. Q46 still gave EUR 0.0112 instead of EUR 0.01. The misleading extra dates on P35 and the unsupported renewal claim on Q50 remained.
+
+### Long documents
+
+I committed [the questions](../../../answers/dev-long.json) and [three invented documents](../../../answers/dev-long/) at `36336e3` before running them. The scanner manual, tenancy agreement and instrument policy contain 8,310, 8,563 and 8,574 characters after loading. P41 to P45 each need one fact more than 5,200 characters into the text. P46 to P48 need two facts separated by at least 6,349 characters. The manual gives no serial number, the tenancy ends before August 2027, and the policy covers neither March 2025 nor the price of cover.
+
+Revision 2 allows a tie on correct answers, with no more wrong guesses or fewer declines than V2 for each writer. Each pass has eight answerable and four unanswerable questions.
+
+| Writer | Build | Pass | Correct | Wrong guesses | Declines | Invalid | Median ms |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| qwen3:8b | V2 | 1 | 8 | 1 | 3 | 0 | 910 |
+| qwen3:8b | V2 | 2 | 8 | 1 | 3 | 0 | 804 |
+| qwen3:8b | V2 | 3 | 8 | 1 | 3 | 0 | 650.5 |
+| qwen3:8b | V2 | All | 24 | 3 | 9 | 0 | 801.5 |
+| qwen3:8b | Rev 2 | 1 | 8 | 1 | 3 | 0 | 1387.5 |
+| qwen3:8b | Rev 2 | 2 | 8 | 1 | 3 | 0 | 1094.5 |
+| qwen3:8b | Rev 2 | 3 | 8 | 1 | 3 | 0 | 1118 |
+| qwen3:8b | Rev 2 | All | 24 | 3 | 9 | 0 | 1146 |
+| Gemini | V2 | 1 | 8 | 0 | 4 | 0 | 1152.5 |
+| Gemini | Rev 2 | 1 | 8 | 0 | 4 | 0 | 3986.5 |
+
+The local writer passed by tying V2. No mark changed. P41 to P48 passed, P49, P51 and P52 declined, and P50 failed on every pass. V2 took EUR 1,495 from a different address. Revision 2 recognised the address mismatch but extended the EUR 1,275 rent past the end of the agreement. Neither document establishes the August rent. The median rose by 344.5 ms. I read the passing replies and found no unsupported extra claim on the long questions.
+
+Gemini also passed by tying V2. Both versions passed P41 to P48 and declined P49 to P52. No mark changed and the passing replies stayed within the evidence. Median writer time rose by 2,834 ms.
+
+I ran the same long command once per version with `--writer gemini`, model `gemini-3.5-flash-lite` and the free tier. The wait between questions was five seconds on V2 and ten on Revision 2. A wrapper counted outbound generation attempts before sending them and capped both passes together at 36. The [request log](revision-2/gemini-calls.jsonl) records 12 V2 and 22 Revision 2 calls between 13:01:10 and 13:05:43 UTC. The 34 new calls plus the earlier reported 253 give 287 for the day. The earlier count has no saved call log. Only synthetic documents went to the writer. Additional spend was EUR 0.
+
+### How much context reached the writer
+
+The [context checks](revision-2/contexts.jsonl) repeat hybrid retrieval under the evaluation account and call `build_context` directly on its ranked hits. All 12 questions used the long-document path. The source codes in rank order matched the saved rows. All 11 required facts appeared in the resulting contexts. The saved offsets count from zero. Contexts ranged from 3,586 to 5,280 characters, so **0 of 12** questions reached the limit.
+
+Three separate calls supplied every chunk in document order from two documents, first L01 then L02, L02 then L03, and L03 then L01. Each combined candidate included both headers and the seven-character separator. At 16,901, 17,173 and 16,923 characters respectively, **3 of 3** triggered the limit. Each returned exactly the first document's context. These calls deliberately exceeded normal retrieval depth and did not ask a writer.
+
+### Repeating the checks
+
+Use the same stack, account and V2 export as above. Copy the practice runner from `253062f` into the export and mount `dev-long.json` and `dev-long/` alongside its other development files. The local run took place from 12:53:01 to 12:56:34 UTC. First repeat the two short commands once on Revision 2, using the new app commit and the filenames `v3-ollama-short-old.jsonl` and `v3-ollama-short-practice.jsonl` in the revision folder. Then load all 33 documents for both versions.
+
+```powershell
+$dir = '/evaluation/results/2026-12-16/answers-dev-evidence/revision-2'
+$versions['v3'] = '66266a21d9a3c2b6e49fa06d94893304a7a69ad4'
+docker @bench exec -T api python scripts/eval_answers_extra.py ingest-long
+foreach ($v in 'v2','v3') {
+  $wd = if ($v -eq 'v2') { '/baseline/backend' } else { '/app' }
+  foreach ($n in 1..3) {
+    docker @bench exec -T -w $wd -e ANSWER_MODEL=qwen3:8b api python scripts/eval_answers_extra.py --long --writer ollama --version $v --app-commit $versions[$v] --output "$dir/$v-ollama-$n-long.jsonl"
+  }
+}
+# After all writer passes
+docker @bench exec -T api python scripts/eval_answers.py ingest
+docker @bench stop
+```
+
+I recomputed the marks from the saved replies, checked the app fingerprints, and verified the question order and attempt numbers. After restoring the original library I verified exactly D01 to D30, stopped dvbench with its volumes intact and removed the temporary V2 export.
+
+Ruff and all 66 focused tests passed. The full Python 3.12 backend run on a new disposable database passed 1,295 tests in 235.30 seconds with 83.94% coverage and 687 warnings. The coverage floor was 65%.
+
+On a separate verify-docvault stack, I loaded the manual as text with its 20 real chunks and local embeddings. In headless Chromium at 1366 by 768, P42 returned the blocked rear guide and cited lines 55 to 59. The stored reply matched. I inspected `fault.png` alongside `replies.json` and `stored.json` under `evaluation/visual-proof/feature-answer-reliability-3-evidence/long-1797512288160/`. I removed the test database, verification containers and all three disposable volumes. The owner had already cleared the three earlier verification volumes.

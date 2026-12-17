@@ -18,7 +18,7 @@ The assessed demo uses the existing hardware and local stack with **€0 planned
 
 ## Answer evidence on the issue #84 branch
 
-The [evidence change](plans/2026-12-16-answer-reliability-3-evidence.md) gives the writer whole short documents without blank lines and neighbouring passages from longer ones. The writer checks its own answer against the same evidence. It can still accept a wrong detail or reject a useful pointer. Source previews may omit the line used for a calculation. The [development check](../evaluation/results/2026-12-16/answers-dev-evidence/RUN.md) uses questions already seen. The measured comparison is pending.
+The [evidence change](plans/2026-12-16-answer-reliability-3-evidence.md) gives the writer whole short documents without blank lines and neighbouring passages from longer ones. The writer checks its own answer against the same evidence. It can still accept a wrong detail or reject a useful pointer. Source previews may omit the line used for a calculation. The [development check](../evaluation/results/2026-12-16/answers-dev-evidence/RUN.md) covers the 30 short documents and three longer practice documents. All 12 long questions used neighbouring passages. Only the separate oversized checks reached the 12,000-character limit. The measured comparison is pending.
 
 ## Verified results
 
