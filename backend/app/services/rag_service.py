@@ -159,7 +159,10 @@ async def build_context(db: AsyncSession, top: list[dict]) -> str:
         doc = documents.get(doc_id)
         if doc is None:
             continue
-        body = doc.raw_text if doc.raw_text is not None else _merge_chunks(chunks[doc_id])
+        if doc.raw_text is not None:
+            body = "\n".join(line for line in doc.raw_text.splitlines() if line.strip())
+        else:
+            body = _merge_chunks(chunks[doc_id])
         block = f"[From: {title}]\n{body}"
         candidate = context + "\n\n---\n\n" + block if context else block
         if doc.warranty_id:

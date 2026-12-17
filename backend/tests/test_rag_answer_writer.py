@@ -464,6 +464,15 @@ async def test_whole_short_document_from_title(library):
     assert await rag_service.build_context(db, hits[:1]) == f"[From: Bill]\n{raw}"
 
 
+async def test_whole_document_drops_blank_lines_but_keeps_other_breaks(library):
+    db, _, add = library
+    raw = "\nElectricity bill\r\n\r\nTotal due: EUR 123.47\n \t\n  Note at the bottom\n\n"
+    hits = await add("Bill", raw, ["Electricity bill"])
+    assert await rag_service.build_context(db, hits) == (
+        "[From: Bill]\nElectricity bill\nTotal due: EUR 123.47\n  Note at the bottom"
+    )
+
+
 async def test_long_document_merges_neighbours_in_order_and_marks_gaps(library):
     db, _, add = library
     overlap = "0123456789" * 5
