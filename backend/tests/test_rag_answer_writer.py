@@ -482,6 +482,34 @@ async def test_long_document_merges_neighbours_in_order_and_marks_gaps(library):
     assert " ".join(context.split()) == f"[From: Manual] start {overlap} hit next after [...] before end last"
 
 
+def test_merge_real_chunks_with_a_leading_space_in_the_overlap():
+    from app.services.chunking_service import chunk_text
+
+    raw = "Entry " * 70 + "The tenant paid a deposit of EUR 450 on 12 March. " + "Notes " * 12 + "end."
+    pieces = [c["text"] for c in chunk_text(raw)]
+    assert len(pieces) == 2 and pieces[0][-50] == " "
+    assert pieces[1].startswith(pieces[0][-49:])
+    assert rag_service._merge_chunks(dict(enumerate(pieces))) == raw
+
+
+async def test_replaced_document_keeps_retrieved_passages(library):
+    from sqlalchemy import delete
+
+    db, _, add = library
+    hits = await add("Report", "first\nsecond", ["first", "second"])
+    await db.execute(delete(DocChunk).where(DocChunk.document_id == hits[0]["document_id"]))
+    context = await rag_service.build_context(db, hits)
+    assert "[From: Report]" in context and "first" in context and "second" in context
+
+
+def test_forced_check_preserves_quota_error_detail(monkeypatch):
+    error = RuntimeError("429 GenerateRequestsPerDayPerProjectPerModel")
+    monkeypatch.setattr(rag_service, "_generate_answer_gemini", Mock(side_effect=["42", error]))
+    result = rag_service.generate_answer("Q", "C", writer="gemini")
+    assert result.text == "42" and result.invalid_reason
+    assert result.error_detail == str(error)
+
+
 async def test_context_limit_keeps_highest_ranked_documents(library):
     db, _, add = library
     hits = [(await add(str(i), str(i) * 2950, ["title"]))[0] for i in reversed(range(5))]

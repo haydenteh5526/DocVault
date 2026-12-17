@@ -118,6 +118,9 @@ def _merge_chunks(chunks: dict[int, str]) -> str:
         else:
             # The chunker carries the last 50 characters, including mid-word splits.
             tail = chunks[previous][-50:]
+            # Sentence packing strips leading spaces, but a hard split keeps them.
+            if not piece.startswith(tail):
+                tail = tail.lstrip()
             if piece.startswith(tail):
                 result += piece[len(tail):]
             else:
@@ -158,14 +161,15 @@ async def build_context(db: AsyncSession, top: list[dict]) -> str:
     for doc_id, title in titles.items():
         doc = documents.get(doc_id)
         if doc is None:
-            continue
-        if doc.raw_text is not None:
+            # A re-read can replace all the stored chunks after retrieval.
+            body = "\n[...]\n".join(hit["chunk_text"] for hit in top if hit["document_id"] == doc_id)
+        elif doc.raw_text is not None:
             body = "\n".join(line for line in doc.raw_text.splitlines() if line.strip())
         else:
             body = _merge_chunks(chunks[doc_id])
         block = f"[From: {title}]\n{body}"
         candidate = context + "\n\n---\n\n" + block if context else block
-        if doc.warranty_id:
+        if doc is not None and doc.warranty_id:
             dates.append(f"\u2022 {title}: purchased {doc.purchase_date or 'unknown'}, expires {doc.expiry_date or 'unknown'}")
         warranty = "\n\n---\n\n[Warranty Information]\n" + "\n".join(dates) if dates else ""
         if context and len(candidate + warranty) > CONTEXT_CHARS:
@@ -313,6 +317,7 @@ def generate_answer(
     started = time.perf_counter()
     prompt_tokens: int | None = None
     invalid_reason: str | None = None
+    error_detail = None
     try:
         with trace_generation(
             name="rag_answer",
@@ -332,8 +337,9 @@ def generate_answer(
                         answer = NOT_FOUND_ANSWER
                 except Exception as error:  # noqa: BLE001 - a failed check leaves the original answer intact
                     logger.warning("answer_check_failed writer=%s error=%s", chosen, type(error).__name__)
-                    if forced and not invalid_reason:
-                        invalid_reason = f"answer check failed: {type(error).__name__}"
+                    if forced:
+                        error_detail = str(error)
+                        invalid_reason = invalid_reason or f"answer check failed: {type(error).__name__}"
             record_output(answer)
     except Exception as error:  # noqa: BLE001 - only the local writer or a forced writer may fail quietly
         if chosen != "ollama" and not forced:
@@ -348,7 +354,7 @@ def generate_answer(
         )
 
     latency_ms = round((time.perf_counter() - started) * 1000)
-    return AnswerResult(answer, chosen, model, latency_ms, prompt_tokens, invalid_reason)
+    return AnswerResult(answer, chosen, model, latency_ms, prompt_tokens, invalid_reason, error_detail)
 
 
 def _generate_answer(
