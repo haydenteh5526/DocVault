@@ -94,6 +94,24 @@ I tried this on a scratch copy of the build, three passes each:
 
 One question got worse in all three passes: Q46, a price difference, gave EUR 0.0112 instead of EUR 0.01. Add a test that a whole document keeps its line breaks and loses its blank lines. Commit the change, then run the three passes and the printed-instruction cases again. Keep the first build's rows and its failed check in the record.
 
+### Revision 2, 17 December 2026: review fixes and long practice documents (approved by the owner)
+
+The code review of `163c088` asked for changes. The owner approved fixing all four findings:
+
+1. **Repeated text in long documents (Medium).** The chunker strips a leading space from the overlap it carries, so the merge missed it and repeated up to 49 characters. Compare with and remove `tail.lstrip()`. Test with real `chunk_text` output, including an overlap that starts with a space.
+2. **The long-document path was never asked a question (Low).** The longest development document has 1,155 characters. Say so in the record, and add the practice documents below.
+3. **A document re-read between search and the context query (Low).** Fall back to the passage text already retrieved, so a listed source is always in the context.
+4. **A failed check loses its error (Low).** Return it in `error_detail`, so the December benchmark script can still spot Gemini's daily limit.
+
+**Long practice documents.** Three invented documents, `L01` to `L03`, of 8,000 to 12,000 characters each: a manual, a tenancy agreement and an insurance policy. 12 questions, `P41` to `P52`, in `evaluation/answers/dev-long.json`:
+
+- 8 answerable: five with the fact deep in the document, three that need facts from two distant parts
+- 4 unanswerable: the right document with a missing fact or another period
+
+They are loaded beside D01 to D30 and written without opening the fresh set. Ask them on V2 and the new version: three passes with `qwen3:8b` and one with Gemini, at most 36 calls. For each writer the new version must have at least as many correct answers, no more wrong guesses and no fewer declines than V2. If not, stop and come back to the owner.
+
+Also repeat one `qwen3:8b` pass of the 60 old and 40 practice questions on the fixed build, to confirm short documents behave as before.
+
 ## Tests, written first
 
 In `backend/tests/test_rag_answer_writer.py`:
