@@ -1,0 +1,71 @@
+Title: Pellivar Mothwing slide scanner manual
+
+Pellivar Works
+Mothwing tabletop slide scanner
+Owner's manual for the single tray edition, issue 4
+
+Check the label under the handle before ordering accessories. The model number for the Pellivar Mothwing slide scanner is MW-731. A small square on the label identifies the tray edition. A round dot identifies an older cabinet with a fixed gate. The instructions below describe the square label machine. Keep this booklet in the shallow compartment under the lid.
+
+Unpacking
+
+Lift the scanner by the sides of the base. The handle on the top opens the lid and cannot carry the weight of the scanner. Lay the two cardboard cheeks on the table and set the base on them while taking off the paper band. The narrow end of the band runs through the tray slot. Draw the paper towards you slowly to avoid leaving scraps inside the gate.
+
+The box contains a mounted slide tray, a film strip carrier, a pale grey reference card, a folding shade and a soft brush. The brush sits inside the roll of packing paper. Take out the paper and open it before recycling the box. Slide the reference card straight into its envelope after checking it. Finger marks on the grey face will show up as uneven highlights when preparing a scan.
+
+Choosing a work surface
+
+Allow room behind the scanner for the long end of the tray to emerge. A shelf against a wall works for the strip carrier but leaves little space for a tray of mounted slides. Try pushing an empty tray all the way through before putting a box of slides on the table. The runner should travel without rubbing against a wall or a hanging curtain.
+
+Set up the folding shade on the side nearest a window. The short flap sits under the front foot and the long flap stands upright. Fold the spare wing inwards to hide a bright reflection on the viewing panel. If the panel still shows a stripe, turn the scanner slightly on the table. Moving the shade has no effect on the colour of the saved image.
+
+Starting a collection
+
+Use the dial to choose an empty collection on the home screen. Press the centre of the dial and turn it to select a letter. Hold it briefly to move to the next position. A name can contain letters, spaces and figures. The smaller line below the name shows the next frame number. That number advances when a scan finishes writing to the card.
+
+Give each box its own collection before starting a large job. For a box with several dividers, copy the wording on the first divider into the notes field. Change the notes when you come to the next divider. Notes apply to subsequent frames only. To change the note on an earlier frame, open the collection, highlight its thumbnail and choose Edit note from the dial menu.
+
+Preparing mounted slides
+
+Handle the mounts by their edges. Look along the surface of each mount and set aside any with bent corners or peeling labels. A thick paper label can catch on the underside of the viewing gate even if it lies flat on the tray. Write the number of a damaged slide on the job sheet so that its place in the sequence is clear.
+
+Hold the tray with the brass arrow pointing away from you. Fit the first slide into the pocket next to the arrow. Press lightly on the lower edge until the small spring moves back into its seat. Work towards the handle, leaving a pocket free for any slide that needs a replacement mount. An empty pocket appears as a grey diamond in the preview strip.
+
+Working with negatives
+
+Open the strip carrier on a clear surface. Brush away loose dust from the channels along its length. Lay the film over the locating pins with the dull face upwards and the picture numbers along the far edge. Lower the clear cover by its tab. Check that the holes line up on both sides before pushing the carrier into the slot.
+
+Choose Negative on the panel. The first preview may have an orange edge where the scanner reads the clear margin of the film. Move the crop corners inside the frame and press Sample again. The scanner remembers the colour of the margin until the carrier comes out. Start a new sample after changing to a strip from a different roll.
+
+Setting the brightness
+
+Slip the reference card into the empty pocket closest to the handle. Select Grey sample and push the tray forward until the small triangle is level with the front lip. When the striped circle stops moving, pull the tray back and put the card away. Repeat this step after moving the scanner from a cold cupboard into a warm room.
+
+For a dark scene, try the preview at two brightness settings. Compare the detail in the shade and the shape of the brightest areas. The dots in the upper corner indicate where the scan will lose detail at the selected setting. Pressing the dial once switches the dots off without changing the saved brightness. The preview returns to the centre when you leave this menu.
+
+Saving and checking pictures
+
+Insert a memory card before pressing Copy. A row of small frames along the bottom of the display shows the pockets waiting to scan. Turn the dial to skip a frame and press it again to restore the frame to the queue. Press Copy once more to begin. A solid green square replaces the outline as each picture reaches the memory card.
+
+On the Pellivar Mothwing slide scanner, a full resolution scan saves an image 4320 pixels wide. The Quick proof setting produces a smaller image for a contact sheet. Use the full resolution setting before cropping a small face from a group photograph. Changing this setting after a scan affects the next picture. To make a larger copy of an earlier picture, scan the original slide again.
+
+Open Review and turn the dial to the last picture. Look at a corner as well as the centre before emptying the tray. A soft edge on one side can mean that the mount sits above the spring. Remove the tray, reseat the mount and compare the new scan with the first one. Select the better copy and mark the other as a spare.
+
+Cleaning the gate
+
+Switch the unit off and wait for the lamp symbol to disappear. Pull the tray towards the handle end and place it on a clean sheet of paper. Open the small door behind the dial by sliding the latch sideways. Dust collects along the felt strip at the front. Sweep it out onto the paper with the brush supplied in the box.
+
+The Pellivar Mothwing slide scanner displays fault code J62 when the rear guide is blocked. Open the back flap and look for a loose label or a corner of a mount in the guide. Take out loose material and close the flap until the silver catch clicks. Turn the dial to Resume to check the travel of the empty tray before refitting any slides.
+
+A pale vertical line on several pictures usually comes from a fibre on the gate. Run the brush from one end to the other in a single stroke. Turning the brush in a circle can move fibres into the channel beside the spring. Close the door and scan the grey card as a picture. Zoom in on the area where the line appeared to check the result.
+
+Replacing worn parts
+
+The runner has two soft pads under the tray. When the ridges on a pad wear smooth, the tray can move while the scanner makes a copy. Both pads slide off towards the handle. Fit the replacements with the ridges running across the tray. Check that the brass arrow still lies flat against the front edge when the tray is empty.
+
+The replacement felt strip for the Pellivar Mothwing slide scanner has part number FS-928. Give the parts desk the complete number when ordering a strip. It comes cut to length on a blue backing sheet. Lift the old strip from the left corner and peel it away slowly. Lay the new strip along the groove before removing the backing to check the fit.
+
+Packing for storage
+
+Choose Finish collection and wait until the card symbol has gone out. Push the memory card in once to release it, then put it in a labelled sleeve. Leave the gate empty. Fold the shade along its original creases and place it in the lid with this booklet. Keep the spare pads in their paper bag so that the soft faces stay free of grit.
+
+Slide the cardboard cheeks back over the sides of the base and fit the paper band through the empty slot. Store the tray flat on the top layer of packing, with its springs facing up. If the scanner travels in several boxes, write the collection name on each box and keep the reference card in the same box as the scanner.

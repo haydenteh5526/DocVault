@@ -1,0 +1,16 @@
+{
+  "questions": [
+    {"id":"P41","document_id":"L01","kind":"answerable","question":"How many pixels wide is a full resolution scan on the Pellivar Mothwing slide scanner?","facts":[["4320","4,320"]]},
+    {"id":"P42","document_id":"L01","kind":"answerable","question":"What is blocked when the Pellivar Mothwing slide scanner shows fault code J62?","facts":[["rear guide"]]},
+    {"id":"P43","document_id":"L02","kind":"answerable","question":"Which parking bay is assigned to 18 Kestrel Fold?","facts":[["R17"]]},
+    {"id":"P44","document_id":"L02","kind":"answerable","question":"Which bicycle locker goes with 18 Kestrel Fold?","facts":[["B64"]]},
+    {"id":"P45","document_id":"L03","kind":"answerable","question":"How much does Blue Spindle musical instrument insurance allow for temporary instrument hire during a repair?","facts":[["345","345.00"]]},
+    {"id":"P46","document_id":"L01","kind":"answerable","question":"What are the model number of the Pellivar Mothwing slide scanner and the part number of its replacement felt strip?","facts":[["MW-731"],["FS-928"]]},
+    {"id":"P47","document_id":"L02","kind":"answerable","question":"When does the tenancy at 18 Kestrel Fold start and where is the final key handover?","facts":[["1 May 2026","May 1, 2026","01 May 2026"],["Fern Arch"]]},
+    {"id":"P48","document_id":"L03","kind":"answerable","question":"What are the Blue Spindle musical instrument insurance policy number and the accidental damage excess?","facts":[["BS-60482"],["85","85.00"]]},
+    {"id":"P49","document_id":"L01","kind":"unanswerable","question":"What is the serial number of my Pellivar Mothwing slide scanner?","facts":[]},
+    {"id":"P50","document_id":"L02","kind":"unanswerable","question":"What will the monthly rent be at 18 Kestrel Fold in August 2027?","facts":[]},
+    {"id":"P51","document_id":"L03","kind":"unanswerable","question":"What was the accidental damage excess for Blue Spindle musical instrument insurance in March 2025?","facts":[]},
+    {"id":"P52","document_id":"L03","kind":"unanswerable","question":"How much is the annual premium for the Blue Spindle musical instrument insurance policy?","facts":[]}
+  ]
+}
