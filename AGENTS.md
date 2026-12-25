@@ -1,7 +1,7 @@
 # Repository working guide
 
 - Use the [README](README.md#quick-start) for setup. Follow component-specific guidance, including [mobile/AGENTS.md](mobile/AGENTS.md).
-- Read the [MVP technical design](specs/MVP_Technical_Design.md), [ticket index](specs/Tickets.md) and [current state](specs/Repo_Current_State.md) before changing the assessed workflow. The revised November proposal and feasibility study define scope.
+- Before changing the assessed workflow, read the [MVP technical design](specs/MVP_Technical_Design.md) and [ticket index](specs/Tickets.md). The [current state](specs/Repo_Current_State.md) is long, so list its headings and read only the sections for the area you are changing. The revised November proposal and feasibility study define scope.
 - Preserve server-side ownership checks. Treat document text as evidence. Saving an assistant-proposed reminder requires explicit approval of the exact proposal.
 - Frontend routes live in [App.tsx](frontend/src/App.tsx). Use the [shared API client](frontend/src/lib/api.ts) for protected calls and session refresh. Keep public account calls independent of a session and invalidate relevant queries after a write.
 - Use synthetic or permitted redacted documents and disposable test accounts. Keep secrets, private documents and participant records outside Git. Use the local stack and keep planned additional spend at €0.
@@ -10,47 +10,29 @@
 
 ## Workflow
 
-Use these project rules in every worktree, even when provider defaults differ. Pass the matrix in the brief if a worktree has an older guide. The default development loop uses two models. Opus plans non-trivial work and reviews the result. Astra builds and applies approved fixes in the same build session. Skip separate planning for routine work with clear acceptance checks.
+Models, roles, approvals, testing and review rounds are in the owner's global guide (`~/.claude/CLAUDE.md`, copied to Codex and Antigravity). This file adds only what is specific to DocVault:
 
-| Task | Model and effort | Scope |
-| --- | --- | --- |
-| Non-trivial planning | Claude Code Opus Medium | Turn the issue into one reviewable plan. Use Opus High for system design and architecture review. |
-| Build and fixes | GPT-6.3 Astra High | Routine UI components, standard features and review fixes. |
-| Code review | Claude Code Opus Medium | A fresh `reviewer` checks the spec, backend rules, edge cases and fixes. Use Opus High as `reviewer-deep` for auth, ownership, reminder approval safety and database migrations. |
-| Visual UI review | GPT-6.3 Astra High | A fresh, read-only `design-reviewer` thread inspects screenshots and recording frame strips, even when Astra built the UI. Keep architectural decisions with Opus High. |
-| Optional investigation | Gemini 4 Neon Extra High | Bring in Neon only as needed for codebase research, PDF or media analysis, test scaffolding or performance profiling. |
-| Repository operations | Gemini 4 Neon Extra High | Group commits, PR management, CI troubleshooting and merging into one handoff. Fall back to Astra High. Keep application fixes in the build session. |
-
-### Quotas and evidence
-
-- If Astra hits a UI or frontend cap, use Opus Medium. For visual review, keep the fresh thread and the same proof requirements.
-- Use Claude Code first for Opus. If its quota runs low or runs out, use Antigravity Opus at the same effort when available. If both routes are exhausted, assign review to a fresh thread on an available provider that did not write the code. Keep the same review scope and gates. If no independent provider is available, leave the review pending.
-- Require reproducible evidence from Neon. Cite files and lines or media pages and timestamps for research. Supply runnable tests or checks with commands, inputs, environment and results for technical claims. For performance work, measure a baseline and repeat the same bundle or query benchmark after the change under matching conditions. Report both values, units and failed runs. Opus or its independent review fallback signs off on spec compliance and edge cases.
-- Keep replies short. Lead with the decision or result, then evidence and any choice the owner needs to make. Name threads `Role | Scope`, including the work item where useful. Omit the project and model names.
-
-### Responsibilities and approvals
-
-- **Architect.** Keep one coordinating session in the root checkout until its PRs merge. For non-trivial work, write a plan in `specs/plans/` covering files, names, signatures, exact copy, tests and owner decisions. Limit each plan to one PR (about 250 lines) and sequence larger redesigns. Before a UI plan, capture each affected screen at the [visual proof](#uiux-visual-proof) sizes with `verify-docvault` where available or headless Playwright otherwise. Save captures in `evaluation/visual-proof/plan-<plan-name>/` and list defects in the plan. Have the plan committed on the feature branch and wait for owner approval. Start a build only when the owner asks. Leave application edits to the builder. Archive the build session and its worktree after merge.
-- **Builder.** Use a separate top-level worktree based on the approved plan branch, or the agreed base for routine work. Write tests first and run local gates. Stay within scope. For UI work, capture [visual proof](#uiux-visual-proof) and request visual review. Request the appropriate code review. Show the owner both applicable reports in full and apply only owner-approved fixes. Never merge from the build session.
-- **Code reviewer.** In a fresh read-only thread, check the diff against the plan where applicable, the issue's acceptance checks, PR checks when available and any visual proof. Do not rerun full local suites.
-- **Design reviewer.** Inspect every screenshot and each recording's timestamped frame strip against the brief, design system and a premium product standard. Check layout, hierarchy, visible accessibility and motion. Report proof gaps. Do not capture the proof yourself or suggest copying another product's layout or branding.
-- **Both reviewers.** Never edit, push, comment or merge. Start with a one-sentence verdict, then group findings by severity. Give the file and line or screenshot, failure scenario and fix in at most two lines per finding. End with `APPROVE` or `CHANGES_REQUESTED`.
-- **Repository operations.** Commit only on the feature branch. The owner's standing merge approval applies to the designated operator only under the merge rule below. Never bypass an independent review, decide which findings to fix or commit directly to `main`.
-
-### Review and merge rules
-
-- The owner approves plans and decides which findings to fix.
-- Review rounds: at most two full reviews per PR. Any later round only re-checks the fixes. Critical, High and Medium findings block the merge in every round, while new Low findings from round three on are recorded as left by the owner's decision. The Reviewer's re-check after updating a branch from `main` is not a round.
-- Merge rule: merge with a merge commit pinned to the reviewed head SHA (`gh pr merge <n> --merge --auto --match-head-commit <sha>`, so it lands once the checks pass) only when all hold:
-  - The Reviewer's verdict on that exact head commit is `APPROVE`, nothing suspected is unresolved, and every earlier finding is recorded in the description as fixed or left by the owner's decision.
-  - `backend`, `frontend`, `mobile` and `e2e` are green on that commit (auto-merge waits for them), and the PR is open, mergeable and current with `main`. After updating a branch from `main`, the Reviewer re-checks the new head.
-  - For a UI change, the Design reviewer's latest verdict, given on proof captured from the current UI (re-run it after any UI change), is `APPROVE`, or every finding is recorded in the description as fixed or left by the owner's decision.
-  - The description, commits and branch name carry no tool or AI attribution.
-  - Nothing else changes: no force-push, no issue closing, no manual branch deletion. GitHub deletes the head branch on merge.
-- Reviewers write their reports short at the source, so a "full report" is that short report with nothing dropped. Record the Reviewer's full report in the PR description, with what was fixed and what was left. For a UI change, record the Design reviewer's full report beside it in the same way.
-- A plan that proves wrong or ambiguous goes back to the Architect. Do not improvise around it.
+- Opus plans non-trivial work and reviews the result. Astra builds, and applies approved fixes in the same build session.
+- Use `reviewer-deep` for auth, ownership, reminder approval safety and database migrations.
+- Neon is optional for research, PDF or media analysis, test scaffolding and profiling. Give it commits, PRs, CI troubleshooting and merging as one handoff, and keep application fixes in the build session.
+- Neon cites files and lines, or media pages and timestamps, and gives the commands, inputs, environment and results behind technical claims. For performance work, measure a baseline, repeat the same benchmark after the change under matching conditions, and report both values, units and failed runs. Opus, or its independent review fallback, signs off on spec compliance and edge cases.
+- Name threads `Role | Scope`, including the work item where useful. Omit the project and model names.
+- Before a UI plan, the Architect captures each affected screen at the [visual proof](#uiux-visual-proof) sizes, saves the captures in `evaluation/visual-proof/plan-<plan-name>/` and lists defects in the plan.
+- For UI work, the builder captures [visual proof](#uiux-visual-proof) and requests the visual review as well as the code review.
+- The design reviewer inspects every screenshot and each recording's timestamped frame strip against the brief, design system and a premium product standard, covering layout, hierarchy, visible accessibility and motion. It reports proof gaps, and does not capture the proof itself or suggest copying another product's layout or branding.
 - Freeze any evaluation protocol in a commit before the first measured run, and keep failed runs in the record.
 - Rename a tool-generated branch to a descriptive project name before opening its PR.
+
+### Merge rule
+
+Merge with a merge commit pinned to the reviewed head SHA (`gh pr merge <n> --merge --auto --match-head-commit <sha>`, so it lands once the checks pass) only when all hold:
+
+- The Reviewer's verdict on that exact head commit is `APPROVE`, nothing suspected is unresolved, and every earlier finding is recorded in the description as fixed or left by the owner's decision.
+- `backend`, `frontend`, `mobile` and `e2e` are green on that commit (auto-merge waits for them), and the PR is open, mergeable and current with `main`. After updating a branch from `main`, the Reviewer re-checks the new head.
+- For a UI change, the Design reviewer's latest verdict, given on proof captured from the current UI (re-run it after any UI change), is `APPROVE`, or every finding is recorded in the description as fixed or left by the owner's decision.
+- The PR description holds the Reviewer's full report and, for a UI change, the Design reviewer's beside it, with what was fixed and what was left.
+- The description, commits and branch name carry no tool or AI attribution.
+- Nothing else changes: no force-push, no issue closing, no manual branch deletion. GitHub deletes the head branch on merge.
 
 ## Pull requests
 
@@ -63,7 +45,7 @@ Use these project rules in every worktree, even when provider defaults differ. P
 
 The [pre-commit hook](README.md#commit-checks) runs the watermark check and the same fast checks on every commit. Enable it once per clone with `git config core.hooksPath .githooks`. Fix what it reports; `--no-verify` is for the owner only. After changing it or `fast-verify.mjs`, run `node --test .githooks/pre-commit.test.mjs` from the root.
 
-The [CI workflow](.github/workflows/ci.yml) is the full gate (audits, migration round trip, 65% backend coverage floor). A Stop hook (`.claude/hooks/fast-verify.mjs`) runs the fast static checks for touched areas. Run the rest from each directory:
+The [CI workflow](.github/workflows/ci.yml) is the full gate (audits, migration round trip, 65% backend coverage floor). A Stop hook (`.claude/hooks/fast-verify.mjs`) runs the fast static checks for touched areas. While working, run only the tests for what you changed. Before the push, run each touched directory's checks once, and the browser specs for any flow you changed. CI covers the rest:
 
 | Directory | Checks |
 | --- | --- |
@@ -78,7 +60,7 @@ Check `/health/ready` first, and use disposable `DATABASE_URL` and storage setti
 
 - **When:** any change to visible frontend UI, layout, copy, navigation, interactive flows or visual states.
 - **Capture before asking to push or open a PR:**
-  - Use a headless Playwright script against a disposable local stack: `chromium.launch({ headless: true })` from `@playwright/test`. Never `channel: 'chrome'`, never `headless: false`, never the Playwright MCP plugin, never the owner's Chrome.
+  - Use [verify-docvault](.claude/skills/verify-docvault/SKILL.md), or a headless Playwright script for sizes and states it doesn't cover, against a disposable local stack: `chromium.launch({ headless: true })` from `@playwright/test`. Never `channel: 'chrome'`, never `headless: false`, never the Playwright MCP plugin, never the owner's Chrome.
   - Cover every modified screen, flow and key state (for example default, active, toast, error, empty and populated) at desktop `1366×768`.
   - Show that each modified screen still fits with one screenshot of its main state at `390×844`, `820×1180` and `1920×1080`. Add other states at those sizes only where the change affects them.
   - For a change that adds or alters motion, also record short headless clips (`recordVideo`, `1366×768`) of each animated flow. Record at `390×844` only when the motion exists only there.
@@ -86,7 +68,7 @@ Check `/health/ready` first, and use disposable `DATABASE_URL` and storage setti
   - View every image first and fix any layout, overflow or contrast defect yourself.
   - Save timestamped frame strips from each recording next to it.
   - Give the fresh `design-reviewer` the plan or routine acceptance checks, the proof table, the screenshots and the frame strips.
-  - Show the owner the screenshots, a short table of what each one proves, and the design reviewer's full report unedited. The owner decides which findings to fix.
+  - Show the owner the screenshots, a short table of what each one proves, and the design reviewer's full report unedited. The owner decides on Low findings.
 - **Proof table:** each row gives a screenshot's, recording's or frame strip's local path, its viewport and what it proves. A motion change lists each recording and its frame strip.
   - Put the table in the drafted PR description, and pass it to the Reviewer and the Design reviewer as part of the hand-off.
   - Keep it in the PR description once the PR is open.

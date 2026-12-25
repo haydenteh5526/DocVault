@@ -59,6 +59,8 @@ node .claude/skills/verify-docvault/scripts/drive.mjs upload-extraction     # on
 node .claude/skills/verify-docvault/scripts/drive.mjs warranties --project phone
 ```
 
+Run only the journeys your change touches. The two viewports don't cover the 820×1180 and 1920×1080 fit shots that AGENTS.md asks for on a UI change, so take those with a short headless script against the same stack.
+
 `drive.mjs` reads the state file, sets `E2E_BASE_URL`, `E2E_EMAIL`, `E2E_PASSWORD`, `E2E_EMAIL_2`, `E2E_PASSWORD_2`, `E2E_MAILPIT_URL` and `VERIFY_EVIDENCE_DIR`, and runs the frontend's own Playwright with [playwright.verify.config.ts](playwright.verify.config.ts). That config has two projects, `desktop` (1366×768) and `phone` (390×844), one worker and no retries, so a flaky step fails instead of hiding.
 
 The journeys live in [journeys/](journeys/), one per feature in the map. [journeys/support.ts](journeys/support.ts) holds the shared steps, taken from `frontend/e2e` (`app.spec.ts`, `docbot.spec.ts`, `phone.spec.ts`) with the same role and label selectors, and signs in with that suite's own `submitSignIn` helper (`frontend/e2e/signInSubmit.ts`), which waits out the 10-a-minute sign-in limit. To prove a new change, add a `*.journey.ts` next to them that uses `support.ts`, and add or update its page in the [feature map](features/README.md).
