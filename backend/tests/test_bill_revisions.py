@@ -1,6 +1,7 @@
 """Owner-confirmed bill revisions: cents conversion, saving, reopening and conflicts."""
 
 import asyncio
+from datetime import date
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -269,6 +270,51 @@ async def test_invalid_values_are_rejected(field, value):
             response = await _post(client, document_id, owner_id, {**VALUES, field: value, "reviewed": review})
             assert response.status_code == 422
         assert await _row_count(document_id) == 0
+    finally:
+        await delete_users(owner_id, other_id)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("field", ["due_date", "billing_period_start", "billing_period_end"])
+@pytest.mark.parametrize(
+    "year,status",
+    [("0001", 422), ("0027", 422), ("1999", 422), ("2000", 201), ("2099", 201), ("2100", 422), ("10000", 422)],
+)
+async def test_every_bill_date_needs_a_year_from_2000_to_2099(field, year, status):
+    owner_id, other_id, document_id = await create_users_and_document(raw_text=BILL)
+    # The first and last days of the range; the other end of the period keeps it in order.
+    dates = {"billing_period_start": "2000-01-01", "billing_period_end": "2099-12-31"}
+    dates[field] = f"{year}-{'01-01' if year == '2000' else '12-31'}"
+    if field == "billing_period_end" and year != "2099":
+        dates["billing_period_start"] = dates[field] if year < "2000" else "2000-01-01"
+    try:
+        async with _client() as client:
+            review = await _review(client, document_id, owner_id)
+            response = await _post(client, document_id, owner_id, {**VALUES, **dates, "reviewed": review})
+            assert response.status_code == status, response.text
+        assert await _row_count(document_id) == (1 if status == 201 else 0)
+    finally:
+        await delete_users(owner_id, other_id)
+
+
+@pytest.mark.asyncio
+async def test_a_bill_already_saved_with_a_bad_year_keeps_it_until_it_is_confirmed_again():
+    owner_id, other_id, document_id = await create_users_and_document(raw_text=BILL)
+    try:
+        async with _client() as client:
+            review = await _review(client, document_id, owner_id)
+            assert (await _post(client, document_id, owner_id, {**VALUES, "reviewed": review})).status_code == 201
+            async with async_session() as db:
+                await db.execute(
+                    update(BillRevision)
+                    .where(BillRevision.document_id == document_id)
+                    .values(due_date=date(27, 1, 10))
+                )
+                await db.commit()
+            assert (await _get(client, document_id, owner_id)).json()["confirmed_bill"]["due_date"] == "0027-01-10"
+            fixed = {**VALUES, "due_date": "2027-01-10", "base_revision": 1, "reviewed": review}
+            assert (await _post(client, document_id, owner_id, fixed)).status_code == 201
+            assert (await _get(client, document_id, owner_id)).json()["confirmed_bill"]["due_date"] == "2027-01-10"
     finally:
         await delete_users(owner_id, other_id)
 

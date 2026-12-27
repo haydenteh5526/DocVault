@@ -1,10 +1,16 @@
 import uuid
 from datetime import date, datetime
+from typing import Annotated
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.schemas.bill_split import BillSplitOut
 from app.schemas.reminder import ReminderProposalOut
+
+# A bill's dates. "27" typed as a year is the year 27, which looks right on the page and hides the bill.
+FIRST_BILL_DATE = date(2000, 1, 1)
+LAST_BILL_DATE = date(2099, 12, 31)
+BillDate = Annotated[date, Field(ge=FIRST_BILL_DATE, le=LAST_BILL_DATE)]
 
 
 class TagOut(BaseModel):
@@ -76,9 +82,9 @@ class BillReview(BaseModel):
 class BillConfirmation(BaseModel):
     # EUR amount as a decimal string with exactly two decimals, stored as integer cents.
     amount_due: str = Field(pattern=r"^[0-9]{1,7}\.[0-9]{2}$")
-    due_date: date
-    billing_period_start: date
-    billing_period_end: date
+    due_date: BillDate
+    billing_period_start: BillDate
+    billing_period_end: BillDate
     # The review the owner saw when editing started; the save is bound to it.
     reviewed: BillReview
     # 0 means no revision existed when editing started.
