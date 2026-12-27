@@ -26,6 +26,10 @@
 - The search step leaves out its links when the reply lists its sources.
 - A reply that only just fits keeps its top edge in view. The scroll used to run into the padding below it.
 
+**Revision 4, 27 December 2026.** After the code review: if the bill is confirmed again between reading it and preparing the reminder, DocBot says the bill changed and prepares nothing. The saved step would otherwise name the older revision.
+
+**Revision 5, 28 December 2026.** After merging `main`, where each document has its own chat and its questions queue outside the page: the steps show for queued questions and for a reply that arrives after the owner has left and come back. Messages in the panel are now keyed by their saved id, so a reply keeps its opened or closed steps when the saved chat is read again.
+
 ## Problem
 
 DocBot gives a result without saying what it did. The server knows whether it used a confirmed bill, how many passages it found and whether the answer passed its check, then throws that away.
@@ -78,7 +82,8 @@ Each step is written by the code that did the work, after it happened. No model 
 
 ## Checks
 
-- [ ] The full backend and frontend suites pass. The context sent to the writer is byte-for-byte the same on the 172 evaluation questions.
+- [ ] The full backend and frontend suites pass.
+- [x] The context sent to the writer is byte-for-byte the same on the 172 evaluation questions, from `7b9814b` to `cea27ca`.
 - [ ] The frozen selection test still passes 80.0% with no unsafe row.
 - [ ] Proof: an answer, a reminder, a split, a question back, a refusal and a withheld answer at 1366×768, and the longest list at 320×700, 390×844, 820×1180 and 1920×1080, in DocBot and in the document's Ask AI panel.
 - [ ] Code review, and design review of the proof.

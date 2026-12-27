@@ -176,10 +176,12 @@ async def run_selection(
     understood: TraceStep | None = None,
     answers: str | None = None,
     requests: list[str] | None = None,
+    others: list[BillRef] | None = None,
 ) -> TurnResult:
     """`answers` is the `missing` value of the assistant's question, when this message answers one.
 
     `requests` are the owner's earlier messages that "which bill?" was asked about, newest first.
+    `others` are the bills that a document's own chat can't move to.
     """
     # A service conflict rolls the session back and expires loaded rows, so read the ids now.
     ids = {b.ref: b.document.id for b in bills}
@@ -207,10 +209,6 @@ async def run_selection(
     if tool == "get_bill_facts" and non_bill_scope:
         tool = "answer_from_documents"
 
-    if tool in NEEDS_BILL and not bills:
-        trace.append(TraceStep(kind="stopped", text="Stopped: I couldn't find a bill."))
-        return reply(NO_BILLS, "notice", reason="no_bills")
-
     if tool in NEEDS_BILL and non_bill_scope:
         trace.append(TraceStep(kind="stopped", text="Stopped: I couldn't use this document as a bill."))
         action = AssistantAction(
@@ -223,9 +221,13 @@ async def run_selection(
         )
         content = (
             f"{scope_title} is not one of the bills I can work with. "
-            "Ask about a bill by its name, or open the bill first."
+            "To ask about a bill, open it first."
         )
         return TurnResult(content=content, action=action, sources=[])
+
+    if tool in NEEDS_BILL and not bills:
+        trace.append(TraceStep(kind="stopped", text="Stopped: I couldn't find a bill."))
+        return reply(NO_BILLS, "notice", reason="no_bills")
 
     bill = resolve_bill(bills, selection.document_ref, scope_id, focus_id)
     if tool == "propose_reminder":
@@ -237,7 +239,18 @@ async def run_selection(
             picked = next((b for b in bills if is_pick and b.ref == selection.document_ref), None)
             # While "which bill?" is open, only the answer to it gives a bill.
             otherwise = resolve_bill(bills, None if is_pick else selection.document_ref, scope_id, focus_id)
-            bill = bill_for_reminder(question, picked, None if answers == "which_bill" else otherwise, bills)
+            still_open = answers == "which_bill" and len(bills) > 1
+            bill = bill_for_reminder(question, picked, None if still_open else otherwise, bills)
+        if bill and others:
+            # Another bill with this one's title can't be told apart from it, so it doesn't count.
+            apart = [other for other in others if other.title.casefold() != bill.title.casefold()]
+            if bill_for_reminder(question, None, bill, [bill, *apart]) != bill:
+                trace.append(TraceStep(kind="stopped", text="Stopped: you named another bill."))
+                return reply(
+                    f"This chat is only about {bill.title}. To set a reminder for another bill, open it first.",
+                    "notice",
+                    reason="other_bill",
+                )
     if bill is None and tool in NEEDS_BILL:
         titles = [b.title for b in bills]
         listing = "\n".join(f"{n}. {title}" for n, title in enumerate(titles, start=1))

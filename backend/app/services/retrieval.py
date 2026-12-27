@@ -119,7 +119,7 @@ def ocr_lines_of(raw_text: str, chunk_text: str) -> tuple[int, int] | None:
     return _LineIndex(raw_text).lines_of(chunk_text)
 
 
-def _clean_similarity(value) -> float:
+def clean_similarity(value) -> float:
     # pgvector returns NaN for a zero vector and NULL for a chunk with no embedding; read both as no similarity.
     return 0.0 if value is None or value != value else value
 
@@ -228,14 +228,14 @@ async def retrieve(
     elif mode == "semantic":
         for row in vec_rows:
             entry = _entry(row)
-            entry["similarity"] = _clean_similarity(row.similarity)
+            entry["similarity"] = clean_similarity(row.similarity)
             entry["score"] = entry["similarity"]
         ranked = sorted(fused.values(), key=lambda e: e["similarity"], reverse=True)
     else:
         for rank, row in enumerate(vec_rows):
             entry = _entry(row)
             entry["rrf"] += 1.0 / (RRF_K + rank + 1)
-            similarity = _clean_similarity(row.similarity)
+            similarity = clean_similarity(row.similarity)
             if similarity > entry["similarity"]:
                 entry["similarity"] = similarity
         for rank, row in enumerate(kw_rows):  # keyword rows carry no cosine similarity

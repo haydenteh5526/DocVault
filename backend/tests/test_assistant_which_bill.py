@@ -89,7 +89,10 @@ ORDINALS = ("the first one", "the second one", "the third one")
 
 
 class Chat:
-    """`run_turn` over bills in memory. `account` holds titles, newest first."""
+    """`run_turn` over bills in memory. `account` holds titles, newest first.
+
+    `panel` is the title of the document whose own Ask AI chat this is. Such a chat never moves to another bill.
+    """
 
     def __init__(self, monkeypatch, account, setting=None, panel=None):
         self.bills = [
@@ -146,7 +149,7 @@ class Chat:
         monkeypatch.setattr(tools, "irish_today", lambda: TODAY)
 
     async def say(self, text):
-        result = await turn.run_turn(None, uuid.UUID(int=0), text, self.panel, self.earlier, "A bill")
+        result = await turn.run_turn(None, uuid.UUID(int=0), text, self.panel, self.earlier, "A bill", only_scope=self.panel is not None)
         self.earlier += [
             SimpleNamespace(role="user", content=text, action=None),
             SimpleNamespace(role="assistant", content=result.content, action=result.action.model_dump(mode="json")),
@@ -195,12 +198,11 @@ async def _converse(rng, monkeypatch, account, way_in):
         picked = None
         if shapes is not REQUESTS and rng.random() < 0.08:
             # Another tool in between ends the request, with its number.
-            other = rng.choice(account)
+            other = first if way_in == "panel" else rng.choice(account)
             said.append(f"How much is {other}?")
             if chat.about(await chat.say(said[-1])) != other:
                 return said, None, None
-            here = first if way_in == "panel" else other  # in a panel, "it" is the panel's bill again
-            chose, shapes, given, plain = (*TITLES[here], here), REQUESTS, None, True
+            chose, shapes, given, plain = (*TITLES[other], other), REQUESTS, None, True
             continue
         if shape == "number":
             n = rng.randrange(len(account))
@@ -218,6 +220,15 @@ async def _converse(rng, monkeypatch, account, way_in):
             given = days
         said.append(text)
         action = await chat.say(text)
+        if way_in == "panel" and chat.about(action) not in (None, first):
+            return said, chat.about(action), "a document's own chat moved to another bill"
+        if action.reason == "other_bill":
+            # "The electricity bill" also writes out the title "Electricity bill".
+            written_out = any(title != first and title.lower() in text.lower() for title in account)
+            if way_in != "panel" or not written_out and _broken(first, account, *chose) is None:
+                return said, None, "said another bill was meant when it wasn't"
+            chose, shapes, given, plain = (*TITLES[first], first), REQUESTS, None, True
+            continue
         if action.kind == "reminder_proposal":
             card, expected = chat.about(action), setting if given is None else given
             if chose == NOTHING:
@@ -371,7 +382,8 @@ def test_no_fixed_word_of_a_request_points_to_another_title(text):
 ])
 @pytest.mark.parametrize("asked", ["which_bill", "how_many_days"])
 async def test_giving_up_closes_the_question(monkeypatch, reply, asked):
-    chat = Chat(monkeypatch, ("City electric bill", "River gas bill"), setting=5, panel="City electric bill")
+    chat = Chat(monkeypatch, ("City electric bill", "River gas bill"), setting=5)
+    await chat.say("How much is City electric bill?")
     first = "Remind me about the gas bill" if asked == "which_bill" else "Remind me tomorrow"
     assert (await chat.say(first)).missing == asked
     action = await chat.say(reply)
@@ -412,9 +424,8 @@ async def test_a_number_from_another_subject_is_not_kept(monkeypatch):
     assert (chat.about(card), card.proposal.details.days_before_due) == ("City electric bill", 5)
 
 
-@pytest.mark.parametrize("panel", [None, "City electric bill"])
-async def test_which_bill_stays_open_until_a_bill_is_named_and_the_days_survive(monkeypatch, panel):
-    chat = Chat(monkeypatch, ("City electric bill", "River gas bill"), setting=5, panel=panel)
+async def test_which_bill_stays_open_until_a_bill_is_named_and_the_days_survive(monkeypatch):
+    chat = Chat(monkeypatch, ("City electric bill", "River gas bill"), setting=5)
     await chat.say("How much is City electric bill?")
     for text in ("Remind me about the gas bill 2 days before", "Remind me about it", "Remind me about this bill"):
         action = await chat.say(text)
@@ -429,3 +440,41 @@ async def test_the_newest_number_wins_while_which_bill_is_open(monkeypatch):
         assert (await chat.say(text)).missing == "which_bill"
     card = await chat.say("1")
     assert (chat.about(card), card.proposal.details.days_before_due) == ("City electric bill", 3)
+
+
+ONLY = "This chat is only about Vodafone. To set a reminder for another bill, open it first."
+
+
+@pytest.mark.parametrize("asked_first", [False, True])
+@pytest.mark.parametrize("text", [
+    "Remind me about River gas bill 2 days before", "Remind me about the gas bill 2 days before",
+    "Remind me about the January bill", "Remind me about Vodafone and the gas bill",
+])
+async def test_a_documents_own_chat_says_so_when_another_bill_is_named(monkeypatch, text, asked_first):
+    chat = Chat(monkeypatch, ("Vodafone", "River gas bill", "January rent"), setting=5, panel="Vodafone")
+    if asked_first:
+        assert (await chat.say("Remind me tomorrow")).missing == "how_many_days"
+    action = await chat.say(text)
+    # No button either: it would open the document the owner is already on.
+    assert (action.kind, action.reason, action.document_id, action.pending) == ("notice", "other_bill", None, None)
+    assert chat.earlier[-1].content == ONLY
+    assert action.trace[-1].text == "Stopped: you named another bill."
+    card = await chat.say("Remind me about this bill 2 days before")
+    assert (chat.about(card), card.proposal.details.days_before_due) == ("Vodafone", 2)
+
+
+@pytest.mark.parametrize("text", [
+    "Remind me 2 days before", "Remind me about Vodafone 2 days before", "Remind me about it 2 days before",
+    "Remind me about the water bill 2 days before",  # none of the owner's bills is a water bill
+])
+async def test_a_documents_own_chat_still_prepares_its_own_reminder(monkeypatch, text):
+    chat = Chat(monkeypatch, ("River gas bill", "Vodafone"), panel="Vodafone")
+    card = await chat.say(text)
+    assert (chat.about(card), card.proposal.details.days_before_due) == ("Vodafone", 2)
+
+
+async def test_two_documents_with_one_title_keep_their_own_chats(monkeypatch):
+    chat = Chat(monkeypatch, ("Gas bill", "Gas bill"), panel="Gas bill")
+    chat.panel = chat.bills[1].document.id
+    card = await chat.say("Remind me about the Gas bill 2 days before")
+    assert card.document_id == chat.bills[1].document.id and card.kind == "reminder_proposal"

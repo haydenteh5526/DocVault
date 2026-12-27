@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { Search, FileText, SearchX, Clock, ArrowRight } from 'lucide-react'
+import { AlertCircle, Search, FileText, SearchX, Clock, ArrowRight } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { Excerpt } from '@/components/Excerpt'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent } from '@/components/ui/card'
 import { searchDocuments, type SearchResult } from '@/lib/api'
@@ -12,6 +13,8 @@ export default function SearchPage() {
   const [results, setResults] = useState<SearchResult[]>([])
   const [searched, setSearched] = useState(false)
   const [loading, setLoading] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const inputRef = useRef<HTMLInputElement>(null)
   // At a phone's 16 px the full wording is cut off mid-phrase, so phones get the short one (design review round 2).
@@ -36,24 +39,30 @@ export default function SearchPage() {
     if (!query.trim()) {
       setResults([])
       setSearched(false)
+      setLoading(false)
       return
     }
+    let current = true // An older search that finishes late never replaces newer results.
     if (debounceRef.current) clearTimeout(debounceRef.current)
     debounceRef.current = setTimeout(async () => {
       setLoading(true)
       try {
         const data = await searchDocuments(query)
+        if (!current) return
         setResults(data.results)
         setSearched(true)
+        setFailed(false)
         addToRecent(query)
       } catch {
+        if (!current) return
         setResults([])
         setSearched(true)
+        setFailed(true)
       }
       setLoading(false)
     }, 400)
-    return () => { if (debounceRef.current) clearTimeout(debounceRef.current) }
-  }, [query, addToRecent])
+    return () => { current = false; if (debounceRef.current) clearTimeout(debounceRef.current) }
+  }, [query, attempt, addToRecent])
 
   return (
     <div className="p-4 sm:p-8 max-w-3xl mx-auto h-full overflow-y-auto">
@@ -130,7 +139,16 @@ export default function SearchPage() {
       {/* Results */}
       {searched && (
         <div className="mt-8" style={{ animationDelay: '50ms', animationFillMode: 'both' }}>
-          {results.length === 0 ? (
+          {failed ? (
+            <div role="alert" className="flex flex-col items-center justify-center py-20 text-center">
+              <div className="w-16 h-16 rounded-full bg-muted/30 flex items-center justify-center mb-5">
+                <AlertCircle size={24} className="text-muted-foreground" />
+              </div>
+              <h3 className="font-semibold text-foreground">Search failed</h3>
+              <p className="text-sm text-muted-foreground mt-1.5 max-w-sm">Your documents could not be searched. Check your connection.</p>
+              <button type="button" disabled={loading} onClick={() => setAttempt(n => n + 1)} className="press mt-5 inline-flex min-h-11 items-center rounded-full border border-input px-5 text-sm font-medium hover:bg-accent disabled:opacity-50">Try again</button>
+            </div>
+          ) : results.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-20 text-center">
               <div className="w-16 h-16 rounded-full bg-muted/30 flex items-center justify-center mb-5">
                 <SearchX size={24} className="text-muted-foreground" />
@@ -170,9 +188,8 @@ export default function SearchPage() {
                               </span>
                             )}
                           </div>
-                          <p className="mt-1.5 line-clamp-3 text-sm leading-relaxed text-muted-foreground">
-                            {r.chunk_text.split(/(<b>.*?<\/b>)/gis).map((part, j) => part.toLowerCase().startsWith('<b>') && part.toLowerCase().endsWith('</b>')
-                              ? <mark key={j} className="bg-mark text-mark-text">{part.slice(3,-4)}</mark> : part)}
+                          <p className="mt-1.5 line-clamp-3 wrap-anywhere text-sm leading-relaxed text-muted-foreground">
+                            <Excerpt text={r.chunk_text} match="highlight" />
                           </p>
                         </div>
                         <ArrowRight size={16} className="text-muted-foreground group-hover:text-foreground transition-all shrink-0 mt-1 group-hover:translate-x-0.5" />

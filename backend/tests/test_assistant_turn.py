@@ -319,6 +319,25 @@ async def test_a_reminder_request_creates_a_reviewable_proposal_only(bill):
         ]
 
 
+async def test_a_bill_confirmed_again_before_the_reminder_is_prepared_stops(bill, monkeypatch):
+    owner_id, _, document_id = bill
+
+    async def confirmed_meanwhile(db, document_id):
+        return (2, 0, 0)
+
+    monkeypatch.setattr("app.services.assistant.tools.current_request_numbers", confirmed_meanwhile)
+    calls = []
+    monkeypatch.setattr("app.services.assistant.tools.propose_reminder", lambda *args, **kwargs: calls.append(args))
+    async with _client() as client:
+        chat = await _confirmed_chat(client, owner_id, document_id)
+        message = await _say(client, owner_id, chat, "Remind me two days before it's due.")
+    # The step names revision 1, so nothing may be prepared from revision 2.
+    assert calls == [] and await _count(ReminderProposal, document_id) == 0
+    assert message["action"]["reason"] == "changed"
+    assert message["content"] == "The bill changed while I was preparing that. Ask again."
+    assert _steps(message) == [RULES, READ, ("stopped", "Stopped: the bill changed.")]
+
+
 @pytest.mark.asyncio
 async def test_an_enquiry_draft_is_returned_for_the_owner_to_edit(bill):
     owner_id, _, document_id = bill
@@ -641,7 +660,7 @@ async def test_a_non_bill_scope_is_searched_for_cost_but_cannot_have_a_bill_remi
     searched = _searched(monkeypatch)
     lease = await _lease(owner_id)
     notice = (
-        "Tenancy lease is not one of the bills I can work with. Ask about a bill by its name, or open the bill first."
+        "Tenancy lease is not one of the bills I can work with. To ask about a bill, open it first."
     )
     async with _client() as client:
         await _confirm(client, document_id, owner_id)

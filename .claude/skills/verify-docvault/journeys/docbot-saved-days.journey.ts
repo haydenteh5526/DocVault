@@ -51,6 +51,16 @@ async function settled(page: Page) {
 
 const question = (title: string, due: string) => `How many days before ${title} is due should I remind you? It's due on ${due}.`;
 
+/** Ask in a document's own Ask AI chat. */
+async function askInPanel(page: Page, id: string, text = 'Remind me about this bill') {
+  await goInApp(page, `/app/documents/${id}`);
+  await page.getByRole('button', { name: 'Ask AI' }).click();
+  const box = page.getByPlaceholder('Ask a question about this document...');
+  await expect(box).toBeEnabled();
+  await box.fill(text);
+  await box.press('Enter');
+}
+
 async function cleanUp(page: Page, ids: string[]) {
   // Both accounts are disposable and each test starts with no chat, so every chat here is this test's.
   const { body } = await api<{ id: string }[]>(page, '/api/v1/conversations');
@@ -73,6 +83,10 @@ test('DocBot asks how many days when no setting is saved', async ({ page }) => {
     await expect(steps(page).getByRole('listitem').last()).toHaveText('Asked how many days before the due date.');
     await settled(page);
     await proof.shot('asks');
+    await askInPanel(page, bill.id);
+    await expect(page.getByText(question(bill.title, due.text), { exact: true })).toBeVisible({ timeout: 30_000 });
+    await settled(page);
+    await proof.shot('asks-in-panel');
     expect((await api<Doc>(page, `/api/v1/documents/${bill.id}`)).body.reminder_proposals).toHaveLength(0);
   } finally {
     await cleanUp(page, ids);
@@ -156,13 +170,6 @@ test("the document's Ask AI panel gives the same replies and steps", async ({ pa
   await signIn(page, account(2));
   const { due, tomorrow, today, yesterday } = dates();
   const ids: string[] = [];
-  const askInPanel = async (id: string) => {
-    await goInApp(page, `/app/documents/${id}`);
-    await page.getByRole('button', { name: 'Ask AI' }).click();
-    const box = page.getByPlaceholder('Ask a question about this document...');
-    await box.fill('Remind me about this bill');
-    await box.press('Enter');
-  };
   const card = page.getByRole('region', { name: 'Reminder proposal' });
   const fits = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   try {
@@ -172,7 +179,7 @@ test("the document's Ask AI panel gives the same replies and steps", async ({ pa
     const saved = await api(page, '/api/v1/household/preferences', { method: 'PUT', body: { reminder_days_before_due: 2, default_split_rule: 'equal', routines_enabled: true } });
     expect(saved.status).toBe(200);
 
-    await askInPanel(later.id);
+    await askInPanel(page, later.id);
     await expect(card.getByRole('button', { name: 'Approve and save' })).toBeEnabled({ timeout: 30_000 });
     await expect(steps(page).getByRole('listitem').nth(2)).toHaveText(usedText);
     await settled(page);
@@ -185,7 +192,7 @@ test("the document's Ask AI panel gives the same replies and steps", async ({ pa
       await proof.shot(`setting-used-steps-${width}x${height}`);
     }
 
-    await askInPanel(soon.id);
+    await askInPanel(page, soon.id);
     await expect(card.getByRole('button', { name: 'Approve and save' })).toBeEnabled({ timeout: 30_000 });
     await expect(steps(page).getByRole('listitem').nth(2)).toHaveText(cappedText(today.text));
     await settled(page);
@@ -194,12 +201,20 @@ test("the document's Ask AI panel gives the same replies and steps", async ({ pa
     await fits();
     await proof.shot('capped-steps');
 
-    await askInPanel(overdue.id);
+    await askInPanel(page, overdue.id);
     await expect(page.getByText(overdueText(overdue.title, yesterday.text), { exact: true })).toBeVisible({ timeout: 30_000 });
     await expect(steps(page).getByRole('listitem').last()).toHaveText('Stopped: this bill is overdue.');
     await settled(page);
     await fits();
     await proof.shot('overdue');
+
+    // The chat never moves to another bill, and says so.
+    await askInPanel(page, later.id, `Remind me about the ${soon.title} 2 days before`);
+    await expect(page.getByText(`This chat is only about ${later.title}. To set a reminder for another bill, open it first.`, { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(steps(page).getByRole('listitem').last()).toHaveText('Stopped: you named another bill.');
+    await settled(page);
+    await fits();
+    await proof.shot('another-bill');
   } finally {
     await cleanUp(page, ids);
   }
