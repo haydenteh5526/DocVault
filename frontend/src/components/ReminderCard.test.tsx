@@ -427,6 +427,8 @@ describe('ReminderCard while a decision runs', () => {
     // The region is there before its text, so the change is announced.
     const status = within(card()).getByRole('status')
     expect(status).toBeEmptyDOMElement()
+    // Hidden text is positioned, so without this it leaves the chat's scroll area and the whole page can slide up.
+    expect(card()).toHaveClass('relative')
     await user.click(button(name))
     expect(button(busy)).toBeDisabled()
     // The usual label still takes its space, unseen and unread.

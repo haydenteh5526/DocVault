@@ -182,7 +182,7 @@ export function ReminderCard({ documentId, title, proposal: made, onOpenDocument
   const tag = view === 'blocked' ? TAGS.pending : view in TAGS ? TAGS[view as keyof typeof TAGS] : null
 
   return (
-    <section ref={card} aria-label="Reminder proposal" className="mt-2 space-y-3 rounded-lg border border-border bg-card p-3 text-sm">
+    <section ref={card} aria-label="Reminder proposal" className="relative mt-2 space-y-3 rounded-lg border border-border bg-card p-3 text-sm">
       {tag ? <div>{tag}</div> : view === 'checking' && <div aria-hidden className="invisible">{TAGS.pending}</div>}
       {view !== 'blocked' && (
         // A new element for the refusal, so that screen readers announce it even if focus is elsewhere.
