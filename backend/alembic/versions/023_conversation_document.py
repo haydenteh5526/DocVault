@@ -5,6 +5,7 @@ Revises: 022
 Create Date: 2026-12-27
 """
 import json
+import time
 import uuid
 from collections import defaultdict
 from datetime import datetime
@@ -17,6 +18,8 @@ revision: str = "023"
 down_revision: Union[str, None] = "022"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
+
+LOCK_NOT_AVAILABLE = "55P03"
 
 
 def _named(action: str | None, sources: str | None) -> set[uuid.UUID]:
@@ -115,11 +118,33 @@ def _assignments(db: sa.Connection) -> dict[uuid.UUID, uuid.UUID]:
     return {chat_id: document_id for document_id, (*_, chat_id) in newest.items()}
 
 
+def _lock(db: sa.Connection) -> None:
+    """Take every lock this migration needs before it reads, so that it cannot deadlock with the app.
+
+    The chats get the strongest lock, which also stops new messages, because each checks its chat. The foreign key
+    needs a lock on the documents. Some requests write documents first and chats second, and others the other way round,
+    so this never waits for one table while it holds the other: it lets go of both and tries again. It also waits only
+    a few seconds at a time for a slow request, such as a reply being written, because every other chat request has to
+    queue behind it.
+    """
+    for _ in range(300):
+        try:
+            with db.begin_nested():
+                db.execute(sa.text("SET LOCAL lock_timeout = '3s'"))
+                db.execute(sa.text("LOCK TABLE conversations IN ACCESS EXCLUSIVE MODE"))
+                db.execute(sa.text("LOCK TABLE documents IN SHARE ROW EXCLUSIVE MODE NOWAIT"))
+                db.execute(sa.text("SET LOCAL lock_timeout TO DEFAULT"))
+            return
+        except sa.exc.OperationalError as error:
+            if getattr(error.orig, "pgcode", None) != LOCK_NOT_AVAILABLE:
+                raise
+        time.sleep(0.2)
+    raise RuntimeError("Could not lock the chats: requests are still using them. Nothing was changed. Try again later.")
+
+
 def upgrade() -> None:
     db = op.get_bind()
-    # Nothing may change between reading the chats and assigning them. The app can still read meanwhile; only the
-    # short schema change below stops that.
-    op.execute("LOCK TABLE conversations, conversation_messages, documents IN SHARE MODE")
+    _lock(db)
     found = _assignments(db)
     op.add_column("conversations", sa.Column("document_id", sa.Uuid(), nullable=True))
     if found:

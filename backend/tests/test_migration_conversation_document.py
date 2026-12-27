@@ -4,6 +4,8 @@ import json
 import os
 import subprocess
 import sys
+import threading
+import time
 import uuid
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -275,3 +277,99 @@ def test_deleting_a_document_finds_its_chat_by_an_index(old_database):
         plan = "\n".join(db.execute(lookup, {"id": documents[0]}).scalars())
     # An index that starts with the owner would have to be read in full.
     assert "_conversations_document" in plan, plan
+
+
+SELECT_CHAT = "SELECT title FROM conversations WHERE id = :chat"
+TOUCH_CHAT = "UPDATE conversations SET updated_at = now() WHERE id = :chat"
+TOUCH_DOCUMENT = "UPDATE documents SET updated_at = now() WHERE id = :document"
+ADD_MESSAGE = (
+    "INSERT INTO conversation_messages (id, conversation_id, role, content)"
+    " VALUES (gen_random_uuid(), :chat, 'user', 'Sent meanwhile')"
+)
+# What the app does in one transaction: each reaches the migration's tables in another order.
+TRANSACTIONS = {
+    "a message": [SELECT_CHAT, ADD_MESSAGE, TOUCH_CHAT],
+    "a message after a reminder was proposed": [ADD_MESSAGE, TOUCH_CHAT],
+    "an account deletion, which starts with documents": [TOUCH_DOCUMENT, TOUCH_CHAT],
+    "a rename": [SELECT_CHAT, TOUCH_CHAT],
+}
+
+
+def _wait_until_locking(engine):
+    """Until the migration has asked for its locks, with time for it to be stopped by an open transaction."""
+    # Its last statement is the lock it waits for, or the rollback between two tries.
+    asked = text(
+        "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()"
+        " AND (query LIKE 'LOCK TABLE%' OR query LIKE 'ROLLBACK TO SAVEPOINT%')"
+    )
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline:
+        with engine.connect() as db:
+            if db.execute(asked).scalar_one():
+                time.sleep(0.5)
+                return
+        time.sleep(0.05)
+    raise AssertionError("The migration never asked for a lock")
+
+
+@pytest.mark.parametrize("statements", TRANSACTIONS.values(), ids=TRANSACTIONS)
+def test_a_transaction_already_under_way_finishes_and_so_does_the_migration(old_database, statements):
+    url, engine = old_database
+    with engine.begin() as db:
+        rows = Rows(db)
+        owner = rows.user()
+        ids = {"document": (gas := rows.document(owner, "Gas")), "chat": rows.chat(owner, "[Gas] Chat", _names(gas))}
+    migration = threading.Thread(target=_alembic, args=(url, "upgrade", AFTER))
+    with engine.begin() as db:
+        db.execute(text(statements[0]), ids)
+        migration.start()
+        _wait_until_locking(engine)
+        assert migration.is_alive()
+        for statement in statements[1:]:
+            db.execute(text(statement), ids)
+    migration.join(60)
+    assert not migration.is_alive()
+    assert _assigned(engine) == {ids["chat"]: gas}
+    sent = 1 if ADD_MESSAGE in statements else 0
+    assert _count(engine, "conversation_messages") == 1 + sent
+
+
+def test_chats_keep_working_while_the_migration_runs(old_database):
+    url, engine = old_database
+    with engine.begin() as db:
+        rows = Rows(db)
+        owner = rows.user()
+        ids = []
+        for n in range(400):
+            document = rows.document(owner, f"Bill {n}")
+            ids.append({"document": document, "chat": rows.chat(owner, f"[Bill {n}] Chat", _names(document))})
+    stop, errors, sent, slowest = threading.Event(), [], [0] * 4, [0.0] * 4
+
+    def write(number, statements):
+        for turn in range(100_000):
+            if stop.is_set():
+                return
+            started = time.monotonic()
+            try:
+                with engine.begin() as db:
+                    for statement in statements:
+                        db.execute(text(statement), ids[(turn * 7 + number) % len(ids)])
+            except Exception as error:  # noqa: BLE001 - any failure here is a failed request for someone
+                errors.append(error)
+                return
+            sent[number] += ADD_MESSAGE in statements
+            slowest[number] = max(slowest[number], time.monotonic() - started)
+
+    writers = [threading.Thread(target=write, args=each) for each in enumerate(TRANSACTIONS.values())]
+    for writer in writers:
+        writer.start()
+    try:
+        _alembic(url, "upgrade", AFTER)
+    finally:
+        stop.set()
+        for writer in writers:
+            writer.join()
+    assert errors == []
+    assert _assigned(engine) == {each["chat"]: each["document"] for each in ids}
+    assert _count(engine, "conversation_messages") == len(ids) + sum(sent)
+    assert max(slowest) < 10
