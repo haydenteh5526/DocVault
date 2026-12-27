@@ -236,7 +236,7 @@ Known limits:
 
 ## Uploads, originals and the library, 27 December 2026
 
-On branch `fix/uploads-and-library` ([plan](plans/2026-12-27-hands-on-fixes-4-library.md)), not merged yet. It has `main` merged in, with the right-bill, search and chat fixes.
+On branch `fix/uploads-and-library` ([plan](plans/2026-12-27-hands-on-fixes-4-library.md)), not merged yet. It has `main` merged in, with the right-bill, search, chat and large text fixes.
 
 - An upload batch and a download end with the session they started in. Once the owner signs out, or anyone signs in, the files still waiting are never sent and no download opens. A file removed from a batch that is already uploading is not sent either.
 - A file is stored once. Every try of it sends the same `upload_id`, so one whose answer was lost returns the document that was already stored.
@@ -253,7 +253,7 @@ On branch `fix/uploads-and-library` ([plan](plans/2026-12-27-hands-on-fixes-4-li
 
 While proving the deletes in Chromium, about a third of them never left the page. The service worker ignored API requests, but they still passed through it and could end with the page. It now tells the browser to send them straight to the network, and 48 of 48 arrived.
 
-Verification on the merged code, after the first code and design reviews: Ruff and 1,628 backend tests passed at 86% coverage on Python 3.12, in four parts with a database each. The type check, lint, 1,526 frontend tests, the production build and the mobile type check and doctor passed. On a disposable keyless stack, seven browser specs gave 80 passed and one skipped with no retries. The `library-care`, `upload-extraction`, `documents-list`, `bill-workflow`, `failed-read`, `search` and `document-chat` journeys passed on desktop and phone.
+Verification, after the reviews and the merge of the large text fixes: Ruff and 1,628 backend tests passed at 86% coverage on Python 3.12, in four parts with a database each. The backend has not changed since. The type check, lint, 1,562 frontend tests and the production build passed. On a disposable keyless stack, the toast, Overview, documents, app and phone browser specs gave 72 passed with no retries, and the `library-care` journey passed on desktop and phone. Before that merge, the accessibility and redesign specs, the mobile type check and doctor, and the `upload-extraction`, `documents-list`, `bill-workflow`, `failed-read`, `search` and `document-chat` journeys passed too.
 
 In earlier runs on this laptop, a phone test twice met the app's "Something went wrong" screen and passed on its retry. The second time the trace showed why: Windows ran out of socket buffers (`ERR_NO_BUFFER_SPACE`), one page file failed to load, and the page could not open. The fix is planned separately.
 
