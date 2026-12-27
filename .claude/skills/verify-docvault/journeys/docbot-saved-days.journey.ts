@@ -49,7 +49,7 @@ async function settled(page: Page) {
   }, { intervals: [300] }).toBe(true);
 }
 
-const QUESTION = 'How many days before the due date should the reminder be?';
+const question = (title: string, due: string) => `How many days before ${title} is due should I remind you? It's due on ${due}.`;
 
 async function cleanUp(page: Page, ids: string[]) {
   // Both accounts are disposable and each test starts with no chat, so every chat here is this test's.
@@ -65,10 +65,11 @@ test('DocBot asks how many days when no setting is saved', async ({ page }) => {
   const ids: string[] = [];
   try {
     expect((await api<{ saved: boolean }>(page, '/api/v1/household/preferences')).body.saved).toBe(false);
-    const bill = await confirmedBill(page, 'city-electric-bill', dublinDate(20), ids);
+    const { due } = dates();
+    const bill = await confirmedBill(page, 'city-electric-bill', due, ids);
     await goInApp(page, '/app/ask');
     await ask(page, bill.title);
-    await expect(page.getByText(QUESTION, { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText(question(bill.title, due.text), { exact: true })).toBeVisible({ timeout: 30_000 });
     await expect(steps(page).getByRole('listitem').last()).toHaveText('Asked how many days before the due date.');
     await settled(page);
     await proof.shot('asks');
@@ -128,7 +129,7 @@ test('DocBot uses the saved setting, caps it for a bill due sooner, and stops fo
     await ask(page, overdue.title);
     await expect(page.getByText(overdueText(overdue.title, yesterday.text), { exact: true })).toBeVisible({ timeout: 30_000 });
     await expect(steps(page).getByRole('listitem').last()).toHaveText('Stopped: this bill is overdue.');
-    await expect(page.getByText(QUESTION, { exact: true })).toHaveCount(0);
+    await expect(page.getByText(question(overdue.title, yesterday.text), { exact: true })).toHaveCount(0);
     await settled(page);
     await proof.shot('overdue');
 
