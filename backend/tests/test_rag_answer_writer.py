@@ -1,6 +1,7 @@
 """The answer writers: one prompt, temperature 0, and a local model chosen by ANSWER_MODEL (issue 33, Task 2)."""
 import json
 import logging
+import random
 import uuid
 from contextlib import contextmanager
 from types import SimpleNamespace
@@ -15,6 +16,7 @@ from app.config import settings
 from app.dependencies import async_session
 from app.models.base import DocChunk, Document, User
 from app.services import observability, rag_service, retry
+from app.services.chunking_service import chunk_text
 from scripts import eval_answers
 
 # Today's Groq and Gemini text, frozen here so the shared constant is checked word for word.
@@ -443,11 +445,13 @@ async def library():
         db.add(owner)
         await db.flush()
 
-        async def add(title, raw, chunks, user=owner):
+        async def add(title, raw, chunks=None, user=owner):
             doc = Document(user_id=user.id, title=title, raw_text=raw, s3_key_original="synthetic")
             db.add(doc)
             await db.flush()
-            rows = [DocChunk(document_id=doc.id, chunk_index=i, chunk_text=s) for i, s in enumerate(chunks)]
+            parts = chunk_text(raw) if chunks is None else [{"text": s, "section_title": None} for s in chunks]
+            rows = [DocChunk(document_id=doc.id, chunk_index=i, chunk_text=c["text"], section_title=c["section_title"])
+                    for i, c in enumerate(parts)]
             db.add_all(rows)
             await db.flush()
             return [dict(document_id=doc.id, document_title=title, chunk_id=c.id, chunk_text=c.chunk_text)
@@ -483,13 +487,44 @@ async def test_long_document_merges_neighbours_in_order_and_marks_gaps(library):
 
 
 def test_merge_real_chunks_with_a_leading_space_in_the_overlap():
-    from app.services.chunking_service import chunk_text
-
     raw = "Entry " * 70 + "The tenant paid a deposit of EUR 450 on 12 March. " + "Notes " * 12 + "end."
     pieces = [c["text"] for c in chunk_text(raw)]
     assert len(pieces) == 2 and pieces[0][-50] == " "
     assert pieces[1].startswith(pieces[0][-49:])
     assert rag_service._merge_chunks(dict(enumerate(pieces))) == raw
+
+
+async def test_identical_charges_in_two_numbered_sections(library):
+    db, _, add = library
+    charge = "Charge: EUR 45.00"
+    raw = f"1. Parts\n{charge}\n2. Labour\n{charge}\n3. Notes\n" + "Details. " * 350
+    hits = await add("Bill", raw)
+    context = await rag_service.build_context(db, hits[:1])
+    assert context == f"[From: Bill]\n{charge} {charge}"
+
+
+async def test_random_section_merges_preserve_the_source(library):
+    db, _, add = library
+    rng = random.Random(8427)
+    charge = "The engineer called and the charge was EUR 45.00."
+    for trial in range(500):
+        # A 49-character match can look exactly like a trimmed overlap.
+        line = ("Charge: EUR 45.00", charge, "A" + charge, "Call out. " + charge)[trial % 4]
+        width = 401 if trial % 8 == 0 else rng.randint(360, 425)
+        padding = "x" * width
+        sections = [
+            line, line + " " + "w" * (rng.randint(490, 500) - len(line) - 1),
+            padding + " " + charge, charge + " " + padding[:-1],
+            "Entry " * 70 + charge + " Notes " + "y" * rng.randint(510, 1350) + " " + charge,
+            charge + " " + "z" * rng.randint(1050, 1700) + f" Charge: EUR {trial + 100}.00",
+        ]
+        titles = [f"{i if trial % 8 < 4 else 1}. Service" for i in range(1, len(sections) + 1)]
+        raw = "\n".join(f"{title}\n{body}" for title, body in zip(titles, sections, strict=True))
+        hits = await add("Invoice", raw)
+        context = await rag_service.build_context(db, hits)
+        expected = "[From: Invoice]\n" + " ".join(sections)
+        assert context.count("EUR") == expected.count("EUR"), trial
+        assert context == expected, trial
 
 
 async def test_replaced_document_keeps_retrieved_passages(library):
