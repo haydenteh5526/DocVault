@@ -9,6 +9,13 @@ export function parseTimestamp(value: string): Date {
   return new Date(utc)
 }
 
+const irishCalendar = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Dublin' })
+
+/** Calendar date used by the server for warranties and reminders (YYYY-MM-DD). */
+export function irishToday(now = Date.now()): string {
+  return irishCalendar.format(now)
+}
+
 export function formatTimestamp(value: string): string {
   return parseTimestamp(value).toLocaleDateString('en-IE', {
     day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Dublin',
