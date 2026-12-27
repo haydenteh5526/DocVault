@@ -218,7 +218,7 @@ On branch `fix/uploads-and-library` ([plan](plans/2026-12-27-hands-on-fixes-4-li
 - A file that can't be uploaded stays in the list with its reason: too large, not supported or empty. The page and the server share one list of types, one 20 MB limit and the same words, and a test compares them. "Try again" appears only for a lost connection, a timeout, 429 or a server error.
 - A file with nothing to read says "No text found" in the library, the Overview and the bell, and its page explains why. It does not count as something that needs the owner.
 - Preview and Download ask for a new link when theirs is more than 10 minutes old. Download saves the file under the document's title. New uploads are stored under the extension of what they are.
-- A star or a new name shows in the library and on the document page straight away. The page sends the state it shows, one request at a time.
+- A star or a new name shows in the library and on the document page straight away. The page sends the state it shows, one request at a time. A tag or chat title that was not saved says so.
 - Deletes waiting for Undo are sent in one request when the page is closed, reloaded or left.
 - Deleting a folder asks first. Two folders can't have the same name, ignoring case and outer spaces.
 - Titles and chat titles stop at 255 characters, folder names at 100 and tags at 50, in the fields and on the server. A long file name is shortened and keeps its extension.
@@ -226,7 +226,9 @@ On branch `fix/uploads-and-library` ([plan](plans/2026-12-27-hands-on-fixes-4-li
 
 While proving the deletes in Chromium, about a third of them never left the page. The service worker ignored API requests, but they still passed through it and could end with the page. It now tells the browser to send them straight to the network, and 48 of 48 arrived.
 
-Verification: Ruff and 1,450 backend tests passed at 84% coverage on Python 3.12, in four parts with a database each. The type check, lint, 1,085 frontend tests, the production build and the mobile type check and doctor passed. On a disposable keyless stack, seven browser specs gave 80 passed and one skipped with no retries, and the `library-care`, `upload-extraction`, `documents-list`, `bill-workflow` and `failed-read` journeys passed on desktop and phone.
+Verification: Ruff and 1,450 backend tests passed at 84% coverage on Python 3.12, in four parts with a database each. The type check, lint, 1,086 frontend tests, the production build and the mobile type check and doctor passed. On a disposable keyless stack, seven browser specs ended with 80 passed and one skipped with no retries, and the `library-care`, `upload-extraction`, `documents-list`, `bill-workflow` and `failed-read` journeys passed on desktop and phone.
+
+Two of the four full runs of those browser specs had one failure each, under seven parallel workers. In one, the cleanup of the twelve-document test failed, and it passed on retry and six more times. In the other, one phone test met the app's "Something went wrong" screen when it opened the Overview. The error text was not captured. It did not come back in 812 page loads, 18 focused runs or the last full run, so its cause is not known.
 
 Known limits:
 

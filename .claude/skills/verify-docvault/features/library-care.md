@@ -9,6 +9,7 @@ The upload list, the library and the document page tell the owner what happened 
 - `original` downloads the file under its title. Preview and Download ask for a new link when theirs is over 10 minutes old.
 - `star-name` keeps a star and a name the same in the list and on the page.
 - `delete-on-close` sends deletes that are waiting for Undo when the page is closed, reloaded or left.
+- `tags` keeps a tag as it was, and says so, when it could not be added or removed.
 - `folders` asks before deleting a folder and refuses a second one with the same name.
 - `right-bill` refuses a correction made on another bill (HTTP 409 `document_mismatch`) or by an older page (HTTP 422).
 
@@ -24,8 +25,8 @@ Preconditions: signed in as account 1 on a disposable stack with its worker runn
 
 1. Choose a good image, a 20 MB + 1 byte PDF, a GIF, an empty PDF and a text file named `fake.png`. Three are refused in the list. Go offline and upload the other two, then come back and choose `Try again` on each: the server takes the image and refuses `fake.png`.
 2. Store a blank PDF and a blank image. Read `complete` and no text through the API, then check `No text found` in the list, the Overview's `Recent activity` and the bell, and the message on the page.
-3. Rename an image to a title with a slash, quotes, an emoji and an accent. Download it and compare its name and bytes. Move the page's clock on by 11 minutes, go offline and check both messages, then come back and choose `Try again`.
-4. Star with three quick presses, rename from the list, and star offline to see it go back.
+3. Rename an image to a title with a slash, quotes, an emoji and an accent. Download it and compare its name and bytes. Move the page's clock on by 11 minutes, go offline and check both messages, then come back and choose `Try again`. Do the same from the list's `Preview`.
+4. Star with three quick presses, rename from the list, and star offline to see it go back. Add and remove a tag offline: both messages show and nothing changes.
 5. Undo one delete and leave two waiting. Reload, close the page, leave and press Back, and reload with an expired sign-in. The two return 404 and the undone one stays, still there after the 5 seconds.
 6. Create a folder, try its name again in capitals, and cancel, fail and confirm its deletion. Its document stays.
 7. Upload two bills with the same unread fields. Change only the request: without `document_id` it returns 422, with the other bill's id 409. Neither bill has a revision until the unchanged request is sent.
