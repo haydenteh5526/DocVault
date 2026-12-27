@@ -7,6 +7,7 @@ import { StatusTag } from '@/components/StatusTag'
 import { ApiError, approveReminder, cancelReminder, getDocument, type ReminderProposal } from '@/lib/api'
 import { reloadDocument } from '@/lib/billConfirm'
 import { recordReminderProposal } from '@/lib/billReminder'
+import { isMissing, useBillReads } from '@/lib/useBillReads'
 import { cn } from '@/lib/utils'
 
 type Decision = 'approve' | 'cancel'
@@ -28,7 +29,6 @@ const TAGS = {
 const NOTHING_SENT = 'Nothing is sent to anyone. The reminder is saved in your account only.'
 const TARGET = 'min-h-11 lg:min-h-8 pointer-coarse:min-h-11'
 
-const isMissing = (error: unknown) => error instanceof ApiError && error.status === 404
 /** The server never takes these back, so an older read cannot replace them. */
 const isDecided = (proposal: ReminderProposal | undefined) => proposal?.status === 'saved' || proposal?.status === 'cancelled'
 
@@ -44,39 +44,34 @@ export function ReminderCard({ documentId, title, proposal: made, onOpenDocument
   onOpenDocument: (documentId: string) => void
 }) {
   const queryClient = useQueryClient()
-  const queryKey = ['document', documentId]
   // The shared defaults trust a cached bill for 30 seconds, which would leave buttons on a proposal decided elsewhere.
   const query = useQuery({
-    queryKey,
+    queryKey: ['document', documentId],
     queryFn: () => getDocument(documentId),
     refetchOnMount: 'always',
     refetchOnWindowFocus: 'always',
     retry: (failures, error) => !isMissing(error) && failures < 1,
   })
-  // How the last finished read went. It keeps its value during the next one, so the card does not flicker on focus.
-  const [lastRead, setLastRead] = useState<'none' | 'ok' | 'failed' | 'deleted'>('none')
-  const outcome = query.fetchStatus !== 'idle' ? lastRead : !query.isError ? 'ok' : isMissing(query.error) ? 'deleted' : 'failed'
-  if (outcome !== lastRead) setLastRead(outcome)
-
+  // The state on the card comes only from what the server sent, never from the cached bill, which other parts of the
+  // app write to.
+  const { outcome, proposals, loads } = useBillReads(documentId)
   const [result, setResult] = useState<ReminderProposal | null>(null)
   const [deleted, setDeleted] = useState(false)
   const [problem, setProblem] = useState<Problem | null>(null)
-  // A refusal whose follow-up read failed: how many times the bill had loaded by then. The next load lifts it.
+  // A refusal whose follow-up read failed: how many times the server had sent the bill by then. The next one lifts it.
   const [blockedAt, setBlockedAt] = useState<number | null>(null)
-  const loads = () => queryClient.getQueryState(queryKey)?.dataUpdateCount ?? 0
-  if (blockedAt !== null && query.fetchStatus === 'idle' && !query.isError && loads() > blockedAt) setBlockedAt(null)
+  if (blockedAt !== null && loads() > blockedAt) setBlockedAt(null)
   const [busy, setBusy] = useState<Decision | 'read' | null>(null)
   const sending = useRef(false)
 
-  const listed = query.data?.reminder_proposals?.find(item => item.id === made.id)
+  const listed = proposals.find(item => item.id === made.id)
   const known = isDecided(listed) ? listed : result ?? listed
   const reading = query.fetchStatus === 'fetching'
   let view: View
   if (deleted || outcome === 'deleted') view = 'deleted'
   else if (result && known) view = known.status
   else if (blockedAt !== null) view = 'blocked'
-  else if (outcome !== 'ok' && reading) view = 'checking'
-  else if (known && (outcome === 'ok' || (outcome === 'failed' && isDecided(known)))) view = known.status
+  else if (known && (outcome === 'ok' || isDecided(known))) view = known.status
   else view = reading ? 'checking' : 'unreadable'
 
   // The one object the card shows and an approval sends.
@@ -135,12 +130,9 @@ export function ReminderCard({ documentId, title, proposal: made, onOpenDocument
   }
 
   async function readAgain() {
-    try {
-      await reloadDocument(queryClient, documentId)
-      setBlockedAt(null)
-    } catch {
-      setBlockedAt(loads())
-    }
+    const before = loads()
+    await reloadDocument(queryClient, documentId).catch(() => {})
+    setBlockedAt(loads() === before ? before : null)
   }
 
   async function loadLatest() {
@@ -167,7 +159,7 @@ export function ReminderCard({ documentId, title, proposal: made, onOpenDocument
       {view === 'blocked' ? `${problem.text} The latest version could not be loaded.` : problem.text}
     </p>
   )
-  const hasOtherSaved = !!query.data?.reminder_proposals?.some(item => item.status === 'saved' && item.id !== proposal.id)
+  const hasOtherSaved = proposals.some(item => item.status === 'saved' && item.id !== proposal.id)
   const reason = REASON[proposal.inputs_changed ?? '']
   const savedLine = `Saved · reminder for ${formatBillDate(proposal.reminder?.remind_on ?? details.remind_on)}`
   const lines: Record<Exclude<View, 'blocked'>, string> = {
