@@ -152,9 +152,91 @@ describe('AuthProvider', () => {
         </QueryClientProvider>,
       )
     }
+    type Write = [key: string, value: string | null]
+    const store = ([key, value]: Write) => { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value) }
+    const tell = ([key, newValue]: Write) => act(() => { window.dispatchEvent(new StorageEvent('storage', { key, newValue })) })
+    /** A write in another tab. The browser stores it first and tells this tab afterwards. */
     function otherTab(key: string, newValue: string | null) {
-      act(() => { window.dispatchEvent(new StorageEvent('storage', { key, newValue })) })
+      store([key, newValue])
+      tell([key, newValue])
     }
+    /** Two writes in another tab, told in this order: each before the next is made, or both when all are stored. */
+    function otherTabWrites(writes: Write[], timing: string, eachTime: () => void = () => {}) {
+      if (timing === 'after both writes') writes.forEach(store)
+      for (const write of writes) {
+        if (timing === 'after each write') store(write)
+        tell(write)
+        eachTime()
+      }
+    }
+    const orders: [string, (writes: Write[]) => Write[]][] = [['session first', w => w], ['token first', w => [...w].reverse()]]
+    const cases = orders.flatMap(([order, arrange]) => ['after each write', 'after both writes'].map(timing => ({ order, timing, arrange })))
+    const cached = () => queryClient.getQueryData(['document', 'd1'])
+    const fill = () => queryClient.setQueryData(['document', 'd1'], { id: 'd1' })
+
+    it.each(cases)('follows a sign-in as someone else ($order, $timing) without a moment signed out', ({ timing, arrange }) => {
+      mount(token('a1'))
+      const opened = auth.sessionId
+      fill()
+      otherTabWrites(arrange([['session', 'n1'], ['token', token('b1')]]), timing, () => expect(auth.isAuthenticated).toBe(true))
+      expect([auth.accountId, auth.token]).toEqual(['b1', token('b1')])
+      expect(auth.sessionId).toBe(currentSession().id)
+      expect(auth.sessionId).not.toBe(opened)
+      expect(cached()).toBeUndefined()
+    })
+
+    it.each(cases)('follows a sign-out ($order, $timing)', ({ timing, arrange }) => {
+      mount(token('a1'))
+      fill()
+      otherTabWrites(arrange([['session', 'n1'], ['token', null]]), timing)
+      expect([auth.isAuthenticated, auth.token]).toEqual([false, null])
+      expect(auth.sessionId).toBe(currentSession().id)
+      expect(cached()).toBeUndefined()
+    })
+
+    it('clears nothing again when the second event brings nothing new', () => {
+      mount(token('a1'))
+      store(['session', 'n1'])
+      store(['token', token('b1')])
+      tell(['session', 'n1'])
+      const followed = auth.sessionId
+      fill()
+      tell(['token', token('b1')])
+      expect(auth.sessionId).toBe(followed)
+      expect(cached()).toBeDefined()
+    })
+
+    it('opens the pages again for a new session with the same token', () => {
+      mount(token('a1'))
+      const opened = auth.sessionId
+      fill()
+      // The server gives the same token twice within a second, and then the browser reports only the session.
+      otherTab('session', 'n1')
+      expect([auth.accountId, auth.token]).toEqual(['a1', token('a1')])
+      expect(auth.sessionId).not.toBe(opened)
+      expect(auth.sessionId).toBe(currentSession().id)
+      expect(cached()).toBeUndefined()
+    })
+
+    it('signs out when the browser storage is cleared', () => {
+      mount(token('a1'))
+      fill()
+      localStorage.clear()
+      act(() => { window.dispatchEvent(new StorageEvent('storage', { key: null, newValue: null })) })
+      expect([auth.isAuthenticated, auth.token]).toEqual([false, null])
+      expect(cached()).toBeUndefined()
+    })
+
+    it('keeps the session and the cache through a refresh, with the new token', () => {
+      endSession()
+      mount(token('a1'))
+      const opened = auth.sessionId
+      fill()
+      otherTab('token', token('a1') + 'x')
+      expect(auth.token).toBe(token('a1') + 'x')
+      expect(auth.sessionId).toBe(opened)
+      expect(cached()).toBeDefined()
+    })
 
     it('a token removed in another tab signs this tab out', () => {
       mount(token('a1'))

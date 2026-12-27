@@ -39,14 +39,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Another tab signed in, signed out or switched account: follow it. The event
   // only fires in the other tabs, so this tab's own writes never loop back.
+  // The session and the token arrive as two events, in either order, and only one of them may have changed. Clearing
+  // the browser's storage gives one event without a key. So an event only says to look at what is stored now.
   useEffect(() => {
     function onStorage(event: StorageEvent) {
-      if (event.key !== 'token') return
-      const next = event.newValue
+      if (event.key !== null && event.key !== 'session' && event.key !== 'token') return
+      const next = localStorage.getItem('token')
       const { token, session } = latest.current
       if (next === token && session.isCurrent()) return
-      // A refreshed token keeps the session.
-      if (next === null || !session.isCurrent() || accountIdFromToken(next) !== session.accountId) forgetSession()
+      // A refreshed token keeps the session. Everything else has ended it.
+      if (!session.isCurrent()) forgetSession()
       follow(next)
     }
     window.addEventListener('storage', onStorage)
