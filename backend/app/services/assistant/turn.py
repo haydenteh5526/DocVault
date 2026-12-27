@@ -118,12 +118,12 @@ async def run_turn(
             fallback_reason=None if reason == "no model configured" else reason,
         )
         text = (
-            "The local model didn't give a usable answer, so the keyword rules were used."
-            if meta.fallback_reason else "Read your request with the keyword rules."
+            "The local model couldn't work out what you asked, so key words were matched instead."
+            if meta.fallback_reason else "Worked out what you asked by matching key words."
         )
     else:
         meta = SelectorMeta(selector="model", model=settings.ASSISTANT_MODEL, fallback_reason=None)
-        text = f"Read your request with the local model {trace_label(settings.ASSISTANT_MODEL)}."
+        text = f"Worked out what you asked with the local model {trace_label(settings.ASSISTANT_MODEL)}."
     return await run_selection(
         db, user_id, selection, bills, scope_id, focus_id, question, rag_history, meta, scope_title,
         TraceStep(kind="understood", text=text),

@@ -310,7 +310,7 @@ async def test_a_split_needs_housemates_and_a_confirmed_bill(bill):
     result = await _run(owner_id, tool="split_bill", count=4)
     assert result.action.reason == "not_confirmed"
     assert [step.text for step in result.action.trace] == [
-        "Read Owner only, which had no confirmed values.", "Stopped: the bill had no confirmed values.",
+        "Read Owner only, which had no confirmed values.", "Stopped: you need to confirm the bill's values first.",
     ]
     assert result.content == (
         "Owner only has no confirmed values yet. Open the bill, check the amount and dates, and confirm them first."
@@ -555,3 +555,15 @@ def test_trace_limit_keeps_the_final_outcome():
     final = TraceStep(kind="stopped", text="Stopped: the bill changed.")
     assert AssistantAction(kind="notice", meta=META, trace=steps).trace == steps
     assert AssistantAction(kind="notice", meta=META, trace=[*steps, final]).trace == [*steps[:7], final]
+
+
+def test_a_step_saved_before_checks_were_recorded_still_loads():
+    assert TraceStep.model_validate({"kind": "checked", "text": "Checked.", "documents": []}).check is None
+
+
+async def test_one_named_bill_searched_from_general_chat_is_named(bill):
+    owner, _, document_id = bill
+    answer = RAGResult("Reply", [Source(str(document_id), "Owner only", "private", 0.9)], outcome="passages")
+    with patch("app.services.assistant.tools.generate_rag_answer", return_value=answer):
+        result = await _run(owner, question="What does the Owner only say?", tool="answer_from_documents")
+    assert result.action.trace[0].text == "Searched Owner only: 1 passage from 1 document."

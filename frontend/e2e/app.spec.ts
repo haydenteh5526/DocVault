@@ -620,7 +620,7 @@ test.describe('Bill review and split', () => {
       // The steps say what the server did. They sit below the card and leave its buttons on screen.
       const summary = page.getByText('How DocBot did this · 3 steps');
       const steps = page.locator('details', { has: summary });
-      const did = ['Read your request with the keyword rules.', `Read the confirmed ${title}, revision 1.`, 'Prepared reminder proposal 1 for your approval.'];
+      const did = ['Worked out what you asked by matching key words.', `Read the confirmed ${title}, revision 1.`, 'Prepared reminder proposal 1 for your approval.'];
       for (const text of did) await expect(steps.getByRole('listitem').filter({ hasText: text })).toBeVisible();
       await expect(card.getByRole('button', { name: 'Approve and save' })).toBeInViewport();
       expect((await summary.boundingBox())!.y).toBeGreaterThan((await card.boundingBox())!.y);

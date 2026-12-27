@@ -62,17 +62,19 @@ REFUSALS = {
     "other": "Refused: this isn't something DocVault can do.",
 }
 CONFLICTS = {
-    "no_confirmed_bill": "Stopped: the bill had no confirmed values.",
+    "no_confirmed_bill": "Stopped: you need to confirm the bill's values first.",
     "revision_changed": "Stopped: the bill changed.",
     "unknown_housemate": "Stopped: the housemate list changed.",
     "split_changed": "Stopped: the saved split changed.",
     "proposal_changed": "Stopped: the reminder proposal changed.",
     "proposal_pending": "Stopped: a proposal was already waiting.",
 }
+# The name in the few steps that need it. The page has its own copy in `frontend/src/lib/assistant.ts`.
+ASSISTANT_NAME = "DocBot"
 CHECKS = {
-    # The search can find more documents than fit in what the writer reads, so this names neither.
-    "passed": "Checked the answer against the text it was written from.",
-    "rejected": "The answer failed the document check, so it was withheld.",
+    # The search can find more documents than fit in what the writer reads, so this says "the text".
+    "passed": "The same model checked the answer against the text. It can still be wrong.",
+    "rejected": f"The documents didn't clearly support that answer, so {ASSISTANT_NAME} didn't show it.",
     "failed": "The check gave no clear result, so I kept the answer.",
 }
 
@@ -81,7 +83,7 @@ def _conflict_step(code: str) -> TraceStep:
     return TraceStep(kind="stopped", text=CONFLICTS.get(code, "Stopped: something changed while I was working."))
 
 
-def _answer_steps(result: RAGResult, scope: str) -> list[TraceStep]:
+def _answer_steps(result: RAGResult, scope: str, *, one_document: bool = False) -> list[TraceStep]:
     if result.outcome == "no_documents":
         return [TraceStep(kind="searched", text="There was no searchable text.")]
     if result.outcome == "not_found":
@@ -92,9 +94,10 @@ def _answer_steps(result: RAGResult, scope: str) -> list[TraceStep]:
     titles = {s.document_id: s.document_title for s in result.sources}
     docs = [TraceDocument(id=key, title=title or "this document") for key, title in titles.items()]
     p, m = len(result.sources), len(docs)
-    text = f"Searched {scope}: {p} passage{'' if p == 1 else 's'} from {m} document{'' if m == 1 else 's'}."
+    text = f"Searched {scope}: {p} passage{'' if p == 1 else 's'}"
+    text += "." if one_document else f" from {m} document{'' if m == 1 else 's'}."
     if result.via == "keyword_fallback":
-        text += " The search found a keyword match."
+        text += " The search found words from your question."
     steps = [TraceStep(kind="searched", text=text, documents=docs)]
     if result.writer_failed:
         # A forced evaluation writer returns an empty answer on failure, without listing passages.
@@ -102,10 +105,13 @@ def _answer_steps(result: RAGResult, scope: str) -> list[TraceStep]:
             steps.append(TraceStep(kind="wrote", text="The local model didn't give a usable answer, so I listed the passages."))
     elif result.writer_model is None:
         steps.append(TraceStep(kind="wrote", text="No answer model was set up, so I listed the passages."))
+    elif result.check == "skipped":
+        # The model itself said it couldn't find an answer, and the reply says the same.
+        steps.append(TraceStep(kind="wrote", text=f"Asked {trace_label(result.writer_model)}, which found no answer in the text."))
     else:
-        steps.append(TraceStep(kind="wrote", text=f"Wrote the answer with {trace_label(result.writer_model)}."))
+        steps.append(TraceStep(kind="wrote", text=f"Wrote an answer with {trace_label(result.writer_model)}."))
     if result.check in CHECKS:
-        steps.append(TraceStep(kind="checked", text=CHECKS[result.check]))
+        steps.append(TraceStep(kind="checked", text=CHECKS[result.check], check=result.check))
     return steps
 
 
@@ -221,8 +227,8 @@ async def run_selection(
             history=history,
         )
         sources = [source.to_dict() for source in result.sources]
-        title = scope_title if scope_id else named.title if named else None
-        trace.extend(_answer_steps(result, trace_label(title or "this document") if searched else "all your documents"))
+        where = "this document" if scope_id else trace_label(named.title or "this document") if named else "all your documents"
+        trace.extend(_answer_steps(result, where, one_document=scope_id is not None))
         if scope_id:
             action = AssistantAction(
                 kind="answer", meta=meta, trace=trace, document_id=scope_id, document_title=scope_title
@@ -355,7 +361,7 @@ async def run_selection(
         if revision is None:
             return not_confirmed()
         if selection.days_before_due is None:
-            trace.append(TraceStep(kind="asked", text="Asked how many days before."))
+            trace.append(TraceStep(kind="asked", text="Asked how many days before the due date."))
             return reply(
                 "How many days before the due date should the reminder be?",
                 "question",

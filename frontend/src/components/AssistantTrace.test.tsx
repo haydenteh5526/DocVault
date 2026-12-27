@@ -12,7 +12,7 @@ vi.mock('@/lib/assistant', () => ({ ASSISTANT_NAME: 'Otto' }))
 
 afterEach(cleanup)
 
-const read: TraceStep = { kind: 'understood', text: 'Read your request with the keyword rules.', documents: [] }
+const read: TraceStep = { kind: 'understood', text: 'Worked out what you asked by matching key words.', documents: [] }
 const search: TraceStep = {
   kind: 'searched', text: 'Searched all your documents: 2 passages from 2 documents.',
   documents: [{ id: 'd1', title: 'Gas bill' }, { id: 'd2', title: 'Lease' }],
@@ -89,4 +89,21 @@ it('hands a plain click on a document to the page, and leaves a click that opens
 it('is quieter than the answer above it', () => {
   const { container } = render(<AssistantTrace trace={[read]} latest />)
   expect(container.querySelector('details')).toHaveClass('text-xs', 'text-muted-foreground')
+})
+
+it('marks a withheld answer apart from a passed one by its saved result, and ticks neither', () => {
+  const checked = (check?: TraceStep['check']): TraceStep => ({ kind: 'checked', text: 'Same text.', documents: [], check })
+  const { container } = render(<AssistantTrace trace={[checked('passed'), checked('rejected'), checked('failed'), checked()]} latest />)
+  const [passed, rejected, unclear, older] = [...container.querySelectorAll('li > svg')]
+  expect(rejected).toHaveClass('lucide-clipboard-x')
+  for (const icon of [passed, unclear, older]) expect(icon.innerHTML).toBe(passed.innerHTML)
+  expect(passed.innerHTML).not.toBe(rejected.innerHTML)
+  expect(container.querySelector('.lucide-clipboard-check')).toBeNull()
+})
+
+it('leaves out the search links when the reply already shows its sources, and keeps the others', () => {
+  const bill: TraceStep = { kind: 'read_bill', text: 'Read the bill.', documents: [{ id: 'd3', title: 'Water bill' }] }
+  render(<MemoryRouter><AssistantTrace trace={[search, bill]} latest sourcesShown /></MemoryRouter>)
+  expect(screen.getByText(search.text)).toBeInTheDocument()
+  expect(screen.getAllByRole('link').map(link => link.textContent)).toEqual(['Water bill'])
 })

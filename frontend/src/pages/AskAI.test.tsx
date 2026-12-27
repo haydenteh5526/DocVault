@@ -269,7 +269,7 @@ describe('where a new reply with a card lands', () => {
 
 describe('the steps behind each reply', () => {
   const step = (text: string) => ({ kind: 'understood', text, documents: [] })
-  const reply = (content: string, ...trace: ReturnType<typeof step>[]) => ({
+  const reply = (content: string, ...trace: { kind: string; text: string; documents: { id: string; title: string }[] }[]) => ({
     role: 'assistant', content, sources: null,
     action: { kind: 'answer', meta: { selector: 'rules', model: null, fallback_reason: null }, ...(trace.length ? { trace } : {}) },
   })
@@ -311,12 +311,14 @@ describe('the steps behind each reply', () => {
   })
 
   it('puts them last, after the reply, its card and its sources', async () => {
-    const draft = reply('A draft.', step('Read one.'))
+    const draft = reply('A draft.', { kind: 'searched', text: 'Searched.', documents: [{ id: 'd1', title: 'Gas bill' }] })
     show({ ...draft, action: { ...draft.action, kind: 'enquiry_draft', draft: DRAFT, evidence: [] }, sources: [{ document_id: 'd1', document_title: 'Gas bill', chunk_text: 'x', similarity: 1 }] })
     const parts = [await screen.findByText('A draft.'), screen.getByRole('region', { name: 'Enquiry draft' }), screen.getByText('Sources:'), steps('A draft.')!]
     for (const [i, part] of parts.slice(1).entries()) {
       expect(parts[i].compareDocumentPosition(part) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     }
+    // The source above is the way to the document, so the search step doesn't list it again.
+    expect(within(steps('A draft.')!).queryByRole('link')).toBeNull()
   })
 })
 

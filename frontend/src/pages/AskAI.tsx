@@ -413,7 +413,7 @@ export default function AskAI() {
                 </div>
               )}
               {/* Last, so what DocBot said, what needs a decision and where it came from are all read first. */}
-              <AssistantTrace trace={msg.action?.trace} latest={i === latestReply} />
+              <AssistantTrace trace={msg.action?.trace} latest={i === latestReply} sourcesShown={!!msg.sources?.length} />
             </div>
           </div>
         ))}

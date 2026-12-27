@@ -917,6 +917,8 @@ export interface TraceStep {
     | 'wrote' | 'checked' | 'asked' | 'refused' | 'stopped'
   text: string
   documents: { id: string; title: string }[]
+  /** How a `checked` step ended. Steps saved before this was recorded have none. */
+  check?: 'passed' | 'rejected' | 'failed' | null
 }
 
 /** What the assistant did for a chat message. Mirrors `AssistantAction` in `backend/app/schemas/assistant.py`. */

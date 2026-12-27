@@ -76,6 +76,8 @@ class TraceStep(BaseModel):
     ]
     text: str = Field(max_length=TRACE_TEXT_LIMIT)
     documents: list[TraceDocument] = Field(default_factory=list, max_length=TRACE_DOCUMENT_LIMIT)
+    # How a `checked` step ended, so the page can show a withheld answer differently without reading the text.
+    check: Literal["passed", "rejected", "failed"] | None = None
 
     @field_validator("text", mode="before")
     @classmethod

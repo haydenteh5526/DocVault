@@ -36,8 +36,9 @@ VALUES = {
 }
 FOUR = ("Aoife", "Ben", "Chidi", "Dara")
 STUB = "I don't have information about that in your documents."
-RULES = ("understood", "Read your request with the keyword rules.")
+RULES = ("understood", "Worked out what you asked by matching key words.")
 READ = ("read_bill", "Read the confirmed Owner only, revision 1.")
+PASSED = "The same model checked the answer against the text. It can still be wrong."
 LISTED = ("wrote", "No answer model was set up, so I listed the passages.")
 
 
@@ -404,7 +405,7 @@ async def test_a_valid_model_selection_is_used_and_recorded(bill, monkeypatch):
     assert action["proposal"]["details"]["remind_on"] == "2026-11-20"
     assert action["meta"]["selector"] == "model" and action["meta"]["model"] == "test-model"
     assert _steps(message) == [
-        ("understood", "Read your request with the local model test-model."), READ,
+        ("understood", "Worked out what you asked with the local model test-model."), READ,
         ("proposed", "Prepared reminder proposal 1 for your approval."),
     ]
 
@@ -699,7 +700,7 @@ async def test_a_reminder_question_takes_a_natural_answer(bill, reply, remind_on
         second = await _say(client, owner_id, conversation, reply)
     assert second["action"]["kind"] == "reminder_proposal"
     assert second["action"]["proposal"]["details"]["remind_on"] == remind_on
-    assert _steps(first) == [RULES, READ, ("asked", "Asked how many days before.")]
+    assert _steps(first) == [RULES, READ, ("asked", "Asked how many days before the due date.")]
     assert second["action"]["meta"]["selector"] == "pending"
     assert await _count(ReminderProposal, document_id) == 1
 
@@ -847,7 +848,7 @@ async def test_trace_does_not_repeat_selector_inputs_or_errors(bill, monkeypatch
         for _ in range(2):
             message = await _say(client, owner, chat, "Pay this bill for SECRET.")
             assert _steps(message) == [
-                ("understood", "The local model didn't give a usable answer, so the keyword rules were used."),
+                ("understood", "The local model couldn't work out what you asked, so key words were matched instead."),
                 ("refused", "Refused: DocVault can't pay bills or move money."),
             ]
             assert "SECRET" not in json.dumps(message["action"]["trace"])
@@ -867,13 +868,13 @@ async def test_search_trace_reports_only_the_matches_it_found(bill, monkeypatch)
                         for i, line in enumerate(["Boiler SECRET", "Unrelated"])])
             await db.commit()
         mixed = await _say(client, owner, chat, "Boiler?")
-        assert _steps(mixed) == [RULES, ("searched", "Searched all your documents: 2 passages from 1 document. The search found a keyword match."), LISTED]
+        assert _steps(mixed) == [RULES, ("searched", "Searched all your documents: 2 passages from 1 document. The search found words from your question."), LISTED]
         assert mixed["action"]["trace"][1]["documents"] == [{"id": str(doc), "title": "Owner only"}]
         embed.side_effect = rag_service.embedding_service.EmbeddingError("SECRET")
         one = await _say(client, owner, chat, "Boiler?")
-        assert _steps(one) == [RULES, ("searched", "Searched all your documents: 1 passage from 1 document. The search found a keyword match."), LISTED]
+        assert _steps(one) == [RULES, ("searched", "Searched all your documents: 1 passage from 1 document. The search found words from your question."), LISTED]
         none = await _say(client, owner, chat, "Oven?", doc)
-        assert _steps(none) == [RULES, ("searched", "Searched Owner only and found no match.")]
+        assert _steps(none) == [RULES, ("searched", "Searched this document and found no match.")]
         for msg in (mixed, one, none):
             assert "SECRET" not in json.dumps(msg["action"]["trace"])
 
@@ -886,25 +887,28 @@ async def test_writer_trace_matches_the_actual_check_and_reply(bill, monkeypatch
     async with async_session() as db:
         db.add(DocChunk(document_id=doc, chunk_index=0, chunk_text="Secret 18.20", embedding=[1.0] * 1536))
         await db.commit()
-    wrote = ("wrote", "Wrote the answer with local.")
+    wrote = ("wrote", "Wrote an answer with local.")
     decline = rag_service.NOT_FOUND_ANSWER
     failure = ("wrote", "The local model didn't give a usable answer, so I listed the passages.")
     async with _client() as client:
         chat = await _chat(client, owner)
         for replies, answer, steps in [
-            (["42", "YES"], "42", [wrote, ("checked", "Checked the answer against the text it was written from.")]),
-            (["42", "NO"], decline, [wrote, ("checked", "The answer failed the document check, so it was withheld.")]),
+            (["42", "YES"], "42", [wrote, ("checked", PASSED)]),
+            (["42", "NO"], decline, [wrote, ("checked", "The documents didn't clearly support that answer, so DocBot didn't show it.")]),
             (["42", "maybe"], "42", [wrote, ("checked", "The check gave no clear result, so I kept the answer.")]),
-            ([decline], decline, [wrote]),
+            ([decline], decline, [("wrote", "Asked local, which found no answer in the text.")]),
             ([RuntimeError("SECRET")], rag_service.LOCAL_MODEL_FAILED_HEADER + "\n\nOwner only:\nSecret 18.20", [failure]),
         ]:
             writer = Mock(side_effect=[(r, 10) if isinstance(r, str) else r for r in replies])
             monkeypatch.setattr(rag_service, "_generate_answer_ollama", writer)
             message = await _say(client, owner, chat, "What is the secret?", doc)
             assert message["content"] == answer and writer.call_count == len(replies)
-            assert _steps(message) == [RULES, ("searched", "Searched Owner only: 1 passage from 1 document."), *steps]
+            assert _steps(message) == [RULES, ("searched", "Searched this document: 1 passage."), *steps]
             trace = json.dumps(message["action"]["trace"]).lower()
             assert "secret" not in trace and "18.20" not in trace
+            # The page tells a withheld answer from a passed one by this, never by the text.
+            results = [step["check"] for step in message["action"]["trace"] if step["check"]]
+            assert results == {"YES": ["passed"], "NO": ["rejected"], "maybe": ["failed"]}.get(replies[-1], [])
 
 
 async def test_the_check_step_does_not_claim_documents_the_writer_never_read(bill, monkeypatch):
@@ -930,4 +934,4 @@ async def test_the_check_step_does_not_claim_documents_the_writer_never_read(bil
     found, _, checked = message["action"]["trace"][1:]
     # All five were found, but only four fit in what the writer and the check read.
     assert len(found["documents"]) == 5 and len(read) == 4
-    assert checked["text"] == "Checked the answer against the text it was written from."
+    assert checked["text"] == PASSED

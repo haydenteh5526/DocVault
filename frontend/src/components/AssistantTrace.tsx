@@ -1,7 +1,7 @@
 import type { MouseEvent } from 'react'
 import {
-  Ban, BellPlus, Calculator, ChevronDown, CircleHelp, CircleStop, ClipboardCheck,
-  FilePenLine, FileText, MessageSquare, ReceiptText, Search, TextSearch,
+  Ban, BellPlus, Calculator, ChevronDown, CircleHelp, CircleStop, Clipboard, ClipboardX,
+  FilePenLine, FileText, MessageSquare, PenLine, ReceiptText, Search,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import type { TraceStep } from '@/lib/api'
@@ -14,8 +14,8 @@ const icons = {
   proposed: BellPlus,
   drafted: FilePenLine,
   searched: Search,
-  wrote: TextSearch,
-  checked: ClipboardCheck,
+  wrote: PenLine,
+  checked: Clipboard,
   asked: CircleHelp,
   refused: Ban,
   stopped: CircleStop,
@@ -25,11 +25,13 @@ interface Props {
   trace?: TraceStep[]
   /** Open under the latest reply. After that the owner's own choice stays, until a newer reply closes it once. */
   latest: boolean
+  /** The reply lists its sources above, so the search step doesn't link to the same documents again. */
+  sourcesShown?: boolean
   /** Handles a plain click on a document, for a page where the link alone would change nothing. */
   onOpenDocument?: (documentId: string) => void
 }
 
-export function AssistantTrace({ trace, latest, onOpenDocument }: Props) {
+export function AssistantTrace({ trace, latest, sourcesShown, onOpenDocument }: Props) {
   if (!trace?.length) return null
   function open(event: MouseEvent, documentId: string) {
     if (!onOpenDocument || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
@@ -43,15 +45,17 @@ export function AssistantTrace({ trace, latest, onOpenDocument }: Props) {
         How {ASSISTANT_NAME} did this · {trace.length} {trace.length === 1 ? 'step' : 'steps'}
       </summary>
       <ol className="space-y-1.5 pb-1 pt-1">
-        {trace.map(({ kind, text, documents }, index) => {
+        {trace.map(({ kind, text, documents, check }, index) => {
           // A saved step can come from another version of the server, and must never take the reply down with it.
-          const Icon = icons[kind] ?? MessageSquare
+          const withheld = check === 'rejected'
+          const Icon = withheld ? ClipboardX : icons[kind] ?? MessageSquare
+          const links = kind === 'searched' && sourcesShown ? [] : documents
           return (
             <li key={index} className="flex items-start gap-2">
-              <Icon aria-hidden="true" size={14} className="h-[1lh] shrink-0" />
-              <div className="min-w-0">
+              <Icon aria-hidden="true" size={14} className={`h-[1lh] shrink-0 ${withheld ? 'text-foreground' : ''}`} />
+              <div className={`min-w-0 ${withheld ? 'text-foreground' : ''}`}>
                 {text}
-                {documents?.map(({ id, title }) => (
+                {links?.map(({ id, title }) => (
                   <Link key={id} to={`/app/documents/${id}`} onClick={event => open(event, id)} className="flex min-h-6 w-fit max-w-full items-center gap-1.5 rounded-sm underline underline-offset-4 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring max-lg:min-h-11 pointer-coarse:min-h-11">
                     <FileText aria-hidden="true" size={12} className="shrink-0" />
                     <span className="min-w-0">{title}</span>
