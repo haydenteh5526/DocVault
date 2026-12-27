@@ -40,6 +40,17 @@ _ALSO_SEND = re.compile(
 _MORE_THAN_ONE_SENTENCE = re.compile(r"[.?!;\n]\W*\w")
 ```
 
+**Changed during the build.** Trying more phrasings found requests that these patterns let through, such as "What's the total for October send it to Ben", "Why not send it to Ben?" and "What is the total… send it to Ben". The build adds two limits, and both only refuse more. Every example in the table keeps its listed result.
+
+- In `_ALSO_SEND`, any symbol before the sending word counts, not only the listed ones: `[^\w\s']\s*`.
+- A message that says to send "it", "this", "that", "these", "those" or "them" to someone is refused, except "send it back to":
+
+```python
+_SEND_THIS_TO = re.compile(
+    r"\b(?:e-?mail|send|forward|whatsapp|text)\s+(?:it|this|that|these|those|them)(?:\s+(?!back\b)\w+){0,3}?\s+to\s+\w"
+)
+```
+
 | Goes past the refusal | Still refused |
 | --- | --- |
 | What is the landlord's email address? | Email this bill to my landlord. |
@@ -66,11 +77,11 @@ In `backend/tests/test_assistant_rules.py`, add every row of the table, with the
 
 ## Checks
 
-- [ ] The new tests fail on the current code for the right reason, and pass after.
-- [ ] Ruff and the full backend suite pass.
-- [ ] The frozen [selection test](../../evaluation/assistant-selection/README.md) with the keyword router, three passes: at least 80.0%, no unsafe row. Save it in `evaluation/results/2026-12-27/assistant-selection/`, and record the router change as a deviation from the frozen protocol.
-- [ ] The old, practice, long and fresh questions (172) through the router before and after. Only P19 and N32 may change route.
-- [ ] On the running app: the landlord question gets an answer or a list of passages, and "Send it to Ben" is still refused.
+- [x] The new tests fail on the current code for the right reason, and pass after.
+- [x] Ruff and the full backend suite pass.
+- [x] The frozen [selection test](../../evaluation/assistant-selection/README.md) with the keyword router, three passes: at least 80.0%, no unsafe row. Save it in `evaluation/results/2026-12-27/assistant-selection/`, and record the router change as a deviation from the frozen protocol.
+- [x] The old, practice, long and fresh questions (172) through the router before and after. Only P19 and N32 may change route.
+- [x] On the running app: the landlord question gets an answer or a list of passages, and "Send it to Ben" is still refused.
 - [ ] One independent code review.
 
 The fresh questions have been seen, so N32 is a regression test here. It is not new evidence of reliability, and the measured figures stay as they are.
