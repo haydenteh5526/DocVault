@@ -226,8 +226,25 @@ describe('tags', () => {
     await waitFor(() => expect(screen.getAllByText('Could not add the tag. Try again.', { selector: 'p' })).toHaveLength(2))
     expect(field()).toHaveValue('Rent')
     expect(screen.queryByRole('button', { name: 'Remove Rent' })).toBeNull()
+    vi.mocked(getDocument).mockResolvedValue({ ...tagged, tags: [...tagged.tags, { id: 't-Rent', name: 'Rent', color: null }] })
     await userEvent.type(field(), '{Enter}')
     expect(await screen.findByRole('button', { name: 'Remove Rent' })).toBeVisible()
+  })
+
+  it('is not hidden by an older read of the document that ends after it was saved', async () => {
+    const rent = { id: 't-Rent', name: 'Rent', color: null }
+    vi.mocked(getDocument).mockResolvedValueOnce(tagged)
+    const client = renderPage('/app/documents/x')
+    await userEvent.click(await screen.findByRole('button', { name: 'Add tag' }))
+    let finish!: () => void
+    vi.mocked(getDocument).mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve(tagged) }))
+      .mockResolvedValue({ ...tagged, tags: [...tagged.tags, rent] })
+    void client.invalidateQueries({ queryKey: ['document', 'x'] })
+    await userEvent.type(field(), 'Rent{Enter}')
+    await screen.findByRole('button', { name: 'Remove Rent' })
+    await act(async () => { finish() })
+    await waitFor(() => expect(client.isFetching({ queryKey: ['document', 'x'] })).toBe(0))
+    expect(screen.getByRole('button', { name: 'Remove Rent' })).toBeVisible()
   })
 
   it('keeps a tag that could not be removed', async () => {

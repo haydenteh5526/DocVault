@@ -209,7 +209,30 @@ Known limits:
 - An old shared chat stays without a document and is listed in Recent chats as "Bill chat". The owner can read, rename or delete it there.
 - If the owner leaves a document while its reply is being written and comes straight back, the reply appears only when the chat is opened again after it is saved.
 - When DocBot cannot use a chat it answers without saving, as before. If the owner has moved to another chat by then, that answer is not shown.
-- The server cannot tell which bill a confirmation was made from when two bills have the same unread fields. The page no longer sends one from the wrong bill, but a page loaded before this change still could.
+- The server could not tell which bill a confirmation was made from when two bills had the same unread fields. The next section closes this.
+
+## Uploads, originals and the library, 27 December 2026
+
+On branch `fix/uploads-and-library` ([plan](plans/2026-12-27-hands-on-fixes-4-library.md)), not merged yet and not reviewed yet. It starts from the document chat branch above.
+
+- A file that can't be uploaded stays in the list with its reason: too large, not supported or empty. The page and the server share one list of types, one 20 MB limit and the same words, and a test compares them. "Try again" appears only for a lost connection, a timeout, 429 or a server error.
+- A file with nothing to read says "No text found" in the library, the Overview and the bell, and its page explains why. It does not count as something that needs the owner.
+- Preview and Download ask for a new link when theirs is more than 10 minutes old. Download saves the file under the document's title. New uploads are stored under the extension of what they are.
+- A star or a new name shows in the library and on the document page straight away. The page sends the state it shows, one request at a time.
+- Deletes waiting for Undo are sent in one request when the page is closed, reloaded or left.
+- Deleting a folder asks first. Two folders can't have the same name, ignoring case and outer spaces.
+- Titles and chat titles stop at 255 characters, folder names at 100 and tags at 50, in the fields and on the server. A long file name is shortened and keeps its extension.
+- A bill confirmation names the document it was made on. The server refuses it for any other with 409 `document_mismatch`.
+
+While proving the deletes in Chromium, about a third of them never left the page. The service worker ignored API requests, but they still passed through it and could end with the page. It now tells the browser to send them straight to the network, and 48 of 48 arrived.
+
+Verification: Ruff and 1,450 backend tests passed at 84% coverage on Python 3.12, in four parts with a database each. The type check, lint, 1,085 frontend tests, the production build and the mobile type check and doctor passed. On a disposable keyless stack, seven browser specs gave 80 passed and one skipped with no retries, and the `library-care`, `upload-extraction`, `documents-list`, `bill-workflow` and `failed-read` journeys passed on desktop and phone.
+
+Known limits:
+
+- Deletes on page close were checked in Chromium only. A browser that can't route requests past the service worker could still drop one, and the document then stays in the library.
+- If the sign-in ended before Delete was pressed and the page closes before it is renewed, the delete is refused and the document stays.
+- A page loaded before this change shows "Could not save. Try again." for a refused confirmation, because its own code has no other message. Reloading fixes it, and nothing is saved.
 
 ## Remaining evidence and limits
 

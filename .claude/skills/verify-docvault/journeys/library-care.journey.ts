@@ -181,8 +181,23 @@ test('the original downloads under its title, and asks for a new link when its o
     expect(reads.length, 'a new link was asked for').toBeGreaterThan(0);
     const before = reads.length;
     const second = await download();
+    const asked = reads.length;
     expect(reads.length).toBe(before);
-    proof.record('downloads', { first, second, new_links_asked_for: reads.length });
+    proof.record('downloads', { first, second, new_links_asked_for: asked });
+
+    // The library's quick preview, once the list has been open as long.
+    await goInApp(page, '/app/documents');
+    await expect(row(page, title)).toBeVisible();
+    await page.clock.setSystemTime(Date.now() + 22 * 60_000);
+    await page.context().setOffline(true);
+    await choose(page, title, 'Preview');
+    const quick = page.getByRole('dialog', { name: 'Preview of ' + title });
+    await expect(quick.getByText('Could not open the original. Try again.')).toBeVisible();
+    await proof.shot('quick-preview-failed');
+    await page.context().setOffline(false);
+    await quick.getByRole('button', { name: 'Try again' }).click();
+    await expect(quick.getByRole('img', { name: title })).toBeVisible();
+    await proof.shot('quick-preview');
   } finally {
     await page.context().setOffline(false);
     await deleteDocument(page, id);
@@ -224,6 +239,23 @@ test('a star and a name are the same in the list and on the page', async ({ page
     await expect(toast(page, 'Could not update favourites. Try again.')).toBeVisible();
     await expect(remove).toBeVisible();
     await proof.shot('star-not-saved');
+    await page.getByRole('button', { name: 'Add tag' }).click();
+    const tag = page.getByPlaceholder('Tag name…');
+    await tag.fill('Kitchen');
+    await tag.press('Enter');
+    await expect(toast(page, 'Could not add the tag. Try again.')).toBeVisible();
+    await expect(tag).toHaveValue('Kitchen');
+    await tag.scrollIntoViewIfNeeded();
+    await proof.shot('tag-not-added');
+    await page.context().setOffline(false);
+    await tag.press('Enter');
+    const taken = page.getByRole('button', { name: 'Remove Kitchen' });
+    await expect(taken).toBeVisible();
+    await page.context().setOffline(true);
+    await taken.click();
+    await expect(toast(page, 'Could not remove the tag. Try again.')).toBeVisible();
+    await expect(taken).toBeVisible();
+    await proof.shot('tag-not-removed');
     await page.context().setOffline(false);
     proof.record('star-and-name', await stored().then(({ title, is_favourite }) => ({ title, is_favourite })));
     expect(await stored()).toMatchObject({ title: renamed, is_favourite: true });
@@ -311,6 +343,16 @@ test('a folder is deleted only after a question, and two cannot share a name', a
     await question(page).getByRole('button', { name: 'Cancel' }).click();
     await expect(question(page)).toHaveCount(0);
     expect((await folders()).map(f => f.name)).toContain(folder);
+    await page.context().setOffline(true);
+    await open();
+    await page.getByRole('button', { name: 'Rename folder ' + folder }).click();
+    await page.getByLabel('Folder name').press('Enter');
+    await expect(toast(page, 'Could not rename folder. Try again.')).toBeVisible();
+    await proof.shot('folder-not-renamed');
+    await page.context().setOffline(false);
+    await page.getByLabel('Folder name').press('Enter');
+    await expect(page.getByLabel('Folder name')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Dismiss', exact: true }).click();
     await page.context().setOffline(true);
     await open();
     await page.getByRole('button', { name: 'Delete folder ' + folder }).click();

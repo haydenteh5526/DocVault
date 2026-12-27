@@ -28,7 +28,7 @@ import { useChatScroll } from '@/lib/useChatScroll'
 import { AssistantActionCard } from '@/components/AssistantAction'
 import { refreshBillData, storeHousemates, storeSavedSplit } from '@/lib/billSplit'
 import { accountIdFromToken, useAuth } from '@/lib/auth'
-import { changeFavourite, FAVOURITE_FAILED } from '@/lib/documentCache'
+import { changeFavourite, FAVOURITE_FAILED, patchDocument, refreshDocument } from '@/lib/documentCache'
 import { refreshDocuments } from '@/lib/refreshDocuments'
 import { isGeneratedSummary } from '@/lib/summary'
 import { useHousemates } from '@/lib/housemates'
@@ -517,7 +517,11 @@ export default function DocumentDetail() {
                     </div>
                   </div>
                   <div className="mt-4">
-                    <TagEditor key={doc.id} doc={doc} onChange={setDoc} />
+                    <TagEditor key={doc.id} doc={doc} onChange={tags => {
+                      patchDocument(queryClient, documentId, { tags })
+                      // A read that began before the change must not put the old tags back.
+                      refreshDocument(queryClient, documentId)
+                    }} />
                   </div>
                 </CardContent>
               </Card>
@@ -721,7 +725,7 @@ function Badge({ children, variant = 'secondary', className = '' }: { children: 
   return <span className={`${base} ${variants[variant]} ${className}`}>{children}</span>
 }
 
-function TagEditor({ doc, onChange }: { doc: Document; onChange: (d: Document) => void }) {
+function TagEditor({ doc, onChange }: { doc: Document; onChange: (tags: Tag[]) => void }) {
   const [allTags, setAllTags] = useState<Tag[]>([])
   const [input, setInput] = useState('')
   const [adding, setAdding] = useState(false)
@@ -734,7 +738,7 @@ function TagEditor({ doc, onChange }: { doc: Document; onChange: (d: Document) =
   async function attach(tag: Tag) {
     try {
       await addTagToDocument(doc.id, tag.id)
-      onChange({ ...doc, tags: [...docTags, tag] })
+      onChange([...docTags, tag])
     } catch {
       toast(ADD_FAILED, 'error')
     }
@@ -743,7 +747,7 @@ function TagEditor({ doc, onChange }: { doc: Document; onChange: (d: Document) =
   async function detach(tag: Tag) {
     try {
       await removeTagFromDocument(doc.id, tag.id)
-      onChange({ ...doc, tags: docTags.filter(t => t.id !== tag.id) })
+      onChange(docTags.filter(t => t.id !== tag.id))
     } catch {
       toast('Could not remove the tag. Try again.', 'error')
     }
@@ -757,7 +761,7 @@ function TagEditor({ doc, onChange }: { doc: Document; onChange: (d: Document) =
       setAllTags(prev => (prev.some(t => t.id === tag.id) ? prev : [...prev, tag]))
       if (!docTags.some(t => t.id === tag.id)) {
         await addTagToDocument(doc.id, tag.id)
-        onChange({ ...doc, tags: [...docTags, tag] })
+        onChange([...docTags, tag])
       }
     } catch {
       // What was typed stays, so it can be sent again.

@@ -56,8 +56,17 @@ Document titles (255 characters), folder names (100), tags (50) and chat titles 
 7. Each length at its limit and one over, in the page and the API.
 8. The mismatch gives 409 with nothing saved. The same two unread bills as in the right-bill fix.
 
+## Decided while building
+
+- `download_url` is sent for one document at a time, not for every row of the list. Only the document page has a Download button.
+- The quick preview in the library asks for a new link too, because the list can stay open for longer than its links last.
+- "Read details again" is not offered for a file with no text. It had nothing to read and answered "Details updated."
+- Deletes on page close go in one bulk request, because a browser limits how many requests can outlive a page. A sign-in with less than a minute left is renewed when Delete is pressed.
+- The service worker now sends API requests past itself. Without that, Chromium dropped about a third of the deletes sent on page close.
+- An already open page can't show "Reload the page, then confirm again.", since that text is in the new code. The new page shows it for any 422.
+
 ## Checks
 
-- [ ] The tests fail first, then pass. The full backend, frontend and mobile checks pass.
-- [ ] Proof of each new message and state at 1366×768, and the upload list, the document page with no text and the folder question at 390×844, 820×1180 and 1920×1080.
+- [x] The tests fail first, then pass. The full backend, frontend and mobile checks pass.
+- [x] Proof of each new message and state at 1366×768, and the upload list, the document page with no text and the folder question at 390×844, 820×1180 and 1920×1080.
 - [ ] Code review, and design review of the proof.
