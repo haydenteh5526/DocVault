@@ -63,6 +63,7 @@ A title over 40 characters is shortened on the button, and the full title is sen
 - The quick search box says "Searching…" while it waits, and says so when a search fails. With the theme switch filtered, the list can now be empty at those times.
 - An older search no longer replaces newer results on the Search page either.
 - When the next bill shares its title with another, the next bill that can be told apart is suggested instead. A title the keyword router would misread, such as "Split system bill", is not suggested.
+- After the first reviews, the CSV export and the calendar file were made safe too, a failed search says so on the Search page, and DocBot's suggestions wrap.
 - The server builds the suggestions and sends them with the overview, because only it knows about saved reminders and every bill's title.
 
 ## Left out

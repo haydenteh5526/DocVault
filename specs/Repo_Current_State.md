@@ -190,8 +190,13 @@ On branch `fix/search-box` ([plan](plans/2026-12-27-hands-on-fixes-3-search.md))
 - Enter in the quick search box opens the first document. It used to switch the theme.
 - The Search page says "No results found" when no words match and no passage reaches 0.55 similarity.
 - DocBot suggests questions from the owner's documents, or none.
+- Results in the quick search box belong only to the text now in the field. Searching, failed and empty each have their own line, and the selected row is outlined.
+- When a search fails, the Search page says so and offers to try again.
+- Text in the CSV export that starts with `=`, `+`, `-`, `@`, a tab or a line break gets a leading apostrophe, so a spreadsheet reads it as text. The calendar file escapes every kind of line break.
 
 With `main` at `f5fd567` merged in (`615d601`), Ruff, 1,376 backend tests at 84% coverage on Python 3.12, the type check, lint, 1,001 frontend tests and the production build passed. On a disposable keyless stack, 100 browser tests passed and 3 recording scripts were skipped. The password reset test hit the limit of ten sign-ins a minute and passed when run on its own. The stack has no embedding service, so the 0.55 limit was checked only by backend tests with made-up vectors.
+
+After the first reviews, at `f72b8a6`, 1,032 frontend tests, 432 backend tests in the files that cover documents and exports, Ruff, and 52 browser tests for search, DocBot and the phone passed.
 
 ## Reminder approval in the chat, issue #35, 27 December 2026
 
@@ -210,7 +215,6 @@ Known limits:
 ## Remaining evidence and limits
 
 - The web app has no content security policy, and the sign-in token is kept in `localStorage`. Each needs its own plan.
-- The CSV export writes titles as they are, so a spreadsheet may read a title that starts with `=` as a formula.
 - Suggestions are checked against the keyword router. With `ASSISTANT_MODEL` set, a local model chooses the tool first, and that path was not tested with them.
 - Offline reads of API data no longer work: the service worker stopped storing API responses so one account's data cannot be served to another on the same browser. Static assets are still cached.
 - DocBot's daily check (PR A2, merged in #38) only proposes: nothing is saved without the owner's approval of the exact proposal. It looks at confirmed bills due from today to 14 days ahead (Irish date) and skips a bill once any proposal exists for its current confirmed revision, so a cancelled proposal is not made again until the bill is re-confirmed. The cron runs at 07:30 in the worker's own clock (ARQ uses the container's time zone, not Irish time). "Check now" is limited to 10 an hour per address. Household preferences are typed fields only. They are not yet used by the chat (planned for PR A1 in issue #35), and a saved preferences row cannot be deleted, only changed.

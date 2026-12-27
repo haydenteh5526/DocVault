@@ -47,6 +47,11 @@ test('A planted file is shown as text, Enter opens it, nonsense finds nothing, a
     await openOverview(page);
     await expect(page.getByRole('group', { name: 'Suggestions' })).toHaveCount(0);
     await proof.shot('overview-no-suggestions');
+    await goInApp(page, '/app/ask');
+    await expect(page.getByPlaceholder('Message DocBot')).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Suggestions' })).toHaveCount(0);
+    await proof.shot('docbot-no-suggestions');
+    await openOverview(page);
 
     if (small) await page.getByRole('button', { name: 'Search commands' }).click();
     else await page.keyboard.press('Control+k');
@@ -102,6 +107,11 @@ test('A planted file is shown as text, Enter opens it, nonsense finds nothing, a
       await goInApp(page, '/app/ask');
       await expect(page.getByPlaceholder('Message DocBot')).toBeVisible();
       await expect(offered).toHaveText(suggestions.map(s => s.label));
+      for (const button of await offered.all()) {
+        const box = (await button.boundingBox())!;
+        expect(box.height).toBeGreaterThanOrEqual(44);
+        expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+      }
       await proof.shot('docbot-suggestions');
       await offered.first().click();
       await expect(page.getByPlaceholder('Message DocBot')).toHaveValue(suggestions[0].question);
@@ -116,11 +126,88 @@ test('A planted file is shown as text, Enter opens it, nonsense finds nothing, a
     await expect(card.getByRole('button', { name: /approve/i })).toBeVisible();
     conversationId = await page.evaluate(() => sessionStorage.getItem(Object.keys(sessionStorage).find(k => k.startsWith('docbot-thread:')) ?? ''));
     await proof.shot('suggested-reminder-reaches-its-bill');
+    if (small) {
+      await card.getByRole('button').last().scrollIntoViewIfNeeded();
+      await page.waitForTimeout(300);
+      await expect(card.getByRole('button', { name: /approve/i })).toBeInViewport({ ratio: 1 });
+      await proof.shot('suggested-reminder-buttons');
+    }
     const after = (await api<Suggestions>(page, '/api/v1/overview')).body.suggestions;
     proof.record('suggestions-with-a-reminder-waiting', after);
     expect(after.map(s => s.question)).toEqual([`When is ${BILL} due?`, 'What does my insurance cover?']);
   } finally {
     if (conversationId) await api(page, `/api/v1/conversations/${conversationId}`, { method: 'DELETE' });
+    for (const id of ids) await deleteDocument(page, id);
+  }
+});
+
+test('The quick search box says what it is doing and marks the selected row, in both themes', async ({ page }) => {
+  const proof = evidence(page, 'search-states');
+  const small = page.viewportSize()!.width < 1024;
+  const ids: string[] = [];
+  // The search itself is real. Only the network is made slow or cut, to hold those two states still.
+  let network: 'normal' | 'slow' | 'cut' = 'normal';
+  await page.route('**/api/v1/search?**', async route => {
+    if (network === 'cut') return route.abort();
+    if (network === 'slow') await new Promise(resolve => setTimeout(resolve, 2_500));
+    return route.continue().catch(() => {});
+  });
+  await skipOnboarding(page);
+  await signIn(page, account(1));
+  try {
+    for (const name of ['Kettle manual', 'Kettle receipt', 'Kettle warranty']) {
+      ids.push(await create(page, [name, 'Fernhill kettle, model K2'], `verify-states-${ids.length}-${Date.now()}.png`, { title: name, document_type: 'Manual' }));
+    }
+    for (const theme of ['dark', 'light']) {
+      await page.evaluate(value => localStorage.setItem('theme', value), theme);
+      network = 'normal';
+      await page.goto('/app');
+      await expect(page.getByRole('region', { name: 'Recent activity' }).getByRole('link').first()).toBeVisible();
+      if (small) await page.getByRole('button', { name: 'Search commands' }).click();
+      else await page.keyboard.press('Control+k');
+      const box = page.getByRole('dialog', { name: 'Command palette' });
+      const field = box.getByRole('combobox');
+      const status = box.getByRole('status');
+      await page.waitForTimeout(400); // the phone sheet's entrance
+
+      await field.fill('kettle');
+      await expect(box.getByRole('option', { name: /Kettle/ })).toHaveCount(3);
+      await page.keyboard.press('ArrowDown');
+      await expect(box.getByRole('option').nth(1)).toHaveAttribute('aria-selected', 'true');
+      await page.waitForTimeout(200);
+      await proof.shot(`${theme}-second-of-several-selected`);
+
+      // "search" also matches the "Search documents" page, so the page row and the status show together.
+      network = 'slow';
+      await field.fill('search');
+      await expect(status).toHaveText('Searching…');
+      await expect(box.getByRole('option', { name: /Kettle/ })).toHaveCount(0);
+      await page.waitForTimeout(400);
+      await proof.shot(`${theme}-searching`);
+      await expect(status).toHaveText('No documents found', { timeout: 10_000 });
+      await proof.shot(`${theme}-no-documents-beside-a-page`);
+
+      network = 'normal';
+      await field.fill('xyzzy');
+      await expect(status).toHaveText('No documents found');
+      await proof.shot(`${theme}-no-documents`);
+
+      network = 'cut';
+      await field.fill('search d');
+      await expect(status).toHaveText('Search failed');
+      await proof.shot(`${theme}-search-failed`);
+
+      await goInApp(page, '/app/search');
+      if (await box.count()) await page.keyboard.press('Escape');
+      await expect(box).toHaveCount(0);
+      await page.getByRole('textbox', { name: 'Search documents' }).fill('kettle');
+      await expect(page.getByRole('heading', { name: 'Search failed' })).toBeVisible();
+      await proof.shot(`${theme}-search-page-failed`);
+      network = 'normal';
+      await page.getByRole('button', { name: 'Try again' }).click();
+      await expect(page.getByRole('link', { name: 'Kettle manual' })).toBeVisible();
+    }
+  } finally {
     for (const id of ids) await deleteDocument(page, id);
   }
 });
