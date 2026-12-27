@@ -139,7 +139,8 @@ async def _confirm(client, document_id, owner_id, amount="123.47", base_revision
     response = await client.post(
         f"/api/v1/documents/{document_id}/bill-revisions",
         headers=_headers(owner_id),
-        json={**VALUES, "amount_due": amount, "base_revision": base_revision, "reviewed": detail["bill_review"]},
+        json={**VALUES, "document_id": str(document_id), "amount_due": amount, "base_revision": base_revision,
+              "reviewed": detail["bill_review"]},
     )
     assert response.status_code == 201
     return response.json()
@@ -686,7 +687,7 @@ async def test_days_in_a_confirmed_february_period_and_legacy_equal_shares(bill)
     async with _client() as client:
         detail = (await _get(client, doc, owner)).json()
         response = await client.post(f"/api/v1/documents/{doc}/bill-revisions", headers=_headers(owner), json={
-            **VALUES, "billing_period_start": "2026-02-01", "billing_period_end": "2026-02-28",
+            **VALUES, "document_id": str(doc), "billing_period_start": "2026-02-01", "billing_period_end": "2026-02-28",
             "reviewed": detail["bill_review"],
         })
         assert response.status_code == 201

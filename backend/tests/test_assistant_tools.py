@@ -67,6 +67,7 @@ async def _confirmed(document_id, amount="123.47", due="2026-11-23", base=0):
             db,
             document,
             BillConfirmation(
+                document_id=document.id,
                 amount_due=amount,
                 due_date=date.fromisoformat(due),
                 billing_period_start=date(2026, 10, 1),

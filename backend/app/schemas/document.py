@@ -84,6 +84,8 @@ class BillReview(BaseModel):
 
 
 class BillConfirmation(BaseModel):
+    # The bill the owner was looking at. Two bills with the same fields unread have identical reviews.
+    document_id: uuid.UUID
     # EUR amount as a decimal string with exactly two decimals, stored as integer cents.
     amount_due: str = Field(pattern=r"^[0-9]{1,7}\.[0-9]{2}$")
     due_date: BillDate

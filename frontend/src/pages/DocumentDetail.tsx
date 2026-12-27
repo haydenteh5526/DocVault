@@ -404,6 +404,7 @@ export default function DocumentDetail() {
           {(doc.bill_review || doc.confirmed_bill) && (
             <BillReviewPanel
               key={`review-${doc.id}`}
+              documentId={doc.id}
               review={doc.bill_review ?? null}
               confirmed={doc.confirmed_bill ?? null}
               processing={!!isProcessing}

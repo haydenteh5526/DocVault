@@ -135,6 +135,8 @@ export interface BillRevision {
 }
 
 export interface BillConfirmation {
+  /** The bill the correction was made on. The server refuses it for any other. */
+  document_id: string
   amount_due: string
   due_date: string
   billing_period_start: string
