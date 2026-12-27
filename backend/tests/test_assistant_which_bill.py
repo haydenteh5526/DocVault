@@ -29,7 +29,8 @@ TITLES = {
     "Gas bill": ({"gas"}, set()),
     "River gas bill": ({"gas"}, set()),
     "Vodafone": (set(), set()),
-    "Vodafone mobile": ({"phone"}, set()),
+    "Vodafone mobile": ({"mobile"}, set()),
+    "Eir phone": ({"phone"}, set()),
     "January Vodafone": (set(), {"january"}),
     "December electricity bill": ({"electric"}, {"december"}),
     "January electricity bill": ({"electric"}, {"january"}),
@@ -38,14 +39,15 @@ TITLES = {
     "December water": ({"water"}, {"december"}),
     "ESB": (set(), set()),
     "Eir broadband": ({"broadband"}, set()),
-    "Internet at home": ({"broadband"}, set()),
+    "Internet at home": ({"internet"}, set()),
     "May rent": ({"rent"}, {"may"}),
     # Titles with everyday words in them.
     "Good Energy": (set(), set()),
     "First Utility gas bill": ({"gas"}, set()),
     "Rent a week before": ({"rent"}, set()),
 }
-SAID = {"electric": ["electric", "electricity"], "broadband": ["broadband", "internet"], "phone": ["phone", "mobile"]}
+# Two words for one kind. The owner's own word comes first, if a title has it.
+TWINS = {"phone": "mobile", "mobile": "phone", "internet": "broadband", "broadband": "internet"}
 NOTHING = (set(), set(), None)
 
 
@@ -56,9 +58,10 @@ def _names(account):
     names = [("this bill", *NOTHING), ("it", *NOTHING)]
     names += [(words, *TITLES[title], title) for title in account for words in (title, f"the {title}")]
     for kind in kinds:
-        said = SAID.get(kind, [kind])
-        names += [(f"the {word} {noun}", {kind}, set(), None) for word in said for noun in ("bill", "one")]
-        names += [(f"the {month.title()} {word} bill", {kind}, {month}, None) for word in said for month in months]
+        said = [(kind, kind), ("electricity", kind)] if kind == "electric" else [(kind, kind)]
+        said += [(TWINS[kind], TWINS[kind])] if kind in TWINS else []
+        names += [(f"the {word} {noun}", {means}, set(), None) for word, means in said for noun in ("bill", "one")]
+        names += [(f"the {month.title()} {word} bill", {means}, {month}, None) for word, means in said for month in months]
     names += [(f"the {month.title()} {noun}", set(), {month}, None) for month in months for noun in ("bill", "one")]
     return names
 
@@ -158,6 +161,8 @@ def _broken(card, account, kinds, months, written):
     """The one rule, without the code under test: why this card is for the wrong bill, or None."""
     if written and card != written:
         return "another title was written out"
+    in_titles = set().union(*(TITLES[title][0] for title in account))
+    kinds = {kind if kind in in_titles else TWINS.get(kind, kind) for kind in kinds}
     lacks = kinds - TITLES[card][0], months - TITLES[card][1]
     for other in account:
         if lacks[1] & TITLES[other][1]:
@@ -321,6 +326,15 @@ def _bills(*titles):
     (("ESB", "Eir broadband"), 0, "Remind me about the internet bill", None),
     (("Vodafone", "Vodafone mobile"), 0, "Remind me about the phone bill", None),
     (("Eir broadband", "ESB"), 0, "Remind me about the internet bill", 0),
+    # The owner's own word comes before its twin.
+    (("Eir phone", "Vodafone mobile"), 0, "Remind me about the mobile bill", None),
+    (("Eir phone", "Vodafone mobile"), 1, "Remind me about the mobile bill", 1),
+    (("Eir phone", "Vodafone mobile"), 1, "Remind me about the phone bill", None),
+    (("Eir phone", "Vodafone mobile"), 0, "Remind me about the phone bill", 0),
+    (("Eir broadband", "Internet at home"), 0, "Remind me about the internet bill", None),
+    (("Eir broadband", "Internet at home"), 1, "Remind me about the broadband bill", None),
+    (("Internet at home", "Eir broadband"), 0, "Remind me about the internet bill", 0),
+    (("City electric bill", "Home electricity"), 0, "Remind me about the electricity bill", 0),
 ])
 def test_the_rule_for_which_bill(titles, otherwise, message, expected):
     bills = _bills(*titles)
