@@ -12,6 +12,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.logging_config import get_logger
+from app.services import chunking_service
 from app.services import embedding_service as embedding_service  # re-exported: tests patch it here
 from app.services.retrieval import Passage, retrieve
 from app.services.retrieval import ocr_lines_of as ocr_lines_of  # re-exported for existing imports
@@ -107,7 +108,19 @@ WHOLE_DOCUMENT_CHARS = 3000
 CONTEXT_CHARS = 12000
 
 
-def _merge_chunks(chunks: dict[int, str]) -> str:
+def _section_starts(raw_text: str) -> set[int]:
+    # Titles can repeat. Replay the chunker's numbering up to each heading
+    # rather than guessing from the length or text of two adjacent chunks.
+    starts = set()
+    index = 0
+    for _, body in chunking_service._split_into_sections(raw_text)[:-1]:
+        index += len(chunking_service.chunk_text(body))
+        starts.add(index)
+    return starts
+
+
+def _merge_chunks(chunks: dict[int, str], raw_text: str = "") -> str:
+    starts = _section_starts(raw_text)
     result = ""
     previous = None
     for index, piece in sorted(chunks.items()):
@@ -115,6 +128,8 @@ def _merge_chunks(chunks: dict[int, str]) -> str:
             result = piece
         elif index != previous + 1:
             result += "\n[...]\n" + piece
+        elif index in starts:
+            result += " " + piece
         else:
             # The chunker carries the last 50 characters, including mid-word splits.
             tail = chunks[previous][-50:]
@@ -138,6 +153,8 @@ async def build_context(db: AsyncSession, top: list[dict]) -> str:
         text("""
             SELECT d.id AS document_id,
                    CASE WHEN length(d.raw_text) <= :limit THEN d.raw_text END AS raw_text,
+                   CASE WHEN c.chunk_index IS NOT NULL AND row_number() OVER (PARTITION BY d.id) = 1
+                        THEN d.raw_text END AS section_source,
                    c.chunk_index, c.chunk_text, w.id AS warranty_id, w.purchase_date, w.expiry_date
             FROM doc_chunks hit
             JOIN documents d ON d.id = hit.document_id
@@ -151,10 +168,13 @@ async def build_context(db: AsyncSession, top: list[dict]) -> str:
     )
     documents = {}
     chunks = {}
+    section_sources = {}
     for row in result.fetchall():
         documents[row.document_id] = row
         if row.raw_text is None:
             chunks.setdefault(row.document_id, {})[row.chunk_index] = row.chunk_text
+            if row.section_source:
+                section_sources[row.document_id] = row.section_source
 
     context = accepted = ""
     dates = []
@@ -166,7 +186,7 @@ async def build_context(db: AsyncSession, top: list[dict]) -> str:
         elif doc.raw_text is not None:
             body = "\n".join(line for line in doc.raw_text.splitlines() if line.strip())
         else:
-            body = _merge_chunks(chunks[doc_id])
+            body = _merge_chunks(chunks[doc_id], section_sources.get(doc_id, ""))
         block = f"[From: {title}]\n{body}"
         candidate = context + "\n\n---\n\n" + block if context else block
         if doc is not None and doc.warranty_id:
