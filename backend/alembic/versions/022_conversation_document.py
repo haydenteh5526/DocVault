@@ -71,11 +71,15 @@ def _batches(values: list) -> Iterator[list]:
 
 
 def _assignments(db: sa.Connection) -> dict[uuid.UUID, uuid.UUID]:
-    """The document of each old chat that has one. Reads only."""
+    """The document of each old chat that gets one. Reads only.
+
+    A document has one chat. When several qualify, the one used last gets it, which is the one its page opened. The
+    others stay unassigned, so Recent chats lists them.
+    """
     # The document page has always titled its chats "[<document title>] Chat". Any other title is a normal chat.
     chats = db.execute(
         sa.text(
-            "SELECT id, user_id, title, created_at FROM conversations "
+            "SELECT id, user_id, title, created_at, updated_at FROM conversations "
             "WHERE left(title, 1) = '[' AND right(title, 6) = '] Chat'"
         )
     ).all()
@@ -90,7 +94,7 @@ def _assignments(db: sa.Connection) -> dict[uuid.UUID, uuid.UUID]:
             owned = owners[document.user_id]
             owned.created[document.id] = document.created_at
             owned.titled.setdefault(document.title, set()).add(document.id)
-    found = {}
+    newest: dict[uuid.UUID, tuple] = {}
     for batch in _batches(chats):
         replies = defaultdict(list)
         # Read as text, so a value the database driver cannot decode does not stop the migration.
@@ -104,9 +108,11 @@ def _assignments(db: sa.Connection) -> dict[uuid.UUID, uuid.UUID]:
             replies[reply.conversation_id].append(reply)
         for chat in batch:
             document_id = _document_for(chat, replies[chat.id], owners[chat.user_id])
-            if document_id is not None:
-                found[chat.id] = document_id
-    return found
+            if document_id is None:
+                continue
+            candidate = (chat.updated_at or chat.created_at, chat.created_at, chat.id)
+            newest[document_id] = max(newest.get(document_id, candidate), candidate)
+    return {chat_id: document_id for document_id, (*_, chat_id) in newest.items()}
 
 
 def upgrade() -> None:
@@ -128,16 +134,17 @@ def upgrade() -> None:
     op.create_foreign_key(
         "fk_conversations_document", "conversations", "documents", ["document_id"], ["id"], ondelete="CASCADE"
     )
-    # For the page's lookup and for deleting a document, which looks for its chats by document_id alone.
+    # One chat for each document. It also serves the lookup when a document is deleted, by document_id alone.
     op.create_index(
-        "idx_conversations_document",
+        "uq_conversations_document",
         "conversations",
         ["document_id"],
+        unique=True,
         postgresql_where=sa.text("document_id IS NOT NULL"),
     )
 
 
 def downgrade() -> None:
-    op.drop_index("idx_conversations_document", table_name="conversations")
+    op.drop_index("uq_conversations_document", table_name="conversations")
     op.drop_constraint("fk_conversations_document", "conversations", type_="foreignkey")
     op.drop_column("conversations", "document_id")

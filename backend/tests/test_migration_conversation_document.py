@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 from sqlalchemy import create_engine, event, text
 from sqlalchemy.engine import make_url
+from sqlalchemy.exc import IntegrityError
 
 from app.config import settings
 
@@ -71,15 +72,15 @@ class Rows:
         )
         return document_id
 
-    def chat(self, user_id, title, *replies, days=1):
+    def chat(self, user_id, title, *replies, days=1, updated=None):
         """Each reply is (action, sources); a string is stored as it is, so a broken value can be saved."""
         chat_id = uuid.uuid4()
         self.db.execute(
             text(
                 "INSERT INTO conversations (id, user_id, title, is_pinned, created_at, updated_at)"
-                " VALUES (:id, :user, :title, false, :at, :at)"
+                " VALUES (:id, :user, :title, false, :at, :updated)"
             ),
-            {"id": chat_id, "user": user_id, "title": title, "at": _day(days)},
+            {"id": chat_id, "user": user_id, "title": title, "at": _day(days), "updated": _day(updated or days)},
         )
         for action, sources in replies:
             self.db.execute(
@@ -206,6 +207,30 @@ def test_old_chats_get_their_document_only_without_doubt_and_the_round_trip_keep
     _alembic(url, "upgrade", AFTER)
     assert _assigned(engine) == first
     assert (_count(engine, "conversations"), _count(engine, "conversation_messages")) == before
+
+
+def test_only_the_newest_chat_of_a_document_gets_it(old_database):
+    url, engine = old_database
+    with engine.begin() as db:
+        rows = Rows(db)
+        owner = rows.user()
+        gas, bill, water = (rows.document(owner, title) for title in ("Gas", "Bill", "Water"))
+        before_rename = rows.chat(owner, "[Old name] Chat", _names(gas), days=1)
+        after_rename = rows.chat(owner, "[Gas] Chat", _names(gas), days=2)
+        # The older one was used last, so it is the one the page opened.
+        used_last = rows.chat(owner, "[Bill] Chat", _names(bill), days=1, updated=5)
+        started_last = rows.chat(owner, "[Bill] Chat", _names(bill), days=3)
+        # The newest one could be about anything, so it does not count.
+        usable = rows.chat(owner, "[Water] Chat", _names(water), days=1)
+        doubtful = rows.chat(owner, "[Water] Chat", _names(water), _names(gas), days=4)
+    _alembic(url, "upgrade", AFTER)
+    assert _assigned(engine) == {
+        before_rename: None, after_rename: gas,
+        used_last: bill, started_last: None,
+        usable: water, doubtful: None,
+    }
+    with engine.connect() as db, pytest.raises(IntegrityError):
+        db.execute(text("UPDATE conversations SET document_id = :id WHERE id = :chat"), {"id": gas, "chat": doubtful})
 
 
 def test_each_owners_documents_are_read_once(old_database):
