@@ -71,7 +71,7 @@ class TraceDocument(BaseModel):
 
 class TraceStep(BaseModel):
     kind: Literal[
-        "understood", "read_bill", "calculated", "proposed", "drafted", "searched",
+        "understood", "read_bill", "used_setting", "calculated", "proposed", "drafted", "searched",
         "wrote", "checked", "asked", "refused", "stopped",
     ]
     text: str = Field(max_length=TRACE_TEXT_LIMIT)

@@ -31,6 +31,12 @@ _ORDINALS = {
     "sixth": 6, "seventh": 7, "eighth": 8, "ninth": 9, "tenth": 10,
 }  # fmt: skip
 _NUMBER_WORDS = "|".join(_NUMBERS)
+# An amount of time, whether or not `read_days` can turn it into days: "90 days", "three weeks", "the day before".
+_AMOUNT_OF_TIME = re.compile(
+    rf"\b(?:{_NUMBER_WORDS}|(?:thir|four|fif|six|seven|eigh|nine)teen|(?:twen|thir|for|fif|six|seven|eigh|nine)ty|hundred"
+    r"|an?|couple of|few|several)(?:\s+\w+)?\s+(?:day|week|month)s?\b|\bthe (?:day|week|month) before\b"
+)
+_YEAR = re.compile(r"\b20\d\d\b")
 _ASKS = re.compile(r"\b(how|what|when)\b|\?\s*$")
 _OPENS_QUESTION = re.compile(
     r"^(?:(?:actually|and|so|ok|okay|but|then|wait)\W+)*(?:how|what|when|which|who|is|are|will|does|do|did|can|could)\b"
@@ -130,6 +136,19 @@ def read_days(text: str) -> int | None:
     elif re.search(r"\ba week\b", folded):
         days = 7
     return days if days is not None and 0 <= days <= 60 else None
+
+
+def mentions_days(text: str, titles: list[str]) -> bool:
+    """Whether the owner gave a number of their own, even one `read_days` can't use. The saved setting must not
+    replace it. Bill titles, years and a list number that chooses a bill don't count."""
+    if read_list_number(text) is not None:
+        return False
+    folded = _fold(text)
+    for title in sorted(titles, key=len, reverse=True):
+        if any(ch.isalpha() for ch in title) and _title_in(folded, title):
+            folded = folded.replace(_fold(title), " ")
+    folded = _YEAR.sub(" ", folded)
+    return bool(re.search(r"\d", folded) or _AMOUNT_OF_TIME.search(folded)) or read_days(folded) is not None
 
 
 def read_count(text: str) -> int | None:
