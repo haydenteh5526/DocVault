@@ -6,6 +6,8 @@
 **Size:** about 200 lines of app code and 200 of tests. No migration, route, tool or dependency.
 **Replaces:** Tasks A1.1 and A1.3 of the [20 November plan](2026-11-20-agent-experience.md). It adds the answer check from [#84](https://github.com/haydenteh5526/DocVault/issues/84) and the routes added since.
 
+**Revision 1, 27 December 2026.** A keyword match can bring back other passages, and a model can reply without giving a usable result. The steps report what the search and check returned, distinguish changes to the bill, split, housemates and proposal, and say what was saved at the time. A search covers indexed text, and the bill list covers only recent documents.
+
 ## Problem
 
 DocBot gives a result without saying what it did. The server knows whether it used a confirmed bill, how many passages it found and whether the answer passed its check, then throws that away.
@@ -18,17 +20,17 @@ Each step is written by the code that did the work, after it happened. No model 
 
 | Kind | Text |
 | --- | --- |
-| `understood` | "Read your request with the keyword rules." · "Read your request with the local model {model}." · "The local model didn't answer, so the keyword rules were used." · "Took your reply as the answer to the last question." |
+| `understood` | "Read your request with the keyword rules." · "Read your request with the local model {model}." · "The local model didn't give a usable answer, so the keyword rules were used." · "Took your reply as the answer to the last question." |
 | `read_bill` | "Read the confirmed {title}, revision {n}." · "Read {title}, which has no confirmed values." |
 | `calculated` | "Split €{total} between {k} people in whole cents." |
-| `proposed` | "Prepared reminder proposal {n}. Nothing is saved until you approve it." |
+| `proposed` | "Prepared reminder proposal {n}. No reminder was saved." |
 | `drafted` | "Wrote a draft for you to edit. Nothing was sent." · with quoted lines, "Wrote a draft with {k} lines quoted from {title}. Nothing was sent." |
-| `searched` | "Searched {all your documents / title}: {p} passages from {m} documents." · "Searched {…} and found nothing close enough." · "There was no readable text to search." (an empty vault, or one document with no text) When only shared words matched: add "None was a close match, so these share your words." |
-| `wrote` | "Wrote the answer with {model}." · "No answer model is set up, so the passages are listed." · "The local model didn't answer, so the passages are listed." |
-| `checked` | "Checked the answer against those documents." · "The documents didn't support the answer, so it was withheld." · "The check didn't finish, so the answer is unchecked." No step when the model itself said it couldn't find the answer, because no check runs then |
+| `searched` | "Searched {all your documents / title}: {p} passages from {m} documents." · "Searched {…} and found no match." · "There was no searchable text." For keyword fallback, add "The search found a keyword match." |
+| `wrote` | "Wrote the answer with {model}." · "No answer model is set up, so the passages are listed." · "The local model didn't give a usable answer, so the passages are listed." |
+| `checked` | "Checked the answer against those documents." · "The answer failed the document check, so it was withheld." · "The check gave no clear result, so the answer is unchecked." No step when the model itself said it couldn't find the answer, because no check runs then |
 | `asked` | "Asked {which bill you mean / who is sharing / how many days before / what to ask about}." |
 | `refused` | "Refused: DocVault can't pay bills or move money." · "Refused: DocVault can't send anything outside your account." · "Refused: this isn't something DocVault can do." |
-| `stopped` | "Stopped: {the bill has no confirmed values / a proposal is already waiting / the bill changed / no housemates are saved / only one housemate is saved / this document isn't a bill / there are no bills yet}." |
+| `stopped` | "Stopped: {the bill has no confirmed values / a proposal is already waiting / the bill changed / the housemate list changed / the saved split changed / the reminder proposal changed / no housemates are saved / only one housemate is saved / I couldn't use this document as a bill / I couldn't find a bill}." |
 
 "{m} document", "{p} passage" and "{k} line" are singular for one. A title is cut to 80 characters with "…", because a stored title can have 255 and a step has room for 200. A missing title reads "this document". The draft's topic is never in a step, because it comes from the question. Steps never hold the question, document text, a housemate's name or an error message. Titles and totals are already saved with the reply.
 

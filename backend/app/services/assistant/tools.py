@@ -14,6 +14,8 @@ from app.schemas.assistant import (
     BillFacts,
     Selection,
     SelectorMeta,
+    TraceDocument,
+    TraceStep,
     TurnResult,
 )
 from app.schemas.bill_split import BillSplitRequest
@@ -25,7 +27,7 @@ from app.services.bill_review import extract_bill_review
 from app.services.bill_revisions import latest_revision
 from app.services.bill_split import BillSplitConflict, preview_split
 from app.services.housemates import list_housemates
-from app.services.rag_service import ChatTurn, generate_rag_answer
+from app.services.rag_service import ChatTurn, RAGResult, generate_rag_answer
 from app.services.reminders import ReminderConflict, current_request_numbers, propose_reminder
 
 NO_BILLS = "I can't find a bill in your documents yet. Upload one, then open it and confirm its values."
@@ -52,6 +54,56 @@ DECLINES = {
     ),
 }
 NEEDS_BILL = ("get_bill_facts", "split_bill", "propose_reminder", "draft_enquiry")
+REFUSALS = {
+    "payment": "Refused: DocVault can't pay bills or move money.",
+    "external_sending": "Refused: DocVault can't send anything outside your account.",
+    "other": "Refused: this isn't something DocVault can do.",
+}
+CONFLICTS = {
+    "no_confirmed_bill": "Stopped: the bill has no confirmed values.",
+    "revision_changed": "Stopped: the bill changed.",
+    "unknown_housemate": "Stopped: the housemate list changed.",
+    "split_changed": "Stopped: the saved split changed.",
+    "proposal_changed": "Stopped: the reminder proposal changed.",
+    "proposal_pending": "Stopped: a proposal is already waiting.",
+}
+CHECKS = {
+    "passed": "Checked the answer against those documents.",
+    "rejected": "The answer failed the document check, so it was withheld.",
+    "failed": "The check gave no clear result, so the answer is unchecked.",
+}
+
+
+def trace_label(value: str) -> str:
+    return value if len(value) <= 80 else value[:79] + "…"
+
+
+def _answer_steps(result: RAGResult, scope: str) -> list[TraceStep]:
+    if result.outcome == "no_documents":
+        return [TraceStep(kind="searched", text="There was no searchable text.")]
+    if result.outcome == "not_found":
+        return [TraceStep(kind="searched", text=f"Searched {scope} and found no match.")]
+    if result.outcome != "passages":
+        return []
+
+    titles = {s.document_id: s.document_title for s in result.sources}
+    docs = [TraceDocument(id=key, title=trace_label(title or "this document")) for key, title in titles.items()]
+    p, m = len(result.sources), len(docs)
+    text = f"Searched {scope}: {p} passage{'' if p == 1 else 's'} from {m} document{'' if m == 1 else 's'}."
+    if result.via == "keyword_fallback":
+        text += " The search found a keyword match."
+    steps = [TraceStep(kind="searched", text=text, documents=docs)]
+    if result.writer_failed:
+        # A forced evaluation writer returns an empty answer on failure, without listing passages.
+        if result.answer:
+            steps.append(TraceStep(kind="wrote", text="The local model didn't give a usable answer, so the passages are listed."))
+    elif result.writer_model is None:
+        steps.append(TraceStep(kind="wrote", text="No answer model is set up, so the passages are listed."))
+    else:
+        steps.append(TraceStep(kind="wrote", text=f"Wrote the answer with {trace_label(result.writer_model)}."))
+    if result.check in CHECKS:
+        steps.append(TraceStep(kind="checked", text=CHECKS[result.check]))
+    return steps
 
 
 def fmt_date(value: date) -> str:
@@ -91,15 +143,18 @@ async def run_selection(
     history: list[ChatTurn],
     meta: SelectorMeta,
     scope_title: str | None = None,
+    understood: TraceStep | None = None,
 ) -> TurnResult:
     # A service conflict rolls the session back and expires loaded rows, so read the ids now.
     ids = {b.ref: b.document.id for b in bills}
+    trace = [understood] if understood else []
 
     def reply(content: str, kind: str, bill: BillRef | None = None, **parts) -> TurnResult:
         sources = parts.pop("sources", [])
         action = AssistantAction(
             kind=kind,
             meta=meta,
+            trace=trace,
             document_id=ids[bill.ref] if bill else None,
             document_title=bill.title if bill else None,
             **parts,
@@ -109,6 +164,7 @@ async def run_selection(
     tool = selection.tool
     if tool == "decline":
         reason = selection.decline_reason or "other"
+        trace.append(TraceStep(kind="refused", text=REFUSALS[reason]))
         return reply(DECLINES[reason], "declined", reason=reason)
 
     non_bill_scope = selection.document_ref is None and scope_id is not None and scope_id not in ids.values()
@@ -116,12 +172,15 @@ async def run_selection(
         tool = "answer_from_documents"
 
     if tool in NEEDS_BILL and not bills:
+        trace.append(TraceStep(kind="stopped", text="Stopped: I couldn't find a bill."))
         return reply(NO_BILLS, "notice", reason="no_bills")
 
     if tool in NEEDS_BILL and non_bill_scope:
+        trace.append(TraceStep(kind="stopped", text="Stopped: I couldn't use this document as a bill."))
         action = AssistantAction(
             kind="notice",
             meta=meta,
+            trace=trace,
             document_id=scope_id,
             document_title=scope_title,
             reason="not_a_bill",
@@ -136,6 +195,7 @@ async def run_selection(
     if bill is None and tool in NEEDS_BILL:
         titles = [b.title for b in bills]
         listing = "\n".join(f"{n}. {title}" for n, title in enumerate(titles, start=1))
+        trace.append(TraceStep(kind="asked", text="Asked which bill you mean."))
         return reply(
             f"Which bill do you mean?\n{listing}",
             "question",
@@ -158,9 +218,11 @@ async def run_selection(
             history=history,
         )
         sources = [source.to_dict() for source in result.sources]
+        title = scope_title if scope_id else named.title if named else None
+        trace.extend(_answer_steps(result, trace_label(title or "this document") if searched else "all your documents"))
         if scope_id:
             action = AssistantAction(
-                kind="answer", meta=meta, document_id=scope_id, document_title=scope_title
+                kind="answer", meta=meta, trace=trace, document_id=scope_id, document_title=scope_title
             )
             return TurnResult(content=result.answer, action=action, sources=sources)
         return reply(result.answer, "answer", named, sources=sources)
@@ -168,8 +230,15 @@ async def run_selection(
     document = bill.document
     document_id, title, raw_text = ids[bill.ref], bill.title, document.raw_text
     revision = await latest_revision(db, document_id)
+    link = TraceDocument(id=document_id, title=trace_label(title or "this document"))
+    read_text = (
+        f"Read the confirmed {link.title}, revision {revision.revision_number}."
+        if revision else f"Read {link.title}, which has no confirmed values."
+    )
+    trace.append(TraceStep(kind="read_bill", text=read_text, documents=[link]))
 
     def not_confirmed() -> TurnResult:
+        trace.append(TraceStep(kind="stopped", text=CONFLICTS["no_confirmed_bill"]))
         return reply(
             f"{title} has no confirmed values yet. Open the bill, check the amount and dates, and confirm them first.",
             "notice",
@@ -230,8 +299,10 @@ async def run_selection(
             return not_confirmed()
         saved = await list_housemates(db, user_id)
         if not saved:
+            trace.append(TraceStep(kind="stopped", text="Stopped: no housemates are saved."))
             return reply(NO_HOUSEMATES, "notice", bill, reason="no_housemates")
         if len(saved) < 2:
+            trace.append(TraceStep(kind="stopped", text="Stopped: only one housemate is saved."))
             return reply(ONE_HOUSEMATE, "notice", bill, reason="no_housemates")
         by_key = {person.label.casefold(): person for person in saved}
         names = [person.label for person in saved]
@@ -246,6 +317,7 @@ async def run_selection(
         if not selection.people and selection.count in (None, len(saved)):
             chosen = list(saved)
         if unknown or len(chosen) < 2:
+            trace.append(TraceStep(kind="asked", text="Asked who is sharing."))
             return reply(
                 f"Who is sharing this bill? Your saved housemates are {', '.join(names)}.",
                 "question",
@@ -263,8 +335,12 @@ async def run_selection(
                     bill_revision=revision.revision_number, rule="equal", housemate_ids=[p.id for p in chosen]
                 ),
             )
-        except BillSplitConflict:
+        except BillSplitConflict as conflict:
+            trace.append(TraceStep(kind="stopped", text=CONFLICTS[conflict.code]))
             return reply(CHANGED, "notice", bill, reason="changed")
+        trace.append(TraceStep(
+            kind="calculated", text=f"Split {_euro(preview.total)} between {len(preview.shares)} people in whole cents."
+        ))
         shares = ", ".join(f"{share.label} {_euro(share.amount)}" for share in preview.shares)
         content = (
             f"Equal split of {_euro(preview.total)} from revision {preview.bill_revision}: {shares}. "
@@ -276,6 +352,7 @@ async def run_selection(
         if revision is None:
             return not_confirmed()
         if selection.days_before_due is None:
+            trace.append(TraceStep(kind="asked", text="Asked how many days before."))
             return reply(
                 "How many days before the due date should the reminder be?",
                 "question",
@@ -302,9 +379,13 @@ async def run_selection(
                 source="assistant",
             )
         except ReminderConflict as conflict:
+            trace.append(TraceStep(kind="stopped", text=CONFLICTS[conflict.code]))
             if conflict.code == "proposal_pending":
                 return reply(PENDING, "notice", bill, reason="proposal_pending")
             return reply(CHANGED, "notice", bill, reason="changed")
+        trace.append(TraceStep(
+            kind="proposed", text=f"Prepared reminder proposal {proposal.proposal_number}. No reminder was saved."
+        ))
         details = proposal.details
         days = details.days_before_due
         when = "on the day" if days == 0 else f"{days} day{'' if days == 1 else 's'} before"
@@ -317,6 +398,7 @@ async def run_selection(
 
     # draft_enquiry
     if selection.topic is None:
+        trace.append(TraceStep(kind="asked", text="Asked what to ask about."))
         return reply(
             "What should the question to the supplier be about?",
             "question",
@@ -341,6 +423,12 @@ async def run_selection(
         f"Subject: Question about {title}\n\nHello,\n\n{body}\n\n{block}"
         "Could you explain how this was worked out?\n\nThank you."
     )
+    lines = len(evidence)
+    draft_text = (
+        f"Wrote a draft with {lines} line{'' if lines == 1 else 's'} quoted from {link.title}. Nothing was sent."
+        if lines else "Wrote a draft for you to edit. Nothing was sent."
+    )
+    trace.append(TraceStep(kind="drafted", text=draft_text))
     return reply(
         "Here is a draft you can edit and send yourself. DocVault does not send it.",
         "enquiry_draft",
