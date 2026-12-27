@@ -11,7 +11,7 @@ from app.main import app
 from app.models.base import Conversation, ConversationMessage, Document, ReminderProposal
 from app.schemas.assistant import Selection
 from app.services.auth_service import create_access_token
-from app.services.rag_service import RAGResult
+from app.services.rag_service import RAGResult, Source
 from tests.accounts import create_users_and_document, delete_users
 
 
@@ -154,6 +154,32 @@ async def test_a_document_that_is_not_a_bill_keeps_its_own_chat(bills, monkeypat
     assert refused["action"]["reason"] == "not_a_bill" and refused["action"]["document_id"] == str(first)
     await owner.say(chat, "What does it say about pets?")
     assert searched == [str(first)]
+
+
+async def test_the_steps_in_a_documents_chat_name_only_that_document(bills, monkeypatch):
+    owner, _, first, second = bills
+    async with async_session() as db:
+        await db.execute(update(Document).where(Document.id == second).values(title="Gas"))
+        await db.commit()
+
+    async def answer(**kwargs):
+        return RAGResult("From the bill.", [Source(str(first), "Bill", "private", 0.9)], outcome="passages")
+
+    monkeypatch.setattr("app.services.assistant.tools.generate_rag_answer", answer)
+    chat = await owner.open(first)
+    for question, step in [
+        ("Remind me two days before the Gas bill is due", "Read Bill, which had no confirmed values."),
+        ("What does the Gas bill say about pets?", "Searched this document: 1 passage."),
+    ]:
+        trace = (await owner.say(chat, question))["action"]["trace"]
+        assert trace[1]["text"] == step
+        assert [doc["id"] for each in trace for doc in each["documents"]] == [str(first)]
+        assert "Gas" not in str(trace)
+    async with async_session() as db:
+        await db.execute(update(Document).where(Document.id == first).values(title="Lease", raw_text="Rent is due."))
+        await db.commit()
+    trace = (await owner.say(chat, "Remind me two days before it is due"))["action"]["trace"]
+    assert trace[-1]["text"] == "Stopped: I couldn't use this document as a bill."
 
 
 async def test_a_question_with_no_document_id_uses_the_chats_document(bills):

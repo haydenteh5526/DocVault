@@ -221,6 +221,38 @@ describe('a reply that arrives after the owner has left its chat', () => {
     expect(box()).toBeEnabled()
   })
 
+  it.each([['before', true], ['after', false]])('shows its steps when it arrives %s the owner comes back, and none under an old reply', async (_, first) => {
+    const steps = (content: string) => screen.getByText(content).closest('[data-message]')!.querySelector('details')
+    const action = (text: string) => ({ kind: 'answer', meta: { selector: 'rules', model: null, fallback_reason: null }, trace: [{ kind: 'understood', text, documents: [] }] }) as never
+    chats.a.push({ ...message('a2', 'assistant', 'Second in A.'), action: action('An earlier step.') })
+    let reply!: () => Promise<void>
+    vi.mocked(sendMessage).mockImplementationOnce((id, question) => new Promise(resolve => {
+      reply = () => act(async () => {
+        const written = { ...message('late', 'assistant', 'The late reply.'), action: action('A late step.') }
+        chats[id].push(message('late-question', 'user', question), written)
+        resolve({ user_message: {}, assistant_message: written } as never)
+      })
+    }))
+    open('/app/ask/a')
+    await screen.findByText('Second in A.')
+    await ask('Question for A')
+    await waitFor(() => expect(reply).toBeDefined())
+    await to('Open B')
+    await screen.findByText('Earlier in B.')
+    if (first) await reply()
+    await to('Open A')
+    if (!first) {
+      await screen.findByText('Question for A')
+      expect(steps('Second in A.')).toHaveAttribute('open')
+      await reply()
+    }
+    await screen.findByText('The late reply.')
+    expect(steps('The late reply.')).toHaveAttribute('open')
+    expect(steps('The late reply.')).toHaveTextContent('A late step.')
+    expect(steps('Second in A.')).not.toHaveAttribute('open')
+    expect(steps('Earlier in A.')).toBeNull()
+  })
+
   it('is shown once when it is saved while its chat is being opened', async () => {
     open('/app/ask/a')
     await screen.findByText('Earlier in A.')
@@ -625,21 +657,22 @@ describe('where a new reply with a card lands', () => {
   afterEach(() => { Element.prototype.getBoundingClientRect = rect; window.matchMedia = media; vi.restoreAllMocks() })
 
   /** The reply starts `tall` px above the end of the chat, in a space 400 px high. */
-  async function answer(tall: number, reduce = false) {
+  async function answer(tall: number, reduce = false, replied: object = action, saved = conversation('a')) {
     window.matchMedia = vi.fn((query: string) => ({ matches: query.includes('reduced-motion') && reduce, media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as unknown as typeof window.matchMedia
     vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(400)
     Element.prototype.getBoundingClientRect = function () { return { top: this.hasAttribute('data-message') ? -tall : 0, bottom: 0, height: 0, left: 0, right: 0, width: 0 } as DOMRect }
-    vi.mocked(getConversation).mockImplementation(async id => conversation(id))
-    vi.mocked(sendMessage).mockResolvedValue({ user_message: {}, assistant_message: { content: 'New draft.', sources: null, action } } as never)
+    vi.mocked(getConversation).mockResolvedValue(saved)
+    vi.mocked(sendMessage).mockResolvedValue({ user_message: {}, assistant_message: { content: 'New draft.', sources: null, action: replied } } as never)
     const scroll = vi.mocked(Element.prototype.scrollIntoView)
     render(<QueryClientProvider client={new QueryClient()}><AuthProvider><MemoryRouter initialEntries={['/app/ask/a']}><Routes>
       <Route path="/app/ask/:conversationId" element={<AskAI />} />
     </Routes></MemoryRouter></AuthProvider></QueryClientProvider>)
     await screen.findByText('Here is a draft.')
     const restored = scroll.mock.calls.slice(-1)[0]?.[0]
+    const restoredTo = scroll.mock.contexts.slice(-1)[0] as HTMLElement | undefined
     await userEvent.setup().type(screen.getByPlaceholderText('Message DocBot'), 'Another{Enter}')
     const reply = (await screen.findByText('New draft.')).closest('[data-message]')
-    return { restored, reply, target: scroll.mock.contexts.slice(-1)[0], options: scroll.mock.calls.slice(-1)[0]?.[0] }
+    return { restored, restoredTo, reply, target: scroll.mock.contexts.slice(-1)[0], options: scroll.mock.calls.slice(-1)[0]?.[0] }
   }
 
   it('starts at the top of the reply when it is taller than the space; a restored chat opens at the end', async () => {
@@ -649,13 +682,85 @@ describe('where a new reply with a card lands', () => {
     expect(options).toEqual({ block: 'start', behavior: 'smooth' })
   })
 
+  it('reopens a chat at the end of its last card, with the steps below, when they do not all fit', async () => {
+    const saved = conversation('a')
+    Object.assign(saved.messages[saved.messages.length - 1].action!, { trace: [{ kind: 'drafted', text: 'Wrote a draft.', documents: [] }] })
+    const { restored, restoredTo } = await answer(500, false, action, saved)
+    expect(restoredTo).toContainElement(screen.getAllByRole('region', { name: 'Enquiry draft' })[0])
+    expect(restoredTo?.querySelector('details')).toBeNull()
+    expect(restored).toEqual({ block: 'end', behavior: 'smooth' })
+  })
+
+  it('starts at the top of an answer that only its steps make too tall, so the steps never hide the answer', async () => {
+    const answered = { kind: 'answer', meta: action.meta, trace: [{ kind: 'wrote', text: 'Wrote the answer.', documents: [] }] }
+    const { reply, target } = await answer(500, false, answered)
+    expect(target).toBe(reply)
+  })
+
   it('scrolls to the end when it all fits', async () => {
-    const { reply, target } = await answer(300)
+    const { reply, target, options } = await answer(300)
     expect(target).not.toBe(reply)
+    // Not past the end into the padding below it, which would push the top of a reply that only just fits out of view.
+    expect(options).toEqual({ block: 'end', behavior: 'smooth' })
   })
 
   it('does so without motion under reduced motion', async () => {
     expect((await answer(500, true)).options).toEqual({ block: 'start', behavior: 'instant' })
+  })
+})
+
+describe('the steps behind each reply', () => {
+  const step = (text: string) => ({ kind: 'understood', text, documents: [] })
+  const reply = (content: string, ...trace: { kind: string; text: string; documents: { id: string; title: string }[] }[]) => ({
+    role: 'assistant', content, sources: null,
+    action: { kind: 'answer', meta: { selector: 'rules', model: null, fallback_reason: null }, ...(trace.length ? { trace } : {}) },
+  })
+  const steps = (content: string) => screen.getByText(content).closest('[data-message]')!.querySelector('details')
+
+  function show(...messages: unknown[]) {
+    vi.mocked(getConversation).mockResolvedValue({ id: 'a', title: 'a', is_pinned: false, messages } as unknown as ConversationDetail)
+    render(<QueryClientProvider client={new QueryClient()}><AuthProvider><MemoryRouter initialEntries={['/app/ask/a']}><Routes>
+      <Route path="/app/ask/:conversationId" element={<AskAI />} />
+    </Routes></MemoryRouter></AuthProvider></QueryClientProvider>)
+  }
+
+  it('opens them under the latest reply only, and shows none under a reply saved without them', async () => {
+    show(reply('Oldest.'), reply('Earlier.', step('Read one.')), reply('Latest.', step('Read two.')))
+    await screen.findByText('Latest.')
+    expect(steps('Oldest.')).toBeNull()
+    expect(steps('Earlier.')).not.toHaveAttribute('open')
+    expect(steps('Latest.')).toHaveAttribute('open')
+  })
+
+  it("keeps the owner's choice on earlier replies when a message arrives, and closes only the previous latest", async () => {
+    const user = userEvent.setup()
+    show(reply('First.', step('One.')), reply('Second.', step('Two.')), reply('Third.', step('Three.')))
+    await screen.findByText('Third.')
+    const toggle = (content: string) => user.click(steps(content)!.querySelector('summary')!)
+    await toggle('First.')
+    await toggle('Second.')
+    await toggle('Second.')
+    let answer!: (value: never) => void
+    vi.mocked(sendMessage).mockReturnValue(new Promise(resolve => { answer = resolve }))
+    await user.type(screen.getByPlaceholderText('Message DocBot'), 'Next{Enter}')
+    // Still the latest reply while the next one is being written.
+    expect(steps('Third.')).toHaveAttribute('open')
+    await act(async () => answer({ user_message: {}, assistant_message: reply('Fourth.', step('Four.')) } as never))
+    expect(steps('First.')).toHaveAttribute('open')
+    expect(steps('Second.')).not.toHaveAttribute('open')
+    expect(steps('Third.')).not.toHaveAttribute('open')
+    expect(steps('Fourth.')).toHaveAttribute('open')
+  })
+
+  it('puts them last, after the reply, its card and its sources', async () => {
+    const draft = reply('A draft.', { kind: 'searched', text: 'Searched.', documents: [{ id: 'd1', title: 'Gas bill' }] })
+    show({ ...draft, action: { ...draft.action, kind: 'enquiry_draft', draft: DRAFT, evidence: [] }, sources: [{ document_id: 'd1', document_title: 'Gas bill', chunk_text: 'x', similarity: 1 }] })
+    const parts = [await screen.findByText('A draft.'), screen.getByRole('region', { name: 'Enquiry draft' }), screen.getByText('Sources:'), steps('A draft.')!]
+    for (const [i, part] of parts.slice(1).entries()) {
+      expect(parts[i].compareDocumentPosition(part) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    }
+    // The source above is the way to the document, so the search step doesn't list it again.
+    expect(within(steps('A draft.')!).queryByRole('link')).toBeNull()
   })
 })
 

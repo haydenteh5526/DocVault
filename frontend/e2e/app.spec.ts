@@ -589,7 +589,7 @@ test.describe('Bill review and split', () => {
     }
   });
 
-  test('a reminder approved on its card in the chat is saved once and still says so after a reload', async ({ page }) => {
+  test('a reminder approved on its card in the chat is saved once, and the card and its steps are the same after a reload', async ({ page }) => {
     test.setTimeout(120_000);
     const email = process.env.E2E_EMAIL;
     const password = process.env.E2E_PASSWORD;
@@ -617,6 +617,14 @@ test.describe('Bill review and split', () => {
       await expect(card).toContainText(title);
       conversationId = await page.evaluate(() => sessionStorage.getItem(Object.keys(sessionStorage).find(key => key.startsWith('docbot-thread:')) ?? ''));
 
+      // The steps say what the server did. They sit below the card and leave its buttons on screen.
+      const summary = page.getByText('How DocBot did this · 3 steps');
+      const steps = page.locator('details', { has: summary });
+      const did = ['Worked out what you asked by matching key words.', `Read the confirmed ${title}, revision 1.`, 'Prepared reminder proposal 1 for your approval.'];
+      for (const text of did) await expect(steps.getByRole('listitem').filter({ hasText: text })).toBeVisible();
+      await expect(card.getByRole('button', { name: 'Approve and save' })).toBeInViewport();
+      expect((await summary.boundingBox())!.y).toBeGreaterThan((await card.boundingBox())!.y);
+
       await card.getByRole('button', { name: 'Approve and save' }).click();
       const saved = card.getByText('Saved · reminder for 21 November 2026', { exact: true });
       await expect(saved).toBeVisible();
@@ -624,6 +632,16 @@ test.describe('Bill review and split', () => {
       await page.reload();
       await expect(saved).toBeVisible({ timeout: 30_000 });
       await expect(card.getByText('Requires approval')).toHaveCount(0);
+      expect(await steps.getByRole('listitem').allInnerTexts()).toEqual(did.map(text => expect.stringContaining(text)));
+
+      // By keyboard: Enter closes and opens the steps, and Tab reaches the document inside them.
+      await summary.focus();
+      await page.keyboard.press('Enter');
+      await expect(steps.getByRole('list')).toBeHidden();
+      await page.keyboard.press('Enter');
+      await expect(steps.getByRole('list')).toBeVisible();
+      await page.keyboard.press('Tab');
+      await expect(steps.getByRole('link', { name: title })).toBeFocused();
 
       await card.getByRole('button', { name: 'Open bill' }).click();
       await expect(page).toHaveURL(new RegExp(`/app/documents/${documentId}\\?tab=info#bill-reminder-heading$`));

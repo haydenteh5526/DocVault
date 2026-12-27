@@ -202,6 +202,7 @@ def test_a_forced_writer_records_its_failure_instead_of_falling_back(configured,
     result = rag_service.generate_answer("Q", "Context", writer="ollama")
 
     assert result.text == ""
+    assert result.writer_failed and result.check is None
     assert result.invalid_reason == "error: ReadTimeout"
 
 
@@ -561,8 +562,8 @@ async def test_only_expand_the_owners_matching_document(library, monkeypatch):
     await add("Bill", "Energy\nprivate", ["Energy"], other)
     await add("Bill", "Energy\nmy total", ["Energy"])
     monkeypatch.setattr(rag_service.embedding_service, "get_embedding", lambda q: [1.0] * 1536)
-    writer = Mock(return_value="answer")
-    monkeypatch.setattr(rag_service, "_generate_answer", writer)
+    writer = Mock(return_value=rag_service.AnswerResult("answer", "ollama", "local", 0, None, None, check="passed"))
+    monkeypatch.setattr(rag_service, "generate_answer", writer)
     await rag_service.generate_rag_answer("Energy", owner.id, db)
     assert writer.call_args.args[1] == "[From: Bill]\nEnergy\nmy total"
 
@@ -573,14 +574,19 @@ def test_check_decision(configured, ollama, decision, expected):
     ollama.respond(lambda request: httpx.Response(200, json=_ollama_reply(next(replies))))
     result = rag_service.generate_answer("Total?", "42", writer="ollama")
     assert result.text == expected and result.invalid_reason is None
+    assert result.check == ("passed" if decision == "YES" else "rejected")
+    assert not result.writer_failed
     assert len(ollama.bodies) == 2
 
 
 def test_skip_check_for_decline_or_no_model(configured, ollama, monkeypatch):
     ollama.respond(lambda request: httpx.Response(200, json=_ollama_reply(rag_service.NOT_FOUND_ANSWER)))
-    assert rag_service.generate_answer("Q", "C").text == rag_service.NOT_FOUND_ANSWER
+    decline = rag_service.generate_answer("Q", "C")
+    assert decline.text == rag_service.NOT_FOUND_ANSWER and decline.check == "skipped"
     monkeypatch.setattr(settings, "ANSWER_MODEL", "")
-    assert rag_service.generate_answer("Q", "C").writer is None
+    listing = rag_service.generate_answer("Q", "C")
+    assert listing.writer is None and listing.check is None and not listing.writer_failed
+    assert listing.text == rag_service.NO_KEY_HEADER + "\n\nC"
     assert len(ollama.bodies) == 1
 
 
@@ -593,6 +599,7 @@ def test_check_failure_keeps_answer_but_invalidates_forced_row(configured, monke
         app = rag_service.generate_answer("Q", "C")
         forced = rag_service.generate_answer("Q", "C", writer="ollama")
     assert app.text == forced.text == "original"
+    assert app.check == forced.check == "failed"
     assert forced.invalid_reason and "check" in forced.invalid_reason
     assert "check" in caplog.text
 

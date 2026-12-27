@@ -247,6 +247,27 @@ On branch `fix/accounts`, design review approved, code review findings fixed and
 
 After merging `main` with PR #91, Ruff was clean and 1,385 backend tests passed at 84% coverage on Python 3.12. The migration round trip passed with two accounts that differ only in case. The frontend type check, lint, 984 tests and build passed. On a disposable keyless stack, the sign-in, email, accessibility and phone Settings and Profile specs passed 28 of 30, with two recording specs skipped and no retries. The full app and phone specs last ran at `06caeac`. A live check with storage stopped kept the account. At `1f8bb83`, 90 pairs of clicks on Delete account, at five sizes with normal and enlarged text, deleted nothing, and the frontend tests passed. With the browser's own font at 150% or more, a 1366 px window shows no page content on the pages tried, and at 200% a 1920 px window pushes it below the sidebar. That was there before and is not fixed. Google sign-in was tested only against a stand-in for Google.
 
+## Steps behind each reply, issue #35, 27 December 2026
+
+On branch `feature/chat-approvals-2-steps` ([plan](plans/2026-12-27-chat-approvals-2-steps.md), Revision 5), not merged yet. Each new DocBot reply shows "How DocBot did this" with the steps the server recorded, in DocBot and in a document's Ask AI panel. The steps are the same after a reload. There is no migration, new route or change to prompts, search or answers.
+
+At `20bfef1`, Ruff, the type check, lint, 974 frontend tests and the production build passed, as did 1,351 backend tests at 84% coverage on Python 3.12, in four parts with a database each. All 71 browser tests for the app, DocBot, the phone and accessibility passed on a disposable keyless stack, as did the `docbot-ask` journey on desktop and phone. The frozen selection test stayed at 80.0% with no unsafe row. After the design review, the wording, icons, search links and one scroll position changed. At `b91dbe6`, 976 frontend tests, the 436 backend assistant and answer tests, the 14 browser tests for reminders and DocBot and the journey passed. The full backend suite was not repeated. After the code review, DocBot stops if the bill was confirmed again before the reminder was prepared. At `3743ab1`, Ruff and the 437 backend assistant and answer tests passed.
+
+`4caccbd` changed `rag_service.py` to report the search, writer and check results. What the writer receives was compared on the 172 evaluation questions, at `7b9814b` and `080a621`, and again at `cea27ca`. It is byte for byte the same: 172 of 172 contexts from direct search (683,632 bytes) and 165 of 165 from the chat (453,849 bytes). The same seven chat questions never reach the writer. Fixture embeddings and saved searches were used and the writer was stubbed, so this covers the writer's input and not its answers.
+
+At `186f937`, with `main` at `00605df` merged in, Ruff and all 1,520 backend tests passed at 85% coverage, as did the type check, lint, 1,406 frontend tests and the production build. The 64 browser tests for the app, DocBot and the phone passed, and so did the `docbot-ask` and `document-chat` journeys on desktop and phone.
+
+The screenshots of written answers used a local stand-in for the answer model.
+
+Known limits:
+
+- The search step counts every document it found. The writer may have read fewer when they are long, and the steps don't say which.
+- The check is a yes or no from the model that wrote the answer, so it can be wrong. The step says so.
+- A card's step describes the moment of the reply. "Prepared reminder proposal 1 for your approval" stays after approval, and the card above it shows the current state.
+- When a reopened chat's last reply doesn't fit, its steps are open but start below the visible area.
+- In the document panel at 320×700, the chat area is only about 100 to 150 px high under the page's header, so a reply needs scrolling with or without steps.
+- Nobody has listened to the steps with a screen reader or tried them on a physical phone.
+
 ## Remaining evidence and limits
 
 - The web app has no content security policy, and the sign-in token is kept in `localStorage`. Each needs its own plan.

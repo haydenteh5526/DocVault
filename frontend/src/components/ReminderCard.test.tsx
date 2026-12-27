@@ -132,6 +132,8 @@ describe('ReminderCard states', () => {
     for (const held of ['Requires approval', 'Approve and save', 'Cancel proposal', NOTHING_SENT]) {
       expect(within(card()).getByText(held).closest('[aria-hidden="true"]')).toHaveClass('invisible')
     }
+    // The same border as the real button, so the row wraps at the same width.
+    expect(within(card()).getByText('Cancel proposal')).toHaveClass('border')
     await act(async () => finish(bill(cancelled)))
     expect(await line('Proposal 1 was cancelled. No reminder was saved.')).toBeInTheDocument()
     expect(buttons()).toEqual(['Open bill'])

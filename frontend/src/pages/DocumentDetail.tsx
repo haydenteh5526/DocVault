@@ -26,6 +26,7 @@ import { useChatScroll } from '@/lib/useChatScroll'
 import { askDocument } from '@/lib/documentChat'
 import { documentQuestions, rememberDocumentChat, useDocumentQuestions, type ChatMessage } from '@/lib/waitingReplies'
 import { AssistantActionCard } from '@/components/AssistantAction'
+import { AssistantTrace } from '@/components/AssistantTrace'
 import { refreshBillData, storeHousemates, storeSavedSplit } from '@/lib/billSplit'
 import { useAuth } from '@/lib/auth'
 import { usePageSession } from '@/lib/session'
@@ -1054,6 +1055,7 @@ function DocumentChat({ documentId, documentTitle, onOpenDocument }: {
   }, [saved, questions])
   const loading = questions.some(({ reply }) => !reply)
   const chat = useChatScroll(messages, loading, saved.length)
+  const latestReply = messages.map(m => m.role).lastIndexOf('assistant')
 
   const failed = useRef(false)
   const readChat = useCallback(async () => {
@@ -1096,7 +1098,8 @@ function DocumentChat({ documentId, documentTitle, onOpenDocument }: {
             </div>
           ) : (
             messages.map((msg, i) => (
-              <div key={i} ref={i === messages.length - 1 ? chat.newest : undefined} data-message className={`flex scroll-mt-4 gap-3 ${msg.role === 'user' ? 'justify-end' : ''}`}>
+              // Keyed by its saved id, so opened steps and edits stay with their reply when the saved chat arrives above it.
+              <div key={msg.id ?? i} ref={i === messages.length - 1 ? chat.newest : undefined} data-message className={`flex scroll-mt-4 gap-3 ${msg.role === 'user' ? 'justify-end' : ''}`}>
                 {msg.role === 'assistant' && (
                   <div className="flex-shrink-0 w-8 h-8 rounded-full bg-primary flex items-center justify-center">
                     <Bot size={14} className="text-primary-foreground" />
@@ -1116,6 +1119,7 @@ function DocumentChat({ documentId, documentTitle, onOpenDocument }: {
                   )}
                 </div>
                 {msg.role === 'assistant' && msg.action && <AssistantActionCard action={msg.action} onOpenDocument={onOpenDocument} />}
+                <AssistantTrace trace={msg.action?.trace} latest={i === latestReply} onOpenDocument={onOpenDocument} />
                 </div>
                 {msg.role === 'user' && (
                   <div className="flex-shrink-0 w-8 h-8 rounded-full bg-secondary flex items-center justify-center shadow-sm">

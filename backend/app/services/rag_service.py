@@ -72,10 +72,18 @@ class Source:
         }
 
 
+AnswerCheck = Literal["passed", "rejected", "failed", "skipped"]
+
+
+@dataclass
 class RAGResult:
-    def __init__(self, answer: str, sources: list[Source]):
-        self.answer = answer
-        self.sources = sources
+    answer: str
+    sources: list[Source]
+    outcome: Literal["passages", "not_found", "no_documents"] | None = None
+    via: Literal["floor", "keyword_fallback", "scoped", "none"] | None = None
+    writer_model: str | None = None
+    writer_failed: bool = False
+    check: AnswerCheck | None = None
 
 
 def _passage_label(title: str, line_start: int | None, line_end: int | None) -> str:
@@ -220,17 +228,16 @@ async def generate_rag_answer(
     """
     # 1. Retrieve passages: hybrid search over this user's documents, with the relevance floor.
     retrieval = await retrieve(db, user_id, question, mode="hybrid", document_id=document_id)
-    if retrieval.outcome == "no_documents":
-        return RAGResult(answer="I don't have any documents to answer from.", sources=[])
-    if retrieval.outcome == "not_found":
-        return RAGResult(answer=NOT_FOUND_ANSWER, sources=[])
+    if retrieval.outcome != "passages":
+        answer = "I don't have any documents to answer from." if retrieval.outcome == "no_documents" else NOT_FOUND_ANSWER
+        return RAGResult(answer=answer, sources=[], outcome=retrieval.outcome, via=retrieval.via)
     top = [_passage_dict(p) for p in retrieval.passages]
 
     # 2. Build context from retrieved chunks
     context = await build_context(db, top)
 
     # 3. Generate answer via LLM (with conversation history)
-    answer = _generate_answer(question, context, history, passages=top)
+    written = generate_answer(question, context, history, passages=top)
 
     # 4. Build sources from the fused top chunks
     sources = [
@@ -245,7 +252,10 @@ async def generate_rag_answer(
         for e in top
     ]
 
-    return RAGResult(answer=answer, sources=sources)
+    return RAGResult(
+        answer=written.text, sources=sources, outcome=retrieval.outcome, via=retrieval.via,
+        writer_model=written.model, writer_failed=written.writer_failed, check=written.check,
+    )
 
 
 def _no_key_answer(context: str, passages: list[dict] | None, header: str = NO_KEY_HEADER) -> str:
@@ -272,6 +282,8 @@ class AnswerResult:
     invalid_reason: str | None
     # The error's own message for a failed forced writer (never written to the benchmark results).
     error_detail: str | None = None
+    check: AnswerCheck | None = None
+    writer_failed: bool = False
 
 
 def _default_writer() -> Literal["ollama", "gemini"] | None:
@@ -338,6 +350,7 @@ def generate_answer(
     prompt_tokens: int | None = None
     invalid_reason: str | None = None
     error_detail = None
+    check: AnswerCheck = "skipped"
     try:
         with trace_generation(
             name="rag_answer",
@@ -353,9 +366,13 @@ def generate_answer(
                 answer = _generate_answer_gemini(question, context, history)
             if answer.strip() != NOT_FOUND_ANSWER:
                 try:
-                    if not _answer_is_supported(question, context, answer, history, chosen):
+                    if _answer_is_supported(question, context, answer, history, chosen):
+                        check = "passed"
+                    else:
+                        check = "rejected"
                         answer = NOT_FOUND_ANSWER
                 except Exception as error:  # noqa: BLE001 - a failed check leaves the original answer intact
+                    check = "failed"
                     logger.warning("answer_check_failed writer=%s error=%s", chosen, type(error).__name__)
                     if forced:
                         error_detail = str(error)
@@ -367,14 +384,15 @@ def generate_answer(
         latency_ms = round((time.perf_counter() - started) * 1000)
         if forced:
             reason = str(error) if isinstance(error, RuntimeError) else type(error).__name__
-            return AnswerResult("", chosen, model, latency_ms, None, f"error: {reason}", str(error)[:500])
+            return AnswerResult("", chosen, model, latency_ms, None, f"error: {reason}", str(error)[:500], writer_failed=True)
         logger.warning("answer_writer_failed writer=ollama error=%s", type(error).__name__)
         return AnswerResult(
-            _no_key_answer(context, passages, LOCAL_MODEL_FAILED_HEADER), None, None, latency_ms, None, None
+            _no_key_answer(context, passages, LOCAL_MODEL_FAILED_HEADER), None, None, latency_ms, None, None,
+            writer_failed=True,
         )
 
     latency_ms = round((time.perf_counter() - started) * 1000)
-    return AnswerResult(answer, chosen, model, latency_ms, prompt_tokens, invalid_reason, error_detail)
+    return AnswerResult(answer, chosen, model, latency_ms, prompt_tokens, invalid_reason, error_detail, check=check)
 
 
 def _generate_answer(
