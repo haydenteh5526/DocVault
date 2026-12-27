@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent } from '@/components/ui/card'
-import { getDocument, askQuestion, shareDocument, findSimilarDocuments, getTags, createTag, addTagToDocument, removeTagFromDocument, deleteDocument, toggleFavourite, listConversations, createConversation, getConversation, sendMessage as sendConversationMessage, getCategories, createCategory, moveToCategory, type Document, type Tag, type SimilarDocument } from '@/lib/api'
+import { getDocument, askQuestion, shareDocument, findSimilarDocuments, getTags, createTag, addTagToDocument, removeTagFromDocument, deleteDocument, toggleFavourite, listConversations, createConversation, getConversation, sendMessage as sendConversationMessage, getCategories, createCategory, moveToCategory, type AssistantAction, type Document, type Tag, type SimilarDocument } from '@/lib/api'
 import { useToast } from '@/components/Toast'
 import { DocBotMark } from '@/components/DocBotMark'
 import { ReadFailed } from '@/components/ReadFailed'
@@ -20,7 +20,8 @@ import { BillSplitPanel } from '@/components/BillSplit'
 import { BillReminderPanel } from '@/components/BillReminder'
 import { ApiError, addHousemate, removeHousemate, previewBillSplit, saveBillSplit, proposeReminder, approveReminder, cancelReminder, type BillConfirmation } from '@/lib/api'
 import { confirmBillAndRefresh, reloadDocument } from '@/lib/billConfirm'
-import { storeReminderProposal } from '@/lib/billReminder'
+import { recordAssistantProposal, storeReminderProposal } from '@/lib/billReminder'
+import { AssistantActionCard } from '@/components/AssistantAction'
 import { refreshBillData, storeHousemates, storeSavedSplit } from '@/lib/billSplit'
 import { accountIdFromToken, useAuth } from '@/lib/auth'
 import { refreshDocuments } from '@/lib/refreshDocuments'
@@ -137,6 +138,23 @@ export default function DocumentDetail() {
     const params = new URLSearchParams(window.location.search)
     params.set('tab', newTab)
     window.history.replaceState({}, '', `${window.location.pathname}?${params.toString()}`)
+  }
+
+  // "Open bill" on a card in the Ask AI panel. This bill is already open, so its Summary tab is shown instead.
+  const showReminder = useRef(false)
+  useLayoutEffect(() => {
+    if (tab !== 'info' || !showReminder.current) return
+    showReminder.current = false
+    const heading = document.getElementById('bill-reminder-heading')
+    heading?.scrollIntoView({ block: 'start' })
+    heading?.focus({ preventScroll: true })
+  }, [tab])
+  function openFromCard(documentId: string, section?: 'reminder') {
+    const here = documentId === id
+    showReminder.current = here && section === 'reminder'
+    setTab('info')
+    // Documents with the same title share a chat, so a card can belong to another bill.
+    if (!here) navigate(`/app/documents/${documentId}?tab=info${section === 'reminder' ? '#bill-reminder-heading' : ''}`)
   }
 
   // Keep the first image_url we get stable so preview doesn't re-load on polls
@@ -324,7 +342,7 @@ export default function DocumentDetail() {
       {/* Main Content Area */}
       {tab === 'ask' && (
         <div className="flex-1 flex flex-col overflow-hidden">
-          <DocumentChat documentId={doc.id} documentTitle={doc.title} initialQuestion={pendingQuestion} />
+          <DocumentChat documentId={doc.id} documentTitle={doc.title} initialQuestion={pendingQuestion} onOpenDocument={openFromCard} />
         </div>
       )}
       {/* Stays mounted while hidden so an unsaved bill correction survives a tab switch. */}
@@ -1001,9 +1019,15 @@ function RichSummary({ summary, onTopicClick }: { summary: string; onTopicClick?
 }
 
 
-function DocumentChat({ documentId, documentTitle, initialQuestion }: { documentId: string; documentTitle: string; initialQuestion?: string }) {
+function DocumentChat({ documentId, documentTitle, initialQuestion, onOpenDocument }: {
+  documentId: string
+  documentTitle: string
+  initialQuestion?: string
+  onOpenDocument: (documentId: string, section?: 'reminder') => void
+}) {
+  const queryClient = useQueryClient()
   const [input, setInput] = useState('')
-  const [messages, setMessages] = useState<{ role: 'user' | 'assistant'; content: string }[]>([])
+  const [messages, setMessages] = useState<{ role: 'user' | 'assistant'; content: string; action?: AssistantAction | null }[]>([])
   const [loading, setLoading] = useState(false)
   const [, setConversationId] = useState<string | null>(null)
   const convIdRef = useRef<string | null>(null)
@@ -1028,7 +1052,9 @@ function DocumentChat({ documentId, documentTitle, initialQuestion }: { document
         convIdRef.current = convId
       }
       const data = await sendConversationMessage(convId, question, documentId)
-      setMessages(prev => [...prev, { role: 'assistant', content: data.assistant_message.content }])
+      const { content, action } = data.assistant_message
+      recordAssistantProposal(queryClient, action)
+      setMessages(prev => [...prev, { role: 'assistant', content, action }])
     } catch {
       try {
         const data = await askQuestion(question, documentId)
@@ -1039,7 +1065,7 @@ function DocumentChat({ documentId, documentTitle, initialQuestion }: { document
     } finally {
       setLoading(false)
     }
-  }, [documentId, documentTitle])
+  }, [documentId, documentTitle, queryClient])
 
   // Load existing document-scoped conversation on mount
   useEffect(() => {
@@ -1050,7 +1076,7 @@ function DocumentChat({ documentId, documentTitle, initialQuestion }: { document
         setConversationId(docConv.id)
         convIdRef.current = docConv.id
         getConversation(docConv.id).then(data => {
-          setMessages(data.messages.map(m => ({ role: m.role as 'user' | 'assistant', content: m.content })))
+          setMessages(data.messages.map(m => ({ role: m.role as 'user' | 'assistant', content: m.content, action: m.action ?? null })))
           // Auto-submit after loading existing messages
           if (initialQuestion && !hasAutoSubmitted.current) {
             hasAutoSubmitted.current = true
@@ -1095,9 +1121,11 @@ function DocumentChat({ documentId, documentTitle, initialQuestion }: { document
                     <Bot size={14} className="text-primary-foreground" />
                   </div>
                 )}
-                <div className={`max-w-[80%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${
-                  msg.role === 'user' 
-                    ? 'bg-primary text-primary-foreground rounded-br-md' 
+                {/* The width rules are DocBot's own (AskAI.tsx). */}
+                <div className={`min-w-0 break-words ${msg.role === 'assistant' ? 'max-w-[85%] max-lg:max-w-full max-lg:flex-1' : 'max-w-[85%]'}`}>
+                <div className={`rounded-2xl px-4 py-3 text-sm leading-relaxed ${
+                  msg.role === 'user'
+                    ? 'bg-primary text-primary-foreground rounded-br-md'
                     : 'bg-card border border-border text-foreground rounded-bl-md shadow-sm'
                 }`}>
                   {msg.role === 'assistant' ? (
@@ -1105,6 +1133,8 @@ function DocumentChat({ documentId, documentTitle, initialQuestion }: { document
                   ) : (
                     msg.content
                   )}
+                </div>
+                {msg.role === 'assistant' && msg.action && <AssistantActionCard action={msg.action} onOpenDocument={onOpenDocument} />}
                 </div>
                 {msg.role === 'user' && (
                   <div className="flex-shrink-0 w-8 h-8 rounded-full bg-secondary flex items-center justify-center shadow-sm">
@@ -1148,7 +1178,7 @@ function DocumentChat({ documentId, documentTitle, initialQuestion }: { document
               <Send size={15} />
             </Button>
           </form>
-          <p className="text-center text-[10px] text-muted-foreground/40 mt-2">Answers are grounded in this document only</p>
+          <p className="text-center text-xs text-muted-foreground mt-2">Answers are grounded in this document only</p>
         </div>
     </div>
   )

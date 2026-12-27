@@ -23,6 +23,7 @@ import { useReducedMotion } from '@/lib/useReducedMotion'
 import Markdown from 'react-markdown'
 import { Button } from '@/components/ui/button'
 import { AssistantActionCard } from '@/components/AssistantAction'
+import { recordAssistantProposal } from '@/lib/billReminder'
 import { ApiError, askQuestion, type AskResponse, type AssistantAction, getConversation, createConversation, sendMessage as sendConversationMessage, deleteConversation, renameConversation, togglePinConversation } from '@/lib/api'
 
 interface Message {
@@ -181,13 +182,7 @@ export default function AskAI() {
 
       // Send message via conversation API
       const data = await sendConversationMessage(convId, question)
-      // A reminder proposal is a write on the bill: drop the cached bill so its panel shows the proposal.
-      const made = data.assistant_message.action
-      if (made?.kind === 'reminder_proposal' && made.document_id) {
-        void queryClient.invalidateQueries({ queryKey: ['document', made.document_id] })
-        // DocBot, Documents and the bell show "Reminder awaiting approval" from the overview.
-        void queryClient.invalidateQueries({ queryKey: ['overview'] })
-      }
+      recordAssistantProposal(queryClient, data.assistant_message.action)
       setMessages(prev => [
         ...prev,
         {
@@ -400,8 +395,8 @@ export default function AskAI() {
                 )}
               </div>
               {msg.role === 'assistant' && msg.action && (
-                <>{msg.action.kind === 'reminder_proposal' && msg.action.proposal && <p className="mx-auto my-3 w-fit rounded-full border px-3 py-1 text-xs text-muted-foreground">Reminder proposed</p>}
-                <AssistantActionCard action={msg.action} onOpenDocument={id => goTo(`/app/documents/${id}`)} /></>
+                <AssistantActionCard action={msg.action} onOpenDocument={(id, section) =>
+                  goTo(section === 'reminder' ? `/app/documents/${id}?tab=info#bill-reminder-heading` : `/app/documents/${id}`)} />
               )}
               {/* Citation pills */}
               {msg.sources && msg.sources.length > 0 && (

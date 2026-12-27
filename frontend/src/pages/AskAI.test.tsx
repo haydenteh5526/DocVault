@@ -5,7 +5,7 @@ import { render, screen, cleanup, waitFor, within, act } from '@testing-library/
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Routes, Route, Link, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { createConversation, deleteConversation, getConversation, getHousemates, getOverview, renameConversation, sendMessage, togglePinConversation, type ConversationDetail } from '@/lib/api'
+import { createConversation, deleteConversation, getConversation, getDocument, getHousemates, getOverview, renameConversation, sendMessage, togglePinConversation, type ConversationDetail, type Document, type ReminderProposal } from '@/lib/api'
 import { overviewFixture } from '@/lib/overviewFixture'
 import { ToastProvider } from '@/components/Toast'
 import { AuthProvider } from '@/lib/auth'
@@ -13,7 +13,7 @@ import AskAI from './AskAI'
 
 vi.mock('@/lib/api', async importOriginal => {
   const actual = await importOriginal<typeof import('@/lib/api')>()
-  return { ...actual, getConversation: vi.fn(), createConversation: vi.fn(), sendMessage: vi.fn(), getHousemates: vi.fn(), deleteConversation: vi.fn(async () => undefined), togglePinConversation: vi.fn(async () => undefined), renameConversation: vi.fn(async () => undefined), getOverview: vi.fn(async () => overviewFixture()) }
+  return { ...actual, getConversation: vi.fn(), createConversation: vi.fn(), sendMessage: vi.fn(), getDocument: vi.fn(), getHousemates: vi.fn(), deleteConversation: vi.fn(async () => undefined), togglePinConversation: vi.fn(async () => undefined), renameConversation: vi.fn(async () => undefined), getOverview: vi.fn(async () => overviewFixture()) }
 })
 
 // jsdom has no scrollIntoView, which the chat calls after every message.
@@ -126,6 +126,67 @@ describe('a reminder proposal made on Ask (L-1)', () => {
     await user.type(await screen.findByPlaceholderText('Message DocBot'), 'Remind me before the bill is due{Enter}')
     await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ['document', 'doc-1'] }))
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['overview'] })
+  })
+})
+
+describe('the reminder card in DocBot (chat approvals, PR 1)', () => {
+  const proposal: ReminderProposal = {
+    id: 'p1', document_id: 'doc-1', proposal_number: 1, action: 'bill_reminder', source: 'assistant', status: 'pending', inputs_changed: null,
+    details: { bill_revision: 1, amount_due: '123.47', due_date: '2099-11-23', billing_period_start: '2099-10-01', billing_period_end: '2099-10-31', days_before_due: 2, remind_on: '2099-11-21', split: null },
+    reminder: null, history: [], created_at: '2026-11-20T10:00:00', decided_at: null,
+  }
+  const reply = {
+    id: 'm2', conversation_id: 'c9', role: 'assistant', content: "I've prepared a reminder.", sources: null, created_at: '2026-11-20T10:00:01',
+    action: { kind: 'reminder_proposal', meta: { selector: 'rules', model: null, fallback_reason: null }, document_id: 'doc-1', document_title: 'October electricity bill', proposal },
+  }
+  const bill = (...proposals: ReminderProposal[]) => ({ id: 'doc-1', title: 'October electricity bill', reminder_proposals: proposals }) as Document
+  function Where() {
+    const { pathname, search, hash } = useLocation()
+    return <p data-testid="where">{pathname + search + hash}</p>
+  }
+  function show(client: QueryClient, path: string) {
+    render(
+      <QueryClientProvider client={client}>
+        <AuthProvider><MemoryRouter initialEntries={[path]}>
+          <Where />
+          <Routes>
+            <Route path="/app/ask" element={<AskAI />} />
+            <Route path="/app/ask/:conversationId" element={<AskAI />} />
+            <Route path="*" element={null} />
+          </Routes>
+        </MemoryRouter></AuthProvider>
+      </QueryClientProvider>,
+    )
+  }
+  const card = () => screen.findByRole('region', { name: 'Reminder proposal' })
+
+  it('stores the new proposal in a bill already in the cache before the reply shows, and drops the pill', async () => {
+    const user = userEvent.setup()
+    const client = new QueryClient()
+    client.setQueryData(['document', 'doc-1'], bill())
+    vi.mocked(createConversation).mockResolvedValue({ id: 'c9', title: '', is_pinned: false, created_at: '2026-11-20T10:00:00', updated_at: '2026-11-20T10:00:00' })
+    vi.mocked(sendMessage).mockResolvedValue({ user_message: {}, assistant_message: reply } as never)
+    let finish!: (doc: Document) => void
+    vi.mocked(getDocument).mockReturnValue(new Promise(resolve => { finish = resolve }))
+    show(client, '/app/ask')
+    await user.type(await screen.findByPlaceholderText('Message DocBot'), 'Remind me two days before the bill is due{Enter}')
+    const region = await card()
+    expect(client.getQueryData<Document>(['document', 'doc-1'])?.reminder_proposals).toEqual([proposal])
+    expect(within(region).queryByText('This bill has been deleted.')).toBeNull()
+    await act(async () => finish(bill(proposal)))
+    expect(await within(region).findByRole('button', { name: 'Approve and save' })).toBeInTheDocument()
+    expect(screen.queryByText('Reminder proposed')).toBeNull()
+  })
+
+  it("shows the proposal's current state after a reload, and opens the bill at its reminder", async () => {
+    vi.mocked(getConversation).mockResolvedValue({ id: 'c9', title: 'Chat', is_pinned: false, messages: [reply] } as unknown as ConversationDetail)
+    vi.mocked(getDocument).mockResolvedValue(bill({ ...proposal, status: 'cancelled' }))
+    show(new QueryClient(), '/app/ask/c9')
+    const region = await card()
+    expect(await within(region).findByText('Proposal 1 was cancelled. No reminder was saved.')).toBeInTheDocument()
+    expect(within(region).queryByText('Requires approval')).toBeNull()
+    await userEvent.setup().click(within(region).getByRole('button', { name: 'Open bill' }))
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/app/documents/doc-1?tab=info#bill-reminder-heading'))
   })
 })
 
