@@ -785,3 +785,30 @@ async def test_a_letter_that_would_turn_into_a_plain_one_is_refused(route, extra
     assert res.status_code == 422
     assert res.json()["detail"][0]["loc"] == ["body", "email"]
     assert sent == {"verification": [], "reset": []}
+
+
+@pytest.mark.parametrize("lock", [False, True])
+async def test_the_email_lookup_can_use_its_index(lock):
+    """The index only helps while its expression is exactly the one the lookup uses."""
+    from sqlalchemy import event, text
+
+    from app.dependencies import engine
+    from app.routers.auth import find_user_by_email
+
+    seen = []
+
+    def record(conn, cursor, statement, parameters, *_):
+        if "FROM users" in statement:
+            seen.append((statement, parameters))
+
+    event.listen(engine.sync_engine, "before_cursor_execute", record)
+    try:
+        async with async_session() as db:
+            await find_user_by_email(db, "Absent@example.com", lock=lock)
+            await db.execute(text("set local enable_seqscan = off"))
+            [(statement, parameters)] = seen
+            raw = (await (await db.connection()).get_raw_connection()).driver_connection
+            plan = "\n".join(row[0] for row in await raw.fetch("EXPLAIN " + statement, *parameters))
+    finally:
+        event.remove(engine.sync_engine, "before_cursor_execute", record)
+    assert "ix_users_email_folded" in plan
