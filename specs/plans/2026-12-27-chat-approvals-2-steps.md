@@ -1,7 +1,7 @@
 # Plan: show the steps behind each reply
 
 **Status:** waiting for the owner's approval.
-**Issue:** [#35](https://github.com/haydenteh5526/DocVault/issues/35), acceptance check 5. PR 2 of 2, after [PR 1](2026-12-27-chat-approvals-1-reminder-card.md) merges.
+**Issue:** [#35](https://github.com/haydenteh5526/DocVault/issues/35), acceptance check 5. PR 2 of 3, after [PR 1](2026-12-27-chat-approvals-1-reminder-card.md) merges.
 **Branch:** `feature/chat-approvals-2-steps`, from `main` after PR 1.
 **Size:** about 200 lines of app code and 200 of tests. No migration, route, tool or dependency.
 **Replaces:** Tasks A1.1 and A1.3 of the [20 November plan](2026-11-20-agent-experience.md). It adds the answer check from [#84](https://github.com/haydenteh5526/DocVault/issues/84) and the routes added since.
@@ -20,30 +20,28 @@ Each step is written by the code that did the work, after it happened. No model 
 | --- | --- |
 | `understood` | "Read your request with the keyword rules." · "Read your request with the local model {model}." · "The local model didn't answer, so the keyword rules were used." · "Took your reply as the answer to the last question." |
 | `read_bill` | "Read the confirmed {title}, revision {n}." · "Read {title}, which has no confirmed values." |
-| `used_setting` | "Used your setting: remind {d} days before the due date." |
 | `calculated` | "Split €{total} between {k} people in whole cents." |
 | `proposed` | "Prepared reminder proposal {n}. Nothing is saved until you approve it." |
-| `searched` | "Searched {all your documents / title}: {p} passages from {m} documents." · "Searched {…} and found nothing close enough." · "You have no documents to search." When only shared words matched: add "None was a close match, so these share your words." |
+| `drafted` | "Wrote a draft for you to edit. Nothing was sent." · with quoted lines, "Wrote a draft with {k} lines quoted from {title}. Nothing was sent." |
+| `searched` | "Searched {all your documents / title}: {p} passages from {m} documents." · "Searched {…} and found nothing close enough." · "There was no readable text to search." (an empty vault, or one document with no text) When only shared words matched: add "None was a close match, so these share your words." |
 | `wrote` | "Wrote the answer with {model}." · "No answer model is set up, so the passages are listed." · "The local model didn't answer, so the passages are listed." |
-| `checked` | "Checked the answer against those documents." · "The documents didn't support the answer, so it was withheld." · "The check didn't finish, so the answer is unchecked." |
+| `checked` | "Checked the answer against those documents." · "The documents didn't support the answer, so it was withheld." · "The check didn't finish, so the answer is unchecked." No step when the model itself said it couldn't find the answer, because no check runs then |
 | `asked` | "Asked {which bill you mean / who is sharing / how many days before / what to ask about}." |
 | `refused` | "Refused: DocVault can't pay bills or move money." · "Refused: DocVault can't send anything outside your account." · "Refused: this isn't something DocVault can do." |
-| `stopped` | "Stopped: {the bill has no confirmed values / a proposal is already waiting / the bill changed / there are no housemates to share with / this document isn't a bill / there are no bills yet}." |
+| `stopped` | "Stopped: {the bill has no confirmed values / a proposal is already waiting / the bill changed / no housemates are saved / only one housemate is saved / this document isn't a bill / there are no bills yet}." |
 
-"{m} document" and "{p} passage" are singular for one. Steps never hold the question, document text, a housemate's name or an error message. Titles and totals are already saved with the reply.
+"{m} document", "{p} passage" and "{k} line" are singular for one. A title is cut to 80 characters with "…", because a stored title can have 255 and a step has room for 200. A missing title reads "this document". The draft's topic is never in a step, because it comes from the question. Steps never hold the question, document text, a housemate's name or an error message. Titles and totals are already saved with the reply.
 
 ## Changes
 
 | File | Change |
 | --- | --- |
 | `backend/app/schemas/assistant.py` | `TraceStep(kind, text ≤ 200, documents ≤ 5 of {id, title})` and `AssistantAction.trace: list[TraceStep] = []`, at most 8. It is saved in the existing `conversation_messages.action` JSON |
-| `backend/app/services/rag_service.py` | `RAGResult` gains `outcome`, `via`, `writer_model`, `writer_failed` and `check` (`passed`, `rejected`, `failed`, `skipped` or `None`), all with defaults. `AnswerResult` gains `check` and `writer_failed`. No change to prompts, search, context or answers |
+| `backend/app/services/rag_service.py` | `RAGResult` gains `outcome`, `via`, `writer_model`, `writer_failed` and `check` (`passed`, `rejected`, `failed`, `skipped` or `None`), all with defaults. `AnswerResult` gains `check` and `writer_failed`. `generate_rag_answer` needs the whole result, so it calls `generate_answer`. `_generate_answer` stays for its own tests. No change to prompts, search, context or answers |
 | `backend/app/services/assistant/turn.py`, `tools.py` | Add each step where its work happens |
 | `frontend/src/lib/api.ts` | `TraceStep`; `trace?` on `AssistantAction` |
-| `frontend/src/components/AssistantTrace.tsx` | **New.** A `<details>` with an ordered list, one icon per kind, and links to the documents. The summary is at least 44 px high on touch screens |
+| `frontend/src/components/AssistantTrace.tsx` | **New.** A `<details>` with an ordered list, one icon per kind, and links to the documents. The summary and links are 44 px high on touch screens (`phone.css` doesn't cover `<summary>`), and long titles wrap |
 | `frontend/src/pages/AskAI.tsx`, `DocumentDetail.tsx` | Show it under each reply that has steps |
-
-**Using the owner's setting (decision S1).** "Remind me about the City electric bill" asks "How many days before?" even when the owner has saved a number in Settings. With a saved setting, DocBot uses it, capped at the days left as the daily check does, and says so in a step. With no saved setting it still asks. A number in the message always wins, and nothing is saved without approval.
 
 ## Tests, written first
 
@@ -52,16 +50,17 @@ Each step is written by the code that did the work, after it happened. No model 
 3. Steps come back the same after a reload. A reply saved before this change loads with no steps.
 4. A question, an amount from document text, a housemate's name and an exception message planted in the inputs never appear in a step.
 5. Another account can't read or post to a conversation (`GET`, `PATCH`, `DELETE` and `POST /messages` give 404). This is not tested today.
-6. The setting fills the days only when saved, is capped at the days left, and loses to a number in the message.
+6. A bill with a 255-character title gives a normal reply with a shortened step.
 7. `generate_answer` returns the same text as before for each writer and check outcome.
 8. Frontend: open under the latest reply only, right count and singular, links, nothing for an empty list, and the summary works from the keyboard.
-9. Browser: ask for a reminder, see the steps, reload, and see them again. No sideways scroll at 320 px.
+9. `test_rag_answer_writer.py:564` replaces `_generate_answer` inside `generate_rag_answer`. Point it at `generate_answer`, with the same assertions.
+10. Browser: ask for a reminder, see the steps, reload, and see them again. No sideways scroll at 320 px.
 
 ## Checks
 
 - [ ] The full backend and frontend suites pass. The context sent to the writer is byte-for-byte the same on the 172 evaluation questions.
 - [ ] The frozen selection test still passes 80.0% with no unsafe row.
-- [ ] Proof: an answer, a reminder, a split, a question back, a refusal and a withheld answer at 1366×768, and the longest list at 320×700, 390×844, 820×1180 and 1920×1080.
+- [ ] Proof: an answer, a reminder, a split, a question back, a refusal and a withheld answer at 1366×768, and the longest list at 320×700, 390×844, 820×1180 and 1920×1080, in DocBot and in the document's Ask AI panel.
 - [ ] Code review, and design review of the proof.
 
 ## Left out
@@ -74,6 +73,5 @@ Each step is written by the code that did the work, after it happened. No model 
 
 | # | Decision | Recommendation |
 | --- | --- | --- |
-| S1 | Use the saved "days before" setting instead of asking | Yes. It was approved in November, and the step makes it visible |
-| S2 | Open the steps under the latest reply, closed under the rest | Yes, as approved in November |
-| S3 | Name the model in the steps | Yes. It is the honest answer to "who wrote this", and costs nothing |
+| S1 | Open the steps under the latest reply, closed under the rest | Yes, as approved in November |
+| S2 | Name the model in the steps | Yes. It is the honest answer to "who wrote this", and costs nothing |
