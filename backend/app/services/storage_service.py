@@ -6,7 +6,8 @@ from botocore.config import Config
 from app.config import settings
 
 
-def get_s3_client(endpoint: str | None = None):
+def get_s3_client(endpoint: str | None = None, **config):
+    """`config` adds botocore settings, such as timeouts, for one call."""
     # Resolve endpoint: explicit arg > configured endpoint > None (real AWS S3).
     resolved_endpoint = endpoint or settings.S3_ENDPOINT or None
     # When talking to real AWS S3 (no custom endpoint), sign with the deployment
@@ -26,7 +27,7 @@ def get_s3_client(endpoint: str | None = None):
         endpoint_url=resolved_endpoint,
         aws_access_key_id=access_key,
         aws_secret_access_key=secret_key,
-        config=Config(signature_version="s3v4"),
+        config=Config(signature_version="s3v4", **config),
         region_name=region,
     )
 
@@ -66,7 +67,8 @@ def delete_user_files(user_id: str) -> int:
     have a matching database row. S3 accepts at most 1,000 keys per bulk
     delete request, which is also the paginator's normal page size.
     """
-    s3 = get_s3_client()
+    # The account row stays locked meanwhile, so give up sooner than an upload would.
+    s3 = get_s3_client(connect_timeout=3, read_timeout=10, retries={"total_max_attempts": 2})
     deleted = 0
     paginator = s3.get_paginator("list_objects_v2")
     for page in paginator.paginate(Bucket=settings.S3_BUCKET, Prefix=f"users/{user_id}/"):

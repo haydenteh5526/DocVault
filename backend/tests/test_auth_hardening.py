@@ -812,3 +812,48 @@ async def test_the_email_lookup_can_use_its_index(lock):
     finally:
         event.remove(engine.sync_engine, "before_cursor_execute", record)
     assert "ix_users_email_folded" in plan
+
+
+async def test_two_deletions_at_once_both_end_calmly_and_the_api_keeps_answering(monkeypatch, cleanup):
+    import time
+
+    from app.services import storage_service
+
+    user_id, _ = await _make_user(verified=True)
+    cleanup.append(user_id)
+    removed = []
+
+    def slow(prefix):
+        time.sleep(0.6)
+        removed.append(prefix)
+
+    monkeypatch.setattr(storage_service, "delete_user_files", slow)
+    both = asyncio.gather(_delete_account(user_id), _delete_account(user_id))
+    await asyncio.sleep(0.2)
+    async with _client() as client:
+        assert (await client.get("/health")).status_code == 200
+    assert removed == [], "the storage call held up every other request"
+    assert [response.status_code for response in await both] == [204, 204]
+    assert removed == [str(user_id)]
+
+
+async def test_a_failed_commit_keeps_the_account_so_the_owner_can_try_again(monkeypatch, cleanup):
+    """The files are gone by then. The account and its rows are not, and a second try finishes."""
+    from sqlalchemy.ext.asyncio import AsyncSession
+
+    from app.services import storage_service
+
+    user_id, _ = await _make_user(verified=True)
+    cleanup.append(user_id)
+    removed = []
+    monkeypatch.setattr(storage_service, "delete_user_files", removed.append)
+
+    async def timeout(self):
+        raise TimeoutError("database timed out")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(AsyncSession, "commit", timeout)
+        assert (await _delete_account(user_id)).status_code == 500
+    assert removed == [str(user_id)]
+    assert (await _user(user_id)).id == user_id
+    assert (await _delete_account(user_id)).status_code == 204

@@ -1,3 +1,4 @@
+import asyncio
 import re
 import secrets
 import unicodedata
@@ -461,18 +462,19 @@ async def delete_account(
     db: AsyncSession = Depends(get_db),
     user_id=Depends(get_current_user_id),
 ):
-    result = await db.execute(select(User).where(User.id == user_id))
-    user = result.scalar_one_or_none()
+    # The lock makes a second deletion wait, then find nothing left to do.
+    user = (await db.execute(select(User).where(User.id == user_id).with_for_update())).scalar_one_or_none()
     if user:
         # Database cascades cannot remove objects from object storage, so the whole user
         # prefix goes too, including orphaned uploads. The row is deleted first but only
         # committed once the files are gone: a refused delete then touches no file, and a
-        # storage failure keeps the account so the owner can try again.
+        # storage failure keeps the account so the owner can try again. If the commit itself fails,
+        # the files are gone but the account and its rows are kept, and trying again finishes.
         from app.services import storage_service
 
         await db.delete(user)
         await db.flush()
-        storage_service.delete_user_files(str(user_id))
+        await asyncio.to_thread(storage_service.delete_user_files, str(user_id))
         await db.commit()
 
 

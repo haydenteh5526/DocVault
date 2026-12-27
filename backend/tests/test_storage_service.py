@@ -141,7 +141,7 @@ class _S3:
 
 def test_delete_user_files_removes_entire_prefix(monkeypatch):
     s3 = _S3()
-    monkeypatch.setattr(storage_service, "get_s3_client", lambda: s3)
+    monkeypatch.setattr(storage_service, "get_s3_client", lambda **config: s3)
 
     deleted = storage_service.delete_user_files("user-123")
 
@@ -162,7 +162,7 @@ def test_delete_user_files_fails_when_storage_keeps_a_file(monkeypatch):
     """S3 reports a file it could not remove inside a successful reply."""
     s3 = _S3()
     s3.delete_objects = lambda **kwargs: {"Errors": [{"Key": "users/user-123/a.pdf", "Code": "AccessDenied"}]}
-    monkeypatch.setattr(storage_service, "get_s3_client", lambda: s3)
+    monkeypatch.setattr(storage_service, "get_s3_client", lambda **config: s3)
     with pytest.raises(RuntimeError, match="1 file"):
         storage_service.delete_user_files("user-123")
 
@@ -179,7 +179,7 @@ def test_delete_user_files_handles_empty_prefix(monkeypatch):
         def delete_objects(self, **kwargs):
             raise AssertionError("delete_objects should not be called")
 
-    monkeypatch.setattr(storage_service, "get_s3_client", lambda: EmptyS3())
+    monkeypatch.setattr(storage_service, "get_s3_client", lambda **config: EmptyS3())
     assert storage_service.delete_user_files("nobody") == 0
 
 
@@ -251,3 +251,20 @@ def test_ensure_bucket_exists_creates_missing_bucket(monkeypatch):
         ("head", {"Bucket": "documents"}),
         ("create", {"Bucket": "documents"}),
     ]
+
+
+def test_only_account_deletion_uses_short_storage_timeouts(monkeypatch):
+    configs = []
+
+    def client(service, config, **kwargs):
+        configs.append(config)
+        return _S3()
+
+    monkeypatch.setattr(storage_service.boto3, "client", client)
+    storage_service.get_s3_client()
+    storage_service.delete_user_files("user-123")
+    usual, deletion = configs
+    assert (usual.connect_timeout, usual.read_timeout) == (60, 60)
+    assert deletion.connect_timeout <= 5 and deletion.read_timeout <= 10
+    assert deletion.retries == {"total_max_attempts": 2}
+    assert deletion.signature_version == usual.signature_version == "s3v4"
