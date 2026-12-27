@@ -39,6 +39,17 @@
 - The capped step gives the date instead of "today", because a chat can be reopened later.
 - The document's Ask AI panel is part of the proof.
 
+**Revision 5, 27 December 2026.** Approved by the Architect after the code re-check. Revision 4 took out the words it understood and judged what was left, so each rewrite could hide something: "the gas one" became "bill". This replaces its reader. Its other points stay, apart from the replies below.
+
+- The whole message must match one complete shape. Nothing is removed first except case, extra spaces, one final ".", "!" or "?", an opening greeting or "please", and a closing "please" or "thanks", each with an optional comma. No match, or any other punctuation, means DocBot asks.
+- A request is an opening, such as "remind me" or "set a reminder", then the bill, with at most one time phrase before or after it. The bill can be left out when there is a time phrase.
+- The bill fills one slot after "about", "for", "to pay" or "before … is due". It is this bill's exact title, or "it", "this" or "that", or "the", "my", "our", "this" or "that", then an optional month (with or without a year) and an optional kind, then "bill" or "one". The month and kind must be this bill's own.
+- A title that fills the slot is the bill, even if it holds a word such as "Mon". A title made only of times or numbers, such as "Tomorrow" or "10 January", asks unless "bill" follows it.
+- The time phrase is 0 to 60 days, given in days or weeks "before", "early" or "ahead", or "on the due date". Without one, the setting is used.
+- A reply to "which bill?" is a list number, the exact title or the bill slot, with at most one time phrase after it. Without a time, the first request is read. Anything else asks.
+- A reply to "how many days?" is a bare number, a time phrase or a full request with one. Any other reply is a new request if the router picks another tool or another bill, if it is a question, if it starts with a verb such as "show", or if it is longer than eight words. Otherwise DocBot asks again.
+- A number that only a local model saw also asks after "which bill?".
+
 ## Problem
 
 Settings lets the owner save how many days before a due date to be reminded. The daily check uses it. In the chat, "Remind me about the City electric bill" still asks "How many days before the due date should the reminder be?"
