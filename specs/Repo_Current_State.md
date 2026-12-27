@@ -197,9 +197,13 @@ Known limits:
 
 ## Steps behind each reply, issue #35, 27 December 2026
 
-On branch `feature/chat-approvals-2-steps` ([plan](plans/2026-12-27-chat-approvals-2-steps.md), Revision 3), not merged yet. Each new DocBot reply shows "How DocBot did this" with the steps the server recorded, in DocBot and in a document's Ask AI panel. The steps are the same after a reload. There is no migration, new route or change to prompts, search or answers.
+On branch `feature/chat-approvals-2-steps` ([plan](plans/2026-12-27-chat-approvals-2-steps.md), Revision 4), not merged yet. Each new DocBot reply shows "How DocBot did this" with the steps the server recorded, in DocBot and in a document's Ask AI panel. The steps are the same after a reload. There is no migration, new route or change to prompts, search or answers.
 
-At `20bfef1`, Ruff, the type check, lint, 974 frontend tests and the production build passed, as did 1,351 backend tests at 84% coverage on Python 3.12, in four parts with a database each. All 71 browser tests for the app, DocBot, the phone and accessibility passed on a disposable keyless stack, as did the `docbot-ask` journey on desktop and phone. The frozen selection test stayed at 80.0% with no unsafe row. After the design review, the wording, icons, search links and one scroll position changed. At `b91dbe6`, 976 frontend tests, the 436 backend assistant and answer tests, the 14 browser tests for reminders and DocBot and the journey passed. The full backend suite was not repeated. The screenshots of written answers used a local stand-in for the answer model.
+At `20bfef1`, Ruff, the type check, lint, 974 frontend tests and the production build passed, as did 1,351 backend tests at 84% coverage on Python 3.12, in four parts with a database each. All 71 browser tests for the app, DocBot, the phone and accessibility passed on a disposable keyless stack, as did the `docbot-ask` journey on desktop and phone. The frozen selection test stayed at 80.0% with no unsafe row. After the design review, the wording, icons, search links and one scroll position changed. At `b91dbe6`, 976 frontend tests, the 436 backend assistant and answer tests, the 14 browser tests for reminders and DocBot and the journey passed. The full backend suite was not repeated. After the code review, DocBot stops if the bill was confirmed again before the reminder was prepared. At `3743ab1`, Ruff and the 437 backend assistant and answer tests passed.
+
+`4caccbd` changed `rag_service.py` to report the search, writer and check results. What the writer receives was compared on the 172 evaluation questions, at `7b9814b` and `080a621`, and again at `cea27ca`. It is byte for byte the same: 172 of 172 contexts from direct search (683,632 bytes) and 165 of 165 from the chat (453,849 bytes). The same seven chat questions never reach the writer. Fixture embeddings and saved searches were used and the writer was stubbed, so this covers the writer's input and not its answers.
+
+The screenshots of written answers used a local stand-in for the answer model.
 
 Known limits:
 
