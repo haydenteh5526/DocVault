@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type InputHTMLAttributes, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { SourceQuote, SourceTie } from './SourceTie'
 import { Input } from '@/components/ui/input'
@@ -28,6 +28,12 @@ interface Draft {
   end: string
 }
 
+/** A message about one field. Each check makes a new one, so the same mistake moves focus to the field again. */
+interface FieldError {
+  field: keyof Draft
+  message: string
+}
+
 /** What the owner reviewed when editing started; the save is bound to it. */
 interface Session {
   review: BillReview
@@ -46,7 +52,7 @@ export function BillReviewPanel({ review, confirmed, processing = false, onViewO
 }) {
   const [session, setSession] = useState<Session | null>(null)
   const [draft, setDraft] = useState<Draft>({ amount: '', dueDate: '', start: '', end: '' })
-  const [validationError, setValidationError] = useState<string | null>(null)
+  const [validationError, setValidationError] = useState<FieldError | null>(null)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [conflict, setConflict] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -87,12 +93,15 @@ export function BillReviewPanel({ review, confirmed, processing = false, onViewO
 
   function checkValues() {
     if (!session) return
-    let error: string | null = null
-    if (!AMOUNT_PATTERN.test(draft.amount)) error = 'Enter the amount as euros and cents, for example 123.47.'
-    else if (!draft.dueDate || !draft.start || !draft.end) error = 'Enter every date.'
-    else if (![draft.dueDate, draft.start, draft.end].every(date => FULL_YEAR_PATTERN.test(date))) {
-      error = 'Enter a full year, for example 2027.'
-    } else if (draft.end < draft.start) error = 'The billing period must end on or after it starts.'
+    const dates = ['dueDate', 'start', 'end'] as const
+    const missing = dates.find(field => !draft[field])
+    const shortYear = dates.find(field => !FULL_YEAR_PATTERN.test(draft[field]))
+    let error: FieldError | null = null
+    if (!AMOUNT_PATTERN.test(draft.amount)) {
+      error = { field: 'amount', message: 'Enter the amount as euros and cents, for example 123.47.' }
+    } else if (missing) error = { field: missing, message: 'Enter every date.' }
+    else if (shortYear) error = { field: shortYear, message: 'Enter a full year, for example 2027.' }
+    else if (draft.end < draft.start) error = { field: 'end', message: 'The billing period must end on or after it starts.' }
     setValidationError(error)
     if (!error) setSession({ ...session, step: 'compare' })
   }
@@ -135,7 +144,13 @@ export function BillReviewPanel({ review, confirmed, processing = false, onViewO
       <EditView
         review={session.review}
         draft={draft}
-        onChange={changes => setDraft({ ...draft, ...changes })}
+        onChange={changes => {
+          setDraft({ ...draft, ...changes })
+          // A corrected field is no longer marked. A period can be corrected at either end.
+          if (validationError && (validationError.field in changes || (validationError.field === 'end' && 'start' in changes))) {
+            setValidationError(null)
+          }
+        }}
         error={validationError}
         onCheck={checkValues}
         onCancel={() => setSession(null)}
@@ -240,37 +255,46 @@ function EditView({ review, draft, onChange, error, onCheck, onCancel }: {
   review: BillReview
   draft: Draft
   onChange: (changes: Partial<Draft>) => void
-  error: string | null
+  error: FieldError | null
   onCheck: () => void
   onCancel: () => void
 }) {
   const id = useId()
+  const message = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    if (!error) return
+    // Focus scrolls the field into view; its message is just below it.
+    document.getElementById(`${id}-${error.field}`)?.focus()
+    message.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [error, id])
+  const field = (name: keyof Draft, type: InputHTMLAttributes<HTMLInputElement>) => (
+    <>
+      <Input id={`${id}-${name}`} {...type} value={draft[name]} onChange={event => onChange({ [name]: event.target.value })}
+        {...(error?.field === name && { 'aria-invalid': true, 'aria-describedby': `${id}-error`, className: 'border-destructive' })} />
+      {error?.field === name && <p ref={message} id={`${id}-error`} role="alert" className="scroll-my-4 text-sm text-destructive">{error.message}</p>}
+    </>
+  )
   return (
     <>
       <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
         <div className="space-y-2">
           <label htmlFor={`${id}-amount`} className="text-sm text-muted-foreground">Amount due (€)</label>
-          <Input id={`${id}-amount`} type="text" inputMode="decimal" value={draft.amount}
-            onChange={event => onChange({ amount: event.target.value })} />
+          {field('amount', { type: 'text', inputMode: 'decimal' })}
           <Evidence sources={review.amount_due.sources} />
         </div>
         <div className="space-y-2">
-          <label htmlFor={`${id}-due`} className="text-sm text-muted-foreground">Due date</label>
-          <Input id={`${id}-due`} type="date" value={draft.dueDate}
-            onChange={event => onChange({ dueDate: event.target.value })} />
+          <label htmlFor={`${id}-dueDate`} className="text-sm text-muted-foreground">Due date</label>
+          {field('dueDate', { type: 'date' })}
           <Evidence sources={review.due_date.sources} />
         </div>
         <div className="space-y-2">
           <label htmlFor={`${id}-start`} className="text-sm text-muted-foreground">Billing period start</label>
-          <Input id={`${id}-start`} type="date" value={draft.start}
-            onChange={event => onChange({ start: event.target.value })} />
+          {field('start', { type: 'date' })}
           <label htmlFor={`${id}-end`} className="text-sm text-muted-foreground">Billing period end</label>
-          <Input id={`${id}-end`} type="date" value={draft.end}
-            onChange={event => onChange({ end: event.target.value })} />
+          {field('end', { type: 'date' })}
           <Evidence sources={review.billing_period.sources} />
         </div>
       </div>
-      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       <div className="flex gap-2">
         <Button size="sm" onClick={onCheck}>Check values</Button>
         <Button size="sm" variant="outline" onClick={onCancel}>Cancel</Button>

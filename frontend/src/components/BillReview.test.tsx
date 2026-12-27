@@ -183,6 +183,56 @@ describe('BillReviewPanel', () => {
     expect(onConfirm).not.toHaveBeenCalled()
   })
 
+  describe('a message about one field', () => {
+    const fill = (values: Record<string, string>) => { for (const [label, value] of Object.entries(values)) fireEvent.change(screen.getByLabelText(label), { target: { value } }) }
+    const good = { 'Amount due (€)': '45.00', 'Due date': '2027-01-10', 'Billing period start': '2026-12-01', 'Billing period end': '2026-12-31' }
+    const labels = Object.keys(good)
+
+    it.each([
+      ['the amount', { 'Amount due (€)': '45' }, 'Amount due (€)', 'Enter the amount as euros and cents, for example 123.47.'],
+      ['a missing due date', { 'Due date': '' }, 'Due date', 'Enter every date.'],
+      ['a missing end', { 'Billing period end': '' }, 'Billing period end', 'Enter every date.'],
+      ['a short due year', { 'Due date': '0027-01-10', 'Billing period end': '0026-12-31' }, 'Due date', 'Enter a full year, for example 2027.'],
+      ['a short start year', { 'Billing period start': '0026-12-01', 'Billing period end': '0026-12-31' }, 'Billing period start', 'Enter a full year, for example 2027.'],
+      ['a period that ends first', { 'Billing period end': '2026-11-30' }, 'Billing period end', 'The billing period must end on or after it starts.'],
+    ])('sits under that field, is linked to it and moves focus there: %s', async (_, wrong, label, message) => {
+      render(panel())
+      await userEvent.click(button('Review and confirm'))
+      fill({ ...good, ...wrong })
+      await userEvent.click(button('Check values'))
+      const field = screen.getByLabelText(label)
+      const alert = screen.getByRole('alert')
+      expect(alert).toHaveTextContent(message)
+      expect(field).toHaveFocus()
+      expect(field.nextElementSibling).toBe(alert)
+      expect(field).toHaveAccessibleDescription(message)
+      for (const each of labels) {
+        if (each === label) expect(screen.getByLabelText(each)).toBeInvalid()
+        else expect(screen.getByLabelText(each)).not.toHaveAttribute('aria-invalid')
+      }
+
+      // Checking again without a change brings the owner back to the same field.
+      button('Check values').focus()
+      await userEvent.click(button('Check values'))
+      expect(field).toHaveFocus()
+
+      // The mark goes as soon as the field is corrected.
+      fill({ [label]: good[label as keyof typeof good] })
+      expect(field).not.toHaveAttribute('aria-invalid')
+      expect(screen.queryByRole('alert')).toBeNull()
+    })
+
+    it('about the period goes when its start is corrected instead', async () => {
+      render(panel())
+      await userEvent.click(button('Review and confirm'))
+      fill({ ...good, 'Billing period start': '2027-01-01' })
+      await userEvent.click(button('Check values'))
+      expect(screen.getByLabelText('Billing period end')).toBeInvalid()
+      fill({ 'Billing period start': '2026-12-01' })
+      expect(screen.queryByRole('alert')).toBeNull()
+    })
+  })
+
   it('a bill saved with a bad year keeps it on the page and asks for a full one before it is confirmed again', async () => {
     const onConfirm = vi.fn().mockResolvedValue(undefined)
     render(panel({ confirmed: { ...confirmedRevision(1, '123.47'), due_date: '0027-01-10' }, onConfirm }))
