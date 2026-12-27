@@ -44,7 +44,10 @@ jobs:
           pip install -r requirements.txt -r dev-requirements.txt
 
       - name: Audit production dependencies
-        run: cd backend && pip-audit -r requirements.txt
+        # Skips one advisory: Pillow's ImageMath can crash on integer division (CVE-2026-137940).
+        # Pillow 13.0.0 is the latest release, no fixed version exists, and DocVault never uses ImageMath.
+        # Remove the skip when a fixed Pillow is released, and raise the pin in requirements.txt.
+        run: cd backend && pip-audit -r requirements.txt --ignore-vuln GHSA-rr9w-vmjp-9cg9
 
       - name: Lint
         run: cd backend && ruff check app/ tests/
