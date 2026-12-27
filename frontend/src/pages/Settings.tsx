@@ -433,6 +433,9 @@ function PreferencesForm({ initial }: { initial: HouseholdPreferences }) {
   )
 }
 
+// Cancel reserves this label's space, so both use the same one.
+const deleteLabel = <><Trash2 size={14} className="mr-1.5" /> Delete account</>
+
 function AccountSettings() {
   const { logout } = useAuth()
   const navigate = useNavigate()
@@ -589,12 +592,18 @@ function AccountSettings() {
         </p>
         {!confirmDelete ? (
           <Button variant="outline" size="sm" disabled={busy} className="max-lg:min-h-11 border-destructive/40 text-destructive hover:bg-destructive/5" onClick={() => setConfirmDelete(true)}>
-            <Trash2 size={14} className="mr-1.5" /> Delete account
+            {deleteLabel}
           </Button>
         ) : (
-          // Cancel sits where Delete account was, and the rest of a double click there (detail 2 and up) does nothing.
+          // Cancel covers the place Delete account had: it keeps that label's space unseen, so it is as wide at any font
+          // size and a second click there can never land on the red button. The rest of a double click does nothing.
           <div className="flex flex-wrap items-center gap-3">
-            <Button disabled={busy} className="max-lg:min-h-11" variant="outline" size="sm" onClick={e => { if (e.detail < 2) { setConfirmDelete(false); setDeleteError(false) } }}>Cancel</Button>
+            <Button disabled={busy} className="max-lg:min-h-11" variant="outline" size="sm" onClick={e => { if (e.detail < 2) { setConfirmDelete(false); setDeleteError(false) } }}>
+              <span className="grid justify-items-center">
+                <span aria-hidden="true" className="invisible col-start-1 row-start-1 inline-flex items-center gap-2">{deleteLabel}</span>
+                <span className="col-start-1 row-start-1">Cancel</span>
+              </span>
+            </Button>
             <Button disabled={busy} size="sm" className="max-lg:min-h-11 border-0 bg-destructive text-white hover:bg-destructive/90 dark:text-background" onClick={e => { if (e.detail < 2) void handleDeleteAccount() }}>Yes, delete everything</Button>
           </div>
         )}
