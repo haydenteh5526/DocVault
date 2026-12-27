@@ -431,8 +431,8 @@ export default function AskAI() {
       <div ref={composerBar} className="docbot-composer-bar shrink-0 px-4 sm:px-8 py-4">
         <form onSubmit={handleSubmit} className="max-w-3xl mx-auto">
           {/* Chat first on a phone: ideas above the composer while the thread is empty. They only fill the field. */}
-          {messages.length === 0 && historyStatus === 'ready' && activity.suggestions.length > 0 && <div className="-mx-4 mb-3 flex gap-2 overflow-x-auto px-4 lg:hidden" aria-label="Suggestions" role="group">
-            {activity.suggestions.map(({ label, question }) => <button key={question} type="button" className="press shrink-0 rounded-full border px-3 text-sm text-muted-foreground" onClick={() => { setInput(question); textareaRef.current?.focus() }}>{label}</button>)}
+          {messages.length === 0 && historyStatus === 'ready' && activity.suggestions.length > 0 && <div className="mb-3 flex flex-wrap gap-2 lg:hidden" aria-label="Suggestions" role="group">
+            {activity.suggestions.map(({ label, question }) => <button key={question} type="button" className="press min-h-11 max-w-full rounded-full border px-3 py-1 text-left text-sm text-muted-foreground wrap-anywhere" onClick={() => { setInput(question); textareaRef.current?.focus() }}>{label}</button>)}
           </div>}
           <div className="relative group">
             <div className="docbot-composer relative flex items-end gap-2 bg-card border border-input rounded-3xl p-2 focus-within:border-muted-foreground transition-colors">

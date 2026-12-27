@@ -336,7 +336,9 @@ describe('DocBot at /app/ask', () => {
     const question = 'When is Synthetic broadband bill for the flat in Athlone due?'
     home(false, overviewFixture({ suggestions: [{ label: 'When is Synthetic broadband bill for the flat i… due?', question }] }))
     const group = await screen.findByRole('group', { name: 'Suggestions' })
-    expect(group).toHaveClass('lg:hidden')
+    expect(group).toHaveClass('lg:hidden', 'flex-wrap')
+    expect(group).not.toHaveClass('overflow-x-auto')
+    for (const button of within(group).getAllByRole('button')) expect(button).toHaveClass('min-h-11', 'max-w-full', 'wrap-anywhere')
     await userEvent.click(within(group).getByRole('button', { name: 'When is Synthetic broadband bill for the flat i… due?' }))
     expect(screen.getByPlaceholderText('Message DocBot')).toHaveValue(question)
     expect(screen.getByPlaceholderText('Message DocBot')).toHaveFocus()
