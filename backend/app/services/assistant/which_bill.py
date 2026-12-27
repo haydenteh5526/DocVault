@@ -6,7 +6,7 @@ from app.services.assistant.reminder_times import KINDS, fixed_words, only_a_tim
 from app.services.assistant.rules import _BILL_WORDS, _MONTHS, _fold, _without_modal_may
 
 _SHORT_MONTHS = {month[:3]: month for month in _MONTHS} | {"sept": "september"}
-_SAME = _SHORT_MONTHS | KINDS
+_SAME = _SHORT_MONTHS | {"electricity": "electric"}
 _MONTH = "(?:" + "|".join([*_MONTHS, "sept", *(month[:3] for month in _MONTHS)]) + ")"
 # "3 January", "January 3rd", "by January": a time, unless a word for a bill follows. "January 2 days" is not a date.
 _DATE = re.compile(
@@ -27,6 +27,12 @@ def _words(text: str) -> set[str]:
     words = (word.removesuffix("'s") for word in re.findall(r"[^\W_]+(?:'[^\W_]+)*", text))
     kept = {_SAME.get(word, word) for word in words if word not in _EVERYDAY}
     return {word for word in kept if not word.isdecimal() or re.fullmatch(r"20\d\d", word)}
+
+
+def _title_words(title: str) -> set[str]:
+    """The words of a title, and its kind of bill apart from the word used for it."""
+    words = _words(_clean(title))
+    return words | {f"kind {KINDS[word]}" for word in words if word in KINDS}
 
 
 def _written_out(message: str, bills: list[BillRef]) -> list[BillRef]:
@@ -59,15 +65,20 @@ def bill_for_reminder(
     written = _written_out(text, bills)
     if len(written) > 1:
         return None
-    named = _words(_DATE.sub(" ", _clean(_without_modal_may(text))))
+    in_titles = set().union(*(_title_words(bill.title) for bill in bills))
+    # "Mobile" means any phone bill, unless a title has the word "mobile" itself.
+    named = {
+        word if word in in_titles or word not in KINDS else f"kind {KINDS[word]}"
+        for word in _words(_DATE.sub(" ", _clean(_without_modal_may(text))))
+    }
     if written:
         chosen = written[0]
-    elif picked and named & _words(_clean(picked.title)):
+    elif picked and named & _title_words(picked.title):
         chosen = picked
     else:
         chosen = otherwise
     if chosen is None:
         return None
-    missing = named - _words(_clean(chosen.title))
-    better = any(missing & _words(_clean(bill.title)) for bill in bills if bill.ref != chosen.ref)
+    missing = named - _title_words(chosen.title)
+    better = any(missing & _title_words(bill.title) for bill in bills if bill.ref != chosen.ref)
     return None if better else chosen
