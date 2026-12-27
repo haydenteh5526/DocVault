@@ -68,7 +68,7 @@ export default function Overview() {
   return (
     <div ref={canvas} className="vault-canvas h-full overflow-y-auto">
       <p className="sr-only" aria-live="polite">{announcement}</p>
-      <div className="overview-page mx-auto max-w-[72rem] space-y-6 px-4 pt-5 pb-4 lg:space-y-8 lg:px-10 lg:pt-10 lg:pb-10">
+      <div className="overview-page mx-auto max-w-[72rem] max-lg:max-w-[1152px] space-y-6 px-4 pt-5 pb-4 lg:space-y-8 lg:px-10 lg:pt-10 lg:pb-10">
         <AgentHeader overview={overview} isPending={query.isPending} isError={query.isError} onRetry={() => void query.refetch()} name={profile.data?.display_name} />
         {isEmpty ? <EmptyVault onAnnounce={announce} /> : (
           <>

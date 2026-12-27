@@ -115,6 +115,12 @@ afterEach(() => {
 })
 
 describe('Overview (4b-1)', () => {
+  it('caps wide phone layouts at the normal desktop width', () => {
+    vi.mocked(getOverview).mockResolvedValue(overviewFixture())
+    renderOverview()
+    expect(document.querySelector('.overview-page')).toHaveClass('max-w-[72rem]', 'max-lg:max-w-[1152px]')
+  })
+
   it('shows the LED pill per state: attention, processing, clear and empty', async () => {
     const cases: [OverviewData, string, string, string][] = [
       [
