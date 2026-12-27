@@ -1,6 +1,7 @@
 """The library's own rules: stars, folder names and how long a name can be."""
 
 import asyncio
+import uuid
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -8,10 +9,10 @@ from sqlalchemy import select
 
 from app.dependencies import async_session
 from app.main import app
-from app.models.base import Category, Document
+from app.models.base import Category, Document, User
 from app.services import storage_service, task_queue
 from app.services.auth_service import create_access_token
-from tests.accounts import create_users_and_document, delete_users
+from tests.accounts import create_users_and_document, delete_users, wait_until_blocked
 
 
 def _client(user_id) -> AsyncClient:
@@ -171,3 +172,20 @@ async def test_a_long_file_name_is_shortened_and_keeps_its_extension(monkeypatch
         named = await owner.post("/documents", files=file, data={"title": "t" * 256})
     assert (response.status_code, response.json()["title"]) == (201, title)
     assert named.status_code == 422
+
+
+async def test_a_rename_waits_for_the_one_before_it_and_sees_its_name(accounts):
+    """Folder A becomes B, and a new folder takes the name A. Renaming the first to "a" must not then slip through."""
+    owner_id = accounts[0]
+    async with _client(owner_id) as owner:
+        folder = (await owner.post("/categories", json={"name": "Bills"})).json()
+        async with async_session() as first:
+            await first.execute(select(User.id).where(User.id == owner_id).with_for_update(key_share=True))
+            late = asyncio.create_task(owner.patch(f"/categories/{folder['id']}", json={"name": "BILLS"}))
+            assert await wait_until_blocked(late, first), "a case-only rename must wait too"
+            (await first.get(Category, uuid.UUID(folder["id"]))).name = "Energy"
+            first.add(Category(user_id=owner_id, name="Bills"))
+            await first.commit()
+        response = await late
+        assert (response.status_code, response.json()["detail"]) == (409, TAKEN)
+        assert await _folders(owner) == ["Bills", "Energy"]

@@ -27,10 +27,13 @@ def _name_key(name: str) -> str:
     return name.strip().casefold()
 
 
-async def _refuse_taken_name(db: AsyncSession, user_id: uuid.UUID, name: str, own_id: uuid.UUID | None = None) -> None:
-    """409 if another of the owner's folders has this name. Folders that already share one are left as they are."""
-    # Lock the account row, so two requests at once cannot both find the name free.
+async def _lock_folders(db: AsyncSession, user_id: uuid.UUID) -> None:
+    """Hold the account row, so changes to an account's folder names happen one after the other."""
     await db.execute(select(User.id).where(User.id == user_id).with_for_update(key_share=True))
+
+
+async def _refuse_taken_name(db: AsyncSession, user_id: uuid.UUID, name: str, own_id: uuid.UUID | None = None) -> None:
+    """409 if another of the owner's folders has this name. Call it with the folders locked."""
     names = (await db.execute(select(Category.id, Category.name).where(Category.user_id == user_id))).all()
     if any(_name_key(taken) == _name_key(name) for folder_id, taken in names if folder_id != own_id):
         await db.rollback()
@@ -46,6 +49,7 @@ async def list_categories(db: AsyncSession = Depends(get_db), user_id: uuid.UUID
 
 @router.post("", status_code=201)
 async def create_category(req: CategoryCreate, db: AsyncSession = Depends(get_db), user_id: uuid.UUID = Depends(get_current_user_id)):
+    await _lock_folders(db, user_id)
     await _refuse_taken_name(db, user_id, req.name)
     cat = Category(user_id=user_id, name=req.name)
     db.add(cat)
@@ -56,10 +60,13 @@ async def create_category(req: CategoryCreate, db: AsyncSession = Depends(get_db
 
 @router.patch("/{category_id}")
 async def update_category(category_id: uuid.UUID, req: CategoryCreate, db: AsyncSession = Depends(get_db), user_id: uuid.UUID = Depends(get_current_user_id)):
+    # Before the current name is read: another request may be changing it, or taking it.
+    await _lock_folders(db, user_id)
     result = await db.execute(select(Category).where(Category.id == category_id, Category.user_id == user_id))
     cat = result.scalar_one_or_none()
     if not cat:
         raise HTTPException(404, "Category not found")
+    # Folders that already share a name can be saved as they are.
     if _name_key(req.name) != _name_key(cat.name):
         await _refuse_taken_name(db, user_id, req.name, own_id=cat.id)
     cat.name = req.name
