@@ -118,8 +118,8 @@ export function ReminderCard({ documentId, title, proposal: made, onOpenDocument
       if (isMissing(error)) setDeleted(true)
       else if (error instanceof ApiError && error.status === 409) {
         const nothing = decision === 'approve' ? 'No reminder was saved.' : 'Nothing was changed.'
-        setProblem({ decision, refused: true, text: `${WHAT_HAPPENED[error.code ?? ''] ?? DEFAULT_WHAT_HAPPENED} ${nothing}` })
         await readAgain()
+        setProblem({ decision, refused: true, text: `${WHAT_HAPPENED[error.code ?? ''] ?? DEFAULT_WHAT_HAPPENED} ${nothing}` })
       } else {
         setProblem({
           decision,
@@ -161,6 +161,14 @@ export function ReminderCard({ documentId, title, proposal: made, onOpenDocument
   // "Could not confirm" and "No reminder was saved" must not sit beside a reminder the server has saved.
   const showProblem = problem && view !== 'deleted' && view !== 'checking' && view !== 'unreadable'
     && (problem.refused ? !(problem.decision === 'approve' && view === 'saved') : view === 'pending')
+  // Next to whatever has focus: the buttons while there is something to press, the status line once it is settled. A card
+  // is often taller than the chat, so a message at the other end of it would not be seen.
+  const besideButtons = view === 'pending' || view === 'blocked'
+  const alert = showProblem && (
+    <p role="alert" className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3">
+      {view === 'blocked' ? `${problem.text} The latest version could not be loaded.` : problem.text}
+    </p>
+  )
   const hasOtherSaved = !!query.data?.reminder_proposals?.some(item => item.status === 'saved' && item.id !== proposal.id)
   const reason = REASON[proposal.inputs_changed ?? '']
   const savedLine = `Saved · reminder for ${formatBillDate(proposal.reminder?.remind_on ?? details.remind_on)}`
@@ -178,15 +186,12 @@ export function ReminderCard({ documentId, title, proposal: made, onOpenDocument
   return (
     <section ref={card} aria-label="Reminder proposal" className="mt-2 space-y-3 rounded-lg border border-border bg-card p-3 text-sm">
       {tag ? <div>{tag}</div> : view === 'checking' && <div aria-hidden className="invisible">{TAGS.pending}</div>}
-      {showProblem && (
-        <p role="alert" className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3">
-          {view === 'blocked' ? `${problem.text} The latest version could not be loaded.` : problem.text}
-        </p>
-      )}
+      {!besideButtons && alert}
       {view !== 'blocked' && <p ref={line} tabIndex={-1} className="font-medium">{lines[view]}</p>}
       {view !== 'deleted' && <ReminderDetailsList details={details} title={title} today={new Date().toLocaleDateString('en-CA')} />}
       {view === 'pending' && <p className="text-muted-foreground">{NOTHING_SENT}</p>}
       {view === 'checking' && <p aria-hidden className="invisible">{NOTHING_SENT}</p>}
+      {besideButtons && alert}
       {view !== 'deleted' && (
         <div className="flex flex-wrap gap-2">
           {/* While checking, hold the room a waiting proposal needs. Without it the card grows under the message box, and

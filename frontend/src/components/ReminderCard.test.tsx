@@ -305,7 +305,10 @@ describe('ReminderCard decisions', () => {
     const { user } = show()
     await line(WAITING)
     await user.click(button(name))
-    expect(await within(card()).findByRole('alert')).toHaveTextContent(text)
+    const alert = await within(card()).findByRole('alert')
+    expect(alert).toHaveTextContent(text)
+    // Beside the button that has focus, not at the far end of a card taller than the chat.
+    expect(alert.nextElementSibling).toContainElement(button(name))
     expect(buttons()).toEqual(DECIDE)
     await waitFor(() => expect(button(name)).toHaveFocus())
     expect(button(name)).toBeEnabled()
@@ -367,6 +370,7 @@ describe('ReminderCard decisions', () => {
       'The bill or its split changed after this was proposed. No reminder was saved. The latest version could not be loaded.')
     expect(within(card()).getByText('Requires approval')).toBeInTheDocument()
     expect(button('Load latest')).toHaveFocus()
+    expect(within(card()).getByRole('alert').nextElementSibling).toContainElement(button('Load latest'))
 
     vi.mocked(getDocument).mockResolvedValue(bill(stale))
     await user.click(button('Load latest'))
