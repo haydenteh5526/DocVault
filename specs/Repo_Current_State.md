@@ -213,7 +213,7 @@ Known limits:
 
 ## Uploads, originals and the library, 27 December 2026
 
-On branch `fix/uploads-and-library` ([plan](plans/2026-12-27-hands-on-fixes-4-library.md)), not merged yet and not reviewed yet. It starts from the document chat branch above.
+On branch `fix/uploads-and-library` ([plan](plans/2026-12-27-hands-on-fixes-4-library.md)), not merged yet. It starts from the document chat branch above.
 
 - A file is stored once. Every try of it sends the same `upload_id`, so one whose answer was lost returns the document that was already stored.
 - A file that can't be uploaded stays in the list with its reason: too large, not supported or empty. The page and the server share one list of types, one 20 MB limit and the same words, and a test compares them. "Try again" appears only for a lost connection, a timeout, 429 or a server error.
@@ -229,9 +229,11 @@ On branch `fix/uploads-and-library` ([plan](plans/2026-12-27-hands-on-fixes-4-li
 
 While proving the deletes in Chromium, about a third of them never left the page. The service worker ignored API requests, but they still passed through it and could end with the page. It now tells the browser to send them straight to the network, and 48 of 48 arrived.
 
-Verification: Ruff and 1,450 backend tests passed at 84% coverage on Python 3.12, in four parts with a database each. The type check, lint, 1,086 frontend tests, the production build and the mobile type check and doctor passed. On a disposable keyless stack, seven browser specs ended with 80 passed and one skipped with no retries, and the `library-care`, `upload-extraction`, `documents-list`, `bill-workflow` and `failed-read` journeys passed on desktop and phone.
+Verification, after the first code and design reviews: Ruff and 1,489 backend tests passed at 85% coverage on Python 3.12, in four parts with a database each. The type check, lint, 1,103 frontend tests, the production build and the mobile type check and doctor passed. On a disposable keyless stack, the `library-care`, `upload-extraction`, `documents-list`, `bill-workflow` and `failed-read` journeys passed on desktop and phone. Seven browser specs gave 79 passed, one skipped and one that passed on its retry.
 
-Two of the four full runs of those browser specs had one failure each, under seven parallel workers. In one, the cleanup of the twelve-document test failed, and it passed on retry and six more times. In the other, one phone test met the app's "Something went wrong" screen when it opened the Overview. The error text was not captured. It did not come back in 812 page loads, 18 focused runs or the last full run, so its cause is not known.
+That retry was the app's "Something went wrong" screen, seen once before without its error. This time the trace shows why: Windows ran out of socket buffers (`ERR_NO_BUFFER_SPACE`), one page file failed to load, and the page could not open. The fix is planned separately.
+
+Two review findings are still open: an upload and a download can outlive the account they were started in. They wait for the session rule on `fix/right-bill-and-date`.
 
 Known limits:
 
