@@ -23,7 +23,7 @@ from app.schemas.bill_split import BillSplitRequest
 from app.schemas.document import BillSourceLine
 from app.schemas.reminder import ReminderProposalRequest
 from app.services.assistant.bills import BillRef, resolve_bill
-from app.services.assistant.reminder_times import mentions_time, reminder_days
+from app.services.assistant.reminder_times import ASK, SETTING, read_answer, read_reminder
 from app.services.assistant.rules import named_bill
 from app.services.bill_review import extract_bill_review
 from app.services.bill_revisions import latest_revision
@@ -126,9 +126,12 @@ def _days_before(days: int) -> str:
     return f"{days} day{'' if days == 1 else 's'} before"
 
 
-def _setting_step(setting: int, days: int) -> TraceStep:
+def _setting_step(setting: int, days: int, remind_on: date) -> TraceStep:
     if days < setting:
-        text = f"Your setting is {_days_before(setting)}, but the bill is due sooner, so the reminder is for today."
+        text = (
+            f"Your setting is {_days_before(setting)}, but the bill is due sooner, "
+            f"so the reminder is for {fmt_date(remind_on)}."
+        )
     elif days:
         text = f"Used your setting: remind {_days_before(days)} the due date."
     else:
@@ -389,11 +392,22 @@ async def run_selection(
                 bill,
                 reason="overdue",
             )
-        # A message that only chose the bill leaves the request in the owner's message before it.
-        earlier = [turn.content for turn in history if turn.role == "user"][-1:] if answers == "which_bill" else []
-        titles = [b.title for b in bills]
-        days, setting = reminder_days((earlier or [question])[0], titles, selection.days_before_due), None
-        if days is None and not any(mentions_time(message, titles) for message in [question, *earlier]):
+        # The days come from the owner's own words, read whole, and never from the selection.
+        dates = (revision.due_date, revision.billing_period_start, revision.billing_period_end)
+        if answers == "how_many_days":
+            reading = read_answer(question, title, dates)
+        elif answers == "which_bill":
+            # The request is the owner's message before this one. A number given with the bill replaces its number.
+            reading = read_reminder(question, title, dates, chooses_bill=True)
+            if reading == SETTING:
+                request = next((turn.content for turn in reversed(history) if turn.role == "user"), "")
+                reading = read_reminder(request, title, dates)
+        else:
+            reading = read_reminder(question, title, dates)
+        if reading == SETTING and meta.selector == "model" and selection.days_before_due is not None:
+            reading = ASK  # the model saw a number that isn't in this message
+        days, setting = (reading if isinstance(reading, int) else None), None
+        if reading == SETTING:
             preferences = await get_preferences_row(db, user_id)
             if preferences is not None:
                 setting = preferences.reminder_days_before_due
@@ -435,7 +449,7 @@ async def run_selection(
                 return reply(PENDING, "notice", bill, reason="proposal_pending")
             return reply(CHANGED, "notice", bill, reason="changed")
         if setting is not None:
-            trace.append(_setting_step(setting, days))
+            trace.append(_setting_step(setting, days, proposal.details.remind_on))
         trace.append(TraceStep(
             kind="proposed", text=f"Prepared reminder proposal {proposal.proposal_number} for your approval."
         ))

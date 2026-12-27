@@ -1,110 +1,83 @@
-"""Which time in a reminder request is the reminder's, so the saved setting never replaces it.
-
-Nothing here works out a date. A time that belongs to the bill ("the January bill", "the bill due on Friday") doesn't
-count. A sentence that can be read either way does, because asking is safe and a wrong date is not.
-"""
+"""Read the reminder days from a request, only when every word of it is understood. Anything else makes DocBot ask."""
 import re
+from datetime import date
+from typing import Literal
 
-from app.services.assistant.rules import _MONTHS, _NUMBER_WORDS, _ORDINALS, _fold, read_days, read_list_number
+from app.services.assistant.rules import _BILL_WORDS, _MONTHS, _NUMBER_WORDS, _NUMBERS, _fold, read_list_number
 
-_MONTH = "(?:" + "|".join(_MONTHS) + ")"
-_WEEKDAY = "(?:mon|tues|wednes|thurs|fri|satur|sun)days?"
-_SHORT_WEEKDAY = "(?:mon|tues?|wed|thu(?:rs?)?|fri|sat|sun)"
-_UNIT = "(?:hour|day|night|week|weekend|fortnight|month|year)s?"
-_NUMBER = (
-    rf"(?:\d+|{_NUMBER_WORDS}|(?:thir|four|fif|six|seven|eigh|nine)teen"
-    r"|(?:twen|thir|for|fif|six|seven|eigh|nine)ty|hundred|an?|couple of|few|several|some)"
+SETTING, ASK = "setting", "ask"
+Reading = int | Literal["setting", "ask"]  # days before the due date, or no time was given, or not understood
+Dates = tuple[date, date, date]  # the confirmed due date, then the first and last day of the billing period
+
+_KINDS = frozenset("electric gas water broadband internet phone rent insurance".split())
+_BILL = "(?:bill|" + "|".join(sorted(_KINDS)) + ")"
+# The only words that may be left once the bill and one exact phrase are taken out. None of them carries a time.
+WORDS = _KINDS.union("""
+    electricity remind reminded reminder nudge alert notify me please can could will would you i i'd like want need be
+    have set make create give get add a an the my our this that that's it it's is for about to pay bill payment due
+    hi hello hey thanks thank docbot
+""".split())
+_BEFORE_DUE = re.compile(rf"(?<= )before (?:the due date|(?:(?:the|my|our|this|that|it|it's|is|{_BILL}) )*due)(?= )")
+# "2 days before", "a week early", "on the due date". After "about", "for a" and the like it can mean something else.
+_DAYS = re.compile(
+    r"(?<= )(?<! about )(?<! due )(?<! a )(?<! an )(?<! the )(?:(?<! for )|(?<= reminder for ))"
+    rf"(?:(a|[0-9]{{1,2}}|{_NUMBER_WORDS}) (day|week)s? (?:<due>|before(?= , | $)|early|ahead)|on the due date)(?= )"
 )
-_DATE = rf"(?:\d{{1,2}}(?:st|nd|rd|th)?(?: of)? {_MONTH}|{_MONTH} \d{{1,2}}(?:st|nd|rd|th)?)(?:,? 20\d\d)?"
-_BILL = r"(?:bill|statement|invoice)s?\b"
-_YEAR = re.compile(r"\b20\d\d\b")
-
-# "due on Friday", "due at the end of next month", "due 3 January". Followed by "before", the time is the reminder's.
-_DUE = re.compile(
-    rf"(?:(?:(?:\b(?:that|which)(?: is|'s))|(?P<says>\bis|\bare|'s))\s+)?\bdue (?>(?:(?:on|by|at|in|for|the|this|next|end|start"
-    rf"|beginning|middle|of) )*(?:{_DATE}|{_NUMBER} {_UNIT}|\d[\d/.-]*(?:st|nd|rd|th)?|today|tonight|tomorrow|soon|{_WEEKDAY}"
-    rf"|{_SHORT_WEEKDAY}\b|{_MONTH}|{_UNIT})(?: (?:morning|afternoon|evening|night)\b)?)"
-    r"(?!\w| (?:before|ahead|early|earlier|prior|in advance)\b)"
-)
-# The month, week or day that says which bill it is.
-_WHICH_BILL = re.compile(
-    rf"\b(?:the|my|our) {_MONTH}(?:'s)?\b"
-    rf"|(?<!\bin )(?<!\bby )(?<!\bon )(?<!\buntil )(?<!\bbefore )(?<!\bafter )(?<!\bof )(?<!\bearly )(?<!\blate )(?<!\bme )"
-    rf"\b{_MONTH}(?:'s)? (?:(?!about\b|for\b|the\b|my\b|our\b)\w+ ){{0,2}}{_BILL}"
-    rf"|\b(?:the|my|our) {_WEEKDAY} (?:\w+ )?{_BILL}"
-    rf"|\b(?:{_WEEKDAY}|(?:this|last|next) (?:week|month|year))'s\b"
-    rf"|\b{_BILL} (?:for|from|of) (?:the month of )?{_MONTH}\b"
-    r"|\blast (?:week|month|year)\b(?! (?:before|of)\b)"
-)
-# "in two days", "a week from now": counted from today, so not a number of days before the due date.
-_FROM_TODAY = re.compile(
-    rf"\b(?:in|within|after) (?:the next |about |another )?(?:a couple of|{_NUMBER}) (?:\w+ )?{_UNIT}\b"
-    r"(?! (?:before|ahead|early|earlier|prior|in advance)\b)"
-    rf"|\b{_NUMBER} (?:\w+ )?{_UNIT}(?:'s?)? (?:from|time|today|tomorrow|on {_WEEKDAY})\b"
-)
-_GREETING = re.compile(r"\bgood (?:morning|afternoon|evening|day)\b")
-_TIME = re.compile(
-    rf"\d|\b{_NUMBER} (?:\w+ )?{_UNIT}\b"
-    rf"|\b(?:day|night|week|weekend|month)s? (?:before|ahead|early|earlier|prior)\b"
-    rf"|\b(?:just|right|shortly|soon|long|well) before\b|\b(?:after|when|once|eve|asap|nearer|closer|as late as)\b"
-    rf"|\bprevious {_UNIT}\b|\bthe {_UNIT} (?:it's|it is|of)\b"
-    rf"|\b(?:hourly|daily|weekly|fortnightly|monthly)\b(?! (?:\w+ )?{_BILL})"
-    r"|\b(?:today|tonight|tomorrow|later|soon|midday|noon|lunchtime|midnight|mornings?|afternoons?|evenings?|weekends?)\b"
-    rf"|\b{_WEEKDAY}\b|\b(?:on|by|next|this|until|every) {_SHORT_WEEKDAY}\b"
-    rf"|\b(?:next|this|following|coming|every|each) {_UNIT}\b"
-    rf"|\b(?:in|by|on|before|until|till|from|during|early|late|mid|around|of|for|next|this|every|remind me) {_MONTH}\b"
-    rf"|\bon the (?:{'|'.join(_ORDINALS)}|last)\b|\bon (?:its|the|that) (?:due )?(?:date|day|deadline)\b"
-    r"|\b(?:end|start|beginning|middle|first|last day) of\b|\b(?:week|month|year)[ -]end\b|\bmid[ -]?(?:week|month)\b"
-    r"|\b(?:christmas|easter|new year|payday)\b|\bhours?\b|\bminutes?\b|\bright now\b|\bremind me now\b"
-)
-_STARTS_WITH_TIME = re.compile(rf"(?:{_WEEKDAY}|{_MONTH}|today|tomorrow)\b")
-_AFTER_NO_PREPOSITION = r"(?<!\bon )(?<!\bby )(?<!\bin )(?<!\buntil )(?<!\bnext )(?<!\bthis )"
 
 
-def _without_titles(text: str, titles: list[str]) -> str:
-    for title in sorted((" ".join(_fold(title).split()) for title in titles), key=len, reverse=True):
-        # A title such as "90" can't be told apart from a number.
-        if sum(ch.isalnum() for ch in title) < 2 or not any(ch.isalpha() for ch in title):
-            continue
-        # "on Monday Gas" may be a day and a bill, so a title that starts with a time stays after such a word.
-        before = _AFTER_NO_PREPOSITION if _STARTS_WITH_TIME.match(title) else ""
-        text = re.sub(rf"{before}(?<!\w){re.escape(title)}(?!\w)", "the bill", text)
-    return text
+def _words(text: str) -> str:
+    """The text in lower case with one space round each word, and " , " for the punctuation after one."""
+    text = re.sub(r"(?<![.,?!])[.,?!]+(?= )", " ,", f" {' '.join(_fold(text).split())} ")
+    return text.replace(" electricity ", " electric ")
 
 
-def _without_due_dates(text: str) -> str:
-    asks = re.search(r"\b(?:remind|reminder|nudge|alert|notify)\b", text)
-
-    def drop(match: re.Match) -> str:
-        # "Remind me the bill is due tomorrow" can mean either day. "The bill is due tomorrow, remind me" can't.
-        said_after_asking = match["says"] and asks and match.start() > asks.start()
-        return match[0] if said_after_asking else " "
-
-    return _DUE.sub(drop, text)
-
-
-def _about_the_reminder(text: str, titles: list[str]) -> str:
-    text = _without_titles(" ".join(_fold(text).split()), titles)
-    return " ".join(_without_due_dates(_GREETING.sub(" ", text)).split())
-
-
-def reminder_days(text: str, titles: list[str], days: int | None) -> int | None:
-    """The selected days, unless the number counts from today or says when the bill is due. The selection reads the
-    whole message, so "in two days" and "the bill due in a week" reach it as days before the due date."""
-    if days is None:
-        return None
-    rest = _about_the_reminder(text, titles)
-    if _FROM_TODAY.search(rest):
-        return None
-    if days == read_days(text) or _FROM_TODAY.search(" ".join(_fold(text).split())):
-        return read_days(rest)
-    return days
+def _name_the_bill(text: str, title: str, dates: Dates | None, start: str) -> str:
+    """Put "bill" for the title, and take out a month that says which bill it is. `start` is "^" in a reply."""
+    name = _words(title).strip()
+    if name:
+        # "On Monday Gas" and a bill called "Tomorrow" can be a time, so the words round a title must say it's a bill.
+        timed = any(word not in WORDS and (word in _BILL_WORDS or re.search(r"\d", word)) for word in name.split())
+        before = f" the| my| our| about{start}" + ("" if timed else "| for| pay| before|^")
+        kind = "" if re.search(rf"\b{_BILL}$", name) else rf"(?= {_BILL} )"
+        text, found = re.subn(rf"({before}) {re.escape(name)}{kind}(?= )", r"\1 bill", text, count=1)
+        if not found and f" {name} " in text and not WORDS.issuperset(name.split()):
+            return " unclear "
+    known = {word for word in name.split() if word in _MONTHS}
+    for day in dates or ():
+        known |= {_MONTHS[day.month - 1], f"{_MONTHS[day.month - 1]} {day.year}"}
+    months = "|".join(sorted(known, key=len, reverse=True)) or "(?!)"
+    text = re.sub(rf"( the| my| our| about{start}) (?:{months})(?= (?:{_BILL}|one) {start and '|(?: ,)* $'})", r"\1", text)
+    return re.sub(rf"(?<= )(?:this|that|the|{_BILL}) one(?= )", "bill", text)
 
 
-def mentions_time(text: str, titles: list[str]) -> bool:
-    """Whether the owner gave a time for the reminder, even one that `read_days` can't turn into days."""
-    if read_list_number(text) is not None:
-        return False
-    text = _about_the_reminder(text, titles)
-    text = _YEAR.sub(" ", _WHICH_BILL.sub(" ", text))
-    return _TIME.search(" ".join(text.split())) is not None or read_days(text) is not None
+def read_reminder(text: str, title: str, dates: Dates | None = None, *, chooses_bill: bool = False) -> Reading:
+    """Read a request. `chooses_bill` is for a reply to "Which bill do you mean?"."""
+    if chooses_bill and (read_list_number(text) is not None or _words(text) == _words(title)):
+        return SETTING
+    text = _name_the_bill(_words(text), title, dates, "|^" if chooses_bill else "")
+    kinds, own = _KINDS.intersection(text.split()), _KINDS.intersection(_words(title).split())
+    if kinds - own if own else len(kinds) > 1:
+        return ASK  # another bill
+    text = _BEFORE_DUE.sub("<due>", text)
+    found = list(_DAYS.finditer(text))
+    # With a number, a second "before it's due" is left in the text, and so isn't understood.
+    text = _DAYS.sub(",", text) if found else text.replace("<due>", ",")
+    if len(found) > 1 or not WORDS.union(",").issuperset(text.split()):
+        return ASK
+    if not found:
+        return SETTING
+    count, unit = found[0].groups()
+    days = _count(count) * (7 if unit == "week" else 1) if count else 0
+    return days if days <= 60 else ASK
+
+
+def _count(word: str) -> int:
+    return 1 if word == "a" else _NUMBERS.get(word) or int(word)
+
+
+def read_answer(text: str, title: str, dates: Dates | None = None) -> Reading:
+    """Read a reply to "How many days before the due date?": a bare number or an exact phrase."""
+    if bare := re.fullmatch(rf" ([0-9]{{1,2}}|{_NUMBER_WORDS})(?: ,)? ", _words(text)):
+        return _count(bare[1]) if _count(bare[1]) <= 60 else ASK
+    reading = read_reminder(text, title, dates)
+    return ASK if reading == SETTING else reading

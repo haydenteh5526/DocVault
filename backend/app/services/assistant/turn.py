@@ -6,9 +6,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.models.base import ConversationMessage
 from app.schemas.assistant import Selection, SelectorMeta, TraceStep, TurnResult, trace_label
-from app.services.assistant.bills import owner_bills
+from app.services.assistant.bills import BillRef, owner_bills
 from app.services.assistant.model import SelectorInput, select_by_model
-from app.services.assistant.rules import fill_pending, read_list_number, select_by_rules
+from app.services.assistant.reminder_times import read_answer
+from app.services.assistant.rules import (
+    _ASKS,
+    _OPENS_QUESTION,
+    _fold,
+    fill_pending,
+    is_bill_question,
+    read_list_number,
+    select_by_rules,
+)
 from app.services.assistant.tools import run_selection
 from app.services.housemates import list_housemates
 from app.services.rag_service import ChatTurn
@@ -19,6 +28,16 @@ def _document_id(action: dict | None) -> uuid.UUID | None:
         return uuid.UUID(action["document_id"]) if action and action.get("document_id") else None
     except (ValueError, TypeError, KeyError):
         return None
+
+
+def _tries_to_answer_days(reply: str, bills: list[BillRef], housemates: list[str]) -> bool:
+    """Whether a reply that `fill_pending` can't use is still an answer about days, such as "tomorrow" or "90"."""
+    folded = _fold(reply).strip()
+    if _ASKS.search(folded) or _OPENS_QUESTION.search(folded):
+        return False
+    if select_by_rules(reply, bills, housemates).tool != "answer_from_documents":
+        return False
+    return isinstance(read_answer(reply, ""), int) or is_bill_question(reply, bills, housemates)
 
 
 async def run_turn(
@@ -72,6 +91,8 @@ async def run_turn(
                     )
                 else:
                     filled = fill_pending(pending, action.get("missing"), question, bills, housemates)
+                    if filled is None and action.get("missing") == "how_many_days":
+                        filled = pending if _tries_to_answer_days(question, bills, housemates) else None
                 if filled is not None and action.get("missing") in ("which_people", "how_many_days", "what_topic"):
                     # The question was about a bill that was already resolved: keep it (by its current ref).
                     resolved = _document_id(action)
