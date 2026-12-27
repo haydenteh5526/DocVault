@@ -120,7 +120,7 @@ describe('Dashboard rows', () => {
 describe('Documents motion (plan PR 7, Revision 2)', () => {
   const media = window.matchMedia
   beforeEach(() => {
-    window.matchMedia = vi.fn((query: string) => ({ matches: query.includes('min-width: 64rem') && !query.startsWith('not'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as unknown as typeof window.matchMedia
+    window.matchMedia = vi.fn((query: string) => ({ matches: ['(min-width: 48rem)', '(min-width: 64rem)'].includes(query), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as unknown as typeof window.matchMedia
   })
   afterEach(() => { window.matchMedia = media })
 
@@ -146,6 +146,7 @@ describe('Documents motion (plan PR 7, Revision 2)', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     clientRender(client)
     const first = (await screen.findByText('October electricity bill')).closest('tr, li')!
+    expect(first.tagName).toBe('TR')
     expect(first).toHaveClass('list-enter')
     vi.mocked(getDocuments).mockResolvedValue({ documents: [doc({ id: 'd2', title: 'November gas bill' }), doc()], total: 2 })
     await client.invalidateQueries({ queryKey: ['documents'] })

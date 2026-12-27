@@ -30,7 +30,7 @@ import { refreshDocuments } from '@/lib/refreshDocuments'
 import { isGeneratedSummary } from '@/lib/summary'
 import { useHousemates } from '@/lib/housemates'
 import { useHouseholdPreferences } from '@/lib/householdPreferences'
-import { useMediaQuery } from '@/lib/useMediaQuery'
+import { BILL_PREVIEW, useMediaQuery } from '@/lib/useMediaQuery'
 import { useReducedMotion } from '@/lib/useReducedMotion'
 
 /**
@@ -97,7 +97,7 @@ export default function DocumentDetail() {
   const stablePreview = useRef<{ documentId: string; url: string } | null>(null)
   const { toast } = useToast()
   const content = useRef<HTMLDivElement>(null)
-  const wide = useMediaQuery('(min-width: 1200px)')
+  const wide = useMediaQuery(BILL_PREVIEW)
   const [retried, setRetried] = useState(false)
   const [announcement, setAnnouncement] = useState('')
   const readingBanner = useRef<HTMLDivElement>(null)
@@ -193,7 +193,7 @@ export default function DocumentDetail() {
   const isProcessing = status && status !== 'complete' && !isFailed
   const isPdf = doc.image_url?.includes('.pdf')
   const isBill = !!(doc.bill_review || doc.confirmed_bill)
-  // At 1200 px and wider the original page sits beside the bill panels, so every value can be checked against it.
+  // At 75rem and wider the original page sits beside the bill panels, so every value can be checked against it.
   const originalBeside = wide && isBill && !!originalUrl
 
   async function confirmBill(body: BillConfirmation) {

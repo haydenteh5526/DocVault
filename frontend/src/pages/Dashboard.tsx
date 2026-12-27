@@ -12,7 +12,7 @@ import { DocumentStatus, statusLabel } from '@/components/DocumentStatus'
 import { DocumentRowMenu } from '@/components/DocumentRowMenu'
 import { FacetFilter } from '@/components/FacetFilter'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { WIDE, useMediaQuery } from '@/lib/useMediaQuery'
+import { DOCUMENT_TABLE, WIDE, useMediaQuery } from '@/lib/useMediaQuery'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ApiError, RETRY_FAILED_MESSAGE, retryDocumentProcessing, getDocuments, searchDocuments, deleteDocument, bulkDeleteDocuments, getCategories, createCategory, renameCategory, deleteCategory, moveToCategory, toggleFavourite, renameDocument, KINDS, type Document } from '@/lib/api'
@@ -57,7 +57,7 @@ export default function Dashboard() {
     const kind = searchParams.get('type')
     return new Set(kind && KINDS.includes(kind) ? [kind] : [])
   })
-  const wide = useMediaQuery('(min-width: 768px)')
+  const wide = useMediaQuery(DOCUMENT_TABLE)
   const [previewDoc, setPreviewDoc] = useState<Document | null>(null)
   const [showAnalytics, setShowAnalytics] = useState(() => localStorage.getItem('docvault-analytics') === 'shown')
   const currentFolder = searchParams.get('folder')

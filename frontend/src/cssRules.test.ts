@@ -225,7 +225,7 @@ it('keeps app layout queries in step with the rem breakpoints', () => {
     const source = readFileSync('src/' + file, 'utf8')
     // SafeDoor.css and landing.css size public artwork independently of the app's 40rem phone margins.
     const appMargins = /(^|[/\\])(phone|index)\.css$/.test(file)
-    for (const [, pixels] of source.matchAll(/\(\s*(?:min-|max-)?width\s*(?::|[<>]=?)\s*(639|640|1023|1024|1279|1280)px\b/gi)) {
+    for (const [, pixels] of source.matchAll(/\(\s*(?:min-|max-)?width\s*(?::|[<>]=?)\s*(639|640|767|768|1023|1024|1199|1200|1279|1280)px\b/gi)) {
       if (appMargins || Number(pixels) > 640) offenders.push(file + ' ' + pixels)
     }
   }

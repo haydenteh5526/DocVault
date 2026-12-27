@@ -523,7 +523,7 @@ describe('DocumentDetail original beside the bill', () => {
   const original = () => screen.queryByRole('complementary', { name: 'Original bill' })
   function matchWidth(wide: boolean) {
     vi.stubGlobal('matchMedia', vi.fn((query: string) => ({
-      matches: wide && query.includes('1200px'),
+      matches: wide && query === '(min-width: 75rem)',
       media: query,
       addEventListener: vi.fn(),
       removeEventListener: vi.fn(),
@@ -531,7 +531,7 @@ describe('DocumentDetail original beside the bill', () => {
   }
   afterEach(() => vi.unstubAllGlobals())
 
-  it('shows the original page beside the bill panels at 1200 px and wider', async () => {
+  it('shows the original page beside the bill panels at 75rem and wider', async () => {
     matchWidth(true)
     vi.mocked(getDocument).mockResolvedValue({ ...bill('x', '123.47'), image_url: 'http://example.test/bill.png' })
     renderPage('/app/documents/x')

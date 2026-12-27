@@ -15,9 +15,11 @@ export function useMediaQuery(query: string): boolean {
   return matches
 }
 
-/** Match Tailwind's lg and xl at the browser's default text size. */
+/** Keep layout switches in step with the browser's default text size. */
+export const DOCUMENT_TABLE = '(min-width: 48rem)'
 export const DESKTOP = '(min-width: 64rem)'
 export const PHONE = 'not all and ' + DESKTOP
+export const BILL_PREVIEW = '(min-width: 75rem)'
 export const WIDE = '(min-width: 80rem)'
 
 /** True on the phone layout. */
