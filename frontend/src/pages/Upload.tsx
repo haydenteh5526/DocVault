@@ -119,7 +119,7 @@ export default function UploadPage() {
         {/* A reason takes the line under the name, so neither is cut short on a phone. */}
         <div className={'flex min-w-0 flex-1 ' + (item.failure ? 'flex-col gap-0.5' : 'items-center gap-3')}>
           <span className={'min-w-0 truncate' + (item.failure ? '' : ' flex-1')} title={item.file.name}>{item.file.name}</span>
-          <span aria-live="polite" className={item.failure ? 'text-destructive' : 'shrink-0'}>{item.failure ? item.failure.message : item.status === 'uploading' ? 'Uploading' : item.status === 'done' ? 'Reading the text' : Math.ceil(item.file.size / 1024) + ' KB'}</span>
+          <span aria-live="polite" className={item.failure ? 'text-destructive' : 'shrink-0'}>{item.failure ? item.failure.message : item.status === 'uploading' ? 'Uploading' : item.status === 'done' ? 'Uploaded' : Math.ceil(item.file.size / 1024) + ' KB'}</span>
         </div>
         {item.failure?.retry && <Button disabled={busy} size="sm" variant="outline" onClick={() => void send([item])}>Try again</Button>}
         {(item.status === 'pending' || item.status === 'error') && <button aria-label={'Remove ' + item.file.name} className="-my-3 -mr-3 flex size-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground" onClick={() => setQueue(prev => prev.filter(row => row.id !== item.id))}><X size={16}/></button>}

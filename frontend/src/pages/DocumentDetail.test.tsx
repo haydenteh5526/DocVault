@@ -337,6 +337,18 @@ describe('opening the original', () => {
     const problem = await screen.findByText(NOTHING, { selector: '[role=alert] p' })
     await userEvent.click(within(problem.closest<HTMLElement>('[role=alert]')!).getByRole('button', { name: 'Try again' }))
     expect(await screen.findByRole('img', { name: 'Bill x' })).toHaveAttribute('src', 'https://storage.test/x.png?v=second')
+    // The original is open, so the message from the failed download is no longer true.
+    expect(screen.queryByText(NOTHING)).toBeNull()
+  })
+
+  it('takes the message away once a download works', async () => {
+    vi.mocked(getDocument).mockResolvedValueOnce(at(11, 'first')).mockRejectedValueOnce(new Error('offline')).mockResolvedValue(at(0, 'second'))
+    renderPage('/app/documents/x')
+    await download()
+    expect(await screen.findByText(NOTHING, { selector: 'p' })).toBeVisible()
+    await download()
+    await waitFor(() => expect(opened).toHaveLength(1))
+    expect(screen.queryByText(NOTHING, { selector: 'p' })).toBeNull()
   })
 
   it('shows a PDF stored with a capital extension as a PDF', async () => {

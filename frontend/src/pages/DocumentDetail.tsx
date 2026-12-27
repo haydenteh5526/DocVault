@@ -100,7 +100,7 @@ export default function DocumentDetail() {
   const [pendingQuestion, setPendingQuestion] = useState<{ documentId: string; question: string } | null>(null)
   const clearPendingQuestion = useCallback(() => setPendingQuestion(null), [])
   const [downloading, setDownloading] = useState(false)
-  const { toast } = useToast()
+  const { toast, clear } = useToast()
   const content = useRef<HTMLDivElement>(null)
   const wide = useMediaQuery('(min-width: 1200px)')
   const [retried, setRetried] = useState(false)
@@ -212,9 +212,11 @@ export default function DocumentDetail() {
   }
 
   const documentId = doc.id
-  // Only the links: what the owner changed meanwhile stays.
-  const storeLinks = (links: OriginalLinks) =>
+  // The original can be opened. Only the links are stored: what the owner changed meanwhile stays.
+  const storeLinks = (links: OriginalLinks) => {
+    clear('original-' + documentId)
     queryClient.setQueryData<Document>(['document', documentId], old => old && { ...old, ...links })
+  }
 
   async function handleDownload() {
     setDownloading(true)

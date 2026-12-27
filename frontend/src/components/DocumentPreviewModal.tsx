@@ -6,6 +6,7 @@ import type { Document } from '@/lib/api'
 import { isPdfLink, ORIGINAL_FAILED, useOriginalLink } from '@/lib/originalLink'
 import { isGeneratedSummary, summaryOverview } from '@/lib/summary'
 import { hasNoText } from './DocumentStatus'
+import { useToast } from './Toast'
 import { usePhone } from '@/lib/useMediaQuery'
 import { Sheet } from './phone/Sheet'
 import { afterSheetCloses } from './phone/sheetStack'
@@ -72,6 +73,7 @@ function PreviewBody({ doc, onClose, onOpen }: { doc: Document; onClose: () => v
   const isPdf = isPdfLink(doc.image_url)
   // The list can have been open for longer than its links last.
   const { url, failed, retry } = useOriginalLink(doc)
+  const { clear } = useToast()
   const isProcessing = doc.processing_status && doc.processing_status !== 'complete' && doc.processing_status !== 'failed'
   // An image's pane shows only once the image has loaded, and one that cannot load takes its pane with it, so no empty
   // band ever shows (design review L1 and round 2). The hidden pane still loads the image.
@@ -129,7 +131,7 @@ function PreviewBody({ doc, onClose, onOpen }: { doc: Document; onClose: () => v
                       src={url}
                       alt={doc.title}
                       className="w-full rounded-lg object-contain max-h-56 bg-muted/30"
-                      onLoad={() => setImage('loaded')}
+                      onLoad={() => { setImage('loaded'); clear('original-' + doc.id) }}
                       onError={() => setImage('broken')}
                     />
                   )

@@ -134,7 +134,8 @@ describe('files that cannot be uploaded', () => {
     expect(container.querySelector('p.sr-only[role="status"]')).toHaveTextContent("1 file added to the queue. 3 files can't be uploaded.")
 
     await userEvent.click(screen.getByRole('button', { name: 'Upload' }))
-    expect(await screen.findByText('Reading the text')).toBeVisible()
+    expect(await screen.findByText('Uploaded')).toBeVisible()
+    expect(screen.queryByText('Reading the text')).toBeNull()
     expect(vi.mocked(uploadDocument).mock.calls.map(call => call[0])).toEqual([good])
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
     for (const name of ['big.pdf', 'moving.gif', 'empty.png']) await userEvent.click(screen.getByRole('button', { name: 'Remove ' + name }))
