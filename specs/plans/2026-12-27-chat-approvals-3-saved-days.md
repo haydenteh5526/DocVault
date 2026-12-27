@@ -84,6 +84,8 @@ Also fixed: "3 days", "a week", "2 please" and "on the day" as answers; "on the 
 - "Cancel the reminder", "never mind" and the like close a question about a reminder. DocBot says "OK, I won't prepare a reminder." The step is "Stopped: you cancelled this request."
 - The generated test also covers dates, "May I", the two pairs of kinds, titles with everyday words, other tools in between and the number on each card.
 
+**Merge with `main` at `f8fa65c`, 28 December 2026.** A document's own chat never moves to another bill, as `main` decided. If a reminder there names another bill, DocBot now says so instead of preparing one for the open bill: "This chat is only about {title}. To set a reminder for another bill, open it first." The step is "Stopped: you named another bill." The other bills' titles are used only to notice this and never appear in the reply. Another document with the same title doesn't count. The generated test uses this rule for the panel.
+
 ## Problem
 
 Settings lets the owner save how many days before a due date to be reminded. The daily check uses it. In the chat, "Remind me about the City electric bill" still asks "How many days before the due date should the reminder be?"
