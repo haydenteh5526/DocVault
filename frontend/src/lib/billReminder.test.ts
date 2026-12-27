@@ -1,7 +1,7 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { QueryClient } from '@tanstack/react-query'
 import type { Document, ReminderDetails, ReminderProposal } from './api'
-import { storeReminderProposal } from './billReminder'
+import { recordAssistantProposal, storeReminderProposal } from './billReminder'
 
 const details: ReminderDetails = {
   bill_revision: 1,
@@ -66,5 +66,40 @@ describe('storeReminderProposal', () => {
     qc.setQueryData(['document', 'doc-1'], { id: 'doc-1', title: 'Bill' })
     storeReminderProposal(qc, 'doc-1', proposal(1))
     expect(qc.getQueryData<Document>(['document', 'doc-1'])?.reminder_proposals?.map(p => p.id)).toEqual(['p1'])
+  })
+})
+
+describe('a read already on its way when a proposal is written', () => {
+  const key = ['document', 'doc-1']
+  function slowRead(qc: QueryClient) {
+    let finish!: (doc: Partial<Document>) => void
+    void qc.fetchQuery({ queryKey: key, queryFn: () => new Promise<Partial<Document>>(resolve => { finish = resolve }), staleTime: 0 }).catch(() => {})
+    return async (doc: Partial<Document>) => { finish(doc); await new Promise(resolve => setTimeout(resolve, 5)) }
+  }
+
+  it('cannot put the old proposals back', async () => {
+    const qc = makeClient({ reminder_proposals: [proposal(1)] })
+    const finish = slowRead(qc)
+    storeReminderProposal(qc, 'doc-1', proposal(1, 'saved'))
+    await finish({ id: 'doc-1', reminder_proposals: [proposal(1)] })
+    expect(qc.getQueryData<Document>(key)?.reminder_proposals?.[0].status).toBe('saved')
+  })
+
+  it('does not lose another local change made while it was on its way', async () => {
+    const qc = makeClient({ is_favourite: false })
+    slowRead(qc)
+    qc.setQueryData<Document>(key, doc => doc && { ...doc, is_favourite: true })
+    storeReminderProposal(qc, 'doc-1', proposal(1))
+    expect(qc.getQueryData<Document>(key)).toMatchObject({ is_favourite: true, reminder_proposals: [{ id: 'p1' }] })
+  })
+
+  it('is dropped even when it was the first load of the bill', async () => {
+    const qc = makeClient()
+    const invalidate = vi.spyOn(qc, 'invalidateQueries')
+    const finish = slowRead(qc)
+    recordAssistantProposal(qc, { kind: 'reminder_proposal', document_id: 'doc-1', proposal: proposal(1) } as never)
+    await finish({ id: 'doc-1', reminder_proposals: [] })
+    expect(qc.getQueryData(key)).toBeUndefined()
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: key })
   })
 })

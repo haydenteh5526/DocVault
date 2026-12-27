@@ -1,15 +1,17 @@
 import { useId, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { formatBillDate } from '@/components/BillReview'
+import { ReminderCard } from '@/components/ReminderCard'
 import { SourceQuote, SourceTie } from '@/components/SourceTie'
 import type { AssistantAction, BillField } from '@/lib/api'
 
 interface Props {
   action: AssistantAction
-  onOpenDocument: (documentId: string) => void
+  /** `reminder` asks for the bill's Reminder section rather than the top of the page. */
+  onOpenDocument: (documentId: string, section?: 'reminder') => void
 }
 
-/** The result card under an assistant message. Nothing here saves or approves anything. */
+/** The result card under an assistant message. Only the reminder card can save anything, when the owner approves it. */
 export function AssistantActionCard({ action, onOpenDocument }: Props) {
   const body = cardBody(action, onOpenDocument)
   if (!body) return null
@@ -22,7 +24,7 @@ export function AssistantActionCard({ action, onOpenDocument }: Props) {
   )
 }
 
-function cardBody(action: AssistantAction, onOpenDocument: (id: string) => void): ReactNode {
+function cardBody(action: AssistantAction, onOpenDocument: Props['onOpenDocument']): ReactNode {
   const documentId = action.document_id ?? null
   const open = (label: string) =>
     documentId ? (
@@ -55,16 +57,14 @@ function cardBody(action: AssistantAction, onOpenDocument: (id: string) => void)
     case 'reminder_proposal': {
       const proposal = action.proposal
       if (!proposal) return null
-      const { details } = proposal
       return (
-        <Card label="Reminder proposal">
-          <span className="inline-block rounded-full border border-border px-2.5 py-0.5 text-[11px] font-medium text-attention">Requires approval</span>
-          <p className="font-medium">{`Proposal ${proposal.proposal_number} · not saved when proposed`}</p>
-          <p>{`Remind on ${formatBillDate(details.remind_on)}`}</p>
-          <p>{`€${details.amount_due} due ${formatBillDate(details.due_date)} (revision ${details.bill_revision})`}</p>
-          <p>{details.split ? `Split ${details.split.split_number}, total €${details.split.total}` : 'No split is included.'}</p>
-          {open('Open bill to see its status')}
-        </Card>
+        <ReminderCard
+          key={proposal.id}
+          documentId={documentId ?? proposal.document_id}
+          title={action.document_title ?? 'Your bill'}
+          proposal={proposal}
+          onOpenDocument={id => onOpenDocument(id, 'reminder')}
+        />
       )
     }
     case 'enquiry_draft':
