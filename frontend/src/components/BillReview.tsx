@@ -8,6 +8,9 @@ import { formatTimestamp } from '@/lib/dates'
 
 const AMOUNT_PATTERN = /^[0-9]{1,7}\.[0-9]{2}$/
 
+// Two digits typed as a year give the year 27, which reads like 2027. The server takes the same range.
+const FULL_YEAR_PATTERN = /^20[0-9]{2}-/
+
 const CONFLICT_MESSAGES: Record<string, string> = {
   transcript_changed:
     'The bill text changed while you were reviewing. Nothing was saved. The values below come from the updated text.',
@@ -87,7 +90,9 @@ export function BillReviewPanel({ review, confirmed, processing = false, onViewO
     let error: string | null = null
     if (!AMOUNT_PATTERN.test(draft.amount)) error = 'Enter the amount as euros and cents, for example 123.47.'
     else if (!draft.dueDate || !draft.start || !draft.end) error = 'Enter every date.'
-    else if (draft.end < draft.start) error = 'The billing period must end on or after it starts.'
+    else if (![draft.dueDate, draft.start, draft.end].every(date => FULL_YEAR_PATTERN.test(date))) {
+      error = 'Enter a full year, for example 2027.'
+    } else if (draft.end < draft.start) error = 'The billing period must end on or after it starts.'
     setValidationError(error)
     if (!error) setSession({ ...session, step: 'compare' })
   }

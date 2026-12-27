@@ -160,6 +160,42 @@ describe('BillReviewPanel', () => {
     expect(onConfirm).not.toHaveBeenCalled()
   })
 
+  it.each(['Due date', 'Billing period start', 'Billing period end'])('%s needs a year from 2000 to 2099', async label => {
+    const onConfirm = vi.fn().mockResolvedValue(undefined)
+    render(panel({ onConfirm }))
+    await userEvent.click(button('Review and confirm'))
+    setDate('Billing period start', '2000-01-01')
+    setDate('Billing period end', '2099-12-31')
+    for (const year of ['0001', '0027', '1999', '2100', '10000']) {
+      setDate(label, `${year}-01-10`)
+      await userEvent.click(button('Check values'))
+      expect(screen.getByRole('alert')).toHaveTextContent('Enter a full year, for example 2027.')
+      expect(screen.queryByRole('heading', { name: 'Confirm these values' })).not.toBeInTheDocument()
+    }
+    for (const date of ['2000-01-01', '2099-12-31']) {
+      setDate('Billing period start', '2000-01-01')
+      setDate('Billing period end', '2099-12-31')
+      setDate(label, date)
+      await userEvent.click(button('Check values'))
+      expect(screen.getByRole('heading', { name: 'Confirm these values' })).toBeInTheDocument()
+      await userEvent.click(button('Back'))
+    }
+    expect(onConfirm).not.toHaveBeenCalled()
+  })
+
+  it('a bill saved with a bad year keeps it on the page and asks for a full one before it is confirmed again', async () => {
+    const onConfirm = vi.fn().mockResolvedValue(undefined)
+    render(panel({ confirmed: { ...confirmedRevision(1, '123.47'), due_date: '0027-01-10' }, onConfirm }))
+    await userEvent.click(button('Edit confirmed values'))
+    expect(screen.getByLabelText('Due date')).toHaveValue('0027-01-10')
+    await userEvent.click(button('Check values'))
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter a full year, for example 2027.')
+    setDate('Due date', '2027-01-10')
+    await userEvent.click(button('Check values'))
+    await userEvent.click(button('Confirm and save'))
+    expect(onConfirm.mock.calls[0][0]).toMatchObject({ due_date: '2027-01-10', base_revision: 1 })
+  })
+
   it('a confirmed revision reopens with its saved evidence', () => {
     const confirmed = confirmedRevision(2, '125.00')
     const { container, rerender } = render(panel({ confirmed }))
