@@ -98,6 +98,12 @@ Folder `evaluation/visual-proof/fix-large-text/`, from the `verify-docvault` sta
 
 After PR #94 merges, keep the startup cleanup and clear the departing account's searches after ending the session and removing the token. Key Search by session ID and check the page session before dispatch and after success or failure. Test a late response after the same account signs out and back in.
 
+### Revision 2 verification
+
+On the branch at `f586000`, headless Chromium with a 32 px browser default showed stacked rows at 820×1180. At 1366×768 the bill review had 1238 px instead of 294 px. The full 44 px Back button fit at 320 and 390 px, and Overview stopped at 1152 px on the 1920 px phone layout. At 16 px, the five breakpoint pairs, Overview width and Back offset matched the original layout at all 1601 whole widths from 320 to 1920 px.
+
+The before and after screenshots and the light-theme overdue reminder are in `evaluation/visual-proof/fix-large-text/round2/`. The reminder summary and source still use 15 px and 13 px text. The inventory in `evaluation/visual-proof/fix-large-text/fixed-text.txt` counts 73 declarations across 22 files, including two with pixel limits.
+
 ## Out of scope
 
 The chat page (sources label, focus after a reply, the question dropped on the dev server, chat menu, draft box, upload button), length limits, the mobile app, a content security policy, and any redesign.
