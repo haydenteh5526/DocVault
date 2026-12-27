@@ -151,8 +151,8 @@ describe('two-factor setup', () => {
 
   it('shows only the latest error of a two-factor change and a deletion', async () => {
     vi.mocked(getProfile).mockResolvedValue({ ...owner, two_factor_enabled: true })
-    vi.mocked(disable2FA).mockRejectedValue(new Error('private'))
-    vi.mocked(deleteAccount).mockRejectedValue(new Error('private'))
+    vi.mocked(disable2FA).mockRejectedValueOnce(new Error('private')).mockRejectedValueOnce(new Error('private'))
+    vi.mocked(deleteAccount).mockRejectedValueOnce(new Error('private'))
     renderAccount()
     await userEvent.click(await screen.findByText('Disable 2FA'))
     await screen.findByText(/Could not turn off/)
