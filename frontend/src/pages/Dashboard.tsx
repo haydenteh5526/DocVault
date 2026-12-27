@@ -453,8 +453,12 @@ export default function Dashboard() {
       void refreshWarranties()
       void refreshOverview()
       toast(`${count} deleted`)
-    } catch {
-      toast('Could not delete the documents. Try again.', 'error')
+    } catch (error) {
+      toast(error instanceof ApiError && error.code === 'delete_incomplete' ? error.message : 'Could not delete the documents. Try again.', 'error')
+      // Some may have gone, even if the answer never came.
+      void refreshDocuments(queryClient)
+      void refreshWarranties()
+      void refreshOverview()
     } finally {
       setDeleting(false)
     }

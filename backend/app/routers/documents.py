@@ -538,26 +538,42 @@ async def refresh_document_details(
     return _to_response(doc)
 
 
+async def _delete_with_files(document_id: uuid.UUID, keys: tuple[str | None, ...], db: AsyncSession) -> None:
+    """Remove a document's files, then its row.
+
+    Files go first on purpose. A row whose files are gone can be deleted again, but a file whose row is gone would be
+    kept after the owner was told it was deleted.
+    """
+    for key in filter(None, keys):
+        await asyncio.to_thread(storage_service.delete_file, key)
+    await db.execute(sa_delete(Document).where(Document.id == document_id))
+    await db.commit()
+
+
 @router.delete("/{document_id}", status_code=204)
 async def delete_document(document_id: uuid.UUID, db: AsyncSession = Depends(get_db), user_id: uuid.UUID = Depends(get_current_user_id)):
     doc = await _get_doc_or_404(document_id, user_id, db)
-    storage_service.delete_file(doc.s3_key_original)
-    if doc.s3_key_thumbnail:
-        storage_service.delete_file(doc.s3_key_thumbnail)
-    await db.delete(doc)
-    await db.commit()
+    await _delete_with_files(doc.id, (doc.s3_key_original, doc.s3_key_thumbnail), db)
 
 
 @router.post("/bulk/delete", status_code=204)
 async def bulk_delete(req: BulkDeleteRequest, db: AsyncSession = Depends(get_db), user_id: uuid.UUID = Depends(get_current_user_id)):
-    result = await db.execute(select(Document).where(Document.id.in_(req.document_ids), Document.user_id == user_id))
-    docs = result.scalars().all()
-    for doc in docs:
-        storage_service.delete_file(doc.s3_key_original)
-        if doc.s3_key_thumbnail:
-            storage_service.delete_file(doc.s3_key_thumbnail)
-    await db.execute(sa_delete(Document).where(Document.id.in_([d.id for d in docs])))
-    await db.commit()
+    result = await db.execute(
+        select(Document.id, Document.s3_key_original, Document.s3_key_thumbnail)
+        .where(Document.id.in_(req.document_ids), Document.user_id == user_id)
+    )
+    failed = False
+    for document_id, *keys in result.all():
+        try:
+            await _delete_with_files(document_id, tuple(keys), db)
+        except Exception as exc:  # noqa: BLE001 - one document that can't be deleted must not keep the others
+            await db.rollback()
+            logger.warning("Could not delete document %s (%s)", document_id, type(exc).__name__)
+            failed = True
+    if failed:
+        raise HTTPException(503, {
+            "code": "delete_incomplete", "message": "Some documents couldn't be deleted. Try again.",
+        })
 
 
 @router.post("/bulk/categorise")

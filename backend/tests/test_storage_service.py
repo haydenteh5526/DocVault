@@ -300,3 +300,27 @@ def test_a_link_to_look_at_does_not_ask_for_a_download(monkeypatch):
     monkeypatch.setattr(storage_service.settings, "S3_SECRET_KEY", "secret")
 
     assert "response-content-disposition" not in storage_service.get_presigned_url("users/u/a.pdf")
+
+
+@pytest.mark.parametrize("code", ["NoSuchKey", "404"])
+def test_removing_an_object_that_is_already_gone_is_not_an_error(monkeypatch, code):
+    from botocore.exceptions import ClientError
+
+    class S3:
+        def delete_object(self, **kwargs):
+            raise ClientError({"Error": {"Code": code}}, "DeleteObject")
+
+    monkeypatch.setattr(storage_service, "get_s3_client", lambda: S3())
+    storage_service.delete_file("users/u/gone.pdf")
+
+
+def test_any_other_storage_error_is_raised(monkeypatch):
+    from botocore.exceptions import ClientError
+
+    class S3:
+        def delete_object(self, **kwargs):
+            raise ClientError({"Error": {"Code": "AccessDenied"}}, "DeleteObject")
+
+    monkeypatch.setattr(storage_service, "get_s3_client", lambda: S3())
+    with pytest.raises(ClientError):
+        storage_service.delete_file("users/u/file.pdf")

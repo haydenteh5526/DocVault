@@ -1,5 +1,6 @@
 """One file is stored once however often it is sent, and a document leaves the library only when its files are gone."""
 import asyncio
+import logging
 import uuid
 
 import pytest
@@ -125,3 +126,90 @@ async def test_an_upload_id_must_be_an_id(storage, accounts):
     async with _client(accounts[0]) as owner:
         assert (await _send(owner, "mine")).status_code == 422
     assert storage.objects == []
+
+
+async def _documents(user_id, *names) -> dict[str, uuid.UUID]:
+    async with async_session() as db:
+        docs = {
+            name: Document(user_id=user_id, title=name, processing_status="complete",
+                           s3_key_original=f"{name}.pdf", s3_key_thumbnail=f"{name}.thumb")
+            for name in names
+        }
+        db.add_all(docs.values())
+        await db.commit()
+        return {name: doc.id for name, doc in docs.items()}
+
+
+@pytest.mark.parametrize("broken", ["Secret two.pdf", "Secret two.thumb"])
+async def test_a_storage_failure_keeps_only_that_document(storage, accounts, caplog, broken):
+    owner_id, other_id, theirs = accounts
+    docs = await _documents(owner_id, "Secret one", "Secret two", "Secret three")
+    storage.broken = {broken}
+    body = {"document_ids": [str(i) for i in docs.values()]}
+    async with _client(owner_id) as owner:
+        with caplog.at_level(logging.WARNING):
+            response = await owner.post("/documents/bulk/delete", json=body)
+        assert response.status_code == 503
+        assert response.json()["detail"] == {
+            "code": "delete_incomplete", "message": "Some documents couldn't be deleted. Try again.",
+        }
+        assert await _ids(owner_id) == {str(docs["Secret two"]), str(theirs)}
+        assert "Secret two.pdf" not in storage.removed or broken.endswith("thumb")
+        assert str(docs["Secret two"]) in caplog.text
+        assert "Secret" not in caplog.text and "@example.com" not in caplog.text
+
+        # Trying again finishes it, though some of its files have already gone.
+        storage.broken = set()
+        assert (await owner.post("/documents/bulk/delete", json=body)).status_code == 204
+        assert await _ids(owner_id) == {str(theirs)}
+
+
+async def test_every_document_is_tried_when_all_fail(storage, accounts):
+    owner_id, _, theirs = accounts
+    docs = await _documents(owner_id, "one", "two", "three")
+    storage.broken = {"one.pdf", "two.pdf", "three.pdf"}
+    tried = []
+    remove = storage.delete_file
+    storage_service.delete_file = lambda key: tried.append(key) or remove(key)  # the fixture puts the real one back
+    async with _client(owner_id) as owner:
+        response = await owner.post("/documents/bulk/delete", json={"document_ids": [str(i) for i in docs.values()]})
+    assert response.status_code == 503
+    assert sorted(tried) == ["one.pdf", "three.pdf", "two.pdf"]
+    assert await _ids(owner_id) == {str(theirs), *(str(i) for i in docs.values())}
+
+
+async def test_a_bulk_delete_never_touches_another_account(storage, accounts):
+    owner_id, other_id, _ = accounts
+    docs = await _documents(owner_id, "one")
+    async with _client(other_id) as other:
+        assert (await other.post("/documents/bulk/delete", json={"document_ids": [str(docs["one"])]})).status_code == 204
+    assert str(docs["one"]) in await _ids(owner_id)
+    assert storage.removed == []
+
+
+async def test_one_document_stays_when_its_file_cannot_be_removed(storage, accounts):
+    owner_id = accounts[0]
+    docs = await _documents(owner_id, "one")
+    storage.broken = {"one.pdf"}
+    async with _client(owner_id) as owner:
+        assert (await owner.delete(f"/documents/{docs['one']}")).status_code == 500
+        assert str(docs["one"]) in await _ids(owner_id)
+        storage.broken = set()
+        assert (await owner.delete(f"/documents/{docs['one']}")).status_code == 204
+    assert str(docs["one"]) not in await _ids(owner_id)
+
+
+async def test_a_slow_storage_does_not_hold_up_other_requests(storage, accounts, monkeypatch):
+    import threading
+
+    release = threading.Event()
+    monkeypatch.setattr(storage_service, "delete_file", lambda key: release.wait(10))
+    owner_id = accounts[0]
+    docs = await _documents(owner_id, "one")
+    async with _client(owner_id) as owner:
+        slow = asyncio.create_task(owner.post("/documents/bulk/delete", json={"document_ids": [str(docs["one"])]}))
+        await asyncio.sleep(0.1)
+        listed = await asyncio.wait_for(owner.get("/categories"), 5)
+        assert listed.status_code == 200 and not slow.done()
+        release.set()
+        assert (await slow).status_code == 204

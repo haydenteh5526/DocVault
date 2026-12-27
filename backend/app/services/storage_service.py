@@ -5,6 +5,7 @@ from urllib.parse import quote
 
 import boto3
 from botocore.config import Config
+from botocore.exceptions import ClientError
 
 from app.config import settings
 
@@ -84,8 +85,13 @@ def get_presigned_url(key: str, expires_in: int = 900, download_as: str | None =
 
 
 def delete_file(key: str) -> None:
+    """Remove an object. One that is already gone counts as removed, so a delete can be tried again."""
     s3 = get_s3_client()
-    s3.delete_object(Bucket=settings.S3_BUCKET, Key=key)
+    try:
+        s3.delete_object(Bucket=settings.S3_BUCKET, Key=key)
+    except ClientError as exc:
+        if exc.response.get("Error", {}).get("Code") not in ("NoSuchKey", "404"):
+            raise
 
 
 def delete_user_files(user_id: str) -> int:

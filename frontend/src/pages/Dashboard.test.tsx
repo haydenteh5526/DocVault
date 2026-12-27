@@ -564,6 +564,18 @@ describe('deleting selected documents', () => {
     expect(getDocuments).toHaveBeenCalledTimes(2)
   })
 
+  it('says when some could not be deleted, and shows which are left', async () => {
+    const user = await selectBoth()
+    const message = "Some documents couldn't be deleted. Try again."
+    vi.mocked(bulkDeleteDocuments).mockRejectedValueOnce(new ApiError(503, message, 'delete_incomplete'))
+    vi.mocked(getDocuments).mockResolvedValue({ documents: [doc({ id: 'd2', title: 'Kettle receipt', document_type: 'Receipt' })], total: 1 })
+    await user.click(screen.getByRole('button', { name: 'Delete selected' }))
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
+    expect(await screen.findByText(message, { selector: 'p' })).toBeVisible()
+    await waitFor(() => expect(screen.queryByText('October electricity bill')).toBeNull())
+    expect(screen.getByText('1 selected')).toBeVisible()
+  })
+
   it('keeps both rows selected when the delete fails', async () => {
     const user = await selectBoth()
     vi.mocked(bulkDeleteDocuments).mockRejectedValueOnce(new Error('Storage error'))
