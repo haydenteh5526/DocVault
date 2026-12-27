@@ -460,6 +460,19 @@ describe('when the session ends while DocBot is answering', () => {
     expect(screen.queryByText('Private reply')).toBeNull()
   })
 
+  it.each(changes)('%s stops a rename that was still open', async (_, change) => {
+    sessionStorage.setItem('docbot-thread:owner-a', 'mine')
+    vi.mocked(getConversation).mockResolvedValue({ id: 'mine', title: 'Mine', messages: [{ id: 'm', role: 'assistant', content: 'Earlier.', action: null, sources: null }] } as never)
+    open()
+    await screen.findByText('Earlier.')
+    await userEvent.click(screen.getByRole('button', { name: 'Conversation options' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Rename' }))
+    const save = within(await screen.findByRole('dialog', { name: 'Rename conversation' })).getByRole('button', { name: 'Save' })
+    // On a phone the answer arrives only after the sheet has closed, so the session can end in between.
+    await act(async () => { save.click(); change() })
+    expect(renameConversation).not.toHaveBeenCalled()
+  })
+
   it.each(changes)('%s stops a chat from being read again or remembered', async (_, change) => {
     sessionStorage.setItem('docbot-thread:owner-a', 'mine')
     const read = later<never>()
