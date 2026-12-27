@@ -319,7 +319,7 @@ for (const phone of phones) {
       expect(await smallTargets(page), 'document page').toEqual([]);
     });
 
-    test('a waiting reminder card fits 320 px: no small targets and no sideways scroll', async ({ page }) => {
+    test('a waiting reminder card and its steps fit 320 px: no small targets and no sideways scroll', async ({ page }) => {
       test.setTimeout(90_000);
       const headers = { Authorization: `Bearer ${token}` };
       const drawing = await page.context().newPage();
@@ -341,6 +341,11 @@ for (const phone of phones) {
         await open(page, `/app/ask/${chat}`);
         const card = page.getByRole('region', { name: 'Reminder proposal' });
         await expect(card.getByRole('button', { name: 'Approve and save' })).toBeVisible();
+        const steps = page.locator('details', { hasText: 'How DocBot did this · 3 steps' });
+        await expect(steps.getByRole('listitem')).toHaveCount(3);
+        // The chat reopens at its end, and the open steps still leave the decision on screen.
+        await expect(card.getByRole('button', { name: 'Approve and save' })).toBeInViewport();
+        expect(await steps.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
         expect(await smallTargets(page)).toEqual([]);
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
         expect(await card.evaluate(el => [el, ...el.querySelectorAll('*')].filter(node => node.scrollWidth > node.clientWidth + 1 && node.clientWidth > 0).length), 'clipped or scrolling parts').toBe(0);
