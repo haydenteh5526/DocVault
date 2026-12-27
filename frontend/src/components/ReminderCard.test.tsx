@@ -80,7 +80,7 @@ function show(proposal: ReminderProposal = pending) {
 const card = () => screen.getByRole('region', { name: 'Reminder proposal' })
 const buttons = () => within(card()).queryAllByRole('button').map(b => b.textContent)
 const button = (name: string) => within(card()).getByRole('button', { name })
-const line = (text: string) => within(card()).findByText(text)
+const line = (text: string | RegExp) => within(card()).findByText(text)
 const focusWindow = () => act(async () => { window.dispatchEvent(new Event('visibilitychange')) })
 
 const WAITING = 'Proposal 1 · not saved yet'
@@ -277,8 +277,11 @@ describe('ReminderCard decisions', () => {
     await line(WAITING)
     vi.mocked(getDocument).mockResolvedValue(bill(stale))
     await user.click(button('Approve and save'))
-    expect(await line('Proposal 1 is out of date and was not saved. The confirmed bill changed after it was proposed. Ask again for a new one.')).toHaveFocus()
-    expect(within(card()).getByRole('alert')).toHaveTextContent('The bill or its split changed after this was proposed. No reminder was saved.')
+    // Said once: the status line is the message, so it is announced as well as focused.
+    const said = await within(card()).findByRole('alert')
+    expect(said).toHaveTextContent(/^Proposal 1 is out of date and was not saved\. The confirmed bill changed after it was proposed\. Ask again for a new one\.$/)
+    expect(said).toHaveFocus()
+    expect(within(card()).queryByText(/after this was proposed/)).toBeNull()
     expect(buttons()).toEqual(['Open bill'])
     expect(within(card()).queryByText('Saved')).toBeNull()
   })
@@ -290,8 +293,8 @@ describe('ReminderCard decisions', () => {
     await line(WAITING)
     vi.mocked(getDocument).mockResolvedValue(bill(saved))
     await user.click(button('Cancel proposal'))
-    expect(await line(SAVED)).toBeInTheDocument()
-    expect(within(card()).getByRole('alert')).toHaveTextContent('This reminder was already saved. Nothing was changed.')
+    expect(await within(card()).findByRole('alert')).toHaveTextContent(new RegExp(`^${SAVED}$`))
+    expect(within(card()).queryByText(/Nothing was changed/)).toBeNull()
     expect(buttons()).toEqual(['Open bill'])
   })
 
@@ -406,5 +409,168 @@ describe('ReminderCard decisions', () => {
     act(() => { client.setQueryData(['document', DOC], bill(pending)) })
     expect(within(card()).getByText(SAVED)).toBeInTheDocument()
     expect(buttons()).toEqual(['Open bill'])
+  })
+})
+
+describe('ReminderCard and the shared cache', () => {
+  const later = () => { let finish!: (doc: Document) => void; const promise = new Promise<Document>(resolve => { finish = resolve }); return { promise, finish } }
+  /** What Favourite and filing do: write the cached bill without asking the server. */
+  const localWrite = (doc = bill(pending)) => act(async () => {
+    client.setQueryData(['document', DOC], { ...doc, is_favourite: true })
+    // The cache tells its readers on a timer, so give the card the chance to be wrong.
+    await new Promise(resolve => setTimeout(resolve, 20))
+  })
+  const many = (...proposals: ReminderProposal[]) => render(
+    <QueryClientProvider client={client}>
+      {proposals.map(p => <ReminderCard key={p.id} documentId={p.document_id} title={`Bill ${p.document_id}`} proposal={p} onOpenDocument={vi.fn()} />)}
+    </QueryClientProvider>,
+  )
+
+  it('stays unreadable after a local write to the cached bill', async () => {
+    vi.mocked(getDocument).mockRejectedValue(down())
+    client.setQueryData(['document', DOC], bill(pending))
+    show()
+    await line(UNREADABLE)
+    await localWrite()
+    expect(within(card()).getByText(UNREADABLE)).toBeInTheDocument()
+    expect(buttons()).toEqual(['Try again', 'Open bill'])
+  })
+
+  it('stays blocked after a local write to the cached bill', async () => {
+    vi.mocked(getDocument).mockResolvedValue(bill(pending))
+    vi.mocked(approveReminder).mockRejectedValue(new ApiError(409, 'changed', 'proposal_stale'))
+    const { user } = show()
+    await line(WAITING)
+    vi.mocked(getDocument).mockRejectedValue(down())
+    await user.click(button('Approve and save'))
+    await waitFor(() => expect(buttons()).toEqual(['Load latest', 'Open bill']))
+    await localWrite()
+    expect(buttons()).toEqual(['Load latest', 'Open bill'])
+  })
+
+  it('does not bring the buttons back when an older copy of the bill is written over a saved one', async () => {
+    vi.mocked(getDocument).mockResolvedValue(bill(saved))
+    show()
+    await line(SAVED)
+    await localWrite(bill(pending))
+    expect(within(card()).getByText(SAVED)).toBeInTheDocument()
+    expect(buttons()).toEqual(['Open bill'])
+  })
+
+  it.each(['mounted', 'unmounted'])('a read that started before the approval cannot undo it, with the card %s', async where => {
+    vi.mocked(getDocument).mockResolvedValue(bill(pending))
+    let approve!: (p: ReminderProposal) => void
+    vi.mocked(approveReminder).mockReturnValue(new Promise(resolve => { approve = resolve }))
+    const { user } = show()
+    await line(WAITING)
+    await user.click(button('Approve and save'))
+    const old = later()
+    vi.mocked(getDocument).mockReturnValue(old.promise)
+    await focusWindow()
+    if (where === 'unmounted') cleanup()
+    vi.mocked(getDocument).mockResolvedValue(bill(saved))
+    await act(async () => approve(saved))
+    await act(async () => old.finish(bill(pending)))
+    expect(client.getQueryData<Document>(['document', DOC])?.reminder_proposals?.[0].status).toBe('saved')
+    if (where === 'mounted') expect(await line(SAVED)).toBeInTheDocument()
+  })
+
+  it('an approval finishes and refreshes the bill and Overview after the card is gone', async () => {
+    vi.mocked(getDocument).mockResolvedValue(bill(pending))
+    let approve!: (p: ReminderProposal) => void
+    vi.mocked(approveReminder).mockReturnValue(new Promise(resolve => { approve = resolve }))
+    const { user } = show()
+    await line(WAITING)
+    await user.click(button('Approve and save'))
+    cleanup()
+    const invalidate = vi.spyOn(client, 'invalidateQueries')
+    vi.mocked(getDocument).mockResolvedValue(bill(saved))
+    await act(async () => approve(saved))
+    expect(client.getQueryData<Document>(['document', DOC])?.reminder_proposals?.[0].status).toBe('saved')
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['overview'] })
+    show()
+    expect(await line(SAVED)).toBeInTheDocument()
+    expect(buttons()).toEqual(['Open bill'])
+  })
+
+  it.each<[string, ReminderProposal]>([['saved', saved], ['cancelled', cancelled], ['out of date', stale]])('does not read a bill again on focus once the proposal is %s', async (_, proposal) => {
+    vi.mocked(getDocument).mockResolvedValue(bill(proposal))
+    show()
+    await line(/^(Saved ·|Proposal 1 (was|is))/)
+    await focusWindow()
+    expect(getDocument).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not ask for a deleted bill again on focus', async () => {
+    vi.mocked(getDocument).mockRejectedValue(new ApiError(404, 'Not found'))
+    show()
+    await line(DELETED)
+    await focusWindow()
+    expect(getDocument).toHaveBeenCalledTimes(1)
+  })
+
+  it('reads again on focus while it is blocked or could not be read', async () => {
+    vi.mocked(getDocument).mockRejectedValue(down())
+    show()
+    await line(UNREADABLE)
+    vi.mocked(getDocument).mockResolvedValue(bill(pending))
+    await focusWindow()
+    expect(await line(WAITING)).toBeInTheDocument()
+    vi.mocked(approveReminder).mockRejectedValue(new ApiError(409, 'changed', 'proposal_stale'))
+    vi.mocked(getDocument).mockRejectedValue(down())
+    await userEvent.setup().click(button('Approve and save'))
+    await waitFor(() => expect(buttons()).toEqual(['Load latest', 'Open bill']))
+    vi.mocked(getDocument).mockResolvedValue(bill(stale))
+    await focusWindow()
+    expect(await line(/is out of date/)).toBeInTheDocument()
+  })
+
+  it('two cards for one bill share one request, and each shows its own proposal', async () => {
+    const second: ReminderProposal = { ...pending, id: 'p2', proposal_number: 2 }
+    vi.mocked(getDocument).mockResolvedValue(bill(second, cancelled))
+    many(pending, second)
+    expect(await screen.findByText('Proposal 1 was cancelled. No reminder was saved.')).toBeInTheDocument()
+    expect(screen.getByText('Proposal 2 · not saved yet')).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Approve and save' })).toHaveLength(1)
+    expect(getDocument).toHaveBeenCalledTimes(1)
+    await focusWindow()
+    await waitFor(() => expect(getDocument).toHaveBeenCalledTimes(2))
+  })
+
+  it('two bills in one chat are read, shown and approved separately', async () => {
+    const other: ReminderProposal = { ...pending, id: 'q1', document_id: 'doc-2', details: { ...details, amount_due: '45.00' } }
+    vi.mocked(getDocument).mockImplementation(async id => (id === DOC ? bill(pending) : { ...bill(other), id }))
+    vi.mocked(approveReminder).mockResolvedValue({ ...other, status: 'saved' })
+    many(pending, other)
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Approve and save' })).toHaveLength(2))
+    vi.mocked(getDocument).mockImplementation(async id => (id === DOC ? bill(pending) : { ...bill({ ...other, status: 'saved' }), id }))
+    await userEvent.setup().click(screen.getAllByRole('button', { name: 'Approve and save' })[1])
+    expect(approveReminder).toHaveBeenCalledWith('doc-2', 'q1', other.details)
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Approve and save' })).toHaveLength(1))
+    const [first, second] = screen.getAllByRole('region', { name: 'Reminder proposal' })
+    expect(within(first).getByText(WAITING)).toBeInTheDocument()
+    expect(within(second).getByText(SAVED)).toBeInTheDocument()
+  })
+
+  it('a refused approval whose reload says saved never says that nothing was saved', async () => {
+    vi.mocked(getDocument).mockResolvedValue(bill(pending))
+    vi.mocked(approveReminder).mockRejectedValue(new ApiError(409, 'changed', 'details_mismatch'))
+    const { user } = show()
+    await line(WAITING)
+    vi.mocked(getDocument).mockResolvedValue(bill(saved))
+    await user.click(button('Approve and save'))
+    const said = await within(card()).findByRole('alert')
+    expect(said).toHaveTextContent(new RegExp(`^${SAVED}$`))
+    expect(said).toHaveFocus()
+    expect(within(card()).queryByText(/No reminder was saved/)).toBeNull()
+  })
+
+  it('puts a passed date on its own line in the attention colour', async () => {
+    vi.mocked(getDocument).mockResolvedValue(bill({ ...pending, details: { ...details, remind_on: '2020-01-02' } }))
+    show()
+    await line(WAITING)
+    const warning = within(card()).getByText('This date has already passed.')
+    expect(warning.tagName).toBe('P')
+    expect(warning).toHaveClass('text-attention')
   })
 })
