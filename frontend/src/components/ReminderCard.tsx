@@ -45,11 +45,14 @@ export function ReminderCard({ documentId, title, proposal: made, onOpenDocument
 }) {
   const queryClient = useQueryClient()
   // The shared defaults trust a cached bill for 30 seconds, which would leave buttons on a proposal decided elsewhere.
+  // Once a proposal is settled its bill is left alone, so a long chat does not read every bill on every focus.
+  const undecided = useRef(true)
   const query = useQuery({
     queryKey: ['document', documentId],
     queryFn: () => getDocument(documentId),
     refetchOnMount: 'always',
-    refetchOnWindowFocus: 'always',
+    refetchOnWindowFocus: () => (undecided.current ? 'always' : false),
+    refetchOnReconnect: () => (undecided.current ? 'always' : false),
     retry: (failures, error) => !isMissing(error) && failures < 1,
   })
   // The state on the card comes only from what the server sent, never from the cached bill, which other parts of the
@@ -73,6 +76,8 @@ export function ReminderCard({ documentId, title, proposal: made, onOpenDocument
   else if (blockedAt !== null) view = 'blocked'
   else if (known && (outcome === 'ok' || isDecided(known))) view = known.status
   else view = reading ? 'checking' : 'unreadable'
+
+  undecided.current = view === 'pending' || view === 'blocked' || view === 'unreadable' || view === 'checking'
 
   // The one object the card shows and an approval sends.
   const proposal = known ?? made
