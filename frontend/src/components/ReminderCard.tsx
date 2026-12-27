@@ -6,7 +6,7 @@ import { DEFAULT_WHAT_HAPPENED, REASON, ReminderDetailsList, WHAT_HAPPENED } fro
 import { StatusTag } from '@/components/StatusTag'
 import { ApiError, approveReminder, cancelReminder, getDocument, type ReminderProposal } from '@/lib/api'
 import { reloadDocument } from '@/lib/billConfirm'
-import { storeReminderProposal } from '@/lib/billReminder'
+import { recordReminderProposal } from '@/lib/billReminder'
 import { cn } from '@/lib/utils'
 
 type Decision = 'approve' | 'cancel'
@@ -110,9 +110,7 @@ export function ReminderCard({ documentId, title, proposal: made, onOpenDocument
         ? await approveReminder(documentId, proposal.id, details)
         : await cancelReminder(documentId, proposal.id)
       setResult(decided)
-      storeReminderProposal(queryClient, documentId, decided)
-      void queryClient.invalidateQueries({ queryKey })
-      void queryClient.invalidateQueries({ queryKey: ['overview'] })
+      recordReminderProposal(queryClient, documentId, decided)
       setFocusRequest({ prefer: null })
     } catch (error) {
       if (isMissing(error)) setDeleted(true)
