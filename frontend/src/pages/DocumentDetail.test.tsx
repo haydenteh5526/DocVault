@@ -986,4 +986,38 @@ describe("DocBot's cards in the Ask AI panel (chat approvals, PR 1)", () => {
     await waitFor(() => expect(within(reminder()).getByRole('heading', { name: 'Reminder' })).toHaveFocus())
     expect(within(reminder()).getByText('Approve this reminder')).toBeVisible()
   })
+
+  it('shows an old message that has no action as text only', async () => {
+    vi.mocked(listConversations).mockResolvedValueOnce([{ id: 'c1', title: '[Bill x] Chat' }] as never)
+    vi.mocked(getConversation).mockResolvedValueOnce({ messages: [{ role: 'user', content: 'Hello' }, { role: 'assistant', content: 'An old reply.' }] } as never)
+    vi.mocked(getDocument).mockResolvedValue(bill('x', '123.47'))
+    renderPage('/app/documents/x')
+    await userEvent.click(await screen.findByRole('button', { name: 'Ask AI' }))
+    expect(await screen.findByText('An old reply.')).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Reminder proposal' })).toBeNull()
+  })
+
+  it('starts a new reply at its top when its card is taller than the panel; a restored chat opens at the end', async () => {
+    const rect = Element.prototype.getBoundingClientRect
+    const height = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(300)
+    try {
+      Element.prototype.getBoundingClientRect = function () { return { top: this.hasAttribute('data-message') ? -500 : 0, bottom: 0, height: 0, left: 0, right: 0, width: 0 } as DOMRect }
+      const scrolled = vi.mocked(Element.prototype.scrollIntoView)
+      vi.mocked(listConversations).mockResolvedValueOnce([{ id: 'c1', title: '[Bill x] Chat' }] as never)
+      vi.mocked(getConversation).mockResolvedValueOnce({ messages: [reply()] } as never)
+      vi.mocked(getDocument).mockResolvedValue({ ...bill('x', '123.47'), reminder_proposals: [proposal] })
+      vi.mocked(sendMessage).mockResolvedValue({ user_message: {}, assistant_message: { ...reply(), content: 'A new reply.' } } as never)
+      renderPage('/app/documents/x')
+      await userEvent.click(await screen.findByRole('button', { name: 'Ask AI' }))
+      await card()
+      expect(scrolled.mock.calls.slice(-1)[0]?.[0]).not.toMatchObject({ block: 'start' })
+      await userEvent.type(screen.getByPlaceholderText('Ask a question about this document...'), 'Remind me{Enter}')
+      const row = (await screen.findByText('A new reply.')).closest('[data-message]')
+      expect(scrolled.mock.contexts.slice(-1)[0]).toBe(row)
+      expect(scrolled.mock.calls.slice(-1)[0]?.[0]).toMatchObject({ block: 'start' })
+    } finally {
+      Element.prototype.getBoundingClientRect = rect
+      height.mockRestore()
+    }
+  })
 })

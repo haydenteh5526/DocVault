@@ -178,6 +178,26 @@ describe('the reminder card in DocBot (chat approvals, PR 1)', () => {
     expect(screen.queryByText('Reminder proposed')).toBeNull()
   })
 
+  it("switching conversations shows the other chat's proposal, not the one before it", async () => {
+    const other = { ...proposal, id: 'q1', document_id: 'doc-2', proposal_number: 4 }
+    const otherReply = { ...reply, action: { ...reply.action, document_id: 'doc-2', document_title: 'Gas bill', proposal: other } }
+    vi.mocked(getConversation).mockImplementation(async id => ({ id, title: id, is_pinned: false, messages: [id === 'a' ? reply : otherReply] }) as unknown as ConversationDetail)
+    vi.mocked(getDocument).mockImplementation(async id => (id === 'doc-1' ? bill(proposal) : { ...bill({ ...other, status: 'cancelled' }), id }))
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AuthProvider><MemoryRouter initialEntries={['/app/ask/a']}>
+          <Link to="/app/ask/b">Open B</Link>
+          <Routes><Route path="/app/ask/:conversationId" element={<AskAI />} /></Routes>
+        </MemoryRouter></AuthProvider>
+      </QueryClientProvider>,
+    )
+    expect(await screen.findByRole('button', { name: 'Approve and save' })).toBeInTheDocument()
+    await userEvent.setup().click(screen.getByRole('link', { name: 'Open B' }))
+    expect(await screen.findByText('Proposal 4 was cancelled. No reminder was saved.')).toBeInTheDocument()
+    expect(within(await card()).getByText('Gas bill')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Approve and save' })).toBeNull()
+  })
+
   it("shows the proposal's current state after a reload, and opens the bill at its reminder", async () => {
     vi.mocked(getConversation).mockResolvedValue({ id: 'c9', title: 'Chat', is_pinned: false, messages: [reply] } as unknown as ConversationDetail)
     vi.mocked(getDocument).mockResolvedValue(bill({ ...proposal, status: 'cancelled' }))
@@ -187,6 +207,47 @@ describe('the reminder card in DocBot (chat approvals, PR 1)', () => {
     expect(within(region).queryByText('Requires approval')).toBeNull()
     await userEvent.setup().click(within(region).getByRole('button', { name: 'Open bill' }))
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/app/documents/doc-1?tab=info#bill-reminder-heading'))
+  })
+})
+
+describe('where a new reply with a card lands', () => {
+  const action = { kind: 'enquiry_draft', meta: { selector: 'rules', model: null, fallback_reason: null }, document_id: 'doc-1', document_title: 'Bill', draft: DRAFT, topic: 'x', evidence: [] }
+  const rect = Element.prototype.getBoundingClientRect
+  const media = window.matchMedia
+  afterEach(() => { Element.prototype.getBoundingClientRect = rect; window.matchMedia = media; vi.restoreAllMocks() })
+
+  /** The reply starts `tall` px above the end of the chat, in a space 400 px high. */
+  async function answer(tall: number, reduce = false) {
+    window.matchMedia = vi.fn((query: string) => ({ matches: query.includes('reduced-motion') && reduce, media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as unknown as typeof window.matchMedia
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(400)
+    Element.prototype.getBoundingClientRect = function () { return { top: this.hasAttribute('data-message') ? -tall : 0, bottom: 0, height: 0, left: 0, right: 0, width: 0 } as DOMRect }
+    vi.mocked(getConversation).mockImplementation(async id => conversation(id))
+    vi.mocked(sendMessage).mockResolvedValue({ user_message: {}, assistant_message: { content: 'New draft.', sources: null, action } } as never)
+    const scroll = vi.mocked(Element.prototype.scrollIntoView)
+    render(<QueryClientProvider client={new QueryClient()}><AuthProvider><MemoryRouter initialEntries={['/app/ask/a']}><Routes>
+      <Route path="/app/ask/:conversationId" element={<AskAI />} />
+    </Routes></MemoryRouter></AuthProvider></QueryClientProvider>)
+    await screen.findByText('Here is a draft.')
+    const restored = scroll.mock.calls.slice(-1)[0]?.[0]
+    await userEvent.setup().type(screen.getByPlaceholderText('Message DocBot'), 'Another{Enter}')
+    const reply = (await screen.findByText('New draft.')).closest('[data-message]')
+    return { restored, reply, target: scroll.mock.contexts.slice(-1)[0], options: scroll.mock.calls.slice(-1)[0]?.[0] }
+  }
+
+  it('starts at the top of the reply when it is taller than the space; a restored chat opens at the end', async () => {
+    const { restored, reply, target, options } = await answer(500)
+    expect(restored).not.toMatchObject({ block: 'start' })
+    expect(target).toBe(reply)
+    expect(options).toEqual({ block: 'start', behavior: 'smooth' })
+  })
+
+  it('scrolls to the end when it all fits', async () => {
+    const { reply, target } = await answer(300)
+    expect(target).not.toBe(reply)
+  })
+
+  it('does so without motion under reduced motion', async () => {
+    expect((await answer(500, true)).options).toEqual({ block: 'start', behavior: 'instant' })
   })
 })
 

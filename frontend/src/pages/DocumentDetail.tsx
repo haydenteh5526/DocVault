@@ -21,6 +21,7 @@ import { BillReminderPanel } from '@/components/BillReminder'
 import { ApiError, addHousemate, removeHousemate, previewBillSplit, saveBillSplit, proposeReminder, approveReminder, cancelReminder, type BillConfirmation } from '@/lib/api'
 import { confirmBillAndRefresh, reloadDocument } from '@/lib/billConfirm'
 import { recordAssistantProposal, storeReminderProposal } from '@/lib/billReminder'
+import { useChatScroll } from '@/lib/useChatScroll'
 import { AssistantActionCard } from '@/components/AssistantAction'
 import { refreshBillData, storeHousemates, storeSavedSplit } from '@/lib/billSplit'
 import { accountIdFromToken, useAuth } from '@/lib/auth'
@@ -1031,12 +1032,10 @@ function DocumentChat({ documentId, documentTitle, initialQuestion, onOpenDocume
   const [loading, setLoading] = useState(false)
   const [, setConversationId] = useState<string | null>(null)
   const convIdRef = useRef<string | null>(null)
-  const bottomRef = useRef<HTMLDivElement>(null)
   const hasAutoSubmitted = useRef(false)
-
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [messages, loading])
+  // Messages from this index on arrived while the panel was open.
+  const [liveFrom, setLiveFrom] = useState(0)
+  const chat = useChatScroll(messages, loading, liveFrom)
 
   const doSubmit = useCallback(async (question: string) => {
     if (!question.trim()) return
@@ -1076,6 +1075,7 @@ function DocumentChat({ documentId, documentTitle, initialQuestion, onOpenDocume
         setConversationId(docConv.id)
         convIdRef.current = docConv.id
         getConversation(docConv.id).then(data => {
+          setLiveFrom(data.messages.length)
           setMessages(data.messages.map(m => ({ role: m.role as 'user' | 'assistant', content: m.content, action: m.action ?? null })))
           // Auto-submit after loading existing messages
           if (initialQuestion && !hasAutoSubmitted.current) {
@@ -1101,7 +1101,7 @@ function DocumentChat({ documentId, documentTitle, initialQuestion, onOpenDocume
   return (
     <div className="h-full flex flex-col overflow-hidden">
       {/* Messages — scrollable area */}
-      <div className="flex-1 min-h-0 overflow-y-auto">
+      <div ref={chat.scroller} className="flex-1 min-h-0 overflow-y-auto">
         <div className="max-w-3xl mx-auto px-4 sm:px-6 py-6 space-y-6 min-h-full flex flex-col">
           {messages.length === 0 ? (
             <div className="flex-1 flex flex-col items-center justify-center text-center">
@@ -1115,7 +1115,7 @@ function DocumentChat({ documentId, documentTitle, initialQuestion, onOpenDocume
             </div>
           ) : (
             messages.map((msg, i) => (
-              <div key={i} className={`flex gap-3 ${msg.role === 'user' ? 'justify-end' : ''}`}>
+              <div key={i} ref={i === messages.length - 1 ? chat.newest : undefined} data-message className={`flex scroll-mt-4 gap-3 ${msg.role === 'user' ? 'justify-end' : ''}`}>
                 {msg.role === 'assistant' && (
                   <div className="flex-shrink-0 w-8 h-8 rounded-full bg-primary flex items-center justify-center">
                     <Bot size={14} className="text-primary-foreground" />
@@ -1155,7 +1155,7 @@ function DocumentChat({ documentId, documentTitle, initialQuestion, onOpenDocume
               </div>
             </div>
           )}
-          <div ref={bottomRef} />
+          <div ref={chat.end} />
         </div>
         </div>
         

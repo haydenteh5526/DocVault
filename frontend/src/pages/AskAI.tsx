@@ -24,6 +24,7 @@ import Markdown from 'react-markdown'
 import { Button } from '@/components/ui/button'
 import { AssistantActionCard } from '@/components/AssistantAction'
 import { recordAssistantProposal } from '@/lib/billReminder'
+import { useChatScroll } from '@/lib/useChatScroll'
 import { ApiError, askQuestion, type AskResponse, type AssistantAction, getConversation, createConversation, sendMessage as sendConversationMessage, deleteConversation, renameConversation, togglePinConversation } from '@/lib/api'
 
 interface Message {
@@ -79,7 +80,7 @@ export default function AskAI() {
   const [conversationTitle, setConversationTitle] = useState('')
   const [isPinned, setIsPinned] = useState(false)
   const skipReloadRef = useRef(false)
-  const bottomRef = useRef<HTMLDivElement>(null)
+  const chat = useChatScroll(messages, loading, liveFrom)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const navigate = useNavigate()
   const goTo = useTransitionNavigate()
@@ -137,10 +138,6 @@ export default function AskAI() {
     }
     return () => { current = false }
   }, [conversationId, homeKey, navigate, restoreAttempt])
-
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
-  }, [messages, loading])
 
   // Auto-expand textarea
   useEffect(() => {
@@ -358,7 +355,7 @@ export default function AskAI() {
       )}
 
       {/* Messages area */}
-      <div className={`flex-1 min-h-0 py-6 relative ${messages.length > 0 ? 'overflow-y-auto' : 'overflow-hidden'}`}>
+      <div ref={chat.scroller} className={`flex-1 min-h-0 py-6 relative ${messages.length > 0 ? 'overflow-y-auto' : 'overflow-hidden'}`}>
         {/* Top fade vignette */}
         <div className={`max-w-3xl mx-auto px-4 sm:px-8 space-y-6 ${messages.length === 0 ? 'h-full' : ''}`}>
         {historyStatus === 'failed' && <p role="alert">Could not load this conversation. <button className="underline" onClick={() => setRestoreAttempt(n => n + 1)}>Try again</button></p>}
@@ -379,7 +376,7 @@ export default function AskAI() {
         {/* Message bubbles */}
         {messages.map((msg, i) => (
           // Keyed by conversation as well as position, so a card's edits never carry into another conversation.
-          <div key={`${thread}:${i}`} className={`flex gap-3 ${msg.role === 'user' ? 'justify-end' : ''}${i >= liveFrom && !still ? ' docbot-message-enter' : ''}`}>
+          <div key={`${thread}:${i}`} ref={i === messages.length - 1 ? chat.newest : undefined} data-message className={`flex scroll-mt-4 gap-3 ${msg.role === 'user' ? 'justify-end' : ''}${i >= liveFrom && !still ? ' docbot-message-enter' : ''}`}>
             {msg.role === 'assistant' && <span className="max-lg:hidden"><DocBotMark size={20}/></span>}
             {/* On a phone DocBot's replies use the full width between the 16 px edges. */}
             <div className={`min-w-0 break-words ${msg.role === 'assistant' ? 'max-w-[85%] max-lg:max-w-full max-lg:flex-1' : 'max-w-[85%]'}`}>
@@ -428,7 +425,7 @@ export default function AskAI() {
             </div>
           </div>
         )}
-        <div ref={bottomRef} />
+        <div ref={chat.end} />
         </div>
       </div>
 
