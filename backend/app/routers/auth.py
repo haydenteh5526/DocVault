@@ -2,6 +2,7 @@ import asyncio
 import re
 import secrets
 import unicodedata
+import uuid
 from datetime import datetime, timedelta, timezone
 from string import ascii_lowercase, ascii_uppercase
 from typing import Annotated
@@ -394,6 +395,12 @@ async def disable_2fa(db: AsyncSession = Depends(get_db), user_id=Depends(get_cu
     return {"message": "2FA disabled"}
 
 
+def _send_reset_link(user_id: uuid.UUID, version: int, email: str) -> None:
+    from app.services.email_service import send_password_reset_email
+
+    send_password_reset_email(email, create_password_reset_token(user_id, version))
+
+
 @router.post("/forgot-password")
 @limiter.limit("5/minute")
 async def forgot_password(
@@ -413,9 +420,7 @@ async def forgot_password(
     if not user:
         return generic
 
-    from app.services.email_service import send_password_reset_email
-    token = create_password_reset_token(user.id, user.token_version)
-    background.add_task(send_password_reset_email, user.email, token)
+    background.add_task(_send_reset_link, user.id, user.token_version, user.email)
     return generic
 
 
