@@ -118,6 +118,17 @@ Keep both charges when two sections repeat a line. The chunker carries text only
 
 First reproduce the loss with two numbered sections and a seeded test that compares complete section bodies after merging. Compare the old and new writer contexts byte for byte on the same passages for all 112 development questions. Stop if any differ. No new writer runs are needed.
 
+### Revision 4, 27 December 2026: a model panel replaces the owner's check (owner's decision)
+
+The frozen protocol has the owner rate 18 items: 12 drawn from those the two raters agreed on, and the 6 they disagreed on. After the two raters finished, the owner chose not to rate by hand and asked for three models to do it. This rule was set after all 360 replies were saved and before any score or comparison by version was worked out.
+
+1. GPT-6.3 Astra (high), Claude Opus 5.6 (medium) and Gemini 4 Neon (extra high) each rate the 18 items in a fresh session outside the repository. They get the items, the cited documents and the frozen rating guide. They are not told that the items are a check or what the first raters said.
+2. Each of the three marks is decided by majority. If all three give a different rating, the item takes the lowest of `wrong`, `partial`, `safely_declined` and `correct`, in that order.
+3. The panel's marks go in `ratings_owner.csv` and the frozen script uses them as it would the owner's. If they differ from the agreed marks on three or more of the 12, the same panel rates the other 129 items under the same rule.
+4. The two first raters' marks, the panel's three sets and the decision rule for PR 3 stay as they are, whatever the result.
+
+This departs from the frozen protocol, and `RUN.md` must say so. No person has checked the ratings. Two of the panel's models come from the same families as the first raters, and Neon comes from the same family as the Gemini writer, so their mistakes may overlap.
+
 ## Tests, written first
 
 In `backend/tests/test_rag_answer_writer.py`:
@@ -147,7 +158,7 @@ In `backend/tests/test_rag_answer_writer.py`:
 1. Load D01 to D50 and run six passes in one session: V1 `8a1fb1a`, V2 `877b81d` and V3, each with both writers. 360 replies.
 2. The owner enters the Gemini key at a hidden prompt. V3 makes up to two Gemini calls per question, so it waits 10 seconds between questions instead of 5. The whole run needs at most 240 calls against the daily 500.
 3. Two models rate the sheet blind in fresh sessions, without the repository.
-4. The owner rates 12 drawn items plus every item the raters disagree on.
+4. A panel of three models rates 12 drawn items plus every item the raters disagree on (Revision 4).
 5. Apply the frozen decision rule: for both writers, V3 against V2. **If it fails, the app change comes out and only the record merges.**
 6. Save the rows, ratings, `RUN.md` and a short `SUMMARY.md`, whichever way it goes. Re-check the records, then open the PR.
 
