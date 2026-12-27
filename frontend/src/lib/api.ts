@@ -718,11 +718,13 @@ export async function createCategory(name: string): Promise<{ id: string; name: 
 
 export async function renameCategory(id: string, name: string): Promise<{ id: string; name: string }> {
   const res = await authorizedFetch(`${BASE}/categories/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) })
+  if (!res.ok) throw await apiErrorFrom(res, 'Could not rename folder.')
   return res.json()
 }
 
 export async function deleteCategory(id: string): Promise<void> {
-  await authorizedFetch(`${BASE}/categories/${id}`, { method: 'DELETE' })
+  const res = await authorizedFetch(`${BASE}/categories/${id}`, { method: 'DELETE' })
+  if (!res.ok) throw await apiErrorFrom(res, 'Could not delete the folder.')
 }
 
 export async function moveToCategory(documentId: string, categoryId: string | null): Promise<void> {

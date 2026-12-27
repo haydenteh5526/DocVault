@@ -1,18 +1,40 @@
 import uuid
 
-from fastapi import APIRouter, Depends
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, field_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.dependencies import get_current_user_id, get_db
-from app.models.base import Category
+from app.models.base import Category, User
 
 router = APIRouter()
 
 
 class CategoryCreate(BaseModel):
     name: str
+
+    @field_validator("name")
+    @classmethod
+    def name_is_not_blank(cls, value: str) -> str:
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError("Folder name cannot be blank.")
+        return stripped
+
+
+def _name_key(name: str) -> str:
+    return name.strip().casefold()
+
+
+async def _refuse_taken_name(db: AsyncSession, user_id: uuid.UUID, name: str, own_id: uuid.UUID | None = None) -> None:
+    """409 if another of the owner's folders has this name. Folders that already share one are left as they are."""
+    # Lock the account row, so two requests at once cannot both find the name free.
+    await db.execute(select(User.id).where(User.id == user_id).with_for_update(key_share=True))
+    names = (await db.execute(select(Category.id, Category.name).where(Category.user_id == user_id))).all()
+    if any(_name_key(taken) == _name_key(name) for folder_id, taken in names if folder_id != own_id):
+        await db.rollback()
+        raise HTTPException(409, {"code": "folder_exists", "message": "You already have a folder with that name."})
 
 
 @router.get("")
@@ -24,6 +46,7 @@ async def list_categories(db: AsyncSession = Depends(get_db), user_id: uuid.UUID
 
 @router.post("", status_code=201)
 async def create_category(req: CategoryCreate, db: AsyncSession = Depends(get_db), user_id: uuid.UUID = Depends(get_current_user_id)):
+    await _refuse_taken_name(db, user_id, req.name)
     cat = Category(user_id=user_id, name=req.name)
     db.add(cat)
     await db.commit()
@@ -36,8 +59,9 @@ async def update_category(category_id: uuid.UUID, req: CategoryCreate, db: Async
     result = await db.execute(select(Category).where(Category.id == category_id, Category.user_id == user_id))
     cat = result.scalar_one_or_none()
     if not cat:
-        from fastapi import HTTPException
         raise HTTPException(404, "Category not found")
+    if _name_key(req.name) != _name_key(cat.name):
+        await _refuse_taken_name(db, user_id, req.name, own_id=cat.id)
     cat.name = req.name
     await db.commit()
     return {"id": str(cat.id), "name": cat.name}

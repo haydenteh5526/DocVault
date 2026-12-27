@@ -255,6 +255,9 @@ export default function Dashboard() {
     })
   }
 
+  const folderProblem = (error: unknown, fallback: string) =>
+    toast(error instanceof ApiError && error.code === 'folder_exists' ? error.message : fallback, 'error')
+
   async function handleCreateFolder() {
     const name = newFolderName.trim()
     if (!name) return
@@ -264,24 +267,37 @@ export default function Dashboard() {
       setCreatingFolder(false)
       setNewFolderName('')
       toast(`Folder "${name}" created`)
-    } catch {
-      toast('Could not create folder. Try again.', 'error')
+    } catch (error) {
+      folderProblem(error, 'Could not create folder. Try again.')
     }
   }
 
   async function handleRenameFolder(id: string) {
     const name = editFolderName.trim()
     if (!name) return
-    const updated = await renameCategory(id, name)
-    setCats(cats => cats.map(c => c.id === id ? updated : c))
-    setEditingFolder(null)
-    setEditFolderName('')
+    try {
+      const updated = await renameCategory(id, name)
+      setCats(cats => cats.map(c => c.id === id ? updated : c))
+      setEditingFolder(null)
+      setEditFolderName('')
+    } catch (error) {
+      folderProblem(error, 'Could not rename folder. Try again.')
+    }
   }
 
-  async function handleDeleteFolder(e: React.MouseEvent, id: string) {
+  async function handleDeleteFolder(e: React.MouseEvent, { id, name }: { id: string; name: string }) {
     e.stopPropagation()
-    await deleteCategory(id)
+    const count = allDocs.filter(d => d.category_id === id).length
+    const stays = count === 0 ? '' : ` Its ${count} ${count === 1 ? 'document stays' : 'documents stay'} in your library.`
+    if (!(await confirm(`Delete the folder ${name}?${stays}`, 'Delete'))) return
+    try {
+      await deleteCategory(id)
+    } catch {
+      toast('Could not delete the folder. Try again.', 'error')
+      return
+    }
     setCats(cats => cats.filter(c => c.id !== id))
+    void queryClient.invalidateQueries({ queryKey: ['document'] })
     // Docs in this folder become uncategorised
     setDocs(docs => docs.map(d => d.category_id === id ? { ...d, category_id: null } : d))
     if (currentFolder === id) setSearchParams({})
@@ -536,7 +552,7 @@ export default function Dashboard() {
               {editingFolder === cat.id ? <form onSubmit={e => { e.preventDefault(); void handleRenameFolder(cat.id) }}><Input aria-label="Folder name" autoFocus value={editFolderName} onChange={e => setEditFolderName(e.target.value)}/></form> : <>
                 <button className="flex min-w-0 flex-1 items-center gap-2 text-left text-sm [overflow-wrap:anywhere]" onClick={() => setSearchParams({folder:cat.id})}><FolderOpen size={15}/>{cat.name}</button>
                 <button aria-label={'Rename folder ' + cat.name} onClick={() => { setEditingFolder(cat.id); setEditFolderName(cat.name) }}><Pencil size={14}/></button>
-                <button aria-label={'Delete folder ' + cat.name} onClick={e => void handleDeleteFolder(e,cat.id)}><Trash2 size={14}/></button>
+                <button aria-label={'Delete folder ' + cat.name} onClick={e => void handleDeleteFolder(e,cat)}><Trash2 size={14}/></button>
               </>}
             </div>)}
             <button className="mt-1 flex items-center gap-2 px-2 py-2 text-sm" onClick={e => { e.currentTarget.closest('details')!.open = false; setCreatingFolder(true) }}><FolderPlus size={15}/>New Folder</button>

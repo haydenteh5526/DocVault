@@ -623,7 +623,7 @@ function FilingSuggestion({ doc, content }: { doc: Document; content: React.RefO
     setMinHeight(strip.current?.getBoundingClientRect().height)
     setPhase('filing')
     try {
-      const existing = (await getCategories()).find(c => c.name === type)
+      const existing = (await getCategories()).find(c => c.name.trim().toLowerCase() === type.toLowerCase())
       if (!current()) return
       const cat = existing ?? await createCategory(type)
       if (!current()) return

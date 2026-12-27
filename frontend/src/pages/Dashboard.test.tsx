@@ -5,14 +5,14 @@ import { act, fireEvent, render, screen, cleanup, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { ApiError, createCategory, moveToCategory, bulkDeleteDocuments, deleteDocument, sendDeletesOnClose, keepSignInFresh, getDocuments, getDocument, getOverview, getWarranties, searchDocuments, renameDocument, retryDocumentProcessing, type Document, type Overview } from '@/lib/api'
+import { ApiError, createCategory, deleteCategory, renameCategory, getCategories, moveToCategory, bulkDeleteDocuments, deleteDocument, sendDeletesOnClose, keepSignInFresh, getDocuments, getDocument, getOverview, getWarranties, searchDocuments, renameDocument, retryDocumentProcessing, type Document, type Overview } from '@/lib/api'
 import { attentionFixture, overviewFixture, statusFixture } from '@/lib/overviewFixture'
 import { ToastProvider } from '@/components/Toast'
 import Dashboard from './Dashboard'
 
 vi.mock('@/lib/api', async importOriginal => {
   const actual = await importOriginal<typeof import('@/lib/api')>()
-  return { ...actual, retryDocumentProcessing: vi.fn(), createCategory: vi.fn(), moveToCategory: vi.fn(), getDocuments: vi.fn(), getDocument: vi.fn(async () => doc()), searchDocuments: vi.fn(async () => ({results:[]})), getCategories: vi.fn(async () => []), renameDocument: vi.fn(), deleteDocument: vi.fn(async () => undefined), sendDeletesOnClose: vi.fn(async () => true), keepSignInFresh: vi.fn(async () => undefined), bulkDeleteDocuments: vi.fn(async () => undefined), getWarranties: vi.fn(async () => []), getOverview: vi.fn() }
+  return { ...actual, retryDocumentProcessing: vi.fn(), createCategory: vi.fn(), deleteCategory: vi.fn(async () => undefined), renameCategory: vi.fn(), moveToCategory: vi.fn(), getDocuments: vi.fn(), getDocument: vi.fn(async () => doc()), searchDocuments: vi.fn(async () => ({results:[]})), getCategories: vi.fn(async () => []), renameDocument: vi.fn(), deleteDocument: vi.fn(async () => undefined), sendDeletesOnClose: vi.fn(async () => true), keepSignInFresh: vi.fn(async () => undefined), bulkDeleteDocuments: vi.fn(async () => undefined), getWarranties: vi.fn(async () => []), getOverview: vi.fn() }
 })
 vi.mock('@/lib/auth', async importOriginal => ({
   ...await importOriginal<typeof import('@/lib/auth')>(), useAuth: () => ({ accountId: 'a1' }),
@@ -114,6 +114,65 @@ describe('Dashboard rows', () => {
     await screen.findByText('October electricity bill')
     expect(document.querySelectorAll('h1')).toHaveLength(1)
     expect(screen.getByRole('heading', { level: 1, name: 'Documents' })).toHaveClass('max-lg:sr-only', 'lg:text-3xl')
+  })
+})
+
+describe('folders', () => {
+  const TAKEN = 'You already have a folder with that name.'
+  async function openFolders(documents: Document[] = [doc({ category_id: 'f1' })]) {
+    vi.mocked(getCategories).mockResolvedValueOnce([{ id: 'f1', name: 'Energy' }, { id: 'f2', name: 'Old' }])
+    vi.mocked(getDocuments).mockResolvedValue({ documents, total: documents.length })
+    renderDashboard()
+    const user = userEvent.setup()
+    await screen.findByText('October electricity bill')
+    await user.click(screen.getByText('Folders'))
+    return user
+  }
+  const question = () => screen.findByRole('alertdialog')
+
+  it.each([
+    [0, 'f1', 'Delete the folder Energy?'],
+    [1, 'f1', 'Delete the folder Energy? Its 1 document stays in your library.'],
+    [2, 'f1', 'Delete the folder Energy? Its 2 documents stay in your library.'],
+  ])('asks before deleting one with %i documents', async (count, _, text) => {
+    const user = await openFolders([doc({ id: 'other' }), ...Array.from({ length: count }, (_, i) => doc({ id: 'in' + i, title: 'Bill ' + i, category_id: 'f1' }))])
+    await user.click(screen.getByRole('button', { name: 'Delete folder Energy' }))
+    expect(within(await question()).getByRole('heading')).toHaveTextContent(new RegExp('^' + text.replace(/[?.]/g, '\\$&') + '$'))
+    await user.click(within(await question()).getByRole('button', { name: 'Cancel' }))
+    expect(deleteCategory).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Delete folder Energy' })).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Delete folder Energy' }))
+    await user.click(within(await question()).getByRole('button', { name: 'Delete' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Delete folder Energy' })).toBeNull())
+    expect(vi.mocked(deleteCategory).mock.calls).toEqual([['f1']])
+    expect(screen.getAllByRole('listitem')).toHaveLength(count + 1)
+  })
+
+  it('changes nothing and says so when the delete fails', async () => {
+    vi.mocked(deleteCategory).mockRejectedValueOnce(new Error('offline'))
+    const user = await openFolders()
+    await user.click(screen.getByRole('button', { name: 'Delete folder Energy' }))
+    await user.click(within(await question()).getByRole('button', { name: 'Delete' }))
+    expect(await screen.findByText('Could not delete the folder. Try again.', { selector: 'p' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Delete folder Energy' })).toBeVisible()
+  })
+
+  it('says when a name is taken, and keeps what was typed', async () => {
+    const taken = new ApiError(409, TAKEN, 'folder_exists')
+    vi.mocked(renameCategory).mockRejectedValueOnce(taken).mockRejectedValueOnce(new ApiError(500, 'x'))
+    vi.mocked(createCategory).mockRejectedValueOnce(taken)
+    const user = await openFolders()
+    await user.click(screen.getByRole('button', { name: 'Rename folder Energy' }))
+    await user.clear(screen.getByLabelText('Folder name'))
+    await user.type(screen.getByLabelText('Folder name'), 'old{Enter}')
+    expect(await screen.findByText(TAKEN, { selector: 'p' })).toBeVisible()
+    expect(screen.getByLabelText('Folder name')).toHaveValue('old')
+    await user.type(screen.getByLabelText('Folder name'), '{Enter}')
+    expect(await screen.findByText('Could not rename folder. Try again.', { selector: 'p' })).toBeVisible()
+    await user.click(screen.getByText('New Folder'))
+    await user.type(screen.getByPlaceholderText('Folder name...'), 'energy{Enter}')
+    await waitFor(() => expect(screen.getAllByText(TAKEN, { selector: 'p' })).toHaveLength(2))
+    expect(screen.getByPlaceholderText('Folder name...')).toHaveValue('energy')
   })
 })
 

@@ -958,6 +958,15 @@ describe('DocBot filing suggestion', () => {
     expect(screen.queryByText('Filed under bill.')).toBeNull()
   })
 
+  it('files into the folder of that name whatever its case, as a second one would be refused', async () => {
+    vi.mocked(getDocument).mockResolvedValue(bill('x', '45.00'))
+    vi.mocked(getCategories).mockResolvedValueOnce([{ id: 'f1', name: 'BILL' }])
+    renderPage('/app/documents/x')
+    await userEvent.click(await screen.findByRole('button', { name: 'File in bill' }))
+    await waitFor(() => expect(moveToCategory).toHaveBeenCalledWith('x', 'f1'))
+    expect(createCategory).not.toHaveBeenCalled()
+  })
+
   it('stops before creating a folder if the session changed during category lookup', async () => {
     vi.mocked(getDocument).mockResolvedValue(bill('x', '45.00'))
     vi.mocked(getCategories).mockImplementationOnce(async () => {
