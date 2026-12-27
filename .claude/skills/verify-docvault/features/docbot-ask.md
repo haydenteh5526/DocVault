@@ -9,7 +9,7 @@ DocBot is the assistant at `/app/ask`. Asked about a bill, it answers from the b
 - `ask-approve` `Approve and save` on the card saves the reminder once, and the card says `Saved` after a reload.
 - `ask-open-bill` `Open bill` on the card opens the bill at its Reminder section, history `Proposed by DocBot`.
 - `ask-steps` every new reply ends with `How DocBot did this · N steps`, open under the latest reply and closed under earlier ones.
-- `ask-saved-days` a reminder request without a number, in DocBot or in a document's Ask AI panel, uses the days saved in Settings, fewer if the bill is due sooner, and a step says so. With no saved setting, or a message with any word it doesn't know, DocBot asks. For an overdue bill it says the date for a reminder has passed and offers `Open bill`. Journey: `docbot-saved-days`.
+- `ask-saved-days` a reminder request without a number, in DocBot or in a document's Ask AI panel, uses the days saved in Settings, fewer if the bill is due sooner, and a step says so. With no saved setting, or a message that isn't a complete request it knows, DocBot asks. For an overdue bill it says the date for a reminder has passed and offers `Open bill`. Journey: `docbot-saved-days`.
 - `ask-split` a split request with no saved housemates answers `You have no saved housemates yet.`
 - `ask-refuse-pay` `Pay this bill for me.` answers `I can't pay bills or move money.`
 - `ask-draft` a supplier question returns an `Enquiry draft` region with an editable `Draft to edit`.
