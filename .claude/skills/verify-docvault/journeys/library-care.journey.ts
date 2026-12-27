@@ -760,6 +760,25 @@ test('messages keep their place, and leave a control at the bottom of a phone cl
       await proof.shot('messages-at-the-top' + (width === own.width ? '' : `-${width}x${height}`));
       await page.context().setOffline(false);
     }
+    // The Overview makes room at its end for a message at the bottom. With one at the top there is nothing to make room for.
+    await page.setViewportSize({ width: 390, height: 420 });
+    await page.goto('/app');
+    const check = page.getByRole('button', { name: 'Check now' });
+    await expect(check).toBeVisible();
+    await page.waitForTimeout(500);
+    const canvas = page.locator('.vault-canvas');
+    const length = await canvas.evaluate(el => el.scrollHeight);
+    // Bring the button to just above the menu.
+    await check.evaluate(el => { const pane = el.closest('.vault-canvas')!; pane.scrollTop += el.getBoundingClientRect().bottom - pane.getBoundingClientRect().bottom + 8; });
+    await check.dispatchEvent('pointerdown');
+    await check.dispatchEvent('click');
+    await expect(page.locator('.toast-stack > [data-toast]')).toHaveCount(1);
+    await page.waitForTimeout(500);
+    const seen = { place: await place(), before: length, with_the_message: await canvas.evaluate(el => el.scrollHeight), button: await check.boundingBox() };
+    proof.record('overview-with-a-message-at-the-top', seen);
+    expect(seen.place).toBe('top');
+    expect(seen.with_the_message).toBe(length);
+    await proof.shot('overview-message-at-the-top');
   } finally {
     await page.context().setOffline(false);
     for (const id of ids) await deleteDocument(page, id);

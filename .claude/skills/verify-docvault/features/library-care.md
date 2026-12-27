@@ -35,7 +35,7 @@ Preconditions: signed in as account 1 on a disposable stack with its worker runn
 9. Leave the page with a delete waiting in a browser that keeps pages, and press Back. The page returns without Undo and the document is gone.
 10. Stop this stack's storage and delete three documents. After one wait of about 8 seconds a message shows and all three stay. Start it again and delete them.
 11. Start a batch of three in one tab, hold the first upload and remove the second file. In another tab, press Download with an old link and hold the answer. In a third, log out and sign in as account 2, then let both go. Only the first file was sent, by account 1. No download opens and account 2 sees nothing.
-12. Delete a row, then star another offline: the Undo button stays exactly where it was. On a phone, scroll a bill's page until the tag field is just above the menu and fail to add a tag and copy the link: both messages are at the top.
+12. Delete a row, then star another offline: the Undo button stays exactly where it was. On a phone, scroll a bill's page until the tag field is just above the menu and fail to add a tag and copy the link: both messages are at the top. In a 390×420 window, press Check now on the Overview: its message is at the top and the page gets no longer.
 
 ## Gotchas
 

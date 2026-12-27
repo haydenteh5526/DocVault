@@ -116,6 +116,23 @@ afterEach(() => {
 })
 
 describe('Overview (4b-1)', () => {
+  it.each([['bottom', '64px'], ['top', '']])('leaves room at its end on a phone only for messages at the bottom (%s)', (place, room) => {
+    setViewport(390)
+    let resized!: ResizeObserverCallback
+    vi.stubGlobal('ResizeObserver', class { constructor(notify: ResizeObserverCallback) { resized = notify } observe() {} disconnect() {} })
+    onTestFinished(() => { vi.unstubAllGlobals() })
+    vi.mocked(getOverview).mockResolvedValue(overviewFixture())
+    renderOverview()
+    const stack = document.querySelector<HTMLElement>('.toast-stack')!
+    const page = document.querySelector<HTMLElement>('.vault-canvas')!
+    const show = (height: number) => resized([{ target: stack, contentRect: { height } } as unknown as ResizeObserverEntry], {} as ResizeObserver)
+    stack.dataset.place = place
+    show(52)
+    expect(page.style.paddingBottom).toBe(room)
+    show(0)
+    expect(page.style.paddingBottom).toBe('')
+  })
+
   it('caps wide phone layouts at the normal desktop width', () => {
     vi.mocked(getOverview).mockResolvedValue(overviewFixture())
     renderOverview()

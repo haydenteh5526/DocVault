@@ -35,11 +35,11 @@ export default function Overview() {
   const canvas = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const page = canvas.current
-    const stack = document.querySelector('.toast-stack')
+    const stack = document.querySelector<HTMLElement>('.toast-stack')
     if (!phone || !page || !stack || typeof ResizeObserver === 'undefined') return
-    // The menu already has space reserved. Allow for wrapping messages and stacked toasts too.
+    // The menu already has space reserved. Allow for wrapping messages and stacked toasts too, unless they are at the top.
     const observer = new ResizeObserver(([entry]) => {
-      page.style.paddingBottom = entry.contentRect.height ? `${entry.contentRect.height + 12}px` : ''
+      page.style.paddingBottom = entry.contentRect.height && stack.dataset.place !== 'top' ? `${entry.contentRect.height + 12}px` : ''
     })
     observer.observe(stack)
     return () => { observer.disconnect(); page.style.paddingBottom = '' }
