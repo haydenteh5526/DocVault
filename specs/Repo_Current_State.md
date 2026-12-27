@@ -183,7 +183,7 @@ Known limits:
 
 ## Account fixes from the hands-on test, 27 December 2026
 
-On branch `fix/accounts`, not yet reviewed or merged ([plan](plans/2026-12-27-hands-on-fixes-1-accounts.md)).
+On branch `fix/accounts`, design review findings fixed, code review pending, not merged ([plan](plans/2026-12-27-hands-on-fixes-1-accounts.md)).
 
 - Email addresses match whatever their case when registering, resending the verification email, signing in, entering a 2FA code, resetting a password and using Google. New accounts store the address in lower case. Existing rows are unchanged. If two old accounts differ only in case, the spelling typed picks the account, then the older one. Two registrations at once leave one account.
 - `/auth/me` returns `two_factor_enabled` and never the secret. Settings shows neither 2FA button until it has read the state, and offers "Try again" if it can't.
@@ -191,7 +191,7 @@ On branch `fix/accounts`, not yet reviewed or merged ([plan](plans/2026-12-27-ha
 - Names are limited to 100 characters. A name saved in Settings or on the Profile page shows in the sidebar and greeting at once.
 - Validation errors under `/api/v1/auth/` no longer repeat what was sent. Other pages keep their full errors. Access logs leave out account requests that carry a link token or Google code, database errors leave out the values, and a failed Resend call logs only the kind of error. With no email provider set, the link is still logged for development.
 
-Backend: Ruff clean and 1,359 tests passed at 84% coverage on Python 3.12. Frontend: type check, lint, 899 tests and the build passed. On a disposable keyless stack, one browser run of the sign-in, email, accessibility, app and phone specs passed 95 of 100, with three recording specs skipped, one passing on retry and one failing. The last two hit the limit of 10 sign-ins a minute because the run used eight workers. The failed email spec then passed alone without retries. Google sign-in was tested only against a stand-in for Google.
+At `5ab0978`, Ruff was clean and 1,362 backend tests passed at 84% coverage on Python 3.12. The frontend type check, lint, 901 tests and build passed. On a disposable keyless stack, the sign-in, email, accessibility and phone Settings and Profile specs passed 28 of 30, with two recording specs skipped and no retries. The full app and phone specs last ran at `06caeac`. A live check with storage stopped kept the account. Google sign-in was tested only against a stand-in for Google.
 
 ## Remaining evidence and limits
 
