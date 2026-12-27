@@ -592,5 +592,6 @@ it.each(['finishes', 'fails'])('says nothing about an export that %s in the next
   await userEvent.click(await screen.findByRole('button', { name: 'Export all documents as JSON' }))
   endSession()
   await act(async () => { finish() })
-  expect(screen.queryByText(/^Export(ed your| failed)/)).toBeNull()
+  expect(screen.queryAllByText(/^Export(ed your| failed)/)).toHaveLength(0)
+  cleanup()
 })
