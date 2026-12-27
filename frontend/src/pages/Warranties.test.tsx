@@ -120,3 +120,12 @@ describe('Warranties at 320 px (PR 7b design review round 4)', () => {
     expect(row.children[2]).toHaveClass('h-8', 'max-lg:my-1.5')
   })
 })
+
+it.each([[0, 'Expires today'], [1, 'Expires in 1 day'], [2, 'Expires in 2 days']] as const)('labels a warranty with %i days left', async (days, label) => {
+  vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-11-10T12:00:00Z'))
+  vi.mocked(getWarranties).mockResolvedValue([{
+    id: 'w', document_id: 'd', document_title: 'Kettle', purchase_date: null, expiry_date: '2026-11-' + (10 + days), notes: null,
+  }])
+  renderWarranties()
+  expect(await screen.findByText(label)).toBeVisible()
+})

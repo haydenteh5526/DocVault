@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -369,7 +369,22 @@ describe('Overview (4b-2): Needs your yes, EmptyVault and calm state', () => {
     expect(screen.getByTestId('doc-from')).toHaveTextContent('overview')
   })
 
+  it.each([-1, 0, 1])('marks only passed reminder dates (today plus %i days)', async offset => {
+    const date = new Date()
+    date.setDate(date.getDate() + offset)
+    vi.mocked(getOverview).mockResolvedValue(overviewFixture({
+      attention: [attentionFixture('reminder_pending', 'b1', 'Water', { date: date.toLocaleDateString('en-CA') })],
+    }))
+    renderOverview()
+    await screen.findByRole('link', { name: 'Approve reminder' })
+    const warning = screen.queryByText('date has passed')
+    if (offset < 0) expect(warning).toHaveClass('text-attention')
+    else expect(warning).toBeNull()
+  })
+
   it('shows reminder_pending with remind date, amount, bill due date and Approve reminder link — never an approve button', async () => {
+    vi.setSystemTime(new Date(2026, 10, 19, 12))
+    onTestFinished(() => { vi.useRealTimers() })
     const user = userEvent.setup()
     vi.mocked(getOverview).mockResolvedValue(overviewFixture({
       attention: [
@@ -391,7 +406,7 @@ describe('Overview (4b-2): Needs your yes, EmptyVault and calm state', () => {
 
     const section = (await screen.findByRole('heading', { level: 2, name: 'Needs your yes' })).closest('section')!
     const strip = await within(section).findByRole('listitem')
-    expect(strip).toHaveTextContent('Linkline Broadband · remind 18 Nov · €45.00 due 20 Nov')
+    expect(strip).toHaveTextContent('Linkline Broadband · remind 18 Nov · date has passed · €45.00 due 20 Nov')
     expect(screen.queryByRole('button', { name: /approve/i })).toBeNull()
 
     const link = within(strip).getByRole('link', { name: 'Approve reminder' })
@@ -546,7 +561,7 @@ describe('Overview (4b-2): Needs your yes, EmptyVault and calm state', () => {
     // Clearing the live region before repeating an identical result, and guarding double clicks.
     vi.mocked(checkBillsNow).mockResolvedValueOnce(nothing)
     await user.click(button)
-    await waitFor(() => expect(live()).toHaveTextContent('DocBot checked your bills: nothing new.'))
+    await waitFor(() => expect(live()).toHaveTextContent('DocBot checked your bills: no new reminders.'))
 
     let finish!: () => void
     vi.mocked(checkBillsNow).mockReturnValueOnce(new Promise(resolve => { finish = () => resolve(nothing) }))
@@ -556,7 +571,7 @@ describe('Overview (4b-2): Needs your yes, EmptyVault and calm state', () => {
     expect(live()).toHaveTextContent(/^$/)
     finish()
     await waitFor(() => expect(button).toBeEnabled())
-    await waitFor(() => expect(live()).toHaveTextContent('DocBot checked your bills: nothing new.'))
+    await waitFor(() => expect(live()).toHaveTextContent('DocBot checked your bills: no new reminders.'))
   })
 
   it('shows the calm state with emerald All caught up, extra bottom CommandBar spacing and emerald Nothing needs your yes', async () => {

@@ -23,7 +23,7 @@ export default function Warranties() {
     if (state === 'none') return { label: 'No expiry set', color: 'text-muted-foreground', bg: 'bg-muted/50 border-border/50', icon: <Calendar size={13} /> }
     const days = daysUntil(expiry) ?? 0
     if (state === 'expired') return { label: 'Expired', color: 'text-destructive', bg: 'bg-destructive/10 border-destructive/20', icon: <AlertTriangle size={13} /> }
-    if (state === 'expiring') return { label: `Expires in ${days} days`, color: 'text-attention', bg: 'bg-amber-50 border-amber-200/60 dark:bg-amber-950/30 dark:border-amber-900/40', icon: <AlertTriangle size={13} /> }
+    if (state === 'expiring') return { label: days === 0 ? 'Expires today' : days === 1 ? 'Expires in 1 day' : `Expires in ${days} days`, color: 'text-attention', bg: 'bg-amber-50 border-amber-200/60 dark:bg-amber-950/30 dark:border-amber-900/40', icon: <AlertTriangle size={13} /> }
     return { label: `Active (${days}d)`, color: 'text-success', bg: 'bg-emerald-50 border-emerald-200/60 dark:bg-emerald-950/30 dark:border-emerald-900/40', icon: <CheckCircle2 size={13} /> }
   }
 
