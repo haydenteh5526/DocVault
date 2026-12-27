@@ -662,6 +662,7 @@ export async function findSimilarDocuments(id: string): Promise<{ similar: Simil
 
 export async function searchDocuments(q: string): Promise<{ results: SearchResult[] }> {
   const res = await authorizedFetch(`${BASE}/search?q=${encodeURIComponent(q)}`)
+  if (!res.ok) throw new Error('Search failed')
   return res.json()
 }
 
@@ -817,6 +818,8 @@ export interface Overview {
   statuses: Record<string, DocumentStatusInfo>
   /** Documents pending or processing. */
   processing: number
+  /** Questions DocBot can answer from these documents: the button's words, and what is sent. */
+  suggestions: { label: string; question: string }[]
 }
 
 /** The owner's overview: the one answer every surface that shows attention reads. */

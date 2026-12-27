@@ -60,7 +60,7 @@ export default function Overview() {
         <AgentHeader overview={overview} isPending={query.isPending} isError={query.isError} onRetry={() => void query.refetch()} name={profile.data?.display_name} />
         {isEmpty ? <EmptyVault onAnnounce={announce} /> : (
           <>
-            <CommandBar calm={isCalm} />
+            <CommandBar calm={isCalm} suggestions={overview?.suggestions} />
             {!showError && (
               <div className="grid gap-6 lg:gap-8 xl:grid-cols-12">
                 <div className="min-w-0 space-y-6 lg:space-y-8 xl:col-span-8">

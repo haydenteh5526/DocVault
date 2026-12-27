@@ -21,7 +21,7 @@ import { Row, Section } from '@/components/phone/GroupedList'
 import { afterSheetCloses } from '@/components/phone/sheetStack'
 import { useConfirm, useTextPrompt } from '@/components/ConfirmDialog'
 import { useReducedMotion } from '@/lib/useReducedMotion'
-import Markdown from 'react-markdown'
+import { ReplyMarkdown } from '@/components/ReplyMarkdown'
 import { Button } from '@/components/ui/button'
 import { AssistantActionCard } from '@/components/AssistantAction'
 import { recordAssistantProposal } from '@/lib/billReminder'
@@ -29,8 +29,6 @@ import { useChatScroll } from '@/lib/useChatScroll'
 import { readWithWaiting, trackReply, type ChatMessage } from '@/lib/waitingReplies'
 import { ApiError, askQuestion, getConversation, createConversation, sendMessage as sendConversationMessage, deleteConversation, renameConversation, togglePinConversation } from '@/lib/api'
 
-
-const SUGGESTIONS = ['When is my next bill due?', 'What needs my yes?', 'Find a warranty']
 
 export default function AskAI() {
   const {accountId} = useAuth()
@@ -444,7 +442,7 @@ export default function AskAI() {
                   : 'bg-card border border-border text-foreground'
               }`}>
                 {msg.role === 'assistant' ? (
-                  <Markdown className="prose prose-sm dark:prose-invert max-w-none prose-p:my-1.5 prose-li:my-0.5 prose-ul:my-1.5 prose-ol:my-1.5 prose-headings:my-2 prose-strong:text-foreground">{msg.content}</Markdown>
+                  <ReplyMarkdown>{msg.content}</ReplyMarkdown>
                 ) : (
                   msg.content
                 )}
@@ -491,8 +489,8 @@ export default function AskAI() {
       <div ref={composerBar} className="docbot-composer-bar shrink-0 px-4 sm:px-8 py-4">
         <form onSubmit={handleSubmit} className="max-w-3xl mx-auto">
           {/* Chat first on a phone: ideas above the composer while the thread is empty. They only fill the field. */}
-          {messages.length === 0 && historyStatus === 'ready' && <div className="-mx-4 mb-3 flex gap-2 overflow-x-auto px-4 lg:hidden" aria-label="Suggestions" role="group">
-            {SUGGESTIONS.map(text => <button key={text} type="button" className="press shrink-0 rounded-full border px-3 text-sm text-muted-foreground" onClick={() => { setInput(text); textareaRef.current?.focus() }}>{text}</button>)}
+          {messages.length === 0 && historyStatus === 'ready' && activity.suggestions.length > 0 && <div className="mb-3 flex flex-wrap gap-2 lg:hidden" aria-label="Suggestions" role="group">
+            {activity.suggestions.map(({ label, question }) => <button key={question} type="button" className="press min-h-11 max-w-full rounded-full border px-3 py-1 text-left text-sm text-muted-foreground wrap-anywhere" onClick={() => { setInput(question); textareaRef.current?.focus() }}>{label}</button>)}
           </div>}
           <div className="relative group">
             <div className="docbot-composer relative flex items-end gap-2 bg-card border border-input rounded-3xl p-2 focus-within:border-muted-foreground transition-colors">

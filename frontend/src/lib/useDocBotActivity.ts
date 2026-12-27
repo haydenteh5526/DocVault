@@ -35,6 +35,7 @@ export function useDocBotActivity() {
     upcoming,
     people: people.data ?? [],
     householdBill,
+    suggestions: data?.suggestions ?? [],
   }
 }
 

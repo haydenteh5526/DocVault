@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.dependencies import get_current_user_id, get_db
 from app.logging_config import get_logger
 from app.services import embedding_service
+from app.services.retrieval import SIMILARITY_FLOOR, clean_similarity
 
 logger = get_logger("search")
 
@@ -72,11 +73,15 @@ async def search_documents(
                 {"embedding": embedding_str, "user_id": str(user_id), "limit": limit},
             )
             for row in vec_result.fetchall():
+                # The closest passages always come back, however far away, so weak ones are left out here.
+                similarity = clean_similarity(row.similarity)
+                if similarity < SIMILARITY_FLOOR:
+                    continue
                 results.append({
                     "chunk_text": row.chunk_text,
                     "document_id": row.document_id,
                     "document_title": row.document_title,
-                    "similarity": round(row.similarity, 4) if row.similarity == row.similarity else 0.0,
+                    "similarity": round(similarity, 4),
                     "match_type": "semantic",
                 })
 

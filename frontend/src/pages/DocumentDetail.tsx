@@ -5,7 +5,7 @@ import { useConfirm } from '@/components/ConfirmDialog'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useParams, useNavigate, useLocation } from 'react-router-dom'
 import { ArrowLeft, FileText, Info, Eye, MessageSquare, Send, Bot, Check, Share2, X, Plus, Tag as TagIcon, Loader2, Download, Star, Trash2, User, Sparkles, AlertTriangle, BookOpen, Zap, Hash, ChevronLeft, ChevronRight } from 'lucide-react'
-import Markdown from 'react-markdown'
+import { ReplyMarkdown } from '@/components/ReplyMarkdown'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Input } from '@/components/ui/input'
@@ -1109,7 +1109,7 @@ function DocumentChat({ documentId, documentTitle, onOpenDocument }: {
                     : 'bg-card border border-border text-foreground rounded-bl-md shadow-sm'
                 }`}>
                   {msg.role === 'assistant' ? (
-                    <Markdown className="prose prose-sm dark:prose-invert max-w-none prose-p:my-1.5 prose-li:my-0.5 prose-ul:my-1.5 prose-ol:my-1.5 prose-headings:my-2 prose-strong:text-foreground">{msg.content}</Markdown>
+                    <ReplyMarkdown>{msg.content}</ReplyMarkdown>
                   ) : (
                     msg.content
                   )}

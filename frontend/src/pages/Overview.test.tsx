@@ -225,22 +225,25 @@ describe('Overview (4b-1)', () => {
     expect(screen.getByTestId('ask-question')).toHaveTextContent('When is the gas bill due?')
   })
 
-  it('hands each prompt chip to /app/ask with its exact text', async () => {
-    const chips = [
-      'When is my next bill due?',
-      'Which warranties end this year?',
-      'What does my insurance cover?',
-    ]
-    for (const chip of chips) {
-      const user = userEvent.setup()
-      vi.mocked(getOverview).mockResolvedValue(overviewFixture({ counts: { total: 1 } }))
-      renderOverview()
-      await screen.findByText('All caught up')
-      await user.click(screen.getByRole('button', { name: chip }))
-      expect(await screen.findByTestId('ask-path')).toHaveTextContent('/app/ask')
-      expect(screen.getByTestId('ask-question')).toHaveTextContent(chip)
-      cleanup()
-    }
+  it("sends a suggestion's full question to /app/ask, and offers only what the server suggests", async () => {
+    const user = userEvent.setup()
+    const question = 'When is Synthetic broadband bill for the flat in Athlone due?'
+    vi.mocked(getOverview).mockResolvedValue(overviewFixture({
+      counts: { total: 1 },
+      suggestions: [{ label: 'When is Synthetic broadband bill for the flat i… due?', question }],
+    }))
+    renderOverview()
+    await user.click(await screen.findByRole('button', { name: 'When is Synthetic broadband bill for the flat i… due?' }))
+    expect(await screen.findByTestId('ask-path')).toHaveTextContent('/app/ask')
+    expect(screen.getByTestId('ask-question')).toHaveTextContent(question)
+  })
+
+  it('offers no suggestions when the documents give it none', async () => {
+    vi.mocked(getOverview).mockResolvedValue(overviewFixture({ counts: { total: 1 } }))
+    renderOverview()
+    await screen.findByText('All caught up')
+    expect(screen.queryByRole('group', { name: 'Suggestions' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'When is my next bill due?' })).toBeNull()
   })
 
   it('shows Checking… and aria-busy skeletons inside the brief slot while loading, with no spinner', () => {
