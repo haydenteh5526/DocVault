@@ -1,23 +1,42 @@
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import type { Locator, Page } from '@playwright/test';
-import { api, deleteDocument, evidence, expect, goInApp, signIn, skipOnboarding, test, textImage, waitProcessed } from './support';
+import { chromium, type Locator, type Page } from '@playwright/test';
+import { api, deleteDocument, evidence, expect, goInApp, signIn, skipOnboarding, test, textImage, verificationContainer, waitProcessed } from './support';
 
 type Doc = { id: string; title: string; is_favourite: boolean; processing_status: string; raw_text: string | null; bill_review: unknown };
 const phone = () => test.info().project.name === 'phone';
 const unique = (name: string) => `${name} ${test.info().project.name} ${Date.now()}`;
 const toast = (page: Page, text: string) => page.locator('.toast-stack').getByText(text, { exact: true });
 
-/** The state at its own size, then at the two sizes the journeys don't run at. Nothing may be cut off sideways. */
+/** The state at its own size, then at the sizes the journeys don't run at: tablet and wide, or the smallest phone. Nothing may be cut off sideways. */
 async function fits(page: Page, shot: (name: string) => Promise<void>, name: string, shown: Locator) {
   const own = page.viewportSize()!;
+  await shown.scrollIntoViewIfNeeded();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(own.width);
   await shot(name);
-  for (const [width, height] of phone() ? [] : [[820, 1180], [1920, 1080]]) {
+  for (const [width, height] of phone() ? [[320, 700]] : [[820, 1180], [1920, 1080]]) {
     await page.setViewportSize({ width, height });
     await expect(shown).toBeVisible();
+    await shown.scrollIntoViewIfNeeded();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     await shot(`${name}-${width}x${height}`);
   }
   await page.setViewportSize(own);
+}
+
+/** No message lies over the control that caused it, and a phone shows at most two that offer no Undo. */
+async function clearOf(page: Page, control: Locator) {
+  await page.waitForTimeout(500);
+  const used = (await control.boundingBox())!;
+  const messages = page.locator('.toast-stack > *');
+  let plain = 0;
+  for (const message of await messages.all()) {
+    if (!await message.getByRole('button', { name: 'Undo', exact: true }).count()) plain += 1;
+    const box = (await message.boundingBox())!;
+    const apart = box.y >= used.y + used.height || box.y + box.height <= used.y || box.x >= used.x + used.width || box.x + box.width <= used.x;
+    if (phone()) expect(apart, 'the message covers the control').toBe(true);
+  }
+  if (phone()) expect(plain).toBeLessThanOrEqual(2);
 }
 
 /** Store a file through the API, for journeys that are not about uploading. */
@@ -78,14 +97,29 @@ test('each file that cannot be uploaded says why', async ({ page }) => {
     await item('fake.png').getByRole('button', { name: 'Try again' }).click();
     proof.record('server-refusal', { status: (await refused).status(), body: await (await refused).json() });
     await expect(item('fake.png')).toContainText('Not supported. Use PDF, JPEG, PNG or WebP.');
-    const stored = page.waitForResponse(r => r.url().endsWith('/documents') && r.status() === 201);
+    // This one reaches the server and is stored, but its answer is lost on the way back.
+    let lost = '';
+    await page.route('**/api/v1/documents', async route => {
+      const answer = await route.fetch();
+      lost = (await answer.json()).id;
+      await route.abort('connectionreset');
+    }, { times: 1 });
     await item('garden.png').getByRole('button', { name: 'Try again' }).click();
-    id = (await (await stored).json()).id;
-    await expect(item('garden.png')).toContainText('Reading the text');
+    await expect(item('garden.png')).toContainText('Could not upload. Try again.');
+    const again = page.waitForResponse(r => r.url().endsWith('/documents') && r.request().method() === 'POST');
+    await item('garden.png').getByRole('button', { name: 'Try again' }).click();
+    expect((await again).status()).toBe(200);
+    id = (await (await again).json()).id;
+    expect(id).toBe(lost);
+    const all = (await api<{ documents: Doc[] }>(page, '/api/v1/documents?limit=1000')).body.documents;
+    expect(all.filter(doc => doc.id === id)).toHaveLength(1);
+    expect(all).toHaveLength(1);
+    proof.record('stored-once', { first: lost, again: id, documents: all.length });
+    await expect(item('garden.png')).toContainText('Uploaded');
     await expect(queue.getByRole('button', { name: 'Try again' })).toHaveCount(0);
     await proof.shot('upload-server-refused');
-    // Two sent offline, two sent again. The three refused files never were.
-    expect(sent).toHaveLength(4);
+    // Two sent offline, two sent again and one of them once more. The three refused files never were.
+    expect(sent).toHaveLength(5);
     for (const name of ['large.pdf', 'moving.gif', 'empty.pdf', 'fake.png']) await queue.getByRole('button', { name: 'Remove ' + name }).click();
     await expect(page.getByRole('heading', { name: 'Upload Complete!' })).toBeVisible();
   } finally {
@@ -116,15 +150,35 @@ test('a file with no text says so everywhere, and can still be opened', async ({
       await expect(row(page, name).getByRole('button', { name: 'Try again' })).toHaveCount(0);
     }
     await proof.shot('no-text-list');
+    await page.getByRole('button', { name: 'Filter by status' }).click();
+    const option = page.getByRole('menuitemcheckbox', { name: /No text found/ });
+    await expect(option).toContainText('2');
+    await fits(page, proof.shot, 'no-text-filter', option);
+    await option.click();
+    await page.keyboard.press('Escape');
+    await expect(row(page, title)).toBeVisible();
+    await page.getByRole('button', { name: 'Actions for ' + title }).click();
+    const last = phone() ? page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }) : page.getByRole('menuitem', { name: 'Delete', exact: true });
+    await expect(last).toBeVisible();
+    await expect(page.getByText('Read details again')).toHaveCount(0);
+    await proof.shot('no-text-actions');
+    await page.keyboard.press('Escape');
     await goInApp(page, '/app');
     const chip = page.getByRole('link', { name: new RegExp(title) });
     await expect(chip).toContainText('No text found');
-    await chip.scrollIntoViewIfNeeded();
-    await proof.shot('no-text-overview');
-    await page.getByRole('button', { name: 'Notifications' }).first().click();
-    await expect(page.getByRole('listitem').filter({ hasText: title }).filter({ hasText: 'No text found' }).last()).toBeVisible();
-    await proof.shot('no-text-bell');
-    await page.keyboard.press('Escape');
+    await fits(page, proof.shot, 'no-text-overview', chip);
+    const own = page.viewportSize()!;
+    // The bell is a panel on desktop and a sheet below it, so it is opened afresh at each size.
+    for (const [width, height] of phone() ? [[own.width, own.height], [320, 700]] : [[own.width, own.height], [820, 1180], [1920, 1080]]) {
+      await page.setViewportSize({ width, height });
+      await page.goto('/app');
+      await expect(chip).toBeVisible();
+      await page.getByRole('button', { name: 'Notifications' }).first().click();
+      await expect(page.getByRole('listitem').filter({ hasText: title }).filter({ hasText: 'No text found' }).last()).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+      await proof.shot('no-text-bell' + (width === own.width ? '' : `-${width}x${height}`));
+    }
+    await page.setViewportSize(own);
     await page.goto(`/app/documents/${ids[0]}`);
     const message = page.getByText('No text was found in this file.', { exact: false });
     await expect(message).toHaveText("No text was found in this file. You can view and download it, but search and DocBot can't use it. If it is a scan, try a clearer one.");
@@ -170,14 +224,17 @@ test('the original downloads under its title, and asks for a new link when its o
     await page.context().setOffline(true);
     await page.getByRole('button', { name: 'Download' }).click();
     await expect(toast(page, 'Could not open the original. Try again.')).toBeVisible();
+    await clearOf(page, page.getByRole('button', { name: 'Download' }));
     await page.getByRole('button', { name: 'Summary' }).click();
     await page.getByRole('button', { name: 'Preview' }).click();
     const problem = page.getByRole('main').getByText('Could not open the original. Try again.', { exact: true });
     await expect(problem).toBeVisible();
+    await expect(toast(page, 'Could not open the original. Try again.')).toHaveCount(0);
     await fits(page, proof.shot, 'original-failed', problem);
     await page.context().setOffline(false);
     await page.getByRole('button', { name: 'Try again' }).click();
     await expect(original).toBeVisible();
+    await expect(toast(page, 'Could not open the original. Try again.')).toHaveCount(0);
     expect(reads.length, 'a new link was asked for').toBeGreaterThan(0);
     const before = reads.length;
     const second = await download();
@@ -237,7 +294,9 @@ test('a star and a name are the same in the list and on the page', async ({ page
     await page.context().setOffline(true);
     await remove.click();
     await expect(toast(page, 'Could not update favourites. Try again.')).toBeVisible();
+    await expect(page.locator('.toast-stack')).not.toContainText('to favourites');
     await expect(remove).toBeVisible();
+    await clearOf(page, remove);
     await proof.shot('star-not-saved');
     await page.getByRole('button', { name: 'Add tag' }).click();
     const tag = page.getByPlaceholder('Tag name…');
@@ -245,7 +304,7 @@ test('a star and a name are the same in the list and on the page', async ({ page
     await tag.press('Enter');
     await expect(toast(page, 'Could not add the tag. Try again.')).toBeVisible();
     await expect(tag).toHaveValue('Kitchen');
-    await tag.scrollIntoViewIfNeeded();
+    await clearOf(page, tag);
     await proof.shot('tag-not-added');
     await page.context().setOffline(false);
     await tag.press('Enter');
@@ -255,6 +314,7 @@ test('a star and a name are the same in the list and on the page', async ({ page
     await taken.click();
     await expect(toast(page, 'Could not remove the tag. Try again.')).toBeVisible();
     await expect(taken).toBeVisible();
+    await clearOf(page, taken);
     await proof.shot('tag-not-removed');
     await page.context().setOffline(false);
     proof.record('star-and-name', await stored().then(({ title, is_favourite }) => ({ title, is_favourite })));
@@ -352,7 +412,7 @@ test('a folder is deleted only after a question, and two cannot share a name', a
     await page.context().setOffline(false);
     await page.getByLabel('Folder name').press('Enter');
     await expect(page.getByLabel('Folder name')).toHaveCount(0);
-    await page.getByRole('button', { name: 'Dismiss', exact: true }).click();
+    await expect(toast(page, 'Could not rename folder. Try again.')).toHaveCount(0);
     await page.context().setOffline(true);
     await open();
     await page.getByRole('button', { name: 'Delete folder ' + folder }).click();
@@ -420,6 +480,145 @@ test('a correction is refused for any bill but the one it was made on', async ({
     expect(await confirm()).toBe(201);
     expect([await saved(ids[0]), await saved(ids[1])]).toEqual([null, '45.00']);
     proof.record('saved-amounts', { other: await saved(ids[0]), confirmed: await saved(ids[1]) });
+  } finally {
+    for (const id of ids) await deleteDocument(page, id);
+  }
+});
+
+test('the longest names without a space fit everywhere they show', async ({ page }) => {
+  const proof = evidence(page, 'library-care');
+  const id = await store(page, 'long.png', 'image/png', await textImage(page, ['Paid in full']));
+  const tail = String(Date.now());
+  const title = 'T'.repeat(255 - tail.length) + tail;
+  const folder = 'F'.repeat(100 - tail.length) + tail;
+  const tagName = 'G'.repeat(50 - tail.length) + tail;
+  let folderId = '';
+  let chat = '';
+  try {
+    await waitProcessed(page, id);
+    folderId = (await api<{ id: string }>(page, '/api/v1/categories', { method: 'POST', body: { name: folder } })).body.id;
+    await api(page, `/api/v1/documents/${id}`, { method: 'PATCH', body: { title, category_id: folderId } });
+    await page.goto('/app/documents');
+    await expect(row(page, title)).toBeVisible();
+    await fits(page, proof.shot, 'longest-title-in-list', page.getByRole('button', { name: 'Actions for ' + title }));
+    await page.getByText('Folders', { exact: true }).click();
+    await page.getByRole('button', { name: 'Delete folder ' + folder }).click();
+    await expect(question(page)).toBeVisible();
+    await fits(page, proof.shot, 'longest-folder-question', question(page).getByRole('button', { name: 'Cancel' }));
+    for (const box of [question(page), question(page).getByText('Delete the folder')]) {
+      expect(await box.evaluate(el => el.scrollWidth <= el.clientWidth + 1), 'the question is not cut off').toBe(true);
+    }
+    await question(page).getByRole('button', { name: 'Cancel' }).click();
+    await page.goto(`/app/documents/${id}`);
+    await page.getByRole('button', { name: 'Add tag' }).click();
+    // One character too many: the field takes only fifty.
+    await page.getByPlaceholder('Tag name…').pressSequentially(tagName + 'X');
+    await page.getByPlaceholder('Tag name…').press('Enter');
+    const tag = page.getByRole('button', { name: 'Remove ' + tagName, exact: true });
+    await expect(tag).toBeVisible();
+    await fits(page, proof.shot, 'longest-title-and-tag', tag);
+    chat = (await api<{ id: string }>(page, '/api/v1/conversations', { method: 'POST', body: { title: 'Rent' } })).body.id;
+    await page.goto('/app/chats');
+    const rename = async () => {
+      await page.getByRole('button', { name: /^Conversation options for/ }).first().click();
+      await page.getByRole('menuitem', { name: 'Rename' }).click();
+      return page.getByRole('textbox', { name: 'Conversation title' });
+    };
+    let field = await rename();
+    await proof.shot('chat-rename');
+    await field.fill('');
+    await field.pressSequentially('C'.repeat(256));
+    await expect(field).toHaveValue('C'.repeat(255));
+    await proof.shot('chat-title-limit');
+    await page.context().setOffline(true);
+    await field.press('Enter');
+    await expect(toast(page, 'Could not update the conversation.')).toBeVisible();
+    await expect(field).toHaveValue('C'.repeat(255));
+    await clearOf(page, field);
+    await proof.shot('chat-not-renamed');
+    await page.context().setOffline(false);
+    await field.press('Enter');
+    const renamed = page.getByRole('link', { name: 'C'.repeat(255) });
+    await expect(renamed).toBeVisible();
+    await expect(toast(page, 'Could not update the conversation.')).toHaveCount(0);
+    await fits(page, proof.shot, 'longest-chat-title', renamed);
+    expect((await api<{ title: string }>(page, '/api/v1/conversations/' + chat)).body.title).toBe('C'.repeat(255));
+    field = await rename();
+    await field.press('Escape');
+  } finally {
+    await page.context().setOffline(false);
+    if (chat) await api(page, '/api/v1/conversations/' + chat, { method: 'DELETE' });
+    if (folderId) await api(page, '/api/v1/categories/' + folderId, { method: 'DELETE' });
+    await deleteDocument(page, id);
+    for (const tag of (await api<{ id: string }[]>(page, '/api/v1/tags')).body) await api(page, '/api/v1/tags/' + tag.id, { method: 'DELETE' });
+  }
+});
+
+test('a page the browser kept carries on after the owner comes back', async ({ page: signedIn, baseURL }) => {
+  const name = unique('Kept page');
+  const id = await store(signedIn, name + '.png', 'image/png', await textImage(signedIn, ['Paid in full']));
+  await waitProcessed(signedIn, id);
+  const title = (await api<Doc>(signedIn, `/api/v1/documents/${id}`)).body.title;
+  // Playwright turns the back-forward cache off, and its small headless shell never has one. This is its full Chromium,
+  // still headless, with the cache on.
+  const browser = await chromium.launch({ headless: true, channel: 'chromium', ignoreDefaultArgs: ['--disable-back-forward-cache'] });
+  try {
+    const context = await browser.newContext({ baseURL, viewport: signedIn.viewportSize()!, storageState: await signedIn.context().storageState() });
+    const page = await context.newPage();
+    const proof = evidence(page, 'library-care');
+    await page.goto('/app/documents');
+    await page.evaluate(() => {
+      const kept: unknown[] = [];
+      Object.assign(window, { kept });
+      for (const type of ['pagehide', 'pageshow']) addEventListener(type, e => kept.push([type, (e as PageTransitionEvent).persisted]));
+    });
+    await choose(page, title, 'Delete');
+    await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeVisible();
+    await page.goto(process.env.E2E_MAILPIT_URL!);
+    await page.goBack();
+    const kept = await page.evaluate(() => (window as unknown as { kept?: unknown[] }).kept ?? null);
+    proof.record('back-forward-cache', { kept });
+    expect(kept, 'the browser kept the page').toEqual([['pagehide', true], ['pageshow', true]]);
+    await expect.poll(async () => (await api(page, `/api/v1/documents/${id}`)).status).toBe(404);
+    await expect(page.getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0);
+    await page.waitForTimeout(5500);
+    await expect(row(page, title)).toHaveCount(0);
+    await expect(page.getByText('Failed to delete document')).toHaveCount(0);
+    await proof.shot('kept-page-after-back');
+  } finally {
+    await browser.close();
+    await deleteDocument(signedIn, id);
+  }
+});
+
+test('documents whose files cannot be removed stay, and can be deleted again', async ({ page }) => {
+  const proof = evidence(page, 'library-care');
+  const picture = await textImage(page, ['Paid in full']);
+  const ids = [await store(page, 'one.png', 'image/png', picture), await store(page, 'two.png', 'image/png', picture)];
+  const storage = verificationContainer('storage');
+  try {
+    for (const id of ids) await waitProcessed(page, id);
+    await page.goto('/app/documents');
+    for (const name of ['One', 'Two']) await page.getByRole('checkbox', { name: 'Select ' + name, exact: true }).check();
+    await expect(page.getByText('2 selected')).toBeVisible();
+    const remove = async () => {
+      await page.getByRole('button', { name: 'Delete selected' }).click();
+      await page.locator('[role=dialog], [role=alertdialog]').getByRole('button', { name: 'Delete', exact: true }).click();
+    };
+    execFileSync('docker', ['stop', '-t', '2', storage]);
+    try {
+      await remove();
+      await expect(toast(page, "Some documents couldn't be deleted. Try again.")).toBeVisible({ timeout: 60_000 });
+      await expect(page.getByText('2 selected')).toBeVisible();
+      await proof.shot('some-not-deleted');
+      for (const id of ids) expect((await api(page, `/api/v1/documents/${id}`)).status).toBe(200);
+    } finally {
+      execFileSync('docker', ['start', storage]);
+    }
+    await expect.poll(() => execFileSync('docker', ['inspect', '-f', '{{.State.Health.Status}}', storage], { encoding: 'utf8' }).trim(), { timeout: 40_000 }).toBe('healthy');
+    await remove();
+    await expect(toast(page, '2 documents deleted')).toBeVisible({ timeout: 20_000 });
+    for (const id of ids) expect((await api(page, `/api/v1/documents/${id}`)).status).toBe(404);
   } finally {
     for (const id of ids) await deleteDocument(page, id);
   }

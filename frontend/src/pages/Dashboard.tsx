@@ -502,7 +502,7 @@ export default function Dashboard() {
           e.preventDefault()
           clearTimeout(titleClick.current)
           if (e.detail === 1) titleClick.current = setTimeout(() => goTo('/app/documents/' + doc.id), 300)
-        }}} onDoubleClick={e => {if(viewMode === 'grid'){e.preventDefault();clearTimeout(titleClick.current);setRenamingDoc(doc.id);setRenameValue(doc.title)}}}><span className={stacked ? 'truncate max-lg:whitespace-normal max-lg:line-clamp-2' : 'line-clamp-2 leading-5 [overflow-wrap:anywhere] xl:block xl:truncate'}><Highlight text={doc.title} query={query}/></span></Link>}
+        }}} onDoubleClick={e => {if(viewMode === 'grid'){e.preventDefault();clearTimeout(titleClick.current);setRenamingDoc(doc.id);setRenameValue(doc.title)}}}><span className={stacked ? 'truncate max-lg:whitespace-normal max-lg:line-clamp-2 max-lg:[overflow-wrap:anywhere]' : 'line-clamp-2 leading-5 [overflow-wrap:anywhere] xl:block xl:truncate'}><Highlight text={doc.title} query={query}/></span></Link>}
       {query && excerpts.get(doc.id) && <p className="truncate text-sm text-muted-foreground"><Highlight text={excerpts.get(doc.id)!} query={query}/></p>}
     </div>
   }

@@ -8,6 +8,8 @@ export default defineConfig({
     baseURL: process.env.E2E_BASE_URL || 'http://localhost:3000',
     headless: true,
     screenshot: 'only-on-failure',
+    // Keeps the page errors, console and failed requests of a run that failed, even if its retry passes.
+    trace: 'retain-on-failure',
   },
   webServer: process.env.E2E_BASE_URL ? undefined : {
     command: 'npm run dev',

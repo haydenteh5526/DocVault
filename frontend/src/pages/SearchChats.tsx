@@ -21,7 +21,7 @@ export default function SearchChats() {
   const [loading, setLoading] = useState(true)
   const [editing, setEditing] = useState('')
   const [name, setName] = useState('')
-  const { toast } = useToast()
+  const { toast, clear } = useToast()
   const [confirm, confirmDialog] = useConfirm()
   const enter = useEntrance(loading ? undefined : filtered.map(c => c.id))
   // Rename moves focus into the title field, and the menu would take it back to its button while it closes.
@@ -59,8 +59,9 @@ export default function SearchChats() {
       }
       await load()
       setEditing('')
+      clear('chat-' + chat.id)
     } catch {
-      toast('Could not update the conversation.', 'error')
+      toast('Could not update the conversation.', 'error', { about: 'chat-' + chat.id })
     }
   }
 

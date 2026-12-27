@@ -335,10 +335,12 @@ describe('opening the original', () => {
     expect(screen.getByRole('button', { name: 'Download' })).toBeEnabled()
     await preview()
     const problem = await screen.findByText(NOTHING, { selector: '[role=alert] p' })
+    // The preview says it in place, so the message over it goes.
+    expect(document.querySelector('.toast-stack')).toBeEmptyDOMElement()
     await userEvent.click(within(problem.closest<HTMLElement>('[role=alert]')!).getByRole('button', { name: 'Try again' }))
     expect(await screen.findByRole('img', { name: 'Bill x' })).toHaveAttribute('src', 'https://storage.test/x.png?v=second')
     // The original is open, so the message from the failed download is no longer true.
-    expect(screen.queryByText(NOTHING)).toBeNull()
+    expect(screen.queryByText(NOTHING, { selector: 'p' })).toBeNull()
   })
 
   it('takes the message away once a download works', async () => {
@@ -901,7 +903,7 @@ describe('DocumentDetail page head', () => {
     renderPage('/app/documents/x')
     await screen.findByRole('button', { name: 'Delete document' })
     expect(document.querySelectorAll('h1')).toHaveLength(1)
-    expect(document.querySelector('h1')).toHaveClass('max-lg:line-clamp-2', 'lg:truncate')
+    expect(document.querySelector('h1')).toHaveClass('max-lg:line-clamp-2', '[overflow-wrap:anywhere]', 'lg:truncate')
   })
 })
 

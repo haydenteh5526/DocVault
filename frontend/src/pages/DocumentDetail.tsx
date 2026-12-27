@@ -302,7 +302,7 @@ export default function DocumentDetail() {
                 <span className="text-foreground/70 truncate">{doc.title}</span>
               </div>
               <div className="flex items-center gap-3">
-                <h1 ref={titleHeading} tabIndex={-1} className="text-2xl font-semibold tracking-tight text-foreground/90 max-lg:line-clamp-2 lg:truncate">{doc.title}</h1>
+                <h1 ref={titleHeading} tabIndex={-1} className="text-2xl font-semibold tracking-tight text-foreground/90 max-lg:line-clamp-2 [overflow-wrap:anywhere] lg:truncate">{doc.title}</h1>
                 {doc.is_favourite && <Star className="h-5 w-5 text-amber-500 fill-amber-500 shrink-0" />}
               </div>
               
@@ -680,6 +680,9 @@ function FilingSuggestion({ doc, content }: { doc: Document; content: React.RefO
 
 function OriginalPage({ doc, onNewLinks }: { doc: Document; onNewLinks: (links: OriginalLinks) => void }) {
   const { url, failed, retry } = useOriginalLink(doc, onNewLinks)
+  const { clear } = useToast()
+  // The page says so here, with a button, so a message about a failed download would only cover it.
+  useEffect(() => { if (failed) clear('original-' + doc.id) }, [failed, clear, doc.id])
   if (failed) return (
     <div role="alert" className="flex h-[60vh] flex-col items-center justify-center gap-3 p-4 text-center">
       <p className="text-sm font-medium">{ORIGINAL_FAILED}</p>
