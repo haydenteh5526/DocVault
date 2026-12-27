@@ -2,7 +2,7 @@ import { Upload } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import type { Overview } from '@/lib/api'
 import { attentionStatusText, ledState, markState, type LedState } from '@/lib/attention'
-import { useMediaQuery } from '@/lib/useMediaQuery'
+import { DESKTOP, useMediaQuery } from '@/lib/useMediaQuery'
 import { greeting, vaultBrief } from '@/lib/vaultBrief'
 import { Skeleton } from '@/components/ui/skeleton'
 import { DocBotMark } from '../DocBotMark'
@@ -19,7 +19,7 @@ export function AgentHeader({ overview, isPending, isError, onRetry, name, now }
   name?: string | null
   now?: Date
 }) {
-  const desktop = useMediaQuery('(min-width: 1024px)')
+  const desktop = useMediaQuery(DESKTOP)
   const today = now ?? new Date()
   const led: LedState = overview ? ledState(overview) : 'empty'
   const isEmpty = Boolean(overview && overview.counts.total === 0)

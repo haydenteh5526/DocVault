@@ -1,3 +1,4 @@
+import { parseTimestamp } from '@/lib/dates'
 import { X, FileText, ExternalLink, Loader2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -149,7 +150,7 @@ function PreviewBody({ doc, onClose, onOpen }: { doc: Document; onClose: () => v
                   <dt className="text-muted-foreground text-xs">Size</dt>
                   <dd className="text-xs font-medium">{doc.file_size ? `${(doc.file_size / 1024).toFixed(0)} KB` : '—'}</dd>
                   <dt className="text-muted-foreground text-xs">Uploaded</dt>
-                  <dd className="text-xs font-medium">{new Date(doc.created_at).toLocaleDateString('en-IE', { day: 'numeric', month: 'short', year: 'numeric' })}</dd>
+                  <dd className="text-xs font-medium">{parseTimestamp(doc.created_at).toLocaleDateString('en-IE', { day: 'numeric', month: 'short', year: 'numeric' })}</dd>
                 </dl>
 
                 {isGeneratedSummary(doc.summary) && summaryOverview(doc.summary) !== null && (

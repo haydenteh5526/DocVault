@@ -8,7 +8,7 @@ import { CommandPalette } from './components/CommandPalette'
 import { SettingsOverlay } from './components/SettingsOverlay'
 import { Skeleton } from './components/ui/skeleton'
 import { useVaultEntrance } from './lib/vaultEntrance'
-import { useMediaQuery } from './lib/useMediaQuery'
+import { PHONE, useMediaQuery } from './lib/useMediaQuery'
 import './components/phone/phone.css'
 // Route pages are code-split so the initial bundle (landing + auth) stays small;
 // each page loads on demand behind the <Suspense> boundary below.
@@ -90,8 +90,7 @@ function AppShell() {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [paletteOpen, setPaletteOpen] = useState(false)
   const entrance = useVaultEntrance()
-  // One phone layout for every phone, chosen by width only (plan PR 7, M6): exactly the widths desktop's (min-width: 1024px) leaves.
-  const phone = useMediaQuery('not all and (min-width: 1024px)')
+  const phone = useMediaQuery(PHONE)
   useEffect(() => {
     function key(e: KeyboardEvent) {
       if ((e.metaKey || e.ctrlKey) && e.key === 'k') { e.preventDefault(); setPaletteOpen(o => !o) }

@@ -1,3 +1,4 @@
+import { parseTimestamp } from '@/lib/dates'
 import { useMemo } from 'react'
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer,
@@ -34,7 +35,7 @@ export function AnalyticsWidgets({ docs, categories }: Props) {
       const d = new Date(now.getFullYear(), now.getMonth() - i, 1)
       const label = d.toLocaleDateString('en-IE', { month: 'short' })
       const count = docs.filter(doc => {
-        const cd = new Date(doc.created_at)
+        const cd = parseTimestamp(doc.created_at)
         return cd.getFullYear() === d.getFullYear() && cd.getMonth() === d.getMonth()
       }).length
       months.push({ month: label, count })

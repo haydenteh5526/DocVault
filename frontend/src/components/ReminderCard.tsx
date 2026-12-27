@@ -1,3 +1,4 @@
+import { irishToday } from '@/lib/dates'
 import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button, buttonVariants } from '@/components/ui/button'
@@ -188,7 +189,7 @@ export function ReminderCard({ documentId, title, proposal: made, onOpenDocument
         // A new element for the refusal, so that screen readers announce it even if focus is elsewhere.
         <p key={view === 'pending' ? undefined : refusal} role={view === 'pending' ? undefined : refusal} ref={line} tabIndex={-1} className="font-medium">{lines[view]}</p>
       )}
-      {view !== 'deleted' && <ReminderDetailsList details={details} title={title} today={new Date().toLocaleDateString('en-CA')} />}
+      {view !== 'deleted' && <ReminderDetailsList details={details} title={title} today={irishToday()} />}
       {view === 'pending' && <p className="text-muted-foreground">{NOTHING_SENT}</p>}
       {view === 'checking' && <p aria-hidden className="invisible">{NOTHING_SENT}</p>}
       {alert}

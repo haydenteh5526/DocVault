@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
+import { describe, it, expect, vi, afterEach, beforeEach, onTestFinished } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { act, fireEvent, render, screen, cleanup, within, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -177,6 +177,8 @@ afterEach(() => {
   cleanup()
   forgetWaitingReplies()
   localStorage.clear()
+  // The page keeps its open tab in the address, which the next test would open on.
+  window.history.replaceState({}, '', '/')
   vi.clearAllMocks()
 })
 
@@ -537,7 +539,7 @@ describe('DocumentDetail original beside the bill', () => {
   const original = () => screen.queryByRole('complementary', { name: 'Original bill' })
   function matchWidth(wide: boolean) {
     vi.stubGlobal('matchMedia', vi.fn((query: string) => ({
-      matches: wide && query.includes('1200px'),
+      matches: wide && query === '(min-width: 75rem)',
       media: query,
       addEventListener: vi.fn(),
       removeEventListener: vi.fn(),
@@ -545,7 +547,7 @@ describe('DocumentDetail original beside the bill', () => {
   }
   afterEach(() => vi.unstubAllGlobals())
 
-  it('shows the original page beside the bill panels at 1200 px and wider', async () => {
+  it('shows the original page beside the bill panels at 75rem and wider', async () => {
     matchWidth(true)
     vi.mocked(getDocument).mockResolvedValue({ ...bill('x', '123.47'), image_url: 'http://example.test/bill.png' })
     renderPage('/app/documents/x')
@@ -957,6 +959,16 @@ describe("DocBot's cards in the Ask AI panel (chat approvals, PR 1)", () => {
   })
   const card = () => screen.findByRole('region', { name: 'Reminder proposal' })
   const reminder = () => screen.getByRole('region', { name: 'Reminder' })
+
+  it('keeps an Irish reminder current after midnight in Singapore', async () => {
+    vi.stubEnv('TZ', 'Asia/Singapore')
+    vi.setSystemTime(new Date('2026-11-22T00:30:00+08:00'))
+    onTestFinished(() => { vi.useRealTimers(); vi.unstubAllEnvs() })
+    vi.mocked(getDocument).mockResolvedValue({ ...bill('x', '123.47'), reminder_proposals: [proposal] })
+    renderPage('/app/documents/x')
+    await screen.findByText('Approve this reminder')
+    expect(within(reminder()).queryByText('This date has already passed.')).toBeNull()
+  })
 
   it('shows the card after a proposal, refreshes the bill and Overview, and opens the reminder on Summary', async () => {
     const user = userEvent.setup()

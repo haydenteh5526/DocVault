@@ -152,6 +152,26 @@ test.describe('Overview home', () => {
     }
   });
 
+  test('the last link scrolls clear of a phone toast until it closes', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await openOverview(page);
+    const canvas = page.locator('.vault-canvas');
+    const last = canvas.getByRole('link', { name: 'All documents', exact: true });
+    await expect(last).toBeVisible();
+    const height = await canvas.evaluate(el => el.scrollHeight);
+    await page.getByRole('button', { name: 'Check now' }).click();
+    const toast = page.locator('.toast-stack > *').first();
+    await expect(toast).toBeVisible();
+    await expect.poll(async () => {
+      await canvas.evaluate(el => { el.scrollTop = el.scrollHeight; });
+      return await toast.evaluate(el => el.getBoundingClientRect().top)
+        - await last.evaluate(el => el.getBoundingClientRect().bottom);
+    }).toBeGreaterThan(0);
+    await toast.getByRole('button', { name: 'Dismiss' }).click();
+    await expect.poll(() => canvas.evaluate(el => el.scrollHeight)).toBe(height);
+  });
+
   test('an unconfirmed bill strip opens Bill review with focus, returns via the Overview breadcrumb, and disappears after confirmation', async ({ page, request }) => {
     test.setTimeout(90_000);
     await page.setViewportSize({ width: 1366, height: 768 });
