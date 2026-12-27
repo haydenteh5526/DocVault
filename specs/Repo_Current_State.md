@@ -210,6 +210,19 @@ Known limits:
 - In the document panel at 320×700, the chat area is only about 100 to 150 px high under the page's header, so a reply needs scrolling with or without steps.
 - Nobody has listened to the steps with a screen reader or tried them on a physical phone.
 
+## The saved reminder setting in the chat, issue #35, 27 December 2026
+
+On branch `feature/chat-approvals-3-saved-days` ([plan](plans/2026-12-27-chat-approvals-3-saved-days.md)), not merged yet. A chat request for a reminder that gives no number of days uses the days saved in Settings, or fewer when the bill is due sooner, and a step says which. A number in the message wins. DocBot still asks when no setting is saved, when the bill is overdue, or when the message has a number it can't use. The chat and the daily check share the date and the day limit. The proposal still needs approval. There is no migration, new route or change to the router's selections.
+
+At `4fc5710`, Ruff, the type check, lint, 977 frontend tests and the production build passed, as did 1,388 backend tests at 85% coverage on Python 3.12, in four parts with a database each. The frozen selection test stayed at 80.0% with no unsafe row. On a disposable keyless stack, the `docbot-saved-days` journey passed on desktop and phone, and so did the four browser tests for reminders and the daily check.
+
+Known limits:
+
+- A time without a number, such as "tomorrow" or "on Friday", is not read, so the saved setting is used. The card shows the date before anything is saved.
+- Any other digits in the message, such as an amount, make DocBot ask. Bill titles and years don't.
+- For an overdue bill, DocBot asks the usual question without saying that the bill is overdue.
+- At 1366×768 a new reminder reply with four steps is slightly taller than the chat, so the last step is partly cut off until the owner scrolls.
+
 ## Remaining evidence and limits
 
 - Offline reads of API data no longer work: the service worker stopped storing API responses so one account's data cannot be served to another on the same browser. Static assets are still cached.

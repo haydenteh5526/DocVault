@@ -5,6 +5,13 @@
 **Branch:** `feature/chat-approvals-3-saved-days`, from `main` after PR 2.
 **Size:** about 30 lines of backend code and 80 of tests. No migration, route or frontend change.
 
+**Revision 1, 27 December 2026.** Differences found while building, all inside the approved rule:
+
+- A number the server can't use, such as "90 days before" or "three weeks before", reached the reminder tool as no number. The setting would have replaced it. DocBot asks instead, also when the first message had the number and the next one only chose the bill.
+- The step is recorded only when a proposal is made. If one was already waiting, the setting changed nothing, so the reply doesn't mention it.
+- If the bill is confirmed again while DocBot is working, it says the bill changed. The days could have been counted from the old due date.
+- The web page needed an icon and a type for the new step.
+
 ## Problem
 
 Settings lets the owner save how many days before a due date to be reminded. The daily check uses it. In the chat, "Remind me about the City electric bill" still asks "How many days before the due date should the reminder be?"
@@ -23,7 +30,7 @@ A new step, `used_setting`, says which happened:
 
 | Case | Text |
 | --- | --- |
-| Setting used as saved | "Used your setting: remind {d} days before the due date." ("1 day before", or "on the due date" for 0) |
+| Setting used as saved | "Used your setting: remind {d} days before the due date." ("1 day before", or "remind on the due date" for 0) |
 | Capped | "Your setting is {s} days before, but the bill is due sooner, so the reminder is for today." |
 
 ## Tests, written first
@@ -37,8 +44,8 @@ A new step, `used_setting`, says which happened:
 
 ## Checks
 
-- [ ] The full backend suite passes, and the frozen selection test is unchanged, because the router doesn't change.
-- [ ] On the running app: save 2 days in Settings, ask for a reminder without a number, and see the card and the step.
+- [x] The full backend suite passes, and the frozen selection test is unchanged, because the router doesn't change.
+- [x] On the running app: save 2 days in Settings, ask for a reminder without a number, and see the card and the step.
 - [ ] Code review with `reviewer-deep`, because this is reminder approval.
 
 ## Owner decisions
