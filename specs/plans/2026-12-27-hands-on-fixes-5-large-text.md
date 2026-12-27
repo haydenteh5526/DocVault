@@ -86,6 +86,18 @@ Folder `evaluation/visual-proof/fix-large-text/`, from the `verify-docvault` sta
 - Large text, set as the browser's own default font size (a Chromium launch or profile setting) and not by CSS on the page, since CSS doesn't affect media queries: Overview, Documents, a bill, DocBot, Search and Settings at 1366×768 with 150%, at 1920×1080 with 200%, and at 390×844 and 320×700 with 200%.
 - A small table of measured touch areas before and after.
 
+## Revision 2
+
+1. Use shared 48rem and 75rem queries for the Documents table and the bill preview. Update the mocks and guard 767/768 and 1199/1200 px under the same rules as the other app breakpoints.
+2. Count warranty days by calendar date in Europe/Dublin for the list, status and label. Test the evening before expiry, 00:30 on the last day and the next day in July, and winter.
+3. Compare pending reminder dates with the same Irish date on Overview, the bill and the reminder card. Test from Singapore.
+4. Check Tailwind min and max pixel variants in the breakpoint guard too.
+5. Offset Back by a fixed 8 px. Check the other phone bar controls at 200% text.
+6. Cap Overview on wide phone layouts at the desktop maximum of 1152 px. Keep the default layout unchanged from 320 to 1920 px.
+7. Capture the overdue reminder in light mode and compare Documents at 820×1180 and a bill at 1366×768 before and after the query fix at 200%. Inventory fixed text sizes for later work.
+
+After PR #94 merges, keep the startup cleanup and clear the departing account's searches after ending the session and removing the token. Key Search by session ID and check the page session before dispatch and after success or failure. Test a late response after the same account signs out and back in.
+
 ## Out of scope
 
 The chat page (sources label, focus after a reply, the question dropped on the dev server, chat menu, draft box, upload button), length limits, the mobile app, a content security policy, and any redesign.
