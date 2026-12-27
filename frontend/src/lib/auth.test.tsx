@@ -2,7 +2,7 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import { render, cleanup, act } from '@testing-library/react'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { AuthProvider, useAuth, accountIdFromToken } from './auth'
+import { AuthProvider, useAuth, accountIdFromToken, isCurrentAccount } from './auth'
 import { queryClient } from './queryClient'
 
 afterEach(() => {
@@ -14,6 +14,18 @@ afterEach(() => {
 function token(sub: string) {
   return `h.${btoa(JSON.stringify({ sub }))}.s`
 }
+
+describe('isCurrentAccount', () => {
+  it('is true only for the account whose token is stored now', () => {
+    localStorage.setItem('token', token('a1'))
+    expect(isCurrentAccount('a1')).toBe(true)
+    localStorage.setItem('token', token('a2'))
+    expect(isCurrentAccount('a1')).toBe(false)
+    localStorage.removeItem('token')
+    expect(isCurrentAccount('a1')).toBe(false)
+    expect(isCurrentAccount(null)).toBe(false)
+  })
+})
 
 describe('accountIdFromToken', () => {
   it('reads the account id from the token', () => {
