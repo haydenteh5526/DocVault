@@ -2,7 +2,7 @@
 
 **Status:** part of the owner's 27 December request to get the app ready to try.
 **Branch:** `fix/accounts`, from `main` at `fc448c8`.
-**Size:** about 120 lines of app code and 200 of tests. No migration, dependency or new route.
+**Size:** about 120 lines of app code and 200 of tests. One migration, for an index. No dependency or new route.
 **Source:** problems 3, 4, 5, 18 and part of 19 in the 27 December hands-on test. Its screenshots are in `evaluation/visual-proof/hands-on-2026-12-27/` in the main checkout (ignored by Git).
 
 ## Problems and fixes
@@ -11,8 +11,8 @@
 
 Someone who registers as `Robin@example.com` can't sign in as `robin@example.com`. The reset page says a link was sent, but none is, and the second spelling can open a second account.
 
-- One helper, `find_user_by_email(db, email, lock=False)`, compares `lower(users.email)` with the lower-cased address. Register, resend verification, sign in, the 2FA step, password reset and Google sign-in all use it.
-- New accounts store the address in lower case. Existing rows are not changed, so there is no migration.
+- One helper, `find_user_by_email(db, email, lock=False)`, compares `lower(users.email COLLATE "C")` with the address after lowering only A to Z, so lookalike letters stay different (changed after the code review). Register, resend verification, sign in, the 2FA step, password reset and Google sign-in all use it.
+- New accounts store the address in lower case. Existing rows are not changed. Migration 022 only adds an index for the lookup.
 - If two old accounts differ only in case, the one spelled exactly as typed wins, then the oldest. Accounts are never merged. Register refuses an address that matches any existing account.
 - The replies that hide whether an account exists stay exactly the same, and so does their timing.
 
