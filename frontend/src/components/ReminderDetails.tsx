@@ -39,10 +39,10 @@ export function ReminderDetailsList({ details, title, today }: { details: Remind
       <dt className="text-muted-foreground">Billing period</dt>
       <dd>{`${formatBillDate(details.billing_period_start)} – ${formatBillDate(details.billing_period_end)}`}</dd>
       <dt className="text-muted-foreground">Remind on</dt>
-      <dd className="space-x-2">
-        <span>{formatBillDate(details.remind_on)}</span>
+      <dd>
+        <span className="mr-2">{formatBillDate(details.remind_on)}</span>
         <span>{daysWording(details)}</span>
-        {details.remind_on < today && <span>This date has already passed.</span>}
+        {details.remind_on < today && <p className="text-attention">This date has already passed.</p>}
       </dd>
       <dt className="text-muted-foreground">Split</dt>
       <dd>
