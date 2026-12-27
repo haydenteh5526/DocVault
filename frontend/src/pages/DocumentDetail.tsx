@@ -54,7 +54,7 @@ export default function DocumentDetail() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   // Every delete in the app asks with the app's own confirmation (Revision 7).
-  const [confirm, confirmDialog] = useConfirm()
+  const [confirm, confirmDialog, dismissConfirm] = useConfirm()
   const docQuery = useQuery({
     queryKey: ['document', id],
     enabled: !!id,
@@ -106,11 +106,14 @@ export default function DocumentDetail() {
   const previousStatus = useRef<string | undefined>(undefined)
   const status = doc?.processing_status
 
+  // The page stays mounted when another document opens, so everything below that holds a draft or a result is keyed by
+  // document, and a question about the last one is closed.
   useLayoutEffect(() => {
+    dismissConfirm()
     setRetried(false)
     setAnnouncement('')
     previousStatus.current = undefined
-  }, [id])
+  }, [id, dismissConfirm])
 
   useLayoutEffect(() => {
     const previous = previousStatus.current
@@ -307,7 +310,7 @@ export default function DocumentDetail() {
                   </a>
                 </Button>
               )}
-              <ShareButton documentId={doc.id} />
+              <ShareButton key={doc.id} documentId={doc.id} />
               <Button variant="ghost" size="icon" aria-label="Delete document" className="h-9 w-9 rounded-full hover:bg-destructive/10" onClick={handleDelete}>
                 <Trash2 size={16} className="text-muted-foreground hover:text-destructive" />
               </Button>
@@ -360,7 +363,7 @@ export default function DocumentDetail() {
         <Card className="border-border overflow-hidden">
           <CardContent className="p-0 bg-background/50">
             {originalUrl ? (
-              <OriginalPage url={originalUrl} isPdf={!!isPdf} title={doc.title} />
+              <OriginalPage key={doc.id} url={originalUrl} isPdf={!!isPdf} title={doc.title} />
             ) : (
               <div className="h-[60vh] flex flex-col items-center justify-center text-muted-foreground bg-muted/10">
                 <FileText size={48} className="mb-4 opacity-20" />
@@ -379,6 +382,7 @@ export default function DocumentDetail() {
         <div className="min-w-0 space-y-6">
           {(doc.bill_review || doc.confirmed_bill) && (
             <BillReviewPanel
+              key={`review-${doc.id}`}
               review={doc.bill_review ?? null}
               confirmed={doc.confirmed_bill ?? null}
               processing={!!isProcessing}
@@ -491,7 +495,7 @@ export default function DocumentDetail() {
                     </div>
                   </div>
                   <div className="mt-4">
-                    <TagEditor doc={doc} onChange={setDoc} />
+                    <TagEditor key={doc.id} doc={doc} onChange={setDoc} />
                   </div>
                 </CardContent>
               </Card>
@@ -515,14 +519,14 @@ export default function DocumentDetail() {
 
               {/* Related Documents */}
               {doc.raw_text && (
-                <RelatedDocuments documentId={doc.id} />
+                <RelatedDocuments key={doc.id} documentId={doc.id} />
               )}
             </>
           )}
         </div>
         {originalBeside && originalUrl && (
           <aside aria-label="Original bill" className="sticky top-0 max-h-[calc(100vh-12rem)] overflow-auto rounded-lg border bg-card">
-            <OriginalPage url={originalUrl} isPdf={!!isPdf} title={doc.title} />
+            <OriginalPage key={doc.id} url={originalUrl} isPdf={!!isPdf} title={doc.title} />
           </aside>
         )}
         </div>

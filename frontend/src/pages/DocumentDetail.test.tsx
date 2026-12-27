@@ -30,6 +30,8 @@ import {
   type ReminderProposal,
   askQuestion,
   createConversation,
+  confirmBill,
+  findSimilarDocuments,
 } from '@/lib/api'
 import DocumentDetail from './DocumentDetail'
 
@@ -56,6 +58,7 @@ vi.mock('@/lib/api', async importOriginal => {
     createConversation: vi.fn(async () => ({ id: 'c1' })),
     sendMessage: vi.fn(),
     askQuestion: vi.fn(),
+    confirmBill: vi.fn(),
   }
 })
 
@@ -1153,5 +1156,90 @@ describe("a document's own chat", () => {
     await userEvent.type(await box(), 'How much?{Enter}')
     expect(await screen.findByText('From this bill.')).toBeInTheDocument()
     expect(askQuestion).toHaveBeenCalledWith('How much?', 'x')
+  })
+})
+
+describe('nothing half done follows the owner to another document', () => {
+  // Two bills whose labelled lines are the same and could not be read: the server cannot tell their reviews apart.
+  const unread = (text: string) => ({ value: null, sources: [{ line: 2, text }] })
+  const unreadBill = (id: string): Document => ({
+    ...bill(id, '0'), title: `Bill ${id}`, confirmed_bill: null, raw_text: 'text',
+    bill_review: { amount_due: unread('Amount due:'), due_date: unread('Due date:'), billing_period: unread('Billing period:') },
+  })
+  const review = () => screen.getByRole('region', { name: 'Bill review' })
+  const go = async (to: string) => {
+    await userEvent.click(screen.getByRole('link', { name: `go to ${to}` }))
+    await screen.findByRole('heading', { level: 1, name: `Bill ${to}` })
+  }
+  /** Opens y, then x, so that y is cached and the page goes straight back to it. */
+  async function openBoth() {
+    renderPage('/app/documents/y')
+    await screen.findByRole('heading', { level: 1, name: 'Bill y' })
+    await go('x')
+  }
+  beforeEach(() => { vi.mocked(getDocument).mockImplementation(async id => unreadBill(id)) })
+  afterEach(() => { vi.mocked(findSimilarDocuments).mockReset().mockResolvedValue([] as never) })
+
+  it.each(['edit', 'compare'])("does not carry a bill's open correction to another bill (%s)", async step => {
+    await openBoth()
+    await userEvent.click(within(review()).getByRole('button', { name: 'Review and confirm' }))
+    await userEvent.type(within(review()).getByLabelText('Amount due (€)'), '45.00')
+    fireEvent.change(within(review()).getByLabelText('Due date'), { target: { value: '2027-01-10' } })
+    fireEvent.change(within(review()).getByLabelText('Billing period start'), { target: { value: '2026-12-01' } })
+    fireEvent.change(within(review()).getByLabelText('Billing period end'), { target: { value: '2026-12-31' } })
+    if (step === 'compare') await userEvent.click(within(review()).getByRole('button', { name: 'Check values' }))
+
+    await go('y')
+    expect(review()).not.toHaveTextContent('45.00')
+    expect(within(review()).queryByRole('button', { name: /Check values|Confirm and save/ })).toBeNull()
+    await userEvent.click(within(review()).getByRole('button', { name: 'Review and confirm' }))
+    expect(within(review()).getByLabelText('Amount due (€)')).toHaveValue('')
+    for (const label of ['Due date', 'Billing period start', 'Billing period end']) {
+      expect(within(review()).getByLabelText(label)).toHaveValue('')
+    }
+    expect(confirmBill).not.toHaveBeenCalled()
+  })
+
+  it('does not carry a half-typed tag or a copied link', async () => {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: vi.fn(async () => undefined) } })
+    await openBoth()
+    await userEvent.click(screen.getByRole('button', { name: 'Add tag' }))
+    fireEvent.change(screen.getByPlaceholderText('Tag name…'), { target: { value: 'For x' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Share' }))
+    await screen.findByText('Link copied')
+    await go('y')
+    expect(screen.queryByPlaceholderText('Tag name…')).toBeNull()
+    expect(screen.queryByText('Link copied')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Share' })).toBeEnabled()
+  })
+
+  it("does not show one document's related documents on another, even when they arrive late", async () => {
+    const found: Record<string, (value: unknown) => void> = {}
+    vi.mocked(findSimilarDocuments).mockImplementation(id => new Promise(resolve => { found[id] = resolve }) as never)
+    await openBoth()
+    await waitFor(() => expect(found.x).toBeDefined())
+    const late = found.x
+    await go('y')
+    await act(async () => { late({ similar: [{ id: 'r', title: 'Like x', similarity: 0.9 }] }) })
+    expect(screen.queryByText('Like x')).toBeNull()
+  })
+
+  it('opens another PDF at its first page', async () => {
+    vi.mocked(getDocument).mockImplementation(async id => ({ ...unreadBill(id), image_url: `https://example.test/${id}.pdf` }))
+    await openBoth()
+    await userEvent.click(screen.getByRole('button', { name: 'Preview' }))
+    fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '5' } })
+    await go('y')
+    expect(screen.getByRole('spinbutton')).toHaveValue(1)
+  })
+
+  it('closes an open delete question, so it cannot delete the document that was open before', async () => {
+    await openBoth()
+    await userEvent.click(screen.getByRole('button', { name: 'Delete document' }))
+    await screen.findByRole('alertdialog')
+    fireEvent.click(screen.getByText('go to y'))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(await screen.findByRole('heading', { level: 1, name: 'Bill y' })).toBeInTheDocument()
+    expect(deleteDocument).not.toHaveBeenCalled()
   })
 })
