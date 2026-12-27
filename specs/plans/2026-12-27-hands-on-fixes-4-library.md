@@ -79,7 +79,7 @@ From the code and design reviews of `4f63d09`. The Architect checked the code fi
 8. **Messages.** A new message for the same action replaces the old one. Each document keeps its own Undo. A phone shows at most two messages without Undo, and they never cover the control just used.
 9. **The longest names**, without spaces, wrap in the folder question and in tags.
 10. **Small fixes.** A successful download clears the earlier download error. An accepted file says "Uploaded" in the queue.
-11. **After right-bill merges:** uploads and downloads follow that branch's session rule, and each file must still be in the queue when it is sent.
+11. **After right-bill merged:** uploads and downloads follow its session rule, and each file must still be in the queue when it is sent. A star no longer waits for a request of an ended session, which never answers. The deletes sent as a page closes go only for the session that made them.
 
 Added while building: a file removal gives up after about 8 seconds when storage can't be reached, because the storage library's own limits kept the owner waiting almost two minutes for each file. A long title without spaces wraps on a phone. A chat message about a failed rename goes once the rename works.
 

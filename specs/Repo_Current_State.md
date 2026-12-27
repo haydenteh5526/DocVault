@@ -236,8 +236,9 @@ Known limits:
 
 ## Uploads, originals and the library, 27 December 2026
 
-On branch `fix/uploads-and-library` ([plan](plans/2026-12-27-hands-on-fixes-4-library.md)), not merged yet. It starts from the document chat branch above.
+On branch `fix/uploads-and-library` ([plan](plans/2026-12-27-hands-on-fixes-4-library.md)), not merged yet. It has `main` merged in, with the right-bill, search and chat fixes.
 
+- An upload batch and a download end with the session they started in. Once the owner signs out, or anyone signs in, the files still waiting are never sent and no download opens. A file removed from a batch that is already uploading is not sent either.
 - A file is stored once. Every try of it sends the same `upload_id`, so one whose answer was lost returns the document that was already stored.
 - A file that can't be uploaded stays in the list with its reason: too large, not supported or empty. The page and the server share one list of types, one 20 MB limit and the same words, and a test compares them. "Try again" appears only for a lost connection, a timeout, 429 or a server error.
 - A file with nothing to read says "No text found" in the library, the Overview and the bell, and its page explains why. It does not count as something that needs the owner. One rule on the server decides it, and a blank reread also clears the old generated summary.
@@ -255,8 +256,6 @@ While proving the deletes in Chromium, about a third of them never left the page
 Verification, after the first code and design reviews: Ruff and 1,489 backend tests passed at 85% coverage on Python 3.12, in four parts with a database each. The type check, lint, 1,103 frontend tests, the production build and the mobile type check and doctor passed. On a disposable keyless stack, the `library-care`, `upload-extraction`, `documents-list`, `bill-workflow` and `failed-read` journeys passed on desktop and phone. Seven browser specs gave 79 passed, one skipped and one that passed on its retry.
 
 That retry was the app's "Something went wrong" screen, seen once before without its error. This time the trace shows why: Windows ran out of socket buffers (`ERR_NO_BUFFER_SPACE`), one page file failed to load, and the page could not open. The fix is planned separately.
-
-Two review findings are still open: an upload and a download can outlive the account they were started in. They wait for the session rule on `fix/right-bill-and-date`.
 
 Known limits:
 

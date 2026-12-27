@@ -34,6 +34,7 @@ Preconditions: signed in as account 1 on a disposable stack with its worker runn
 8. Give a document, folder, tag and chat the longest name there is, without a space. Each fits at every size, and the fields take no more.
 9. Leave the page with a delete waiting in a browser that keeps pages, and press Back. The page returns without Undo and the document is gone.
 10. Stop this stack's storage and delete two documents. Both stay, with a message. Start it again and delete them.
+11. Start a batch of three in one tab, hold the first upload and remove the second file. In another tab, press Download with an old link and hold the answer. In a third, log out and sign in as account 2, then let both go. Only the first file was sent, by account 1. No download opens and account 2 sees nothing.
 
 ## Gotchas
 

@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { chromium, type Locator, type Page } from '@playwright/test';
-import { api, deleteDocument, evidence, expect, goInApp, signIn, skipOnboarding, test, textImage, verificationContainer, waitProcessed } from './support';
+import { account, api, deleteDocument, evidence, expect, goInApp, signIn, skipOnboarding, test, textImage, verificationContainer, waitProcessed } from './support';
 
 type Doc = { id: string; title: string; is_favourite: boolean; processing_status: string; raw_text: string | null; bill_review: unknown };
 const phone = () => test.info().project.name === 'phone';
@@ -622,5 +622,70 @@ test('documents whose files cannot be removed stay, and can be deleted again', a
     for (const id of ids) expect((await api(page, `/api/v1/documents/${id}`)).status).toBe(404);
   } finally {
     for (const id of ids) await deleteDocument(page, id);
+  }
+});
+
+test('a batch and a download end with the session they started in', async ({ page, context }) => {
+  const proof = evidence(page, 'library-care');
+  const picture = await textImage(page, ['Paid in full']);
+  const mine = await store(page, 'before.png', 'image/png', picture);
+  await waitProcessed(page, mine);
+  const token = await page.evaluate(() => localStorage.getItem('token')!);
+  const titles = async (bearer: string) => (await (await page.request.get('/api/v1/documents?limit=1000', { headers: { Authorization: `Bearer ${bearer}` } })).json()).documents as Doc[];
+  const before = new Set((await titles(token)).map(doc => doc.id));
+  // The document page waits for a new link, in a tab of its own.
+  const downloads: string[] = [];
+  const reading = await context.newPage();
+  reading.on('download', file => downloads.push(file.suggestedFilename()));
+  let answerLink!: () => void;
+  const linkHeld = new Promise<void>(resolve => { answerLink = resolve; });
+  let answerUpload!: () => void;
+  const uploadHeld = new Promise<void>(resolve => { answerUpload = resolve; });
+  const sent: string[] = [];
+  try {
+    await reading.goto(`/app/documents/${mine}`);
+    await expect(reading.getByRole('button', { name: 'Download' })).toBeVisible();
+    await reading.clock.setSystemTime(Date.now() + 11 * 60_000);
+    await reading.route(`**/api/v1/documents/${mine}`, async route => { await linkHeld; await route.continue(); });
+    await reading.getByRole('button', { name: 'Download' }).click();
+
+    await goInApp(page, '/app/upload');
+    await expect(page.getByRole('heading', { name: 'Upload Documents' })).toBeVisible();
+    await page.locator('input[type=file]').first().setInputFiles(['one', 'two', 'three'].map(name => ({ name: `batch-${name}.png`, mimeType: 'image/png', buffer: picture })));
+    await page.route('**/api/v1/documents', async route => {
+      sent.push(route.request().headers().authorization);
+      await uploadHeld;
+      await route.continue();
+    });
+    await page.getByRole('main').getByRole('button', { name: 'Upload All (3)' }).click();
+    await expect(page.getByText('Uploading')).toBeVisible();
+    await page.getByRole('button', { name: 'Remove batch-two.png' }).click();
+    await proof.shot('batch-with-one-removed');
+
+    // The next person signs in, in another tab of the same browser.
+    const other = await context.newPage();
+    await other.goto('/app');
+    await other.getByRole('button', { name: /^Account/ }).first().click();
+    await other.getByRole('button', { name: 'Log out' }).click();
+    await expect(other).toHaveURL(/\/(login)?$/);
+    await signIn(other, account(2));
+    answerUpload();
+    answerLink();
+    await page.waitForTimeout(3000);
+    expect(sent, 'only the file already on its way was sent, by its own owner').toEqual([`Bearer ${token}`]);
+    expect(downloads).toEqual([]);
+    const theirs = await other.evaluate(() => localStorage.getItem('token')!);
+    expect((await titles(theirs)).map(doc => doc.title)).toEqual([]);
+    for (const tab of [page, reading, other]) await expect(tab.getByText(/batch-|before/i)).toHaveCount(0);
+    await proof.shot('next-account-sees-nothing');
+    const added = (await titles(token)).filter(doc => !before.has(doc.id));
+    proof.record('session-end', { sent: sent.length, downloads, next_account: (await titles(theirs)).length, first_account_added: added.length });
+    expect(added.length).toBeLessThanOrEqual(1);
+  } finally {
+    answerUpload();
+    answerLink();
+    for (const doc of await titles(token)) if (!before.has(doc.id) || doc.id === mine) {
+      await page.request.delete(`/api/v1/documents/${doc.id}`, { headers: { Authorization: `Bearer ${token}` } });
+    }
   }
 });
