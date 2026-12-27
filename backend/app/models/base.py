@@ -307,6 +307,10 @@ class Conversation(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    # The document whose chat this is. None for a normal chat, which can ask about every document.
+    document_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE", name="fk_conversations_document")
+    )
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     is_pinned: Mapped[bool] = mapped_column(default=False)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
@@ -319,6 +323,7 @@ class Conversation(Base):
     __table_args__ = (
         Index("idx_conversations_user", "user_id"),
         Index("idx_conversations_updated", "user_id", "updated_at"),
+        Index("idx_conversations_user_document", "user_id", "document_id"),
     )
 
 
