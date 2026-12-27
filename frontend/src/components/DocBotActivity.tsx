@@ -12,12 +12,8 @@ const upcomingLabel: Record<UpcomingItem['kind'], string> = {
   warranty_end: 'Warranty ends',
 }
 
-function BillLinks({ id }: { id: string }) {
-  const url = '/app/documents/' + id
-  return <>
-    <Link to={url}>Open bill to see its status</Link>
-    <Link to={url + '#bill-reminder-heading'}>Review in bill</Link>
-  </>
+function ReviewLink({ id }: { id: string }) {
+  return <Link to={'/app/documents/' + id + '#bill-reminder-heading'}>Review in bill</Link>
 }
 
 /** The exact proposal: what the owner approves in the bill's Reminder panel. */
@@ -39,7 +35,7 @@ function ProposalCard({ doc, proposal }: { doc: Pick<Document, 'id' | 'title'>; 
           {share.label} · €{share.amount}
         </p>
       ))}
-      <BillLinks id={doc.id} />
+      <ReviewLink id={doc.id} />
     </article>
   )
 }
@@ -61,7 +57,7 @@ function OverviewReminder({ item }: { item: AttentionItem }) {
       <strong>{item.title}</strong>
       {item.date && <p>Remind on {formatBillDate(item.date)}</p>}
       {item.amount_due && <p>€{item.amount_due}</p>}
-      <BillLinks id={item.document_id} />
+      <ReviewLink id={item.document_id} />
     </article>
   )
 }
