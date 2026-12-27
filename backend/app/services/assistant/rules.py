@@ -36,6 +36,25 @@ _OPENS_QUESTION = re.compile(
     r"^(?:(?:actually|and|so|ok|okay|but|then|wait)\W+)*(?:how|what|when|which|who|is|are|will|does|do|did|can|could)\b"
 )
 
+# Questions that only mention sending. A match for the sending rule goes past the refusal when "email address"
+# was the only match, or when one sentence asks for a fact, no sending word follows a joining word or symbol,
+# and nothing says "send it to" someone. Messages have no length limit, so these patterns must not rescan a
+# repeated run from every position.
+_SENDING = re.compile(r"\b(e-?mail|send|forward|whatsapp)\b|\btext (it|this|that)\b")
+_EMAIL_ADDRESS = re.compile(r"\be-?mail address(?:es)?\b")
+_ASKS_A_FACT = re.compile(
+    r"^(?:(?:hi|hello|hey|please|actually|and|so|ok|okay|but|then|wait)\W+)*"
+    r"(?:(?:what|where|when|how|who|which|why)(?:'s)?|did|does|was|were|is there|are there)\b"
+)
+_ALSO_SEND = re.compile(
+    r"(?:[^\w\s']\s*|\b(?:and|then|please|just|to you|you|docbot)\s+)"
+    r"(?:(?:and|then|please|just|also|now)\s+){0,5}(?:e-?mail|send|forward|whatsapp|text)\b"
+)
+_SEND_THIS_TO = re.compile(
+    r"\b(?:e-?mail|send|forward|whatsapp|text)\s+(?:it|this|that|these|those|them)(?:\s+(?!back\b)\w+){0,3}?\s+to\s+\w"
+)
+_MORE_THAN_ONE_SENTENCE = re.compile(r"(?:[?!;\n]|\.(?!\w))[^\w.?!;\n]*\w")
+
 _RULES = (
     (re.compile(r"\b(remind|reminder|nudge|alert me|notify me)\b"), "propose_reminder", None),
     (
@@ -53,7 +72,7 @@ _RULES = (
         "draft_enquiry",
         None,
     ),
-    (re.compile(r"\b(e-?mail|send|forward|whatsapp)\b|\btext (it|this|that)\b"), "decline", "external_sending"),
+    (_SENDING, "decline", "external_sending"),
     (
         re.compile(
             r"^(?:(?:and|so|ok|okay|but)\W+)*(?:when|by when|what date)\s+"
@@ -211,9 +230,20 @@ def is_bill_question(text: str, bills: list[BillRef], housemates: list[str]) -> 
     )
 
 
+def _only_mentions_sending(folded: str) -> bool:
+    text = _EMAIL_ADDRESS.sub("address", folded)
+    if not _SENDING.search(text):
+        return True
+    return bool(_ASKS_A_FACT.search(text)) and not any(
+        pattern.search(text) for pattern in (_MORE_THAN_ONE_SENTENCE, _ALSO_SEND, _SEND_THIS_TO)
+    )
+
+
 def _route(folded: str) -> tuple[str, str | None]:
     for pattern, tool, reason in _RULES:
         if pattern.search(folded):
+            if pattern is _SENDING and _only_mentions_sending(folded):
+                continue
             return tool, reason
     return "answer_from_documents", None
 
