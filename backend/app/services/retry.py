@@ -19,7 +19,8 @@ def with_retry(fn: Callable[[], T], *, attempts: int = 3, base_delay: float = 0.
             if attempt == attempts:
                 break
             delay = base_delay * (2 ** (attempt - 1))
-            logger.warning("%s failed (attempt %d/%d): %s. Retrying in %.1fs", label, attempt, attempts, e, delay)
+            # Provider exceptions can include the request body, including account links.
+            logger.warning("%s failed (attempt %d/%d): %s. Retrying in %.1fs", label, attempt, attempts, type(e).__name__, delay)
             time.sleep(delay)
     assert last_exc is not None
     raise last_exc

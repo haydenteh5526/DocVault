@@ -73,8 +73,7 @@ def _send(to_email: str, subject: str, html: str, fallback_url: str | None = Non
             logger.warning("SMTP failed (%s); email was not sent", type(e).__name__)
         return
 
-    # Development fallback when neither email provider is configured.
-    logger.info("EMAIL (dev) to=%s subject=%r url=%s", to_email, subject, fallback_url or "-")
+    logger.warning("Email delivery is not configured. No message was sent.")
 
 
 def _build_html(heading: str, message: str, button_text: str | None, button_url: str | None) -> str:
