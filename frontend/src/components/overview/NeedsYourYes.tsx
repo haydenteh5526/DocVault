@@ -7,6 +7,7 @@ import { ApiError, checkBillsNow, RETRY_FAILED_MESSAGE, retryDocumentProcessing,
 import { ASSISTANT_NAME } from '@/lib/assistant'
 import { useEntrance } from '@/lib/useEntrance'
 import { fmtDayMonth, fmtFullDate } from '@/lib/vaultBrief'
+import { usePageSession } from '@/lib/session'
 import { useToast } from '@/components/Toast'
 import { Skeleton } from '@/components/ui/skeleton'
 import { StatusLed } from '../vault/StatusLed'
@@ -53,6 +54,7 @@ export function NeedsYourYes({ items, statuses, isPending, isError, onAnnounce }
   isError?: boolean
   onAnnounce?: (msg: string) => void
 }) {
+  const session = usePageSession()
   const [checking, setChecking] = useState(false)
   const [retrying, setRetrying] = useState<Set<string>>(() => new Set())
   const { toast } = useToast()
@@ -67,10 +69,13 @@ export function NeedsYourYes({ items, statuses, isPending, isError, onAnnounce }
     onAnnounce?.('')
     let message: string
     try {
-      message = checkMessage((await checkBillsNow()).proposed.length)
+      const { proposed } = await checkBillsNow()
+      if (!session.isCurrent()) return
+      message = checkMessage(proposed.length)
       // Announced by the page's own status line.
       toast(message, 'success', { announce: false })
     } catch (failure) {
+      if (!session.isCurrent()) return
       message = failure instanceof ApiError && failure.status === 409 ? failure.message
         : failure instanceof ApiError && failure.status === 429 ? `${ASSISTANT_NAME} has checked several times this hour. Try again later.`
           : `${ASSISTANT_NAME} could not check your bills. Try again.`

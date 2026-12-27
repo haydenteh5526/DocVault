@@ -95,3 +95,16 @@ def test_invalid_or_conflicting_periods_require_review(period):
     field = extract_bill_review(f"Electricity bill\nBilling period: {period}").billing_period
     assert field.value is None
     assert field.sources
+
+
+@pytest.mark.parametrize("year, is_read", [
+    ("0001", False), ("0027", False), ("1999", False), ("2000", True), ("2099", True), ("2100", False), ("10000", False),
+])
+def test_a_date_outside_2000_to_2099_counts_as_unread(year, is_read):
+    review = extract_bill_review(
+        f"Electricity bill\nDue date: 10 January {year}\nBilling period: {year}-01-01 to {year}-01-31"
+    )
+    assert (review.due_date.value, review.billing_period.value) == (
+        (f"{year}-01-10", f"{year}-01-01/{year}-01-31") if is_read else (None, None)
+    )
+    assert review.due_date.sources and review.billing_period.sources

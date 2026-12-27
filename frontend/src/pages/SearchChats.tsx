@@ -3,7 +3,7 @@ import { useState, useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { Search, MessageSquare, MoreHorizontal } from 'lucide-react'
 import { listConversations, deleteConversation, renameConversation, togglePinConversation, type Conversation } from '@/lib/api'
-import { CONFIRM_DELETE_CONVERSATION } from '@/lib/assistant'
+import { chatTitle, CONFIRM_DELETE_CONVERSATION } from '@/lib/assistant'
 import { useConfirm } from '@/components/ConfirmDialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useEntrance } from '@/lib/useEntrance'
@@ -29,12 +29,12 @@ export default function SearchChats() {
 
   async function load() {
     const data = await listConversations()
-    setConversations(data.filter(c => !c.title.startsWith('[')))
+    setConversations(data.filter(c => !c.document_id))
   }
 
   useEffect(() => {
     listConversations().then(data => {
-      const chats = data.filter(c => !c.title.startsWith('['))
+      const chats = data.filter(c => !c.document_id)
       setConversations(chats)
       setFiltered(chats)
       setLoading(false)
@@ -45,7 +45,7 @@ export default function SearchChats() {
     if (!query.trim()) {
       setFiltered(conversations)
     } else {
-      setFiltered(conversations.filter(c => c.title.toLowerCase().includes(query.toLowerCase())))
+      setFiltered(conversations.filter(c => chatTitle(c).toLowerCase().includes(query.toLowerCase())))
     }
   }, [query, conversations])
 
@@ -140,14 +140,14 @@ export default function SearchChats() {
                       </form>
                     ) : (
                       <Link to={`/app/ask/${conv.id}`} className="min-w-0 flex-1 truncate py-2 text-sm font-medium hover:underline max-lg:min-h-[44px] max-lg:content-center">
-                        {conv.is_pinned && <span aria-label="Pinned">★ </span>}{conv.title || 'New conversation'}
+                        {conv.is_pinned && <span aria-label="Pinned">★ </span>}{chatTitle(conv) || 'New conversation'}
                       </Link>
                     )}
                     <div className="flex shrink-0 items-center gap-1">
                       <span className="text-xs text-muted-foreground">{formatDate(conv.updated_at || conv.created_at)}</span>
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                          <Button variant="ghost" size="icon" className="pointer-coarse:size-11" aria-label={'Conversation options for ' + conv.title}>
+                          <Button variant="ghost" size="icon" className="pointer-coarse:size-11" aria-label={'Conversation options for ' + chatTitle(conv)}>
                             <MoreHorizontal size={17} aria-hidden="true" />
                           </Button>
                         </DropdownMenuTrigger>
@@ -162,7 +162,7 @@ export default function SearchChats() {
                           }}
                         >
                           <DropdownMenuItem onSelect={() => void change(conv, 'pin')}>{conv.is_pinned ? 'Unpin' : 'Pin conversation'}</DropdownMenuItem>
-                          <DropdownMenuItem onSelect={() => { renaming.current = conv.id; setEditing(conv.id); setName(conv.title) }}>Rename</DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => { renaming.current = conv.id; setEditing(conv.id); setName(chatTitle(conv)) }}>Rename</DropdownMenuItem>
                           <DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={() => void change(conv, 'delete')}>Delete</DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>

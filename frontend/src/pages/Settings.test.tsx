@@ -20,7 +20,9 @@ import {
   updateProfile,
   type HouseholdPreferences,
   type Housemate,
+  exportDocuments,
 } from '@/lib/api'
+import { endSession } from '@/lib/session'
 import { ToastProvider } from '@/components/Toast'
 import Settings from './Settings'
 
@@ -29,6 +31,7 @@ vi.mock('@/lib/api', async importOriginal => {
   return {
     ...actual,
     setup2FA: vi.fn(),
+    exportDocuments: vi.fn(),
     confirm2FA: vi.fn(),
     disable2FA: vi.fn(),
     deleteAccount: vi.fn(),
@@ -577,4 +580,18 @@ describe('Settings on a phone (plan PR 7, Revision 7)', () => {
     expect(screen.getByText('Settings', { selector: 'p' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Household' })).toBeInTheDocument()
   })
+})
+
+it.each(['finishes', 'fails'])('says nothing about an export that %s in the next session', async how => {
+  window.matchMedia = vi.fn((query: string) => ({ matches: false, media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as unknown as typeof window.matchMedia
+  let finish!: () => void
+  vi.mocked(exportDocuments).mockReturnValueOnce(new Promise((resolve, reject) => {
+    finish = () => how === 'finishes' ? resolve() : reject(new Error('offline'))
+  }))
+  render(<QueryClientProvider client={new QueryClient()}><ToastProvider><MemoryRouter><Settings initialTab="general" /></MemoryRouter></ToastProvider></QueryClientProvider>)
+  await userEvent.click(await screen.findByRole('button', { name: 'Export all documents as JSON' }))
+  endSession()
+  await act(async () => { finish() })
+  expect(screen.queryAllByText(/^Export(ed your| failed)/)).toHaveLength(0)
+  cleanup()
 })

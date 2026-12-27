@@ -604,7 +604,7 @@ async def test_a_non_bill_scope_is_searched_for_cost_but_cannot_have_a_bill_remi
     searched = _searched(monkeypatch)
     lease = await _lease(owner_id)
     notice = (
-        "Tenancy lease is not one of the bills I can work with. Ask about a bill by its name, or open the bill first."
+        "Tenancy lease is not one of the bills I can work with. To ask about a bill, open it first."
     )
     async with _client() as client:
         await _confirm(client, document_id, owner_id)

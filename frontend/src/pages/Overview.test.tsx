@@ -8,6 +8,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ApiError, checkBillsNow, getOverview, getProfile, RETRY_FAILED_MESSAGE, retryDocumentProcessing, type Document, type Overview as OverviewData } from '@/lib/api'
 import { attentionFixture, overviewFixture, statusFixture } from '@/lib/overviewFixture'
 import { ToastProvider } from '@/components/Toast'
+import { endSession } from '@/lib/session'
 import Overview from './Overview'
 
 vi.mock('@/lib/api', async importOriginal => {
@@ -518,6 +519,19 @@ describe('Overview (4b-2): Needs your yes, EmptyVault and calm state', () => {
     await user.click(link)
     expect(await screen.findByTestId('doc-path')).toHaveTextContent('/app/documents/w1')
     expect(screen.getByTestId('doc-from')).toHaveTextContent('overview')
+  })
+
+  it('says and refreshes nothing when the session ends while Check now is running', async () => {
+    let finish!: (value: never) => void
+    vi.mocked(getOverview).mockResolvedValue(overviewFixture({ counts: { total: 1 } }))
+    vi.mocked(checkBillsNow).mockReturnValueOnce(new Promise<never>(resolve => { finish = resolve }))
+    const { client } = renderOverview()
+    await userEvent.click(await screen.findByRole('button', { name: 'Check now' }))
+    const invalidate = vi.spyOn(client, 'invalidateQueries')
+    endSession()
+    await act(async () => { finish({ proposed: [{}], skipped: [], warranties_ending: [] } as never) })
+    expect(invalidate).not.toHaveBeenCalled()
+    expect(screen.queryByText(/DocBot checked your bills/)).toBeNull()
   })
 
   it('moves Check now to Needs your yes, announces and toasts outcomes, invalidates queries and guards concurrent clicks', async () => {

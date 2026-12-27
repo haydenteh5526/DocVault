@@ -8,6 +8,7 @@ import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react
 import { uploadDocument, type Document } from '@/lib/api'
 import { ToastProvider } from '@/components/Toast'
 import { EmptyVault } from '@/components/overview/EmptyVault'
+import { endSession } from '@/lib/session'
 import UploadPage from './Upload'
 
 vi.mock('@/lib/api', async importOriginal => {
@@ -238,5 +239,26 @@ describe('the heading on phones (plan PR 7)', () => {
     renderUpload()
     expect(document.querySelectorAll('h1')).toHaveLength(1)
     expect(screen.getByRole('heading', { level: 1, name: 'Upload Documents' })).toHaveClass('max-lg:sr-only', 'lg:text-3xl')
+  })
+})
+
+describe('an upload queue whose session ends', () => {
+  const token = (sub: string) => 'h.' + btoa(JSON.stringify({ sub })) + '.s'
+  it.each([['someone else signs in', token('b1')], ['the owner signs out', null], ['the same person signs out and in again', token('a1')]])('stops before the next file when %s', async (_, next) => {
+    localStorage.setItem('token', token('a1'))
+    let finish!: () => void
+    vi.mocked(uploadDocument).mockReset().mockImplementation(() => new Promise(resolve => { finish = () => resolve({ id: 'doc-1' } as Document) }))
+    const { container, queryClient } = renderUpload()
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+    const files = ['one.pdf', 'two.pdf', 'three.pdf'].map(name => new File(['x'], name, { type: 'application/pdf' }))
+    await userEvent.upload(container.querySelector('input[type="file"]') as HTMLInputElement, files)
+    await userEvent.click(screen.getByRole('button', { name: /^Upload All/ }))
+    endSession()
+    if (next) localStorage.setItem('token', next)
+    else localStorage.removeItem('token')
+    finish()
+    await new Promise(resolve => setTimeout(resolve, 50))
+    expect(uploadDocument).toHaveBeenCalledTimes(1)
+    expect(invalidate).not.toHaveBeenCalled()
   })
 })

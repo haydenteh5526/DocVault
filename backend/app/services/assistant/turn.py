@@ -28,10 +28,14 @@ async def run_turn(
     scope_id: uuid.UUID | None,
     earlier: list[ConversationMessage],
     scope_title: str | None = None,
+    only_scope: bool = False,
 ) -> TurnResult:
+    """`only_scope` is for a document's own chat: no other document is offered, so naming one cannot reach it."""
     # Read the earlier messages first: the tools may commit or roll back this session.
     past = [(m.role, m.content, m.action) for m in earlier]
     bills = await owner_bills(db, user_id)
+    if only_scope:
+        bills = [bill for bill in bills if bill.document.id == scope_id]
     housemates = [person.label for person in await list_housemates(db, user_id)]
     ref_by_document = {bill.document.id: bill.ref for bill in bills}
 
@@ -116,4 +120,6 @@ async def run_turn(
         )
     else:
         meta = SelectorMeta(selector="model", model=settings.ASSISTANT_MODEL, fallback_reason=None)
+    if only_scope:
+        selection = selection.model_copy(update={"document_ref": None})
     return await run_selection(db, user_id, selection, bills, scope_id, focus_id, question, rag_history, meta, scope_title)

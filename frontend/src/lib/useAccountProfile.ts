@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { getProfile, updateProfile, type UserProfile } from '@/lib/api'
-import { isCurrentAccount, useAuth } from '@/lib/auth'
+import { usePageSession } from '@/lib/session'
 import { useToast } from '@/components/Toast'
 
 export const MAX_NAME_LENGTH = 100
@@ -10,20 +10,20 @@ export const NAME_ERROR = 'Could not save your name. Try again.'
 /** The profile the sidebar and greeting also read, and a way to show a saved change in all of them at once. */
 export function useAccountProfile() {
   const client = useQueryClient()
-  const { accountId } = useAuth()
+  const session = usePageSession()
   const profile = useQuery({ queryKey: ['profile'], queryFn: getProfile, refetchOnMount: 'always', retry: false })
 
-  /** True once the change shows everywhere. False, with nothing touched, if another account is signed in now. */
+  /** True once the change shows everywhere. False, with nothing touched, if that session has ended. */
   async function applyChange(change: Partial<Pick<UserProfile, 'display_name' | 'two_factor_enabled'>>): Promise<boolean> {
-    if (!isCurrentAccount(accountId)) return false
+    if (!session.isCurrent()) return false
     await client.cancelQueries({ queryKey: ['profile'] })
-    if (!isCurrentAccount(accountId)) return false
+    if (!session.isCurrent()) return false
     client.setQueryData<UserProfile>(['profile'], current => current && { ...current, ...change })
     await client.invalidateQueries({ queryKey: ['profile'], refetchType: 'none' })
     return true
   }
 
-  return { profile, applyChange, stillSignedIn: () => isCurrentAccount(accountId) }
+  return { profile, applyChange, stillSignedIn: session.isCurrent }
 }
 
 /** The name field on Settings and Profile. A failed save keeps what was typed. */

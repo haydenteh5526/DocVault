@@ -5,16 +5,19 @@ import { Excerpt } from '@/components/Excerpt'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent } from '@/components/ui/card'
 import { searchDocuments, type SearchResult } from '@/lib/api'
-import { useAuth, isCurrentAccount } from '@/lib/auth'
+import { useAuth } from '@/lib/auth'
+import { usePageSession } from '@/lib/session'
 import { addRecentSearch, readRecentSearches } from '@/lib/recentSearches'
 import { usePhone } from '@/lib/useMediaQuery'
 
 export default function SearchPage() {
-  const { accountId } = useAuth()
-  return <AccountSearch key={accountId} accountId={accountId} />
+  const { sessionId } = useAuth()
+  return <AccountSearch key={sessionId} />
 }
 
-function AccountSearch({ accountId }: { accountId: string | null }) {
+function AccountSearch() {
+  const session = usePageSession()
+  const { accountId } = session
   const [searchParams] = useSearchParams()
   const [query, setQuery] = useState(searchParams.get('q') || '')
   const [results, setResults] = useState<SearchResult[]>([])
@@ -39,17 +42,17 @@ function AccountSearch({ accountId }: { accountId: string | null }) {
     let current = true // An older search that finishes late never replaces newer results.
     if (debounceRef.current) clearTimeout(debounceRef.current)
     debounceRef.current = setTimeout(async () => {
-      if (accountId && !isCurrentAccount(accountId)) return
+      if (!session.isCurrent()) return
       setLoading(true)
       try {
         const data = await searchDocuments(query)
-        if (!current || (accountId && !isCurrentAccount(accountId))) return
+        if (!current || !session.isCurrent()) return
         setResults(data.results)
         setSearched(true)
         setFailed(false)
         setRecentSearches(addRecentSearch(accountId, query))
       } catch {
-        if (!current || (accountId && !isCurrentAccount(accountId))) return
+        if (!current || !session.isCurrent()) return
         setResults([])
         setSearched(true)
         setFailed(true)
@@ -57,7 +60,7 @@ function AccountSearch({ accountId }: { accountId: string | null }) {
       setLoading(false)
     }, 400)
     return () => { current = false; if (debounceRef.current) clearTimeout(debounceRef.current) }
-  }, [query, attempt, accountId])
+  }, [query, attempt, accountId, session])
 
   return (
     <div className="p-4 sm:p-8 max-w-3xl mx-auto h-full overflow-y-auto">

@@ -4,7 +4,7 @@ import '@testing-library/jest-dom/vitest'
 import { act, render, screen, cleanup, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
-import { AuthProvider } from '@/lib/auth'
+import { AuthProvider, useAuth } from '@/lib/auth'
 import Search from './Search'
 import { searchDocuments } from '@/lib/api'
 
@@ -70,6 +70,27 @@ describe('search results', () => {
     expect(screen.queryByText('Phone bill')).toBeNull()
     expect(localStorage.getItem('docvault-recent-searches:a')).toBe('["gas"]')
     expect(localStorage.getItem('docvault-recent-searches:b')).toBe('["water"]')
+  })
+
+  it('discards a late search after the same account signs out and back in elsewhere', async () => {
+    const token = 'h.' + btoa(JSON.stringify({ sub: 'a' })) + '.s'
+    localStorage.setItem('token', token)
+    let otherTab!: ReturnType<typeof useAuth>
+    function OtherTab() { otherTab = useAuth(); return null }
+    render(<AuthProvider><OtherTab /></AuthProvider>)
+    let finish!: (results: Results) => void
+    vi.mocked(searchDocuments).mockReset().mockImplementation(() => new Promise(resolve => { finish = resolve }))
+    render(<MemoryRouter><AuthProvider><Search /></AuthProvider></MemoryRouter>)
+    await userEvent.type(screen.getByRole('textbox'), 'phone')
+    await waitFor(() => expect(searchDocuments).toHaveBeenCalled())
+    act(() => otherTab.logout())
+    act(() => otherTab.login(token))
+    // The result arrives before this tab hears about the new session.
+    await act(async () => finish(found('Phone bill')))
+    expect(localStorage.getItem('docvault-recent-searches:a')).toBeNull()
+    expect(screen.queryByText('Phone bill')).toBeNull()
+    act(() => { window.dispatchEvent(new StorageEvent('storage', { key: 'session' })) })
+    expect(screen.getByRole('textbox')).toHaveValue('')
   })
 
   it('says so when nothing matches', async () => {

@@ -71,6 +71,8 @@ function cardBody(action: AssistantAction, onOpenDocument: Props['onOpenDocument
       // Keyed by its text so a card reused for another conversation's draft starts from that draft, not the old edit.
       return <DraftCard key={action.draft ?? ''} draft={action.draft ?? ''} evidence={action.evidence ?? []} />
     case 'notice':
+      // Its document is not a bill, so there is no bill to open from here.
+      if (action.reason === 'not_a_bill') return null
       return documentId ? <div>{open('Open bill')}</div> : null
     default:
       return null

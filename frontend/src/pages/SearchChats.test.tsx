@@ -70,6 +70,40 @@ describe('Recent chats', () => {
     expect((await screen.findByText('When is my bill due')).closest('li')).toHaveClass('list-enter')
   })
 
+  it("lists every chat without a document, whatever its title, and no document's own chat", async () => {
+    vi.mocked(listConversations).mockResolvedValue([
+      { ...chat('c1', '[urgent] when is it due?'), document_id: null },
+      { ...chat('c2', '[Bill] Chat'), document_id: null },
+      { ...chat('c3', '[Gas] Chat'), document_id: 'd1' },
+    ])
+    const user = userEvent.setup()
+    renderPage()
+    expect(await screen.findByRole('link', { name: '[urgent] when is it due?' })).toHaveAttribute('href', '/app/ask/c1')
+    expect(screen.getByRole('link', { name: 'Bill chat' })).toBeInTheDocument()
+    expect(screen.queryByText('[Gas] Chat')).toBeNull()
+    await openMenu(user, 'Bill chat')
+    await user.click(await screen.findByRole('menuitem', { name: 'Pin conversation' }))
+    await waitFor(() => expect(listConversations).toHaveBeenCalledTimes(2))
+    expect(screen.queryByText('[Gas] Chat')).toBeNull()
+  })
+
+  it('shows an old "[Bill] Chat" as "Bill chat", found and renamed by that name, and leaves other titles alone', async () => {
+    const titles = ['[Bill] Chat', '[Water [2026]] Chat', '[urgent] when is it due?', '[Bill] Chat about rent', '[] Chat', '[Bill] chat']
+    vi.mocked(listConversations).mockResolvedValue(titles.map((title, i) => ({ ...chat(`c${i}`, title), document_id: null })))
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByRole('link', { name: 'Bill chat' })
+    expect(screen.getAllByRole('listitem').map(row => within(row).getByRole('link').textContent)).toEqual(
+      ['Bill chat', 'Water [2026] chat', '[urgent] when is it due?', '[Bill] Chat about rent', '[] Chat', '[Bill] chat'])
+    await user.type(screen.getByLabelText('Search chats'), 'bill chat')
+    expect(screen.getAllByRole('listitem')).toHaveLength(1)
+    await openMenu(user, 'Bill chat')
+    await user.click(await screen.findByRole('menuitem', { name: 'Rename' }))
+    const field = await screen.findByRole('textbox', { name: 'Conversation title' })
+    expect(field).toHaveValue('Bill chat')
+    expect(renameConversation).not.toHaveBeenCalled()
+  })
+
   it('pins a conversation', async () => {
     const user = userEvent.setup()
     renderPage()

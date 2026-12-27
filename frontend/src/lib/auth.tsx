@@ -1,26 +1,15 @@
 import { createContext, useContext, useState, useEffect, useRef, type ReactNode } from 'react'
 import { clearRecentSearches, discardSharedSearches } from './recentSearches'
 import { queryClient } from './queryClient'
+import { accountIdFromToken, currentSession, endSession, type Session } from './session'
+import { forgetWaitingReplies } from './waitingReplies'
 
-/** The account id is the access token's `sub` claim. Returns null for a missing or malformed token. */
-export function accountIdFromToken(token: string | null): string | null {
-  if (!token) return null
-  try {
-    const payload = token.split('.')[1]
-    if (!payload) return null
-    const base64 = payload.replace(/-/g, '+').replace(/_/g, '/')
-    const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4)
-    const sub = (JSON.parse(atob(padded)) as { sub?: unknown } | null)?.sub
-    return typeof sub === 'string' && sub !== '' ? sub : null
-  } catch {
-    return null
-  }
-}
+export { accountIdFromToken } from './session'
 
-/** Whether this account is still the one signed in. Another tab can switch accounts while a request runs,
- *  and then its result must not sign anyone out, show a message or touch the cache. */
-export function isCurrentAccount(accountId: string | null): boolean {
-  return accountId !== null && accountIdFromToken(localStorage.getItem('token')) === accountId
+/** Cached data and questions waiting for a reply belong to the session that is ending. */
+function forgetSession() {
+  queryClient.clear()
+  forgetWaitingReplies()
 }
 
 interface AuthContextType {
@@ -29,66 +18,74 @@ interface AuthContextType {
   logout: () => void
   isAuthenticated: boolean
   accountId: string | null
+  /** Changes on every sign-in and sign-out, and not when a token is refreshed. */
+  sessionId: string
 }
 
 const AuthContext = createContext<AuthContextType>(null!)
 
-export function AuthProvider({ children }: { children: ReactNode }) {
-  const [token, setToken] = useState<string | null>(() => localStorage.getItem('token'))
+interface SignedIn {
+  token: string | null
+  session: Session
+}
 
-  const tokenRef = useRef(token)
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [state, setState] = useState<SignedIn>(() => ({ token: localStorage.getItem('token'), session: currentSession() }))
+  // Known at once, before the next render, so what another tab does in the meantime is compared with it.
+  const latest = useRef(state)
+  function follow(token: string | null) {
+    latest.current = { token, session: currentSession() }
+    setState(latest.current)
+  }
 
   useEffect(discardSharedSearches, [])
 
-  useEffect(() => {
-    tokenRef.current = token
-    if (token) localStorage.setItem('token', token)
-    else localStorage.removeItem('token')
-  }, [token])
-
   // Another tab signed in, signed out or switched account: follow it. The event
   // only fires in the other tabs, so this tab's own writes never loop back.
+  // The session and the token arrive as two events, in either order, and only one of them may have changed. Clearing
+  // the browser's storage gives one event without a key. So an event only says to look at what is stored now.
   useEffect(() => {
     function onStorage(event: StorageEvent) {
-      if (event.key !== 'token') return
-      const next = event.newValue
-      const previous = tokenRef.current
-      if (next === previous) return
-      // Cached data belongs to the previous account. A refreshed token keeps the same account.
-      if (next === null || accountIdFromToken(previous) !== accountIdFromToken(next)) queryClient.clear()
-      tokenRef.current = next
-      setToken(next)
+      if (event.key !== null && event.key !== 'session' && event.key !== 'token') return
+      const next = localStorage.getItem('token')
+      const { token, session } = latest.current
+      if (next === token && session.isCurrent()) return
+      // A refreshed token keeps the session. Everything else has ended it.
+      if (!session.isCurrent()) forgetSession()
+      follow(next)
     }
     window.addEventListener('storage', onStorage)
     return () => window.removeEventListener('storage', onStorage)
   }, [])
 
+  // Both write to storage at once, and not after the next render: a sign-in may run in a transition that holds the
+  // render while the app loads, and work still running must already see that its session has ended.
   function login(accessToken: string, refreshToken?: string | null) {
-    // Cached data belongs to the previous account; drop all of it before the new token is used.
-    queryClient.clear()
+    forgetSession()
+    endSession()
     if (refreshToken) localStorage.setItem('refresh_token', refreshToken)
-    // Stored now, not only by the effect after the next render: a sign-in may run in a transition that
-    // holds the render while the app loads, and the session must already be saved when the URL changes.
     localStorage.setItem('token', accessToken)
-    // And compare storage events against it from now on, so another tab signing out in the meantime is followed.
-    tokenRef.current = accessToken
-    setToken(accessToken)
+    follow(accessToken)
   }
 
   function logout() {
-    clearRecentSearches(accountIdFromToken(tokenRef.current))
-    queryClient.clear()
+    const accountId = latest.current.session.accountId
+    forgetSession()
+    endSession()
     localStorage.removeItem('refresh_token')
-    setToken(null)
+    localStorage.removeItem('token')
+    clearRecentSearches(accountId)
+    follow(null)
   }
 
   return (
     <AuthContext.Provider value={{
-      token,
+      token: state.token,
       login,
       logout,
-      isAuthenticated: !!token,
-      accountId: accountIdFromToken(token),
+      isAuthenticated: !!state.token,
+      accountId: accountIdFromToken(state.token),
+      sessionId: state.session.id,
     }}>
       {children}
     </AuthContext.Provider>

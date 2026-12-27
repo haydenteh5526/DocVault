@@ -5,10 +5,11 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { Send, Plus, History, FileText, MoreVertical, MoreHorizontal, Pin, Pencil, Trash2, Activity as ActivityIcon } from 'lucide-react'
 import { useAuth } from '@/lib/auth'
+import { usePageSession } from '@/lib/session'
 import { DocBotMark } from '@/components/DocBotMark'
 import { StatusLed } from '@/components/vault/StatusLed'
 import { DocBotActivity } from '@/components/DocBotActivity'
-import { ASSISTANT_NAME, CONFIRM_DELETE_CONVERSATION } from '@/lib/assistant'
+import { ASSISTANT_NAME, chatTitle, CONFIRM_DELETE_CONVERSATION } from '@/lib/assistant'
 import { useDocBotActivity } from '@/lib/useDocBotActivity'
 import { markState } from '@/lib/attention'
 import { Dialog, DialogContent, DialogTitle, DialogClose, DialogPortal, DialogOverlay } from '@/components/ui/dialog'
@@ -25,17 +26,13 @@ import { Button } from '@/components/ui/button'
 import { AssistantActionCard } from '@/components/AssistantAction'
 import { recordAssistantProposal } from '@/lib/billReminder'
 import { useChatScroll } from '@/lib/useChatScroll'
-import { ApiError, askQuestion, type AskResponse, type AssistantAction, getConversation, createConversation, sendMessage as sendConversationMessage, deleteConversation, renameConversation, togglePinConversation } from '@/lib/api'
+import { readWithWaiting, trackReply, type ChatMessage } from '@/lib/waitingReplies'
+import { ApiError, askQuestion, getConversation, createConversation, sendMessage as sendConversationMessage, deleteConversation, renameConversation, togglePinConversation } from '@/lib/api'
 
-interface Message {
-  role: 'user' | 'assistant'
-  content: string
-  sources?: AskResponse['sources']
-  action?: AssistantAction | null
-}
 
 export default function AskAI() {
   const {accountId} = useAuth()
+  const session = usePageSession()
   // /app/ask restores this session's last thread; /app/ask/:id opens that one.
   const homeKey = accountId ? 'docbot-thread:'+accountId : null
   const { conversationId } = useParams<{ conversationId?: string }>()
@@ -62,7 +59,7 @@ export default function AskAI() {
   const [historyStatus, setHistoryStatus] = useState<'ready' | 'loading' | 'failed'>(() =>
     conversationId || (homeKey && !skipRestore.current && sessionStorage.getItem(homeKey)) ? 'loading' : 'ready')
   const [input, setInput] = useState('')
-  const [messages, setMessages] = useState<Message[]>([])
+  const [messages, setMessages] = useState<ChatMessage[]>([])
   // Messages from this index on arrived while the page was open, so they slide in; loaded history stays still.
   const [liveFrom, setLiveFrom] = useState(0)
   // Names the thread in the message keys. It changes only when another thread is shown, not when a new chat takes its
@@ -76,7 +73,14 @@ export default function AskAI() {
   const [activeConversationId, setActiveConversationId] = useState<string | null>(conversationId || null)
   const [chatMenuOpen, setChatMenuOpen] = useState(false)
   const [conversationTitle, setConversationTitle] = useState('')
+  // Set when a document's own chat is opened here, so no answer in it comes from another document.
+  const [conversationDocument, setConversationDocument] = useState<string | null>(null)
   const [isPinned, setIsPinned] = useState(false)
+  // The chat on screen. Opening another one replaces this object, so whatever finishes later can tell that it moved on.
+  // `busy` while a question is being answered in it, which is known at once, before the box is drawn disabled.
+  const view = useRef<{ id: string | null; busy?: boolean }>({ id: null })
+  const mounted = useRef(true)
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
   const skipReloadRef = useRef(false)
   const chat = useChatScroll(messages, loading, liveFrom)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
@@ -88,8 +92,20 @@ export default function AskAI() {
   useEffect(() => {
     let current = true
     const id = conversationId ?? (homeKey && !skipRestore.current ? sessionStorage.getItem(homeKey) : null)
-    if (id) {
+    if (view.current.id !== id) {
+      // Another chat: nothing of the last one stays on screen while this one loads.
+      view.current = { id }
       setActiveConversationId(id)
+      setConversationDocument(null)
+      setLiveFrom(0)
+      setThread(id ?? 'new')
+      setMessages([])
+      setInput('')
+      setLoading(false)
+    }
+    const mine = view.current
+    const showing = () => current && view.current === mine && session.isCurrent()
+    if (id) {
       // Skip reload if we just created this conversation locally
       if (skipReloadRef.current) {
         skipReloadRef.current = false
@@ -97,45 +113,53 @@ export default function AskAI() {
         return
       }
       setHistoryStatus('loading')
-      getConversation(id)
-        .then(data => {
-          if (!current) return
+      readWithWaiting(id, () => getConversation(id), showing)
+        .then(async ({ data, waiting }) => {
+          if (!showing()) return
           // The thread on screen is the one the DocBot menu reopens (review L5).
           if (homeKey) sessionStorage.setItem(homeKey, id)
           setHistoryStatus('ready')
           setIsPinned(data.is_pinned)
-          setConversationTitle(data.title || '')
+          setConversationTitle(chatTitle(data))
+          setConversationDocument(data.document_id ?? null)
           setLiveFrom(data.messages.length)
           setThread(id)
-          setMessages(
-            data.messages.map(m => ({
-              role: m.role as 'user' | 'assistant',
-              content: m.content,
-              sources: m.sources || undefined,
-              action: m.action ?? null,
-            }))
-          )
+          const saved: ChatMessage[] = data.messages.map(m => ({
+            id: m.id, role: m.role, content: m.content, sources: m.sources || undefined, action: m.action ?? null,
+          }))
+          setMessages(saved)
+          if (!waiting) return
+          // Its reply is still being written: show the question and the dots again until it arrives.
+          const asked: ChatMessage[] = [...saved, { role: 'user', content: waiting.question }]
+          setMessages(asked)
+          setLoading(true)
+          mine.busy = true
+          const reply = await waiting.reply
+          mine.busy = false
+          if (!showing()) return
+          const alreadyRead = !reply || (reply.id !== undefined && saved.some(m => m.id === reply.id))
+          setMessages(alreadyRead ? saved : [...asked, reply])
+          setLoading(false)
         })
         .catch((error: unknown) => {
-          if (!current) return
+          if (!showing()) return
           if (!(error instanceof ApiError && [403, 404].includes(error.status))) {
             setHistoryStatus('failed')
             return
           }
           if (homeKey) sessionStorage.removeItem(homeKey)
-          // Conversation not found, redirect to fresh ask
-          navigate('/app/ask', { replace: true })
+          // The chat is gone: start with an empty page. At /app/ask the address stays the same, so nothing reruns this.
+          view.current = { id: null }
+          setActiveConversationId(null)
+          setThread('new')
+          setHistoryStatus('ready')
+          if (conversationId) navigate('/app/ask', { replace: true })
         })
     } else {
       setHistoryStatus('ready')
-      // New chat — reset state
-      setActiveConversationId(null)
-      setLiveFrom(0)
-      setThread('new')
-      setMessages([])
     }
     return () => { current = false }
-  }, [conversationId, homeKey, navigate, restoreAttempt])
+  }, [conversationId, session, homeKey, navigate, restoreAttempt])
 
   // Auto-expand textarea
   useEffect(() => {
@@ -155,50 +179,75 @@ export default function AskAI() {
   }
 
   async function send(question: string, fresh = false) {
+    // The question, the chat's history and the reply belong to the session that asked.
+    const allowed = () => session.isCurrent()
+    const mine = view.current
+    if (mine.busy || !allowed()) return
+    mine.busy = true
+    const showing = () => mounted.current && view.current === mine
+    const lastThread = homeKey && sessionStorage.getItem(homeKey)
+    let convId = fresh ? null : activeConversationId
     setMessages(prev => [...prev, { role: 'user', content: question }])
     setLoading(true)
 
-    try {
-      let convId = fresh ? null : activeConversationId
-
-      // If no active conversation, create one first
-      if (!convId) {
-        const conv = await createConversation()
-        convId = conv.id
-        setActiveConversationId(convId)
+    // The standalone ask endpoint, when the chat cannot be used. Its answer is not saved.
+    async function fallback(error: unknown): Promise<ChatMessage | null> {
+      if (!allowed()) return null
+      // The chat was deleted after the owner left it, and the question went with it.
+      if (!showing() && error instanceof ApiError && error.status === 404) return null
+      try {
+        const history = messages.map(m => ({ role: m.role, content: m.content }))
+        const data = await askQuestion(question, (!fresh && conversationDocument) || undefined, history)
+        return { role: 'assistant', content: data.answer, sources: data.sources }
+      } catch {
+        return { role: 'assistant', content: 'Sorry, something went wrong.' }
+      }
+    }
+    async function start(): Promise<string | null> {
+      const { id } = await createConversation()
+      if (!allowed()) return null
+      if (showing()) {
+        mine.id = id
+        setActiveConversationId(id)
         if (homeKey) {
-          sessionStorage.setItem(homeKey, convId)
+          sessionStorage.setItem(homeKey, id)
           skipRestore.current = false
         } else {
           skipReloadRef.current = true
-          navigate(`/app/ask/${convId}`, { replace: true })
+          navigate(`/app/ask/${id}`, { replace: true })
         }
+      } else if (!mounted.current && homeKey && sessionStorage.getItem(homeKey) === lastThread) {
+        // The owner left DocBot and has opened no other chat since, so the DocBot menu reopens this one.
+        sessionStorage.setItem(homeKey, id)
       }
-
-      // Send message via conversation API
-      const data = await sendConversationMessage(convId, question)
-      recordAssistantProposal(queryClient, data.assistant_message.action)
-      setMessages(prev => [
-        ...prev,
-        {
-          role: 'assistant',
-          content: data.assistant_message.content,
-          sources: data.assistant_message.sources || undefined,
-          action: data.assistant_message.action ?? null,
-        },
-      ])
-    } catch {
-      // Fallback: try the standalone ask endpoint
-      try {
-        const history = messages.map(m => ({ role: m.role, content: m.content }))
-        const data = await askQuestion(question, undefined, history)
-        setMessages(prev => [...prev, { role: 'assistant', content: data.answer, sources: data.sources }])
-      } catch {
-        setMessages(prev => [...prev, { role: 'assistant', content: 'Sorry, something went wrong.' }])
-      }
-    } finally {
-      setLoading(false)
+      return id
     }
+    async function answer(id: string): Promise<ChatMessage | null> {
+      try {
+        const { assistant_message: m } = await sendConversationMessage(id, question)
+        if (!allowed()) return null
+        recordAssistantProposal(queryClient, m.action)
+        return { id: m.id, role: 'assistant', content: m.content, sources: m.sources || undefined, action: m.action ?? null }
+      } catch (error) {
+        return fallback(error)
+      }
+    }
+
+    let reply: ChatMessage | null
+    try {
+      convId ??= await start()
+      if (!convId) return
+      const written = answer(convId)
+      trackReply(convId, question, written)
+      reply = await written
+    } catch (error) {
+      reply = await fallback(error)
+    }
+    mine.busy = false
+    // Another chat is on screen now. This one shows its reply when it is opened again.
+    if (!showing() || !allowed()) return
+    if (reply) setMessages(prev => [...prev, reply])
+    setLoading(false)
   }
 
   useEffect(() => {
@@ -220,32 +269,41 @@ export default function AskAI() {
   // The conversation's actions, shared by the desktop ⋮ menu and the phone's More sheet (Revision 4).
   async function pinCurrent() {
     if (!activeConversationId) return
+    const mine = view.current
     const newPinned = !isPinned
     await togglePinConversation(activeConversationId, newPinned)
-    setIsPinned(newPinned)
+    if (view.current === mine) setIsPinned(newPinned)
   }
   // The app's own dialogs in place of window.prompt and window.confirm (Revision 5).
-  const [askText, renameDialog] = useTextPrompt()
-  const [confirm, confirmDialog] = useConfirm()
+  const [askText, renameDialog, dismissRename] = useTextPrompt()
+  const [confirm, confirmDialog, dismissConfirm] = useConfirm()
+  // An open rename or delete question is about the chat it was asked in.
+  useEffect(() => { dismissRename(); dismissConfirm() }, [conversationId, dismissRename, dismissConfirm])
   async function renameCurrent() {
     if (!activeConversationId) return
+    const mine = view.current
     const newTitle = await askText({ title: 'Rename conversation', label: 'Conversation title', value: conversationTitle, submitLabel: 'Save' })
-    if (newTitle) {
-      await renameConversation(activeConversationId, newTitle)
-      setConversationTitle(newTitle)
-    }
+    if (!newTitle || view.current !== mine || !session.isCurrent()) return
+    await renameConversation(activeConversationId, newTitle)
+    if (view.current === mine) setConversationTitle(newTitle)
   }
   async function deleteCurrent() {
     if (!activeConversationId) return
-    if (!(await confirm(CONFIRM_DELETE_CONVERSATION, 'Delete'))) return
+    const mine = view.current
+    if (!(await confirm(CONFIRM_DELETE_CONVERSATION, 'Delete')) || view.current !== mine || !session.isCurrent()) return
     await deleteConversation(activeConversationId)
-    if (homeKey) sessionStorage.removeItem(homeKey)
+    if (homeKey && sessionStorage.getItem(homeKey) === activeConversationId) sessionStorage.removeItem(homeKey)
+    // The owner has opened another chat meanwhile: that one stays.
+    if (view.current !== mine) return
     // /app and /app/ask keep their URL, so reset the page here rather than relying on a navigation (review M1).
+    view.current = { id: null }
+    setLoading(false)
     setActiveConversationId(null)
     setLiveFrom(0)
     setThread('new')
     setMessages([])
     setConversationTitle('')
+    setConversationDocument(null)
     setIsPinned(false)
     if (conversationId) navigate('/app/ask', { replace: true })
   }

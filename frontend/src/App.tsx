@@ -61,7 +61,7 @@ function ThemeRouteSync() {
 }
 
 function AppRoutes() {
-  const { isAuthenticated, accountId } = useAuth()
+  const { isAuthenticated, sessionId } = useAuth()
   const { pathname } = useLocation()
   const publicAccount = pathname !== '/' && !pathname.startsWith('/app')
 
@@ -78,7 +78,7 @@ function AppRoutes() {
         <Route path="/auth/callback" element={<OAuthCallback />} />
         <Route path="/forgot-password" element={isAuthenticated ? <Navigate to="/app" /> : <ForgotPassword />} />
         <Route path="/reset-password" element={<ResetPassword />} />
-        <Route path="/app/*" element={isAuthenticated ? <AppShell key={accountId} /> : <Navigate to="/login" />} />
+        <Route path="/app/*" element={isAuthenticated ? <AppShell key={sessionId} /> : <Navigate to="/login" />} />
         <Route path="*" element={<Navigate to="/" />} />
       </Routes>
       </div>

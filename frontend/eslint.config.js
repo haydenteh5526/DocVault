@@ -29,4 +29,16 @@ export default defineConfig([
       'react-refresh/only-export-components': 'off',
     },
   },
+  {
+    // A signed-in request, and the work after it, must end with its session (lib/session.ts).
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/lib/{api,auth,session}.{ts,tsx}', '**/*.test.{ts,tsx}'],
+    rules: {
+      'no-restricted-globals': ['error', { name: 'fetch', message: 'Add the request to lib/api.ts with authorizedFetch, which ends with its session.' }],
+      'no-restricted-syntax': ['error', {
+        selector: "CallExpression[callee.object.name='localStorage'][arguments.0.value='token']",
+        message: 'Use usePageSession() from lib/session.ts. The token alone cannot tell whether the same person has signed out and in again.',
+      }],
+    },
+  },
 ])
