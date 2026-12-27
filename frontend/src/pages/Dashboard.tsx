@@ -551,7 +551,7 @@ export default function Dashboard() {
             <button className="block w-full rounded-md px-2 py-2 text-left text-sm hover:bg-accent" onClick={() => setSearchParams({})} onDragOver={e => e.preventDefault()} onDrop={() => void handleDropOnFolder('__root__')}>All Documents</button>
             {categories.map(cat => <div key={cat.id} className={'flex items-center gap-1 rounded-md px-2 py-1 ' + (cat.id === dragOverFolder ? 'bg-accent' : '')} onDragOver={e => handleDragOverFolder(e,cat.id)} onDragLeave={() => setDragOverFolder(null)} onDrop={() => void handleDropOnFolder(cat.id)}>
               {editingFolder === cat.id ? <form onSubmit={e => { e.preventDefault(); void handleRenameFolder(cat.id) }}><Input aria-label="Folder name" maxLength={FOLDER_NAME_MAX} autoFocus value={editFolderName} onChange={e => setEditFolderName(e.target.value)}/></form> : <>
-                <button className="flex min-w-0 flex-1 items-center gap-2 text-left text-sm [overflow-wrap:anywhere]" onClick={() => setSearchParams({folder:cat.id})}><FolderOpen size={15}/>{cat.name}</button>
+                <button className="flex min-w-0 flex-1 items-center gap-2 text-left text-sm [overflow-wrap:anywhere]" onClick={() => setSearchParams({folder:cat.id})}><FolderOpen size={15} className="shrink-0"/>{cat.name}</button>
                 <button aria-label={'Rename folder ' + cat.name} onClick={() => { setEditingFolder(cat.id); setEditFolderName(cat.name) }}><Pencil size={14}/></button>
                 <button aria-label={'Delete folder ' + cat.name} onClick={e => void handleDeleteFolder(e,cat)}><Trash2 size={14}/></button>
               </>}

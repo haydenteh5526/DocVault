@@ -41,6 +41,7 @@ Each feature page starts with an H1 title and one paragraph describing what the 
 - [Upload and extraction](./upload-extraction.md): upload a file, background reading (OCR, type, fields) and the Bill review panel with its OCR quotes. Journey: `upload-extraction`.
 - [Failed read](./failed-read.md) covers Try again on the document page, the Overview row and a two-tab conflict in Documents. Journey: `failed-read`.
 - [Documents list](./documents-list.md): the list and each row's actions (Open, Preview, Rename, Star, Read details again, Delete with Undo). Journey: `documents-list`.
+- [Library care](./library-care.md): refused uploads, files with no text, old links, stars and names, deletes on page close, folders and the bill a correction belongs to. Journey: `library-care`.
 - [DocBot ask](./docbot-ask.md): asking DocBot about a bill, and its reminder approval card, which saves nothing. Journey: `docbot-ask`.
 - [Document chat](./document-chat.md): each document's own Ask AI chat, Recent chats and the full-year rule for bill dates. Journey: `document-chat`.
 - [Bill reminder approval](./bill-reminder.md): proposing a reminder in the bill's panel and saving it only on approval of that exact proposal. Journey: `bill-reminder`.
