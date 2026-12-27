@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
+import { describe, it, expect, vi, afterEach, beforeEach, onTestFinished } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { act, fireEvent, render, screen, cleanup, within, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -943,6 +943,16 @@ describe("DocBot's cards in the Ask AI panel (chat approvals, PR 1)", () => {
   })
   const card = () => screen.findByRole('region', { name: 'Reminder proposal' })
   const reminder = () => screen.getByRole('region', { name: 'Reminder' })
+
+  it('keeps an Irish reminder current after midnight in Singapore', async () => {
+    vi.stubEnv('TZ', 'Asia/Singapore')
+    vi.setSystemTime(new Date('2026-11-22T00:30:00+08:00'))
+    onTestFinished(() => { vi.useRealTimers(); vi.unstubAllEnvs() })
+    vi.mocked(getDocument).mockResolvedValue({ ...bill('x', '123.47'), reminder_proposals: [proposal] })
+    renderPage('/app/documents/x')
+    await screen.findByText('Approve this reminder')
+    expect(within(reminder()).queryByText('This date has already passed.')).toBeNull()
+  })
 
   it('shows the card after a proposal, refreshes the bill and Overview, and opens the reminder on Summary', async () => {
     const user = userEvent.setup()

@@ -1,3 +1,4 @@
+import { irishToday } from '@/lib/dates'
 import { Fragment, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
@@ -35,7 +36,7 @@ function summaryOf(item: AttentionItem, statuses?: Record<string, DocumentStatus
       return joinParts([
         title,
         item.date ? <span className="whitespace-nowrap">remind{'\u00A0'}{ledger(fmtDayMonth(item.date))}</span> : null,
-        item.date && item.date < new Date().toLocaleDateString('en-CA') ? <span className="text-attention">date has passed</span> : null,
+        item.date && item.date < irishToday() ? <span className="text-attention">date has passed</span> : null,
         duePhrase(item.amount_due, statuses?.[item.document_id]?.bill?.due_date ?? null),
       ])
     case 'split_stale': return joinParts([title, item.amount_due ? ledger(`€${item.amount_due}`) : null, 'the bill changed after the split'])

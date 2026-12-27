@@ -370,10 +370,11 @@ describe('Overview (4b-2): Needs your yes, EmptyVault and calm state', () => {
   })
 
   it.each([-1, 0, 1])('marks only passed reminder dates (today plus %i days)', async offset => {
-    const date = new Date()
-    date.setDate(date.getDate() + offset)
+    vi.stubEnv('TZ', 'Asia/Singapore')
+    vi.setSystemTime(new Date('2026-11-22T00:30:00+08:00'))
+    onTestFinished(() => { vi.useRealTimers(); vi.unstubAllEnvs() })
     vi.mocked(getOverview).mockResolvedValue(overviewFixture({
-      attention: [attentionFixture('reminder_pending', 'b1', 'Water', { date: date.toLocaleDateString('en-CA') })],
+      attention: [attentionFixture('reminder_pending', 'b1', 'Water', { date: '2026-11-' + (21 + offset) })],
     }))
     renderOverview()
     await screen.findByRole('link', { name: 'Approve reminder' })

@@ -1,4 +1,4 @@
-import { parseTimestamp } from '@/lib/dates'
+import { irishToday, parseTimestamp } from '@/lib/dates'
 import { useCallback, useEffect, useLayoutEffect, useState, useRef } from 'react'
 import { kindOf } from '@/lib/kinds'
 import { ASSISTANT_NAME } from '@/lib/assistant'
@@ -420,7 +420,7 @@ export default function DocumentDetail() {
               confirmed={doc.confirmed_bill ?? null}
               split={doc.bill_split ?? null}
               proposals={doc.reminder_proposals ?? []}
-              today={new Date().toLocaleDateString('en-CA')}
+              today={irishToday()}
               onPropose={async body => {
                 const result = await proposeReminder(doc.id, body)
                 storeReminderProposal(queryClient, doc.id, result)
