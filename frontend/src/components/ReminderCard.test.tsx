@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
+import type { ReactNode } from 'react'
+import { describe, it, expect, vi, afterEach, beforeEach, onTestFinished } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { act, render, screen, cleanup, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { ApiError, approveReminder, cancelReminder, getDocument, type Document, type ReminderDetails, type ReminderProposal } from '@/lib/api'
+import { onlineManager, QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query'
+import { ApiError, approveReminder, cancelReminder, getDocument, type Document, type Overview, type ReminderDetails, type ReminderProposal } from '@/lib/api'
+import { overviewFixture, statusFixture } from '@/lib/overviewFixture'
 import { ReminderCard } from './ReminderCard'
 
 vi.mock('@/lib/api', async importOriginal => {
@@ -444,35 +446,141 @@ describe('ReminderCard while a decision runs', () => {
 
 describe('ReminderCard and a deleted bill', () => {
   const gone = () => new ApiError(404, 'Not found')
-  const overviewReads = (spy: { mock: { calls: unknown[][] } }) => spy.mock.calls.filter(([f]) => (f as { queryKey: string[] }).queryKey[0] === 'overview').length
+  const listing = (...ids: string[]) => overviewFixture({ statuses: Object.fromEntries(ids.map(id => [id, statusFixture('Reminder awaiting approval')])) })
+  const settle = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+  const cardFor = (documentId: string, id = 'p1') => (
+    <ReminderCard key={documentId + id} documentId={documentId} title={TITLE} proposal={{ ...pending, id, document_id: documentId }} onOpenDocument={() => {}} />
+  )
+  const tree = (...cards: ReactNode[]) => <QueryClientProvider client={client}>{cards}</QueryClientProvider>
 
-  it('found by a read, refreshes the overview once for all its cards, renders and focuses', async () => {
+  /** The overview as the sidebar, the bell and Activity keep it: on screen. `answer` gets the number of the read. */
+  function openOverview(answer: (count: number) => Promise<Overview>, accountId = 'a') {
+    let count = 0
+    const read = vi.fn(() => answer(++count))
+    const stop = new QueryObserver(client, { queryKey: ['overview', accountId], queryFn: read, retry: false }).subscribe(() => {})
+    onTestFinished(stop)
+    return { read, stop }
+  }
+  const listed = (id: string, accountId = 'a') => id in (client.getQueryData<Overview>(['overview', accountId])?.statuses ?? {})
+
+  it('refreshes an overview that still lists it once, for two cards, new renders and focus', async () => {
+    const answers = [listing(DOC, 'other'), listing('other')]
+    const { read } = openOverview(async n => answers[Math.min(n, 2) - 1])
+    await settle()
     vi.mocked(getDocument).mockRejectedValue(gone())
-    const invalidate = vi.spyOn(client, 'invalidateQueries')
-    const both = () => (
-      <QueryClientProvider client={client}>
-        {[pending, { ...pending, id: 'p2', proposal_number: 2 }].map(p => <ReminderCard key={p.id} documentId={DOC} title={TITLE} proposal={p} onOpenDocument={() => {}} />)}
-      </QueryClientProvider>
-    )
-    const view = render(both())
+    const view = render(tree(cardFor(DOC), cardFor(DOC, 'p2')))
     expect(await screen.findAllByText(DELETED)).toHaveLength(2)
-    view.rerender(both())
+    view.rerender(tree(cardFor(DOC), cardFor(DOC, 'p2'), cardFor(DOC, 'p3')))
     await focusWindow()
-    expect(overviewReads(invalidate)).toBe(1)
+    await settle()
+    expect(read).toHaveBeenCalledTimes(2)
+    expect(listed(DOC)).toBe(false)
+    expect(listed('other')).toBe(true)
   })
 
-  it.each(['Approve and save', 'Cancel proposal'])('found by %s, refreshes the overview once', async name => {
+  it.each(['Approve and save', 'Cancel proposal'])('found by %s, refreshes the overview', async name => {
+    const { read } = openOverview(async n => (n === 1 ? listing(DOC) : listing()))
     vi.mocked(getDocument).mockResolvedValue(bill(pending))
     vi.mocked(approveReminder).mockRejectedValue(gone())
     vi.mocked(cancelReminder).mockRejectedValue(gone())
-    const invalidate = vi.spyOn(client, 'invalidateQueries')
     const { user } = show()
     await line(WAITING)
-    expect(overviewReads(invalidate)).toBe(0)
+    expect(read).toHaveBeenCalledTimes(1)
     await user.click(button(name))
     await line(DELETED)
+    await settle()
+    expect(read).toHaveBeenCalledTimes(2)
+  })
+
+  it('refreshes again for a second deleted bill', async () => {
+    const answers = [listing(DOC, 'doc-2'), listing('doc-2'), listing()]
+    const { read } = openOverview(async n => answers[Math.min(n, 3) - 1])
+    await settle()
+    vi.mocked(getDocument).mockRejectedValue(gone())
+    const view = render(tree(cardFor(DOC)))
+    await line(DELETED)
+    await settle()
+    expect(read).toHaveBeenCalledTimes(2)
+    view.rerender(tree(cardFor(DOC), cardFor('doc-2')))
+    await waitFor(() => expect(screen.getAllByText(DELETED)).toHaveLength(2))
+    await settle()
+    expect(read).toHaveBeenCalledTimes(3)
+    expect(listed('doc-2')).toBe(false)
+  })
+
+  it('remembers nothing after signing out and into another account, or back into the first', async () => {
+    vi.mocked(getDocument).mockRejectedValue(gone())
+    // Account B is shown a card for a bill that is not theirs: a 404, and nothing to refresh.
+    const b = openOverview(async () => listing('theirs'), 'b')
+    await settle()
+    render(tree(cardFor(DOC)))
+    await line(DELETED)
+    await settle()
+    expect(b.read).toHaveBeenCalledTimes(1)
+    // Signing out clears the shared client; it is never replaced.
+    b.stop()
+    cleanup()
+    client.clear()
+    const a = openOverview(async n => (n === 1 ? listing(DOC) : listing()), 'a')
+    await settle()
+    render(tree(cardFor(DOC)))
+    await line(DELETED)
+    await settle()
+    expect(a.read).toHaveBeenCalledTimes(2)
+    expect(listed(DOC)).toBe(false)
+  })
+
+  it.each([
+    ['the first read', undefined],
+    ['a later read', listing(DOC)],
+    ['a later read, when the loaded one is older than the bill', listing('other')],
+  ])('does not keep the old answer of an overview read already on its way: %s', async (_, loaded) => {
+    let finish!: (overview: Overview) => void
+    if (loaded) client.setQueryData(['overview', 'a'], loaded)
+    const { read } = openOverview(n => (n === 1 ? new Promise<Overview>(resolve => { finish = resolve }) : Promise.resolve(listing())))
+    // The loaded one is fresh for 30 seconds, so ask for the read that is on its way.
+    if (loaded) void client.invalidateQueries({ queryKey: ['overview'] })
+    await settle()
+    expect(read).toHaveBeenCalledTimes(1)
+    vi.mocked(getDocument).mockRejectedValue(gone())
+    render(tree(cardFor(DOC), cardFor(DOC, 'p2')))
+    expect(await screen.findAllByText(DELETED)).toHaveLength(2)
+    await act(async () => finish(listing(DOC)))
+    await settle()
+    expect(listed(DOC)).toBe(false)
+    expect(read).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not refresh an overview that does not list it, or one that was never loaded', async () => {
+    const { read } = openOverview(async () => listing('other'))
+    await settle()
+    const invalidate = vi.spyOn(client, 'invalidateQueries')
+    vi.mocked(getDocument).mockRejectedValue(gone())
+    render(tree(cardFor(DOC)))
+    await line(DELETED)
+    await settle()
+    expect(read).toHaveBeenCalledTimes(1)
+    cleanup()
+    client.removeQueries({ queryKey: ['overview'] })
+    render(tree(cardFor(DOC)))
+    await line(DELETED)
+    await settle()
+    expect(invalidate).not.toHaveBeenCalled()
+  })
+
+  it('does not loop when the server still lists the bill', async () => {
+    const { read } = openOverview(async () => listing(DOC))
+    await settle()
+    vi.mocked(getDocument).mockRejectedValue(gone())
+    render(tree(cardFor(DOC), cardFor(DOC, 'p2')))
+    await screen.findAllByText(DELETED)
+    await settle()
+    // The second card looks once more when the first one's refresh lands, and then both leave it.
+    expect(read).toHaveBeenCalledTimes(3)
     await focusWindow()
-    expect(overviewReads(invalidate)).toBe(1)
+    await settle()
+    await settle()
+    expect(read).toHaveBeenCalledTimes(3)
   })
 })
 
