@@ -3,6 +3,8 @@ from contextlib import asynccontextmanager
 
 from arq.constants import default_queue_name, health_check_key_suffix
 from fastapi import FastAPI, Request
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from slowapi.errors import RateLimitExceeded
@@ -121,6 +123,15 @@ async def security_headers_middleware(request: Request, call_next):
         "Strict-Transport-Security", "max-age=31536000; includeSubDomains"
     )
     return response
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error_handler(request: Request, exc: RequestValidationError):
+    if not request.url.path.startswith("/api/v1/auth/"):
+        return await request_validation_exception_handler(request, exc)
+    # FastAPI includes rejected input by default, sometimes the entire body.
+    detail = [{key: error[key] for key in ("type", "loc", "msg")} for error in exc.errors()]
+    return JSONResponse(status_code=422, content={"detail": detail})
 
 
 @app.exception_handler(DocumentGoneError)

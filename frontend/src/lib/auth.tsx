@@ -16,6 +16,12 @@ export function accountIdFromToken(token: string | null): string | null {
   }
 }
 
+/** Whether this account is still the one signed in. Another tab can switch accounts while a request runs,
+ *  and then its result must not sign anyone out, show a message or touch the cache. */
+export function isCurrentAccount(accountId: string | null): boolean {
+  return accountId !== null && accountIdFromToken(localStorage.getItem('token')) === accountId
+}
+
 interface AuthContextType {
   token: string | null
   login: (token: string, refreshToken?: string | null) => void

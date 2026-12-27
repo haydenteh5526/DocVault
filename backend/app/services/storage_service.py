@@ -6,7 +6,8 @@ from botocore.config import Config
 from app.config import settings
 
 
-def get_s3_client(endpoint: str | None = None):
+def get_s3_client(endpoint: str | None = None, **config):
+    """`config` adds botocore settings, such as timeouts, for one call."""
     # Resolve endpoint: explicit arg > configured endpoint > None (real AWS S3).
     resolved_endpoint = endpoint or settings.S3_ENDPOINT or None
     # When talking to real AWS S3 (no custom endpoint), sign with the deployment
@@ -26,7 +27,7 @@ def get_s3_client(endpoint: str | None = None):
         endpoint_url=resolved_endpoint,
         aws_access_key_id=access_key,
         aws_secret_access_key=secret_key,
-        config=Config(signature_version="s3v4"),
+        config=Config(signature_version="s3v4", **config),
         region_name=region,
     )
 
@@ -63,19 +64,21 @@ def delete_user_files(user_id: str) -> int:
     """Delete every object owned by a user and return the number removed.
 
     Listing by the user prefix also catches orphaned objects that no longer
-    have a matching database row. S3 accepts at most 1,000 keys per bulk
-    delete request, which is also the paginator's normal page size.
+    have a matching database row. Everything is listed before anything is
+    deleted, so a failed listing leaves every file in place. S3 accepts at most
+    1,000 keys per bulk delete request.
     """
-    s3 = get_s3_client()
-    deleted = 0
-    paginator = s3.get_paginator("list_objects_v2")
-    for page in paginator.paginate(Bucket=settings.S3_BUCKET, Prefix=f"users/{user_id}/"):
-        objects = [{"Key": item["Key"]} for item in page.get("Contents", [])]
-        if not objects:
-            continue
-        s3.delete_objects(Bucket=settings.S3_BUCKET, Delete={"Objects": objects, "Quiet": True})
-        deleted += len(objects)
-    return deleted
+    # The account row stays locked meanwhile, so give up sooner than an upload would.
+    s3 = get_s3_client(connect_timeout=3, read_timeout=10, retries={"total_max_attempts": 2})
+    pages = s3.get_paginator("list_objects_v2").paginate(Bucket=settings.S3_BUCKET, Prefix=f"users/{user_id}/")
+    objects = [{"Key": item["Key"]} for page in pages for item in page.get("Contents", [])]
+    for start in range(0, len(objects), 1000):
+        batch = objects[start:start + 1000]
+        reply = s3.delete_objects(Bucket=settings.S3_BUCKET, Delete={"Objects": batch, "Quiet": True})
+        # A file S3 could not remove is reported inside a successful reply.
+        if failed := reply.get("Errors"):
+            raise RuntimeError(f"Storage kept {len(failed)} file(s) of a deleted account")
+    return len(objects)
 
 
 def download_file(key: str) -> tuple[bytes, str]:

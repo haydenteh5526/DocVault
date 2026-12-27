@@ -359,6 +359,7 @@ export interface UserProfile {
   email: string
   display_name: string | null
   created_at: string
+  two_factor_enabled: boolean
 }
 
 export async function getProfile(): Promise<UserProfile> {
@@ -714,7 +715,8 @@ export async function confirm2FA(code: string): Promise<void> {
 }
 
 export async function disable2FA(): Promise<void> {
-  await authorizedFetch(`${BASE}/auth/2fa/disable`, { method: 'POST' })
+  const res = await authorizedFetch(`${BASE}/auth/2fa/disable`, { method: 'POST' })
+  if (!res.ok) throw new Error('Could not turn off two-factor sign-in. Try again.')
 }
 
 // === Warranties ===
@@ -826,7 +828,8 @@ export async function getOverview(): Promise<Overview> {
 
 // === Account ===
 export async function deleteAccount(): Promise<void> {
-  await authorizedFetch(`${BASE}/auth/account`, { method: 'DELETE' })
+  const res = await authorizedFetch(`${BASE}/auth/account`, { method: 'DELETE' })
+  if (!res.ok) throw new Error('Could not delete your account. Some files may already be gone. Try again.')
 }
 
 // === Tags ===

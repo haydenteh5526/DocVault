@@ -294,13 +294,13 @@ export default function AuthPage({ mode = 'login' }: { mode?: 'login' | 'registe
               ) : (
                 <form onSubmit={handleSubmit} className="space-y-4">
                   <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-muted/50 border border-border/40">
-                    <Mail size={14} className="text-muted-foreground" />
-                    <span className="text-sm">{email}</span>
-                    <button type="button" onClick={() => setStep('email')} className="ml-auto text-xs text-primary hover:underline">Change</button>
+                    <Mail size={14} className="shrink-0 text-muted-foreground" />
+                    <span className="min-w-0 break-all text-sm">{email}</span>
+                    <button type="button" onClick={() => setStep('email')} className="-my-2 ml-auto text-xs text-primary hover:underline max-lg:min-h-11 max-lg:min-w-11 pointer-coarse:min-h-11 pointer-coarse:min-w-11">Change</button>
                   </div>
 
                   {isRegister && (
-                    <label className="block text-sm font-medium">Full name<Input autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Full name" className="mt-1 h-11" /></label>
+                    <label className="block text-sm font-medium">Full name<Input autoComplete="name" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} placeholder="Full name" className="mt-1 h-11" /></label>
                   )}
 
                   <div>
