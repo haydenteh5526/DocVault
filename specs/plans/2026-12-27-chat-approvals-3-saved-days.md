@@ -58,6 +58,7 @@ Added to Revision 5 after the builder listed what now asks. Nothing is rewritten
 - One optional comma between the bill and a time phrase after it, and between a time phrase and the request after it, as in "Two days before it's due, remind me about this bill".
 - "The deadline" means the due date, and "ahead of" means "before".
 - An answer to "how many days?" that names another of the owner's bills is a new request, with or without a number. The bills are compared before the days are read, because a month can fit both.
+- If a reminder message names a kind of bill that isn't in the chosen bill's title but is in another bill's, DocBot asks "Which bill do you mean?" instead of asking for days. The number of days survives the choice. The rule doesn't run on the answer to that question, because the owner has chosen.
 
 ## Problem
 
