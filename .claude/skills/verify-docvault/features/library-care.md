@@ -23,7 +23,7 @@ The upload list, the library and the document page tell the owner what happened 
 
 Preconditions: signed in as account 1 on a disposable stack with its worker running. Run [library-care.journey.ts](../journeys/library-care.journey.ts) through the verification driver.
 
-1. Choose a good image, a 20 MB + 1 byte PDF, a GIF, an empty PDF and a text file named `fake.png`. Three are refused in the list. Go offline and upload the other two, then come back and choose `Try again` on each: the server takes the image and refuses `fake.png`.
+1. Choose a good image, a 20 MB + 1 byte PDF, a GIF, an empty PDF and a text file named `fake.png`. Three are refused in the list. Go offline and upload the other two, then come back and choose `Try again` on each: the server refuses `fake.png` and stores the image, but the journey drops that answer. Another `Try again` returns 200 with the same id, and the library holds one document.
 2. Store a blank PDF and a blank image. Read `complete` and no text through the API, then check `No text found` in the list, the Overview's `Recent activity` and the bell, and the message on the page.
 3. Rename an image to a title with a slash, quotes, an emoji and an accent. Download it and compare its name and bytes. Move the page's clock on by 11 minutes, go offline and check both messages, then come back and choose `Try again`. Do the same from the list's `Preview`.
 4. Star with three quick presses, rename from the list, and star offline to see it go back. Add and remove a tag offline: both messages show and nothing changes.
@@ -31,9 +31,15 @@ Preconditions: signed in as account 1 on a disposable stack with its worker runn
 6. Create a folder, try its name again in capitals, and cancel, fail and confirm its deletion. Its document stays.
 7. Upload two bills with the same unread fields. Change only the request: without `document_id` it returns 422, with the other bill's id 409. Neither bill has a revision until the unchanged request is sent.
 
+8. Give a document, folder, tag and chat the longest name there is, without a space. Each fits at every size, and the fields take no more.
+9. Leave the page with a delete waiting in a browser that keeps pages, and press Back. The page returns without Undo and the document is gone.
+10. Stop this stack's storage and delete two documents. Both stay, with a message. Start it again and delete them.
+
 ## Gotchas
 
 - An empty Overview has a file field too. Wait for the `Upload Documents` heading before choosing files.
 - At 1023 px and narrower the folder question is a sheet (`dialog`), and above that an `alertdialog`.
+- Playwright's small headless shell never keeps a page for Back. That journey starts the full Chromium it ships with, still headless.
+- Every journey saves page errors, console errors, failed requests and server errors in `browser-log/`.
 - Two links signed in the same second are identical. Count the requests for the document, not the addresses.
 - Requests from a closing page do not always reach Playwright's events. Check what the server kept.
