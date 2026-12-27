@@ -25,7 +25,8 @@ import { useChatScroll } from '@/lib/useChatScroll'
 import { documentKey, readWithWaiting, trackReply, type ChatMessage } from '@/lib/waitingReplies'
 import { AssistantActionCard } from '@/components/AssistantAction'
 import { refreshBillData, storeHousemates, storeSavedSplit } from '@/lib/billSplit'
-import { accountIdFromToken, isCurrentAccount, useAuth } from '@/lib/auth'
+import { useAuth } from '@/lib/auth'
+import { usePageSession } from '@/lib/session'
 import { refreshDocuments } from '@/lib/refreshDocuments'
 import { isGeneratedSummary } from '@/lib/summary'
 import { useHousemates } from '@/lib/housemates'
@@ -82,14 +83,15 @@ export default function DocumentDetail() {
     }
   }, [docQuery.data?.id, hash])
   const { accountId } = useAuth()
+  const session = usePageSession()
   const housemates = useHousemates(!!(doc?.bill_review || doc?.confirmed_bill))
   const preferences = useHouseholdPreferences(!!(doc?.bill_review || doc?.confirmed_bill))
   // A failed reload keeps the document already loaded; only a document that never loaded is "not found".
   const notFound = docQuery.isError && !docQuery.data
   // Cache-backed setter so existing optimistic `setDoc({...doc, ...})` calls
   // keep working unchanged.
-  // A result that arrives after the account has changed is not put in the next account's cache.
-  const setDoc = (updated: Document) => { if (isCurrentAccount(accountId)) queryClient.setQueryData(['document', id], updated) }
+  // A result that arrives after the session has ended is not put in the next one's cache.
+  const setDoc = (updated: Document) => { if (session.isCurrent()) queryClient.setQueryData(['document', id], updated) }
   const [searchParams] = useState(() => new URLSearchParams(window.location.search))
   const highlightTerm = searchParams.get('q')
   const initialTab = (['preview', 'info', 'ask'].includes(searchParams.get('tab') || '') ? searchParams.get('tab') : 'info') as 'preview' | 'info' | 'ask'
@@ -221,7 +223,7 @@ export default function DocumentDetail() {
     const cache = queryClient.getQueryCache()
     const queryKey = ['document', doc.id]
     const original = cache.find({ queryKey })
-    const current = () => accountId && accountIdFromToken(localStorage.getItem('token')) === accountId
+    const current = () => session.isCurrent()
       && original && cache.find({ queryKey }) === original
     function refreshAfterDelete() {
       void refreshDocuments(queryClient)
@@ -550,7 +552,7 @@ function FilingSuggestion({ doc, content }: { doc: Document; content: React.RefO
   const strip = useRef<HTMLDivElement>(null)
   const previousTop = useRef<number | undefined>(undefined)
   const still = useReducedMotion()
-  const { accountId } = useAuth()
+  const session = usePageSession()
   const queryClient = useQueryClient()
   const { toast } = useToast()
 
@@ -598,7 +600,7 @@ function FilingSuggestion({ doc, content }: { doc: Document; content: React.RefO
     const cache = queryClient.getQueryCache()
     const original = cache.find({ queryKey })
     // A login or logout can replace the cache between any two requests, even for the same key.
-    const current = () => accountId && accountIdFromToken(localStorage.getItem('token')) === accountId
+    const current = () => session.isCurrent()
       && original && cache.find({ queryKey }) === original && queryClient.getQueryData<Document>(queryKey)?.id === doc.id
     if (!current()) return
     preserveFocus()
@@ -694,7 +696,7 @@ function Badge({ children, variant = 'secondary', className = '' }: { children: 
 }
 
 function TagEditor({ doc, onChange }: { doc: Document; onChange: (d: Document) => void }) {
-  const { accountId } = useAuth()
+  const session = usePageSession()
   const [allTags, setAllTags] = useState<Tag[]>([])
   const [input, setInput] = useState('')
   const [adding, setAdding] = useState(false)
@@ -716,7 +718,7 @@ function TagEditor({ doc, onChange }: { doc: Document; onChange: (d: Document) =
     const name = input.trim()
     if (!name) return
     const tag = await createTag(name)
-    if (!isCurrentAccount(accountId)) return
+    if (!session.isCurrent()) return
     setAllTags(prev => (prev.some(t => t.id === tag.id) ? prev : [...prev, tag]))
     if (!docTags.some(t => t.id === tag.id)) {
       await addTagToDocument(doc.id, tag.id)
@@ -774,18 +776,19 @@ function ShareButton({ documentId }: { documentId: string }) {
   const [failed, setFailed] = useState(false)
   const [loading, setLoading] = useState(false)
   const { toast } = useToast()
-  const { accountId } = useAuth()
+  const session = usePageSession()
 
   async function handleShare() {
     setLoading(true)
     setFailed(false)
     try {
       const { share_url } = await shareDocument(documentId, 24)
-      if (!isCurrentAccount(accountId)) return
+      if (!session.isCurrent()) return
       await navigator.clipboard.writeText(share_url)
       setCopied(true)
       setTimeout(() => setCopied(false), 2500)
     } catch {
+      if (!session.isCurrent()) return
       setFailed(true)
       // Announced by the page's own status line.
       toast('Could not copy the link.', 'error', { announce: false })
@@ -1044,7 +1047,7 @@ function DocumentChat({ documentId, documentTitle, initialQuestion, onInitialQue
   onOpenDocument: (documentId: string, section?: 'reminder') => void
 }) {
   const queryClient = useQueryClient()
-  const { accountId } = useAuth()
+  const session = usePageSession()
   const [input, setInput] = useState('')
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [sending, setSending] = useState(false)
@@ -1063,7 +1066,7 @@ function DocumentChat({ documentId, documentTitle, initialQuestion, onInitialQue
   // Loads the document's chat once, and waits for a reply still being written to it. A failed load is tried again when
   // a question is sent.
   const openChat = useCallback(() => {
-    const allowed = () => isCurrentAccount(accountId)
+    const allowed = () => session.isCurrent()
     async function load() {
       const { data, waiting } = await readWithWaiting(documentKey(documentId), async () => {
         const own = (await listConversations()).find(c => c.document_id === documentId)
@@ -1088,11 +1091,11 @@ function DocumentChat({ documentId, documentTitle, initialQuestion, onInitialQue
       throw error
     })
     return opening.current
-  }, [accountId, documentId])
+  }, [session, documentId])
 
   const doSubmit = useCallback(async (question: string) => {
-    // The question and the reply belong to the account that asked.
-    const allowed = () => isCurrentAccount(accountId)
+    // The question and the reply belong to the session that asked.
+    const allowed = () => session.isCurrent()
     if (!question.trim() || busy.current || !allowed()) return
     busy.current = true
     setInput('')
@@ -1137,7 +1140,7 @@ function DocumentChat({ documentId, documentTitle, initialQuestion, onInitialQue
     setMessages(prev => [...prev, reply])
     setSending(false)
     busy.current = false
-  }, [accountId, documentId, openChat, queryClient])
+  }, [session, documentId, openChat, queryClient])
 
   useEffect(() => { openChat().catch(() => {}) }, [openChat])
 

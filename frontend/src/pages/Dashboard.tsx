@@ -4,7 +4,8 @@ import { useTransitionNavigate } from '@/lib/useTransitionNavigate'
 import { lazy, Suspense, useEffect, useState, useMemo, useRef } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { replaceEqualDeep, useQuery, useQueryClient } from '@tanstack/react-query'
-import { accountIdFromToken, isCurrentAccount, useAuth } from '@/lib/auth'
+import { useAuth } from '@/lib/auth'
+import { usePageSession } from '@/lib/session'
 import { refreshDocuments } from '@/lib/refreshDocuments'
 import { Trash2, FolderOpen, FolderPlus, Upload, Pencil, Star, Search } from 'lucide-react'
 import { DocumentStatus, statusLabel } from '@/components/DocumentStatus'
@@ -67,6 +68,7 @@ export default function Dashboard() {
   const [deleting, setDeleting] = useState(false)
   const queryClient = useQueryClient()
   const { accountId } = useAuth()
+  const session = usePageSession()
   const listQuery = () => queryClient.getQueryCache().find({ queryKey: ['documents'] })
   // Keep the latest copy for Undo. Null blocks late responses after success or a 404.
   const pendingDeletes = useRef(new Map<string, Document | null>())
@@ -142,10 +144,10 @@ export default function Dashboard() {
   const error = docsQuery.isError
 
   // Optimistic cache updaters (replace the old setAllDocs/setCategories).
-  // A result that arrives after the account has changed is not put in the next account's cache.
-  const setDocs = (updater: (docs: Document[]) => Document[]) => isCurrentAccount(accountId) &&
+  // A result that arrives after the session has ended is not put in the next one's cache.
+  const setDocs = (updater: (docs: Document[]) => Document[]) => session.isCurrent() &&
     queryClient.setQueryData<Document[]>(['documents'], (old = []) => updater(old))
-  const setCats = (updater: (cats: { id: string; name: string }[]) => { id: string; name: string }[]) => isCurrentAccount(accountId) &&
+  const setCats = (updater: (cats: { id: string; name: string }[]) => { id: string; name: string }[]) => session.isCurrent() &&
     queryClient.setQueryData<{ id: string; name: string }[]>(['categories'], (old = []) => updater(old))
 
   // Toast when a document transitions to complete/failed (replaces the old
@@ -174,7 +176,7 @@ export default function Dashboard() {
     const doc = allDocs.find(d => d.id === id)
     const list = listQuery()
     if (!doc || !list || !accountId) return
-    const current = () => listQuery() === list && accountIdFromToken(localStorage.getItem('token')) === accountId
+    const current = () => listQuery() === list && session.isCurrent()
     const pending = deletesByList.get(list) ?? pendingDeletes.current
     if (pending.has(id) || !current()) return
     deletesByList.set(list, pending)

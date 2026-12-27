@@ -4,7 +4,8 @@ import { createPortal } from 'react-dom'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { Send, Plus, History, FileText, MoreVertical, MoreHorizontal, Pin, Pencil, Trash2, Activity as ActivityIcon } from 'lucide-react'
-import { isCurrentAccount, useAuth } from '@/lib/auth'
+import { useAuth } from '@/lib/auth'
+import { usePageSession } from '@/lib/session'
 import { DocBotMark } from '@/components/DocBotMark'
 import { StatusLed } from '@/components/vault/StatusLed'
 import { DocBotActivity } from '@/components/DocBotActivity'
@@ -33,6 +34,7 @@ const SUGGESTIONS = ['When is my next bill due?', 'What needs my yes?', 'Find a 
 
 export default function AskAI() {
   const {accountId} = useAuth()
+  const session = usePageSession()
   // /app/ask restores this session's last thread; /app/ask/:id opens that one.
   const homeKey = accountId ? 'docbot-thread:'+accountId : null
   const { conversationId } = useParams<{ conversationId?: string }>()
@@ -104,7 +106,7 @@ export default function AskAI() {
       setLoading(false)
     }
     const mine = view.current
-    const showing = () => current && view.current === mine && isCurrentAccount(accountId)
+    const showing = () => current && view.current === mine && session.isCurrent()
     if (id) {
       // Skip reload if we just created this conversation locally
       if (skipReloadRef.current) {
@@ -159,7 +161,7 @@ export default function AskAI() {
       setHistoryStatus('ready')
     }
     return () => { current = false }
-  }, [conversationId, accountId, homeKey, navigate, restoreAttempt])
+  }, [conversationId, session, homeKey, navigate, restoreAttempt])
 
   // Auto-expand textarea
   useEffect(() => {
@@ -179,8 +181,8 @@ export default function AskAI() {
   }
 
   async function send(question: string, fresh = false) {
-    // The question, the chat's history and the reply belong to the account that asked.
-    const allowed = () => isCurrentAccount(accountId)
+    // The question, the chat's history and the reply belong to the session that asked.
+    const allowed = () => session.isCurrent()
     const mine = view.current
     if (mine.busy || !allowed()) return
     mine.busy = true
@@ -283,14 +285,14 @@ export default function AskAI() {
     if (!activeConversationId) return
     const mine = view.current
     const newTitle = await askText({ title: 'Rename conversation', label: 'Conversation title', value: conversationTitle, submitLabel: 'Save' })
-    if (!newTitle || view.current !== mine) return
+    if (!newTitle || view.current !== mine || !session.isCurrent()) return
     await renameConversation(activeConversationId, newTitle)
     if (view.current === mine) setConversationTitle(newTitle)
   }
   async function deleteCurrent() {
     if (!activeConversationId) return
     const mine = view.current
-    if (!(await confirm(CONFIRM_DELETE_CONVERSATION, 'Delete')) || view.current !== mine) return
+    if (!(await confirm(CONFIRM_DELETE_CONVERSATION, 'Delete')) || view.current !== mine || !session.isCurrent()) return
     await deleteConversation(activeConversationId)
     if (homeKey && sessionStorage.getItem(homeKey) === activeConversationId) sessionStorage.removeItem(homeKey)
     // The owner has opened another chat meanwhile: that one stays.

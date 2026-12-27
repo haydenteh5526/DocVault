@@ -2,7 +2,8 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import { render, cleanup, act } from '@testing-library/react'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { AuthProvider, useAuth, accountIdFromToken, isCurrentAccount } from './auth'
+import { AuthProvider, useAuth, accountIdFromToken } from './auth'
+import { currentSession, endSession } from './session'
 import { readWithWaiting, trackReply } from './waitingReplies'
 import { queryClient } from './queryClient'
 
@@ -15,18 +16,6 @@ afterEach(() => {
 function token(sub: string) {
   return `h.${btoa(JSON.stringify({ sub }))}.s`
 }
-
-describe('isCurrentAccount', () => {
-  it('is true only for the account whose token is stored now', () => {
-    localStorage.setItem('token', token('a1'))
-    expect(isCurrentAccount('a1')).toBe(true)
-    localStorage.setItem('token', token('a2'))
-    expect(isCurrentAccount('a1')).toBe(false)
-    expect(isCurrentAccount(null)).toBe(false)
-    localStorage.removeItem('token')
-    expect(isCurrentAccount('a1')).toBe(false)
-  })
-})
 
 describe('accountIdFromToken', () => {
   it('reads the account id from the token', () => {
@@ -43,6 +32,7 @@ describe('AuthProvider', () => {
   it.each([
     ['signing out', (auth: ReturnType<typeof useAuth>) => auth.logout()],
     ['signing in as someone else', (auth: ReturnType<typeof useAuth>) => auth.login(token('b1'))],
+    ['signing out and in again as the same person', (auth: ReturnType<typeof useAuth>) => { auth.logout(); auth.login(token('a1')) }],
     ['a switch in another tab', () => {
       localStorage.setItem('token', token('b1'))
       window.dispatchEvent(new StorageEvent('storage', { key: 'token', newValue: token('b1') }))
@@ -54,12 +44,43 @@ describe('AuthProvider', () => {
     render(<QueryClientProvider client={queryClient}><AuthProvider><Probe /></AuthProvider></QueryClientProvider>)
     trackReply('chat', 'Private question', new Promise(() => {}))
     expect((await readWithWaiting('chat', async () => null)).waiting?.question).toBe('Private question')
+    const session = currentSession()
+    const opened = auth.sessionId
     act(() => {
       change(auth)
       // Before any render: work that finishes now must already see the change.
-      expect(isCurrentAccount('a1')).toBe(false)
+      expect(session.isCurrent()).toBe(false)
     })
+    // The app opens its pages again (App.tsx).
+    expect(auth.sessionId).not.toBe(opened)
     expect((await readWithWaiting('chat', async () => null)).waiting).toBeUndefined()
+  })
+
+  it('follows another tab where the same person signs out and in again, and keeps everything when a token is refreshed', () => {
+    let auth!: ReturnType<typeof useAuth>
+    function Probe() { auth = useAuth(); return null }
+    localStorage.setItem('token', token('a1'))
+    render(<QueryClientProvider client={queryClient}><AuthProvider><Probe /></AuthProvider></QueryClientProvider>)
+    const opened = auth.sessionId
+    const change = (next: string | null) => {
+      if (next) localStorage.setItem('token', next)
+      else localStorage.removeItem('token')
+      act(() => { window.dispatchEvent(new StorageEvent('storage', { key: 'token', newValue: next })) })
+    }
+    queryClient.setQueryData(['document', 'd1'], { id: 'd1' })
+    change(`h.${btoa(JSON.stringify({ sub: 'a1', exp: 2 }))}.s`)
+    expect(auth.sessionId).toBe(opened)
+    expect(queryClient.getQueryData(['document', 'd1'])).toBeDefined()
+
+    endSession()
+    change(null)
+    expect(auth.isAuthenticated).toBe(false)
+    queryClient.setQueryData(['document', 'd1'], { id: 'd1' })
+    endSession()
+    change(token('a1'))
+    expect(auth.accountId).toBe('a1')
+    expect(auth.sessionId).not.toBe(opened)
+    expect(queryClient.getQueryData(['document', 'd1'])).toBeUndefined()
   })
 
   it('stores the session the moment login() is called, before any render', () => {

@@ -5,7 +5,7 @@ import { ArrowRight, Camera, CheckCircle, FileText, Upload as UploadIcon, X } fr
 import { useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { uploadDocument } from '@/lib/api'
-import { accountIdFromToken, isCurrentAccount } from '@/lib/auth'
+import { usePageSession } from '@/lib/session'
 import { refreshDocuments } from '@/lib/refreshDocuments'
 import { useToast } from '@/components/Toast'
 
@@ -26,8 +26,8 @@ export default function UploadPage() {
   const fileInput = useRef<HTMLInputElement>(null)
   const cameraInput = useRef<HTMLInputElement>(null)
   const uploading = useRef(false)
-  // The app opens a new page for another account, so the files in this queue belong to this one.
-  const [account] = useState(() => accountIdFromToken(localStorage.getItem('token')))
+  // The files in this queue belong to the session that chose them.
+  const session = usePageSession()
   const goTo = useTransitionNavigate()
   const client = useQueryClient()
   const { toast } = useToast()
@@ -81,11 +81,11 @@ export default function UploadPage() {
     setBusy(true)
     try {
       for (const item of items) {
-        if (!isCurrentAccount(account)) return
+        if (!session.isCurrent()) return
         setQueue(prev => prev.map(row => row.id === item.id ? {...row,status:'uploading'} : row))
         try {
           const doc = await uploadDocument(item.file)
-          if (!isCurrentAccount(account)) return
+          if (!session.isCurrent()) return
           setQueue(prev => prev.map(row => row.id === item.id ? {...row,status:'done',docId:doc.id} : row))
           await Promise.all([refreshDocuments(client), client.invalidateQueries({queryKey:['overview']})])
         } catch {

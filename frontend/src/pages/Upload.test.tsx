@@ -8,6 +8,7 @@ import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react
 import { uploadDocument, type Document } from '@/lib/api'
 import { ToastProvider } from '@/components/Toast'
 import { EmptyVault } from '@/components/overview/EmptyVault'
+import { endSession } from '@/lib/session'
 import UploadPage from './Upload'
 
 vi.mock('@/lib/api', async importOriginal => {
@@ -241,9 +242,9 @@ describe('the heading on phones (plan PR 7)', () => {
   })
 })
 
-describe('an upload queue whose account changes', () => {
+describe('an upload queue whose session ends', () => {
   const token = (sub: string) => 'h.' + btoa(JSON.stringify({ sub })) + '.s'
-  it.each([['someone else signs in', token('b1')], ['the owner signs out', null]])('stops before the next file when %s', async (_, next) => {
+  it.each([['someone else signs in', token('b1')], ['the owner signs out', null], ['the same person signs out and in again', token('a1')]])('stops before the next file when %s', async (_, next) => {
     localStorage.setItem('token', token('a1'))
     let finish!: () => void
     vi.mocked(uploadDocument).mockReset().mockImplementation(() => new Promise(resolve => { finish = () => resolve({ id: 'doc-1' } as Document) }))
@@ -252,6 +253,7 @@ describe('an upload queue whose account changes', () => {
     const files = ['one.pdf', 'two.pdf', 'three.pdf'].map(name => new File(['x'], name, { type: 'application/pdf' }))
     await userEvent.upload(container.querySelector('input[type="file"]') as HTMLInputElement, files)
     await userEvent.click(screen.getByRole('button', { name: /^Upload All/ }))
+    endSession()
     if (next) localStorage.setItem('token', next)
     else localStorage.removeItem('token')
     finish()

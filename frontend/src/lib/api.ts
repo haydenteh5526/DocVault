@@ -1,8 +1,6 @@
-import { accountIdFromToken } from './auth'
+import { accountIdFromToken, currentSession, endSession, type Session } from './session'
 
 const BASE = '/api/v1'
-
-const storedAccount = () => accountIdFromToken(localStorage.getItem('token'))
 
 function getHeaders(): HeadersInit {
   const headers: HeadersInit = {}
@@ -12,19 +10,20 @@ function getHeaders(): HeadersInit {
 }
 
 function clearSessionAndRedirect() {
+  endSession()
   localStorage.removeItem('token')
   localStorage.removeItem('refresh_token')
   window.location.href = '/login'
 }
 
-// Share a refresh only among requests from the same account.
+// Share a refresh only among requests from the same session.
 const refreshes = new Map<string, Promise<boolean>>()
 
-async function tryRefresh(account: string): Promise<boolean> {
+async function tryRefresh(session: Session): Promise<boolean> {
   const refreshToken = localStorage.getItem('refresh_token')
   if (!refreshToken) return false
 
-  let refreshPromise = refreshes.get(account)
+  let refreshPromise = refreshes.get(session.id)
   if (!refreshPromise) {
     refreshPromise = (async () => {
       try {
@@ -35,7 +34,7 @@ async function tryRefresh(account: string): Promise<boolean> {
         })
         if (!res.ok) return false
         const data = await res.json()
-        if (storedAccount() !== account || accountIdFromToken(data.access_token) !== account) return false
+        if (!session.isCurrent() || accountIdFromToken(data.access_token) !== session.accountId) return false
         if (data.access_token) localStorage.setItem('token', data.access_token)
         if (data.refresh_token) localStorage.setItem('refresh_token', data.refresh_token)
         return !!data.access_token
@@ -43,8 +42,8 @@ async function tryRefresh(account: string): Promise<boolean> {
         return false
       }
     })()
-    refreshes.set(account, refreshPromise)
-    refreshPromise.finally(() => refreshes.delete(account))
+    refreshes.set(session.id, refreshPromise)
+    refreshPromise.finally(() => refreshes.delete(session.id))
   }
   return refreshPromise
 }
@@ -54,20 +53,22 @@ async function tryRefresh(account: string): Promise<boolean> {
  * single silent refresh using the stored refresh token, then retries the
  * original request once. If refresh fails, the session is cleared and the user
  * is redirected to /login.
+ *
+ * A request belongs to the session it starts in. If that session ends first, the
+ * request never settles, so nothing after it runs: no next request, no message
+ * and no cache write, and a late 401 cannot sign out whoever is signed in now.
  */
-async function authorizedFetch(input: string, init: RequestInit = {}): Promise<Response> {
-  const run = () => fetch(input, { ...init, headers: { ...getHeaders(), ...(init.headers || {}) } })
-
-  const account = storedAccount()
-  const first = await run()
-  if (first.status !== 401 || !account || storedAccount() !== account) return first
-
-  const refreshed = await tryRefresh(account)
-  if (storedAccount() !== account) return first
-  const response = refreshed ? await run() : first
-  if (storedAccount() !== account) return first
-  if (response.status === 401) clearSessionAndRedirect()
-  return response
+function authorizedFetch(input: string, init: RequestInit = {}): Promise<Response> {
+  const session = currentSession()
+  const run = () => session.keep(fetch(input, { ...init, headers: { ...getHeaders(), ...(init.headers || {}) } }))
+  async function request() {
+    const first = await run()
+    if (first.status !== 401 || !session.accountId) return first
+    const response = await session.keep(tryRefresh(session)) ? await run() : first
+    if (response.status === 401) clearSessionAndRedirect()
+    return response
+  }
+  return request()
 }
 
 export interface Tag {
@@ -441,11 +442,10 @@ export async function getDocuments(categoryId?: string): Promise<{ documents: Do
 }
 
 export async function exportDocuments(format: 'json' | 'csv'): Promise<void> {
-  const account = storedAccount()
+  const session = currentSession()
   const res = await authorizedFetch(`${BASE}/documents/export?format=${format}`)
-  const blob = await res.blob()
-  // Never save one account's documents while another is signed in.
-  if (storedAccount() !== account) throw new Error('The account changed')
+  // The documents can take a while to arrive, and must not be saved in a later session.
+  const blob = await session.keep(res.blob())
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url

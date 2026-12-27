@@ -10,6 +10,7 @@ import { ApiError, askQuestion, createConversation, deleteConversation, getConve
 import { overviewFixture } from '@/lib/overviewFixture'
 import { ToastProvider } from '@/components/Toast'
 import { AuthProvider, useAuth } from '@/lib/auth'
+import { endSession } from '@/lib/session'
 import { trackReply } from '@/lib/waitingReplies'
 import AskAI from './AskAI'
 
@@ -381,7 +382,7 @@ describe('a reply that arrives after the owner has left its chat', () => {
   })
 })
 
-describe('when the account changes while DocBot is answering', () => {
+describe('when the session ends while DocBot is answering', () => {
   const token = (sub: string) => 'h.' + btoa(JSON.stringify({ sub })) + '.s'
   const proposal = { kind: 'reminder_proposal', document_id: 'doc-1', proposal: { id: 'p1' } }
   const changes: [string, () => void][] = [
@@ -390,6 +391,7 @@ describe('when the account changes while DocBot is answering', () => {
       localStorage.setItem('token', token('owner-b'))
       window.dispatchEvent(new StorageEvent('storage', { key: 'token', newValue: token('owner-b') }))
     }],
+    ['signing out and in again as the same person', () => { endSession(); localStorage.setItem('token', token('owner-a')) }],
     ['a sign-out', () => {
       localStorage.removeItem('token')
       window.dispatchEvent(new StorageEvent('storage', { key: 'token', newValue: null }))
@@ -407,11 +409,11 @@ describe('when the account changes while DocBot is answering', () => {
     sessionStorage.clear()
     for (const call of [getConversation, createConversation, sendMessage, askQuestion]) vi.mocked(call).mockReset()
   })
-  // The app remounts everything for another account (App.tsx).
-  function PerAccount() { return <AskAI key={useAuth().accountId} /> }
+  // The app opens its pages again for a new session (App.tsx).
+  function PerSession() { return <AskAI key={useAuth().sessionId} /> }
   const open = () => render(
     <QueryClientProvider client={client}><AuthProvider><MemoryRouter initialEntries={['/app/ask']}>
-      <Routes><Route path="/app/ask" element={<PerAccount />} /></Routes>
+      <Routes><Route path="/app/ask" element={<PerSession />} /></Routes>
     </MemoryRouter></AuthProvider></QueryClientProvider>)
   const ask = async () => userEvent.type(await screen.findByPlaceholderText('Message DocBot'), 'Private question{Enter}')
   function later<T>() {

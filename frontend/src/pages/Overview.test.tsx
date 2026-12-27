@@ -8,6 +8,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ApiError, checkBillsNow, getOverview, getProfile, RETRY_FAILED_MESSAGE, retryDocumentProcessing, type Document, type Overview as OverviewData } from '@/lib/api'
 import { attentionFixture, overviewFixture, statusFixture } from '@/lib/overviewFixture'
 import { ToastProvider } from '@/components/Toast'
+import { endSession } from '@/lib/session'
 import Overview from './Overview'
 
 vi.mock('@/lib/api', async importOriginal => {
@@ -20,8 +21,7 @@ vi.mock('@/lib/api', async importOriginal => {
     retryDocumentProcessing: vi.fn(),
   }
 })
-let signedIn = 'a1'
-vi.mock('@/lib/auth', () => ({ useAuth: () => ({ accountId: 'a1' }), isCurrentAccount: (id: string) => id === signedIn }))
+vi.mock('@/lib/auth', () => ({ useAuth: () => ({ accountId: 'a1' }) }))
 
 // The toasts' own hidden live regions (Toast.tsx), not any region the page keeps for itself.
 const toastStatus = () => document.querySelector('div.sr-only[role="status"]')
@@ -496,21 +496,17 @@ describe('Overview (4b-2): Needs your yes, EmptyVault and calm state', () => {
     expect(screen.getByTestId('doc-from')).toHaveTextContent('overview')
   })
 
-  it('says and refreshes nothing when the account changes while Check now is running', async () => {
+  it('says and refreshes nothing when the session ends while Check now is running', async () => {
     let finish!: (value: never) => void
     vi.mocked(getOverview).mockResolvedValue(overviewFixture({ counts: { total: 1 } }))
     vi.mocked(checkBillsNow).mockReturnValueOnce(new Promise<never>(resolve => { finish = resolve }))
     const { client } = renderOverview()
     await userEvent.click(await screen.findByRole('button', { name: 'Check now' }))
     const invalidate = vi.spyOn(client, 'invalidateQueries')
-    signedIn = 'b1'
-    try {
-      await act(async () => { finish({ proposed: [{}], skipped: [], warranties_ending: [] } as never) })
-      expect(invalidate).not.toHaveBeenCalled()
-      expect(screen.queryByText(/DocBot checked your bills/)).toBeNull()
-    } finally {
-      signedIn = 'a1'
-    }
+    endSession()
+    await act(async () => { finish({ proposed: [{}], skipped: [], warranties_ending: [] } as never) })
+    expect(invalidate).not.toHaveBeenCalled()
+    expect(screen.queryByText(/DocBot checked your bills/)).toBeNull()
   })
 
   it('moves Check now to Needs your yes, announces and toasts outcomes, invalidates queries and guards concurrent clicks', async () => {

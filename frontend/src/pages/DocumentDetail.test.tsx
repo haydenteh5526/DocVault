@@ -36,6 +36,7 @@ import {
   addTagToDocument,
   shareDocument,
 } from '@/lib/api'
+import { endSession } from '@/lib/session'
 import DocumentDetail from './DocumentDetail'
 
 vi.mock('@/lib/api', async importOriginal => {
@@ -1322,8 +1323,10 @@ describe('nothing half done follows the owner to another document', () => {
   })
 })
 
-describe('when the account changes while something is on its way', () => {
-  const other = `h.${btoa(JSON.stringify({ sub: 'b1' }))}.s`
+describe.each([
+  ['someone else signs in', () => { endSession(); localStorage.setItem('token', `h.${btoa(JSON.stringify({ sub: 'b1' }))}.s`) }],
+  ['the same person signs out and in again', () => { endSession(); localStorage.setItem('token', token) }],
+])('when %s while something is on its way', (_, change) => {
   const scroll = Element.prototype.scrollIntoView
   beforeEach(() => {
     Element.prototype.scrollIntoView = vi.fn()
@@ -1362,7 +1365,7 @@ describe('when the account changes while something is on its way', () => {
     await waitFor(() => expect(calls[step as keyof typeof calls]).toHaveBeenCalled())
     const before = [createConversation, sendMessage].map(call => vi.mocked(call).mock.calls.length)
     const invalidate = vi.spyOn(client, 'invalidateQueries')
-    localStorage.setItem('token', other)
+    change()
     await waiting.resolve(step === 'list' ? [] : step === 'create' ? { id: 'c1' }
       : { user_message: {}, assistant_message: { id: 'm', role: 'assistant', content: 'Private reply', action: { kind: 'reminder_proposal', document_id: 'x', proposal: { id: 'p' } } } })
     expect([createConversation, sendMessage].map(call => vi.mocked(call).mock.calls.length)).toEqual(before)
@@ -1376,7 +1379,7 @@ describe('when the account changes while something is on its way', () => {
     vi.mocked(sendMessage).mockReturnValue(sent.promise)
     await ask()
     await waitFor(() => expect(sendMessage).toHaveBeenCalled())
-    localStorage.setItem('token', other)
+    change()
     await sent.reject(new ApiError(500, 'Server error'))
     expect(askQuestion).not.toHaveBeenCalled()
   })
@@ -1392,12 +1395,22 @@ describe('when the account changes while something is on its way', () => {
     fireEvent.change(screen.getByPlaceholderText('Tag name…'), { target: { value: 'Private' } })
     fireEvent.keyDown(screen.getByPlaceholderText('Tag name…'), { key: 'Enter' })
     fireEvent.click(screen.getByRole('button', { name: 'Share' }))
-    localStorage.setItem('token', other)
+    change()
     const cached = client.getQueryData(['document', 'x'])
     await tag.resolve({ id: 't1', name: 'Private', color: null })
     await link.resolve({ share_url: 'https://example.test/s/private' })
     expect(addTagToDocument).not.toHaveBeenCalled()
     expect(writeText).not.toHaveBeenCalled()
     expect(client.getQueryData(['document', 'x'])).toBe(cached)
+  })
+
+  it('says nothing about a link that could not be copied', async () => {
+    const link = later()
+    vi.mocked(shareDocument).mockReturnValue(link.promise)
+    renderPage('/app/documents/x')
+    fireEvent.click(await screen.findByRole('button', { name: 'Share' }))
+    change()
+    await link.reject(new Error('offline'))
+    expect(screen.queryByText('Could not copy the link.')).toBeNull()
   })
 })
