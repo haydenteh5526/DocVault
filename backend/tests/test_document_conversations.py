@@ -1,4 +1,5 @@
 """Each document has its own chat, found by id and limited to the signed-in account."""
+import asyncio
 import uuid
 
 import pytest
@@ -68,6 +69,30 @@ async def test_two_documents_with_the_same_title_have_separate_chats(bills):
         assert reply["action"]["document_id"] == str(document_id) and f"€{amount}" in reply["content"]
     listed = {chat["id"]: chat["document_id"] for chat in await owner.call("GET", "conversations")}
     assert listed == {chats[first]["id"]: str(first), chats[second]["id"]: str(second)}
+
+
+async def test_opening_a_documents_chat_again_gives_the_same_chat_with_its_messages(bills):
+    owner, _, first, second = bills
+    chat = await owner.open(first)
+    await owner.say(chat, "How much is this bill?")
+    again = await owner.call("POST", "conversations", 200, document_id=str(first))
+    assert again["id"] == chat["id"]
+    assert [message["role"] for message in again["messages"]] == ["user", "assistant"]
+    assert (await owner.open(second))["id"] != chat["id"]
+    # Once deleted, the next question starts a new one.
+    await owner.call("DELETE", f"conversations/{chat['id']}", 204)
+    assert (await owner.open(first))["id"] != chat["id"]
+
+
+async def test_opening_a_documents_chat_twice_at_once_gives_one_chat(bills):
+    owner, _, first, _ = bills
+    path, body = "/api/v1/conversations", {"document_id": str(first)}
+    replies = await asyncio.gather(
+        *(owner.client.post(path, headers=owner.headers, json=body) for _ in range(5))
+    )
+    assert sorted(reply.status_code for reply in replies) == [200, 200, 200, 200, 201]
+    assert len({reply.json()["id"] for reply in replies}) == 1
+    assert len(await owner.call("GET", "conversations")) == 1
 
 
 async def test_a_renamed_document_keeps_its_chat_and_the_chat_keeps_its_title(bills):

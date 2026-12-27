@@ -2,7 +2,7 @@
 import uuid
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -67,6 +67,28 @@ class SendMessageResponse(BaseModel):
     assistant_message: MessageOut
 
 
+def _detail(conversation: Conversation, messages: list[ConversationMessage]) -> ConversationDetail:
+    return ConversationDetail(
+        id=str(conversation.id),
+        title=conversation.title,
+        document_id=conversation.document_id,
+        is_pinned=conversation.is_pinned,
+        created_at=conversation.created_at,
+        updated_at=conversation.updated_at,
+        messages=[
+            MessageOut(
+                id=str(m.id),
+                role=m.role,
+                content=m.content,
+                sources=m.sources,
+                action=m.action,
+                created_at=m.created_at,
+            )
+            for m in messages
+        ],
+    )
+
+
 # ─── Endpoints ─────────────────────────────────────────────────────────────────
 
 
@@ -121,22 +143,36 @@ async def list_conversations(
 @router.post("", response_model=ConversationDetail, status_code=status.HTTP_201_CREATED)
 async def create_conversation(
     body: ConversationCreate,
+    response: Response,
     db: AsyncSession = Depends(get_db),
     user_id: uuid.UUID = Depends(get_current_user_id),
 ):
-    """Create a new empty conversation, or one of the caller's documents' own chat."""
+    """Create a new empty conversation, or open one of the caller's documents' own chat.
+
+    A document has one chat. If it exists already, it is returned with its messages and 200.
+    """
     title = body.title or "New conversation"
     if body.document_id is not None:
-        # The lock keeps the document until the chat is saved.
+        # The lock keeps the document until the chat is saved, and makes a second request for its chat wait.
         document_title = (
             await db.execute(
                 select(Document.title)
                 .where(Document.id == body.document_id, Document.user_id == user_id)
-                .with_for_update(read=True, key_share=True)
+                .with_for_update(key_share=True)
             )
         ).scalar_one_or_none()
         if document_title is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found")
+        existing = (
+            await db.execute(
+                select(Conversation)
+                .options(selectinload(Conversation.messages))
+                .where(Conversation.document_id == body.document_id, Conversation.user_id == user_id)
+            )
+        ).scalar_one_or_none()
+        if existing is not None:
+            response.status_code = status.HTTP_200_OK
+            return _detail(existing, existing.messages)
         # Migration 022 reads this title when the column has to be filled again. The column holds 255 characters.
         title = f"[{document_title[:240]}] Chat"
     conversation = Conversation(
@@ -149,15 +185,7 @@ async def create_conversation(
     await db.commit()
     await db.refresh(conversation)
 
-    return ConversationDetail(
-        id=str(conversation.id),
-        title=conversation.title,
-        document_id=conversation.document_id,
-        is_pinned=conversation.is_pinned,
-        created_at=conversation.created_at,
-        updated_at=conversation.updated_at,
-        messages=[],
-    )
+    return _detail(conversation, [])
 
 
 @router.get("/{conversation_id}", response_model=ConversationDetail)
@@ -178,25 +206,7 @@ async def get_conversation(
     if not conversation:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Conversation not found")
 
-    return ConversationDetail(
-        id=str(conversation.id),
-        title=conversation.title,
-        document_id=conversation.document_id,
-        is_pinned=conversation.is_pinned,
-        created_at=conversation.created_at,
-        updated_at=conversation.updated_at,
-        messages=[
-            MessageOut(
-                id=str(m.id),
-                role=m.role,
-                content=m.content,
-                sources=m.sources,
-                action=m.action,
-                created_at=m.created_at,
-            )
-            for m in conversation.messages
-        ],
-    )
+    return _detail(conversation, conversation.messages)
 
 
 @router.patch("/{conversation_id}", response_model=ConversationSummary)
