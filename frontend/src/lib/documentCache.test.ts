@@ -1,7 +1,9 @@
+// @vitest-environment jsdom
 import { QueryClient } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setFavourite, type Document } from './api'
 import { changeFavourite, patchDocument } from './documentCache'
+import { endSession } from './session'
 
 vi.mock('./api', () => ({ setFavourite: vi.fn() }))
 
@@ -70,5 +72,15 @@ describe('one document in the list and on its page', () => {
     // The next press starts afresh.
     void changeFavourite(client, 'a', false)
     expect(calls).toHaveLength(3)
+  })
+
+  it('does not wait in a new session for a request of the last one, which never answers', async () => {
+    void changeFavourite(client, 'a', true)
+    endSession()
+    client.setQueryData(['document', 'a'], { id: 'a', title: 'Gas', is_favourite: false } as Document)
+    const next = changeFavourite(client, 'a', true)
+    expect(calls).toHaveLength(2)
+    await calls[1].answer()
+    expect(await next).toBe(true)
   })
 })

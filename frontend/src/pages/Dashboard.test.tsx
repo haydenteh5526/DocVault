@@ -8,6 +8,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ApiError, createCategory, deleteCategory, renameCategory, getCategories, moveToCategory, bulkDeleteDocuments, deleteDocument, sendDeletesOnClose, keepSignInFresh, getDocuments, getDocument, getOverview, getWarranties, searchDocuments, renameDocument, retryDocumentProcessing, type Document, type Overview } from '@/lib/api'
 import { attentionFixture, overviewFixture, statusFixture } from '@/lib/overviewFixture'
 import { ToastProvider } from '@/components/Toast'
+import { endSession } from '@/lib/session'
 import Dashboard from './Dashboard'
 
 vi.mock('@/lib/api', async importOriginal => {
@@ -715,11 +716,12 @@ describe('row deletion during list refreshes', () => {
       expect(sendDeletesOnClose).not.toHaveBeenCalled()
     })
 
-    it.each(['logout', 'switch'])('sends nothing after %s', async change => {
+    it.each(['logout', 'switch', 'the same person signs in again'])('sends nothing after %s', async change => {
       const { client, remove } = await openList()
       await remove(bill)
+      endSession()
       if (change === 'logout') { client.clear(); localStorage.removeItem('token') }
-      else localStorage.setItem('token', token('a2'))
+      else localStorage.setItem('token', token(change === 'switch' ? 'a2' : 'a1'))
       await close()
       await advance(5000)
       expect(sendDeletesOnClose).not.toHaveBeenCalled()

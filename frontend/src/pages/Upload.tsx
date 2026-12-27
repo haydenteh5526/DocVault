@@ -25,6 +25,8 @@ export default function UploadPage() {
   const [dragging, setDragging] = useState(false)
   const [queueResult, setQueueResult] = useState('')
   const [queue, setQueue] = useState<UploadItem[]>([])
+  const latestQueue = useRef(queue)
+  useEffect(() => { latestQueue.current = queue }, [queue])
   const [busy, setBusy] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
   const cameraInput = useRef<HTMLInputElement>(null)
@@ -85,6 +87,8 @@ export default function UploadPage() {
     try {
       for (const item of items) {
         if (!session.isCurrent()) return
+        // The owner can remove a file while the ones before it upload.
+        if (!latestQueue.current.some(row => row.id === item.id)) continue
         setQueue(prev => prev.map(row => row.id === item.id ? {...row,status:'uploading',failure:undefined} : row))
         try {
           const doc = await uploadDocument(withUploadType(item.file), item.id)

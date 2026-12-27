@@ -1,6 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { setFavourite, type Document } from './api'
 import { refreshDocuments } from './refreshDocuments'
+import { currentSession } from './session'
 
 export const FAVOURITE_FAILED = 'Could not update favourites. Try again.'
 
@@ -28,20 +29,22 @@ export async function changeFavourite(client: QueryClient, id: string, wanted: b
   const running = changing.get(client) ?? new Map<string, { wanted: boolean }>()
   changing.set(client, running)
   patchDocument(client, id, { is_favourite: wanted })
-  const earlier = running.get(id)
+  // A request never answers once its session has ended, so the next session must not wait for it.
+  const key = `${currentSession().id} ${id}`
+  const earlier = running.get(key)
   if (earlier) {
     earlier.wanted = wanted
     return null
   }
   const change = { wanted }
-  running.set(id, change)
+  running.set(key, change)
   let saved = !wanted
   try {
     do saved = (await setFavourite(id, change.wanted)).is_favourite
     while (saved !== change.wanted)
     return saved
   } finally {
-    running.delete(id)
+    running.delete(key)
     patchDocument(client, id, { is_favourite: saved })
     refreshDocument(client, id)
   }

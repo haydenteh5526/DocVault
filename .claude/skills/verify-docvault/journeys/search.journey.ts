@@ -95,7 +95,7 @@ test('A planted file is shown as text, Enter opens it, nonsense finds nothing, a
       `verify-search-policy-${stamp}.png`, { title: 'Home insurance', document_type: 'Insurance' }));
     const reviewed = (await api<{ bill_review: unknown }>(page, `/api/v1/documents/${ids[1]}`)).body.bill_review;
     const confirmed = await api(page, `/api/v1/documents/${ids[1]}/bill-revisions`, { method: 'POST', body: {
-      amount_due: '123.47', due_date: due.toISOString().slice(0, 10), billing_period_start: '2026-10-01', billing_period_end: '2026-10-31', reviewed, base_revision: 0,
+      document_id: ids[1], amount_due: '123.47', due_date: due.toISOString().slice(0, 10), billing_period_start: '2026-10-01', billing_period_end: '2026-10-31', reviewed, base_revision: 0,
     } });
     expect(confirmed.status).toBe(201);
 

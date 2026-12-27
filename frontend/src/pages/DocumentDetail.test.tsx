@@ -1716,6 +1716,33 @@ describe.each([
     const promise = new Promise<never>((yes, no) => { resolve = yes; reject = no })
     return { promise, resolve: (value: unknown) => act(async () => { resolve(value as never) }), reject: (error: Error) => act(async () => { reject(error) }) }
   }
+  it.each(['a link', 'an error'])('opens no download and says nothing when %s comes', async outcome => {
+    const opened = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    const original = { ...bill('x', '45.00'), image_url: 'https://storage.test/x.png?old' }
+    const waiting = later()
+    vi.mocked(getDocument).mockResolvedValueOnce(original).mockReturnValueOnce(waiting.promise)
+    renderPage('/app/documents/x')
+    await userEvent.click(await screen.findByRole('button', { name: 'Download' }))
+    change()
+    if (outcome === 'a link') await waiting.resolve({ ...original, download_url: 'https://storage.test/x.png?new', links_at: Date.now() })
+    else await waiting.reject(new Error('offline'))
+    expect(opened).not.toHaveBeenCalled()
+    expect(document.querySelector('.toast-stack')).toBeEmptyDOMElement()
+    opened.mockRestore()
+  })
+
+  it('opens no download from a page left open, though its link is still fresh', async () => {
+    const opened = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    vi.mocked(getDocument).mockResolvedValue({ ...bill('x', '45.00'), image_url: 'https://storage.test/x.png', download_url: 'https://storage.test/x.png?d', links_at: Date.now() })
+    renderPage('/app/documents/x')
+    const button = await screen.findByRole('button', { name: 'Download' })
+    change()
+    await userEvent.click(button)
+    await act(() => new Promise(resolve => setTimeout(resolve, 20)))
+    expect(opened).not.toHaveBeenCalled()
+    opened.mockRestore()
+  })
+
   async function ask() {
     const client = renderPage('/app/documents/x')
     await screen.findByRole('heading', { level: 1, name: 'Bill x' })

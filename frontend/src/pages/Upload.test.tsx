@@ -286,6 +286,23 @@ describe('the heading on phones (plan PR 7)', () => {
   })
 })
 
+describe('a file removed while others upload', () => {
+  it('is never sent, and the rest are', async () => {
+    const finish: (() => void)[] = []
+    vi.mocked(uploadDocument).mockImplementation(file => new Promise(resolve => { finish.push(() => resolve({ id: 'of ' + file.name } as Document)) }))
+    const { container } = renderUpload()
+    const files = ['one.pdf', 'two.pdf', 'three.pdf'].map(name => new File(['x'], name, { type: 'application/pdf' }))
+    await userEvent.upload(container.querySelector('input[type="file"]') as HTMLInputElement, files)
+    await userEvent.click(screen.getByRole('button', { name: /^Upload All/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Remove two.pdf' }))
+    finish[0]()
+    await waitFor(() => expect(finish).toHaveLength(2))
+    finish[1]()
+    expect(await screen.findByText('2 files uploaded successfully.')).toBeVisible()
+    expect(vi.mocked(uploadDocument).mock.calls.map(([file]) => file.name)).toEqual(['one.pdf', 'three.pdf'])
+  })
+})
+
 describe('an upload queue whose session ends', () => {
   const token = (sub: string) => 'h.' + btoa(JSON.stringify({ sub })) + '.s'
   it.each([['someone else signs in', token('b1')], ['the owner signs out', null], ['the same person signs out and in again', token('a1')]])('stops before the next file when %s', async (_, next) => {
@@ -304,5 +321,6 @@ describe('an upload queue whose session ends', () => {
     await new Promise(resolve => setTimeout(resolve, 50))
     expect(uploadDocument).toHaveBeenCalledTimes(1)
     expect(invalidate).not.toHaveBeenCalled()
+    expect(document.querySelector('.toast-stack')).toBeEmptyDOMElement()
   })
 })

@@ -224,7 +224,8 @@ export default function DocumentDetail() {
   async function handleDownload() {
     setDownloading(true)
     try {
-      const links = await freshLinks(doc!, 'download_url')
+      // The file belongs to whoever is signed in when the button is pressed, so it never opens after that ends.
+      const links = await session.keep(freshLinks(doc!, 'download_url'))
       storeLinks(links)
       // The server signed this link to save the file under its title, so the page stays where it is.
       const a = document.createElement('a')
