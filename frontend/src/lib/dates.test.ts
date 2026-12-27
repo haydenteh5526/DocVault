@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { formatTimestamp } from './dates'
+import { formatTimestamp, parseTimestamp } from './dates'
 
 describe('formatTimestamp', () => {
   it('shows a summer evening on the next day in Irish time', () => {
@@ -20,4 +20,8 @@ describe('formatTimestamp', () => {
     expect(formatTimestamp('2026-07-01T00:30:00+01:00')).toBe('1 July 2026')
     expect(formatTimestamp('2026-06-30T23:30:00-05:00')).toBe('1 July 2026')
   })
+})
+
+it.each(['2026-07-01T12:00:00', '2026-07-01T12:00:00Z', '2026-07-01T13:00:00+01:00'])('reads %s as noon UTC', value => {
+  expect(parseTimestamp(value).toISOString()).toBe('2026-07-01T12:00:00.000Z')
 })

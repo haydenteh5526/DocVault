@@ -1,3 +1,4 @@
+import { parseTimestamp } from '@/lib/dates'
 import { useOverview } from '@/lib/useOverview'
 import { needYourYes } from '@/lib/attention'
 import { useTransitionNavigate } from '@/lib/useTransitionNavigate'
@@ -14,7 +15,7 @@ import { DocumentStatus, hasNoText, NO_TEXT, statusLabel } from '@/components/Do
 import { DocumentRowMenu } from '@/components/DocumentRowMenu'
 import { FacetFilter } from '@/components/FacetFilter'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { useMediaQuery } from '@/lib/useMediaQuery'
+import { DOCUMENT_TABLE, WIDE, useMediaQuery } from '@/lib/useMediaQuery'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ApiError, RETRY_FAILED_MESSAGE, retryDocumentProcessing, getDocuments, searchDocuments, deleteDocument, keepSignInFresh, bulkDeleteDocuments, getCategories, createCategory, renameCategory, deleteCategory, moveToCategory, renameDocument, KINDS, type Document } from '@/lib/api'
@@ -40,7 +41,7 @@ const deletesByList = new WeakMap<object, Map<string, Document | null>>()
 
 export default function Dashboard() {
   const [selected, setSelected] = useState<Set<string>>(new Set())
-  const shortHint = useMediaQuery('not all and (min-width: 1280px)')
+  const shortHint = !useMediaQuery(WIDE)
   const [creatingFolder, setCreatingFolder] = useState(false)
   const [newFolderName, setNewFolderName] = useState('')
   const [editingFolder, setEditingFolder] = useState<string | null>(null)
@@ -60,7 +61,7 @@ export default function Dashboard() {
     const kind = searchParams.get('type')
     return new Set(kind && KINDS.includes(kind) ? [kind] : [])
   })
-  const wide = useMediaQuery('(min-width: 768px)')
+  const wide = useMediaQuery(DOCUMENT_TABLE)
   const [previewDoc, setPreviewDoc] = useState<Document | null>(null)
   const [showAnalytics, setShowAnalytics] = useState(() => localStorage.getItem('docvault-analytics') === 'shown')
   const currentFolder = searchParams.get('folder')
@@ -422,7 +423,7 @@ export default function Dashboard() {
       let cmp = 0
       switch (sortKey) {
         case 'name': cmp = a.title.localeCompare(b.title); break
-        case 'date': cmp = new Date(a.created_at).getTime() - new Date(b.created_at).getTime(); break
+        case 'date': cmp = parseTimestamp(a.created_at).getTime() - parseTimestamp(b.created_at).getTime(); break
         case 'size': cmp = (a.file_size || 0) - (b.file_size || 0); break
         case 'type': cmp = (a.document_type || '').localeCompare(b.document_type || ''); break
       }
@@ -511,7 +512,7 @@ export default function Dashboard() {
   }
 
   const retryButton = (doc: Document) => doc.processing_status === 'failed' && <button className="text-sm underline pointer-coarse:min-h-11" onClick={() => void retryProcessing(doc.id)}>Try again</button>
-  const dateOf = (doc: Document) => new Date(doc.created_at).toLocaleDateString('en-IE',{day:'numeric',month:'short',year:'numeric'})
+  const dateOf = (doc: Document) => parseTimestamp(doc.created_at).toLocaleDateString('en-IE',{day:'numeric',month:'short',year:'numeric'})
   const rowDrag = (doc: Document) => ({ draggable: true, onDragStart: () => handleDragStart(doc.id), onDragEnd: () => {setDragDocId(null);setDragOverFolder(null)} })
 
   // The rows fade up once, on this visit's first load (plan PR 7, Revision 2).

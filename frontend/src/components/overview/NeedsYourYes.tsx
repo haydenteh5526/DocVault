@@ -1,3 +1,4 @@
+import { irishToday } from '@/lib/dates'
 import { Fragment, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
@@ -16,7 +17,7 @@ const stripKey = (item: AttentionItem) => `${item.kind}-${item.document_id}-${it
 const ledger = (text: string) => <span className="vault-ledger whitespace-nowrap">{text}</span>
 
 const checkMessage = (n: number) =>
-  n === 0 ? `${ASSISTANT_NAME} checked your bills: nothing new.` : `${ASSISTANT_NAME} checked your bills: ${n} ${n === 1 ? 'reminder' : 'reminders'} proposed.`
+  n === 0 ? `${ASSISTANT_NAME} checked your bills: no new reminders.` : `${ASSISTANT_NAME} checked your bills: ${n} ${n === 1 ? 'reminder' : 'reminders'} proposed.`
 
 function duePhrase(amount: string | null, date: string | null): ReactNode {
   if (amount && date) return <span className="whitespace-nowrap">{ledger(`€${amount}`)} due{'\u00A0'}{ledger(fmtDayMonth(date))}</span>
@@ -36,6 +37,7 @@ function summaryOf(item: AttentionItem, statuses?: Record<string, DocumentStatus
       return joinParts([
         title,
         item.date ? <span className="whitespace-nowrap">remind{'\u00A0'}{ledger(fmtDayMonth(item.date))}</span> : null,
+        item.date && item.date < irishToday() ? <span className="text-attention">date has passed</span> : null,
         duePhrase(item.amount_due, statuses?.[item.document_id]?.bill?.due_date ?? null),
       ])
     case 'split_stale': return joinParts([title, item.amount_due ? ledger(`€${item.amount_due}`) : null, 'the bill changed after the split'])

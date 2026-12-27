@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
+import { describe, it, expect, vi, afterEach, beforeEach, onTestFinished } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { act, fireEvent, render, screen, cleanup, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -185,7 +185,7 @@ describe('folders', () => {
 describe('Documents motion (plan PR 7, Revision 2)', () => {
   const media = window.matchMedia
   beforeEach(() => {
-    window.matchMedia = vi.fn((query: string) => ({ matches: query.includes('min-width: 1024px') && !query.startsWith('not'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as unknown as typeof window.matchMedia
+    window.matchMedia = vi.fn((query: string) => ({ matches: ['(min-width: 48rem)', '(min-width: 64rem)'].includes(query), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as unknown as typeof window.matchMedia
   })
   afterEach(() => { window.matchMedia = media })
 
@@ -211,6 +211,7 @@ describe('Documents motion (plan PR 7, Revision 2)', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     clientRender(client)
     const first = (await screen.findByText('October electricity bill')).closest('tr, li')!
+    expect(first.tagName).toBe('TR')
     expect(first).toHaveClass('list-enter')
     vi.mocked(getDocuments).mockResolvedValue({ documents: [doc({ id: 'd2', title: 'November gas bill' }), doc()], total: 2 })
     await client.invalidateQueries({ queryKey: ['documents'] })
@@ -263,6 +264,10 @@ describe('renaming a document', () => {
 
 describe('finding and reviewing household documents', () => {
   it('searches titles and retrieved text, marks matches and clears an empty result', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.startsWith('(min-width:'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }))
+    onTestFinished(() => { vi.unstubAllGlobals() })
     const documents = Array.from({length:12}, (_, i) => doc({id:String(i), title:i === 1 ? 'October 2026.pdf' : 'Record ' + i, raw_text:null}))
     vi.mocked(getDocuments).mockResolvedValue({documents,total:12})
     vi.mocked(searchDocuments).mockImplementation(async q => ({results:q === 'october' ? [{document_id:'3',document_title:'Record 3',chunk_text:'Read in October',similarity:.95}] : []}))

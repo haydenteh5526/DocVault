@@ -193,6 +193,16 @@ describe('ReminderCard states', () => {
     expect(within(card()).getByText('No split is included.')).toBeInTheDocument()
   })
 
+  it('keeps an Irish reminder current after midnight in Singapore', async () => {
+    vi.stubEnv('TZ', 'Asia/Singapore')
+    vi.setSystemTime(new Date('2026-11-22T00:30:00+08:00'))
+    onTestFinished(() => { vi.useRealTimers(); vi.unstubAllEnvs() })
+    vi.mocked(getDocument).mockResolvedValue(bill({ ...pending, details: { ...details, remind_on: '2026-11-21' } }))
+    show()
+    await line(WAITING)
+    expect(within(card()).queryByText('This date has already passed.')).toBeNull()
+  })
+
   it('opens its own bill', async () => {
     vi.mocked(getDocument).mockResolvedValue(bill(saved))
     const { user, onOpenDocument } = show()

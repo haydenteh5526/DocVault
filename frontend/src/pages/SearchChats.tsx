@@ -1,3 +1,4 @@
+import { parseTimestamp } from '@/lib/dates'
 import { useState, useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { Search, MessageSquare, MoreHorizontal } from 'lucide-react'
@@ -66,7 +67,7 @@ export default function SearchChats() {
   }
 
   function formatDate(dateStr: string): string {
-    const date = new Date(dateStr.endsWith('Z') || dateStr.includes('+') ? dateStr : dateStr + 'Z')
+    const date = parseTimestamp(dateStr)
     const now = new Date()
     const diffDays = Math.floor((now.getTime() - date.getTime()) / (1000 * 60 * 60 * 24))
 
@@ -141,7 +142,7 @@ export default function SearchChats() {
                         />
                       </form>
                     ) : (
-                      <Link to={`/app/ask/${conv.id}`} className="min-w-0 flex-1 truncate py-2 text-sm font-medium hover:underline">
+                      <Link to={`/app/ask/${conv.id}`} className="min-w-0 flex-1 truncate py-2 text-sm font-medium hover:underline max-lg:min-h-[44px] max-lg:content-center">
                         {conv.is_pinned && <span aria-label="Pinned">★ </span>}{chatTitle(conv) || 'New conversation'}
                       </Link>
                     )}

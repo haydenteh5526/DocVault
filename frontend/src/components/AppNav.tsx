@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useMediaQuery } from '@/lib/useMediaQuery'
+import { DESKTOP, useMediaQuery } from '@/lib/useMediaQuery'
 import { TabBar } from './phone/TabBar'
 import { NavBar } from './phone/NavBar'
 import { Sheet } from './phone/Sheet'
@@ -72,7 +72,7 @@ export function AppNav({ openSettings, openSearch }: {openSettings: () => void; 
   const activity = useDocBotActivity()
   const working = useDocBotWorking()
   const { mode: themeMode } = useTheme()
-  const desktop = useMediaQuery('(min-width: 1024px)')
+  const desktop = useMediaQuery(DESKTOP)
   // The account menu belongs to the page it was opened on, so any change of page closes it.
   const [openFor, setOpenFor] = useState<string | null>(null)
   // A change of page closes the menu for good, so history returning to this page does not bring it back.

@@ -1,4 +1,5 @@
 import { createContext, useContext, useState, useEffect, useRef, type ReactNode } from 'react'
+import { clearRecentSearches, discardSharedSearches } from './recentSearches'
 import { queryClient } from './queryClient'
 import { accountIdFromToken, currentSession, endSession, type Session } from './session'
 import { forgetWaitingReplies } from './waitingReplies'
@@ -37,6 +38,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setState(latest.current)
   }
 
+  useEffect(discardSharedSearches, [])
+
   // Another tab signed in, signed out or switched account: follow it. The event
   // only fires in the other tabs, so this tab's own writes never loop back.
   // The session and the token arrive as two events, in either order, and only one of them may have changed. Clearing
@@ -66,10 +69,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   function logout() {
+    const accountId = latest.current.session.accountId
     forgetSession()
     endSession()
     localStorage.removeItem('refresh_token')
     localStorage.removeItem('token')
+    clearRecentSearches(accountId)
     follow(null)
   }
 

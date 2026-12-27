@@ -1,3 +1,4 @@
+import { irishToday, parseTimestamp } from '@/lib/dates'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState, useRef } from 'react'
 import { kindOf } from '@/lib/kinds'
 import { ASSISTANT_NAME } from '@/lib/assistant'
@@ -37,7 +38,7 @@ import { refreshDocuments } from '@/lib/refreshDocuments'
 import { isGeneratedSummary } from '@/lib/summary'
 import { useHousemates } from '@/lib/housemates'
 import { useHouseholdPreferences } from '@/lib/householdPreferences'
-import { useMediaQuery } from '@/lib/useMediaQuery'
+import { BILL_PREVIEW, useMediaQuery } from '@/lib/useMediaQuery'
 import { useReducedMotion } from '@/lib/useReducedMotion'
 
 /**
@@ -105,7 +106,7 @@ export default function DocumentDetail() {
   const [downloading, setDownloading] = useState(false)
   const { toast, clear } = useToast()
   const content = useRef<HTMLDivElement>(null)
-  const wide = useMediaQuery('(min-width: 1200px)')
+  const wide = useMediaQuery(BILL_PREVIEW)
   const [retried, setRetried] = useState(false)
   const [announcement, setAnnouncement] = useState('')
   const readingBanner = useRef<HTMLDivElement>(null)
@@ -197,7 +198,7 @@ export default function DocumentDetail() {
   const isFailed = status === 'failed'
   const isProcessing = status && status !== 'complete' && !isFailed
   const isBill = !!(doc.bill_review || doc.confirmed_bill)
-  // At 1200 px and wider the original page sits beside the bill panels, so every value can be checked against it.
+  // At 75rem and wider the original page sits beside the bill panels, so every value can be checked against it.
   const originalBeside = wide && isBill && !!doc.image_url
 
   async function confirmBill(body: BillConfirmation) {
@@ -315,7 +316,7 @@ export default function DocumentDetail() {
                 {doc.document_type && <Badge variant="outline">{doc.document_type}</Badge>}
                 {doc.category_id && <Badge variant="outline" className="bg-primary/[0.03] text-primary border-primary/20 group-has-[[data-filing]]/hero:hidden">Categorised</Badge>}
                 <span className="text-xs text-muted-foreground font-medium pl-1">
-                  {formatFileSize(doc.file_size)} • Uploaded {new Date(doc.created_at).toLocaleDateString()}
+                  {formatFileSize(doc.file_size)} • Uploaded {parseTimestamp(doc.created_at).toLocaleDateString()}
                 </span>
               </div>
             </div>
@@ -453,7 +454,7 @@ export default function DocumentDetail() {
               confirmed={doc.confirmed_bill ?? null}
               split={doc.bill_split ?? null}
               proposals={doc.reminder_proposals ?? []}
-              today={new Date().toLocaleDateString('en-CA')}
+              today={irishToday()}
               onPropose={async body => {
                 const result = await proposeReminder(doc.id, body)
                 storeReminderProposal(queryClient, doc.id, result)
@@ -534,7 +535,7 @@ export default function DocumentDetail() {
                 <Card className="border-border">
                   <CardContent className="p-6">
                     <details open={!!highlightTerm}>
-                      <summary className="text-sm font-semibold text-foreground/80 cursor-pointer flex items-center gap-2 select-none">
+                      <summary className="max-lg:min-h-[44px] text-sm font-semibold text-foreground/80 cursor-pointer flex items-center gap-2 select-none">
                         <FileText size={15} className="text-primary" /> Extracted Text
                         <span className="text-xs text-muted-foreground font-normal ml-2">({doc.raw_text.split(/\s+/).length.toLocaleString()} words)</span>
                       </summary>

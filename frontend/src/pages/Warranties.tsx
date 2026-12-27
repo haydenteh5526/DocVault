@@ -19,11 +19,11 @@ export default function Warranties() {
   const enter = useEntrance(loading || isError ? undefined : warranties.map(w => w.id))
 
   function statusFor(expiry: string | null): { label: string; color: string; icon: React.ReactNode; bg: string } {
-    const state = warrantyState(expiry)
+    const days = daysUntil(expiry)
+    const state = warrantyState(days)
     if (state === 'none') return { label: 'No expiry set', color: 'text-muted-foreground', bg: 'bg-muted/50 border-border/50', icon: <Calendar size={13} /> }
-    const days = daysUntil(expiry) ?? 0
     if (state === 'expired') return { label: 'Expired', color: 'text-destructive', bg: 'bg-destructive/10 border-destructive/20', icon: <AlertTriangle size={13} /> }
-    if (state === 'expiring') return { label: `Expires in ${days} days`, color: 'text-attention', bg: 'bg-amber-50 border-amber-200/60 dark:bg-amber-950/30 dark:border-amber-900/40', icon: <AlertTriangle size={13} /> }
+    if (state === 'expiring') return { label: days === 0 ? 'Expires today' : days === 1 ? 'Expires in 1 day' : `Expires in ${days} days`, color: 'text-attention', bg: 'bg-amber-50 border-amber-200/60 dark:bg-amber-950/30 dark:border-amber-900/40', icon: <AlertTriangle size={13} /> }
     return { label: `Active (${days}d)`, color: 'text-success', bg: 'bg-emerald-50 border-emerald-200/60 dark:bg-emerald-950/30 dark:border-emerald-900/40', icon: <CheckCircle2 size={13} /> }
   }
 
@@ -103,7 +103,7 @@ export default function Warranties() {
                   {/* On phones the title takes the row and the status wraps under it (PR 7b proof). The 3.75rem here and ml-15 on the
                       status row are the 48 px icon plus the 12 px gap, so the status lines up under the title. */}
                   <div className="flex-1 min-w-0 max-sm:basis-[calc(100%-3.75rem)]">
-                    <Link to={'/app/documents/' + w.document_id} className="block truncate font-semibold hover:underline">{w.document_title}</Link>
+                    <Link to={'/app/documents/' + w.document_id} className="block truncate font-semibold hover:underline max-lg:min-h-[44px] max-lg:content-center">{w.document_title}</Link>
                     <div className="flex min-w-0 items-center gap-2 mt-1 max-sm:flex-wrap max-sm:gap-y-0.5">
                       <p className="text-sm text-muted-foreground">
                         {w.expiry_date ? `Expires ${formatBillDate(w.expiry_date)}` : 'No expiry date detected'}
