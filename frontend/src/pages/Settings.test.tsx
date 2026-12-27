@@ -9,12 +9,15 @@ import {
   ApiError,
   addHousemate,
   confirm2FA,
+  deleteAccount,
+  disable2FA,
   getHouseholdPreferences,
   getHousemates,
   getProfile,
   removeHousemate,
   saveHouseholdPreferences,
   setup2FA,
+  updateProfile,
   type HouseholdPreferences,
   type Housemate,
 } from '@/lib/api'
@@ -28,6 +31,8 @@ vi.mock('@/lib/api', async importOriginal => {
     setup2FA: vi.fn(),
     confirm2FA: vi.fn(),
     disable2FA: vi.fn(),
+    deleteAccount: vi.fn(),
+    updateProfile: vi.fn(),
     getProfile: vi.fn(),
     getHouseholdPreferences: vi.fn(),
     saveHouseholdPreferences: vi.fn(),
@@ -37,25 +42,31 @@ vi.mock('@/lib/api', async importOriginal => {
   }
 })
 
-vi.mock('@/lib/auth', () => ({ useAuth: () => ({ logout: vi.fn(), accountId: 'a1' }) }))
+const logout = vi.fn()
+vi.mock('@/lib/auth', () => ({ useAuth: () => ({ logout, accountId: 'a1' }) }))
+
+const owner = { email: 'owner@example.com', display_name: 'Owner', created_at: '2026-01-01', two_factor_enabled: false }
 
 function renderAccount() {
   return render(
-    <ToastProvider>
-      <MemoryRouter>
-        <Settings initialTab="account" />
-      </MemoryRouter>
-    </ToastProvider>,
+    <QueryClientProvider client={new QueryClient()}>
+      <ToastProvider>
+        <MemoryRouter>
+          <Settings initialTab="account" />
+        </MemoryRouter>
+      </ToastProvider>
+    </QueryClientProvider>,
   )
 }
 
 async function startSetup() {
-  await userEvent.click(screen.getByRole('button', { name: /enable 2fa/i }))
+  await userEvent.click(await screen.findByRole('button', { name: /enable 2fa/i }))
   return screen.findByLabelText('Code from your authenticator app')
 }
 
 describe('two-factor setup', () => {
   beforeEach(() => {
+    vi.mocked(getProfile).mockResolvedValue(owner)
     vi.mocked(setup2FA).mockResolvedValue({ secret: 'ABCDEF', qr_code: 'data:image/png;base64,AAAA', uri: 'otpauth://x' })
   })
   afterEach(() => {
@@ -70,6 +81,50 @@ describe('two-factor setup', () => {
     expect(screen.queryByText('2FA is enabled')).not.toBeInTheDocument()
     expect(screen.getByText('ABCDEF')).toBeInTheDocument()
     expect(confirm2FA).not.toHaveBeenCalled()
+  })
+
+  it('reads the confirmed state on each mount and keeps it on after a refused disable', async () => {
+    const first = renderAccount()
+    expect(await screen.findByText('Enable 2FA')).toBeVisible()
+    first.unmount()
+    const enabled = { ...owner, two_factor_enabled: true }
+    vi.mocked(getProfile).mockResolvedValue(enabled)
+    vi.mocked(disable2FA).mockRejectedValueOnce(new Error('private'))
+    renderAccount()
+    expect(screen.queryByRole('button', { name: /enable|disable/i })).toBeNull()
+    await userEvent.click(await screen.findByText('Disable 2FA'))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not turn off two-factor sign-in. Try again.')
+    expect(screen.getByText('2FA is enabled')).toBeVisible()
+    await userEvent.click(screen.getByText('Disable 2FA'))
+    expect(await screen.findByText('Enable 2FA')).toBeVisible()
+  })
+
+  it('offers a retry instead of guessing the state, and handles a failed setup', async () => {
+    vi.mocked(getProfile).mockRejectedValueOnce(new Error('private'))
+    vi.mocked(setup2FA).mockRejectedValueOnce(new Error('private'))
+    renderAccount()
+    expect(await screen.findByText('Could not check two-factor sign-in.')).toBeVisible()
+    expect(screen.queryByRole('button', { name: /enable|disable/i })).toBeNull()
+    await userEvent.click(screen.getByText('Try again'))
+    await userEvent.click(await screen.findByText('Enable 2FA'))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not turn on two-factor sign-in. Try again.')
+    expect(screen.getByText('Enable 2FA')).toBeEnabled()
+  })
+
+  it('blocks repeat deletion and only logs out after success', async () => {
+    let refuse!: () => void
+    vi.mocked(deleteAccount).mockReturnValueOnce(new Promise((_, reject) => { refuse = () => reject(new Error('private')) }))
+    renderAccount()
+    await userEvent.click(screen.getByText('Delete account'))
+    const confirm = screen.getByText('Yes, delete everything')
+    await userEvent.click(confirm)
+    expect(confirm).toBeDisabled()
+    expect(screen.getByText('Cancel')).toBeDisabled()
+    refuse()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not delete your account. Try again.')
+    expect(logout).not.toHaveBeenCalled()
+    await userEvent.click(confirm)
+    expect(logout).toHaveBeenCalledOnce()
   })
 
   it('keeps Turn on 2FA disabled until six digits are entered', async () => {
@@ -358,6 +413,19 @@ describe('Settings on a phone (plan PR 7, Revision 7)', () => {
     renderSettings()
     await userEvent.type(await screen.findByLabelText('Full name'), ' Jr')
     expect(screen.getByRole('button', { name: 'Save' })).toHaveClass('max-lg:h-10')
+  })
+
+  it('limits the name and lets the owner retry after a failed save', async () => {
+    width(false)
+    renderSettings()
+    const field = await screen.findByDisplayValue('Owner')
+    await userEvent.clear(field)
+    await userEvent.type(field, 'N'.repeat(101))
+    expect(field).toHaveValue('N'.repeat(100))
+    vi.mocked(updateProfile).mockRejectedValueOnce(new Error('private'))
+    await userEvent.click(screen.getByText('Save'))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not save your name. Try again.')
+    expect(screen.getByText('Save')).toBeEnabled()
   })
 
   it('keeps "days" beside its field, shows section lines in dark mode, and makes the delete confirm a filled button (design review round 4)', async () => {

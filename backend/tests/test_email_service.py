@@ -69,20 +69,28 @@ def test_2fa_email_has_no_action_link(monkeypatch):
     assert "<a " not in calls[0][2]
 
 
-def test_development_fallback_logs_action_url(monkeypatch):
+def test_development_fallback_never_logs_action_url(monkeypatch):
     logger = _Logger()
     monkeypatch.setattr(email_service.settings, "RESEND_API_KEY", "")
     monkeypatch.setattr("app.logging_config.get_logger", lambda name: logger)
 
     email_service._send("person@example.com", "Subject", "<p>body</p>", "https://app.test/action")
 
-    assert logger.warning_calls == []
-    assert logger.info_calls == [(
-        "EMAIL (dev) to=%s subject=%r url=%s",
-        "person@example.com",
-        "Subject",
-        "https://app.test/action",
-    )]
+    assert "https://app.test/action" not in repr(logger.info_calls + logger.warning_calls)
+
+
+def test_provider_retry_does_not_log_message_contents(monkeypatch, caplog):
+    import resend
+
+    def fail(payload):
+        raise RuntimeError(payload["html"])
+
+    monkeypatch.setattr(email_service.settings, "RESEND_API_KEY", "provider-key")
+    monkeypatch.setattr(resend, "api_key", None)
+    monkeypatch.setattr(resend.Emails, "send", fail)
+    monkeypatch.setattr("app.services.retry.time.sleep", lambda delay: None)
+    email_service._send("person@example.com", "Subject", "private-body")
+    assert "private-body" not in caplog.text
 
 
 def test_resend_success_sends_expected_payload(monkeypatch):

@@ -7,7 +7,7 @@ import jwt
 import pyotp
 import pytest
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 
 from app.config import settings
 from app.dependencies import async_session
@@ -133,7 +133,7 @@ async def test_resend_replaces_the_link_and_the_old_one_stops_working(sent, clea
     user_id, email = await _make_user(verified=False, token="first-token", sent_at=old)
     cleanup.append(user_id)
     async with _client() as client:
-        res = await client.post("/api/v1/auth/resend-verification", json={"email": email})
+        res = await client.post("/api/v1/auth/resend-verification", json={"email": email.upper()})
         assert res.status_code == 200
         assert res.json()["message"] == GENERIC_RESEND
         stale = await client.get("/api/v1/auth/verify", params={"token": "first-token"})
@@ -222,7 +222,7 @@ async def test_two_factor_sign_in_carries_the_current_version(cleanup):
     async with _client() as client:
         res = await client.post(
             "/api/v1/auth/login/2fa",
-            json={"email": email, "password": PASSWORD, "code": pyotp.TOTP(secret).now()},
+            json={"email": email.upper(), "password": PASSWORD, "code": pyotp.TOTP(secret).now()},
         )
         assert res.status_code == 200
         access = res.json()["access_token"]
@@ -237,8 +237,12 @@ async def test_forgot_password_link_carries_the_current_version(sent, cleanup):
         await db.execute(update(User).where(User.id == user_id).values(token_version=2))
         await db.commit()
     async with _client() as client:
-        await client.post("/api/v1/auth/forgot-password", json={"email": email})
-    [(_, token)] = sent["reset"]
+        known = await client.post("/api/v1/auth/forgot-password", json={"email": email.upper()})
+        unknown = await client.post("/api/v1/auth/forgot-password", json={"email": "absent@example.com"})
+    assert known.status_code == unknown.status_code == 200
+    assert known.json() == unknown.json() == {"message": "If an account exists for that email, a reset link has been sent."}
+    [(recipient, token)] = sent["reset"]
+    assert recipient == email
     assert _ver(token) == 2
 
 
@@ -280,7 +284,7 @@ async def test_a_resend_waits_for_the_account_row_lock_so_two_at_once_send_one_l
     async with _client() as client:
         async with async_session() as locker:
             await locker.execute(select(User).where(User.id == user_id).with_for_update())
-            request = asyncio.create_task(client.post("/api/v1/auth/resend-verification", json={"email": email}))
+            request = asyncio.create_task(client.post("/api/v1/auth/resend-verification", json={"email": email.upper()}))
             assert await wait_until_blocked(request, locker)
             await locker.execute(
                 update(User).where(User.id == user_id).values(verification_token="other-token", verification_sent_at=_now())
@@ -354,7 +358,7 @@ async def test_the_google_callback_mints_the_current_version(monkeypatch, cleanu
     async with async_session() as db:
         await db.execute(update(User).where(User.id == user_id).values(token_version=2))
         await db.commit()
-    _FakeGoogle.email = email
+    _FakeGoogle.email = email.upper()
     monkeypatch.setattr(httpx, "AsyncClient", _FakeGoogle)
     async with _client() as client:
         res = await client.get(
@@ -382,7 +386,7 @@ async def test_google_sign_in_locks_out_a_pre_registered_password(monkeypatch, c
         )
         await db.commit()
     old_token = create_access_token(user_id, (await _user(user_id)).token_version)
-    _FakeGoogle.email = email
+    _FakeGoogle.email = email.upper()
     monkeypatch.setattr(httpx, "AsyncClient", _FakeGoogle)
     async with _client() as client:
         res = await client.get(
@@ -440,7 +444,7 @@ async def test_google_sign_in_accepts_a_name_longer_than_the_column(monkeypatch,
         cleanup.append(user_id)
     else:
         email = f"auth-hardening-{uuid.uuid4()}@example.com"
-    _FakeGoogle.email = email
+    _FakeGoogle.email = email.upper()
     monkeypatch.setattr(_FakeGoogle, "name", "N" * 150)
     monkeypatch.setattr(httpx, "AsyncClient", _FakeGoogle)
     async with _client() as client:
@@ -455,3 +459,113 @@ async def test_google_sign_in_accepts_a_name_longer_than_the_column(monkeypatch,
     assert "access_token=" in res.headers["location"]
     assert user.is_verified is True
     assert user.display_name == "N" * 100
+
+
+async def test_concurrent_registration_stores_one_lowercase_address(sent, cleanup):
+    email = f"robin-{uuid.uuid4()}@example.com"
+    async with _client() as client:
+        responses = await asyncio.gather(*(
+            client.post("/api/v1/auth/register", json={"email": address, "password": PASSWORD})
+            for address in (email.capitalize(), email.upper())
+        ))
+    async with async_session() as db:
+        users = (await db.scalars(select(User).where(func.lower(User.email) == email))).all()
+    cleanup.extend(user.id for user in users)
+    assert sorted(response.status_code for response in responses) == [201, 409]
+    assert [user.email for user in users] == [email]
+    assert [to for to, _ in sent["verification"]] == [email]
+
+
+async def test_legacy_accounts_use_exact_spelling_then_oldest_without_password_fallback(sent, cleanup):
+    email = f"Robin-{uuid.uuid4()}@example.com"
+    older = User(email=email, hashed_password=hash_password(PASSWORD), is_verified=True,
+                 created_at=_now() - timedelta(days=1))
+    newer = User(email=email.lower(), hashed_password=hash_password(NEW_PASSWORD), is_verified=True)
+    async with async_session() as db:
+        db.add_all([older, newer])
+        await db.commit()
+        cleanup.extend([older.id, newer.id])
+    async with _client() as client:
+        for typed, owner, right, wrong in (
+            (email, older, PASSWORD, NEW_PASSWORD),
+            (email.lower(), newer, NEW_PASSWORD, PASSWORD),
+            (email.upper(), older, PASSWORD, NEW_PASSWORD),
+        ):
+            response = await _login(client, typed, right)
+            assert response.status_code == 200
+            headers = {"Authorization": "Bearer " + response.json()["access_token"]}
+            assert (await client.get("/api/v1/auth/me", headers=headers)).json()["email"] == owner.email
+            assert (await _login(client, typed, wrong)).status_code == 401
+            await client.post("/api/v1/auth/forgot-password", json={"email": typed})
+            assert sent["reset"][-1][0] == owner.email
+        duplicate = await client.post("/api/v1/auth/register", json={"email": email.upper(), "password": PASSWORD})
+        assert duplicate.status_code == 409
+        assert not sent["verification"]
+
+
+async def test_login_preserves_refusals(cleanup):
+    user_id, email = await _make_user(verified=False)
+    cleanup.append(user_id)
+    async with _client() as client:
+        unknown = await _login(client, "absent@example.com")
+        wrong = await _login(client, email.upper(), NEW_PASSWORD)
+        unverified = await _login(client, email.upper())
+    assert unknown.status_code == wrong.status_code == 401
+    assert unknown.json() == wrong.json() == {"detail": "Invalid email or password"}
+    assert unverified.status_code == 403
+    assert unverified.json() == {"detail": "Please verify your email before signing in"}
+
+
+@pytest.mark.parametrize("state", ["off", "pending", "on"])
+async def test_profile_exposes_only_confirmed_two_factor_status(state, cleanup):
+    user_id, _ = await _make_user(verified=True, totp=pyotp.random_base32() if state == "on" else None)
+    cleanup.append(user_id)
+    if state == "pending":
+        async with async_session() as db:
+            await db.execute(update(User).where(User.id == user_id).values(totp_pending_secret=pyotp.random_base32()))
+            await db.commit()
+    async with _client() as client:
+        response = await client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {create_access_token(user_id)}"})
+    assert response.status_code == 200
+    assert set(response.json()) == {"email", "display_name", "created_at", "two_factor_enabled"}
+    assert response.json()["two_factor_enabled"] is (state == "on")
+
+
+@pytest.mark.parametrize("length", [100, 101])
+async def test_display_name_limit_at_registration_and_update(length, sent, cleanup):
+    name = "N" * length
+    email = f"register-{uuid.uuid4()}@example.com"
+    user_id, _ = await _make_user(verified=True)
+    cleanup.append(user_id)
+    async with AsyncClient(transport=ASGITransport(app=app, raise_app_exceptions=False), base_url=BASE) as client:
+        register = await client.post("/api/v1/auth/register", json={
+            "email": email, "password": PASSWORD, "display_name": name,
+        })
+        patch = await client.patch("/api/v1/auth/me", json={"display_name": name},
+                                   headers={"Authorization": f"Bearer {create_access_token(user_id)}"})
+    async with async_session() as db:
+        registered = await db.scalar(select(User).where(User.email == email))
+        if registered:
+            cleanup.append(registered.id)
+    if length == 100:
+        assert (register.status_code, patch.status_code) == (201, 200)
+        assert registered.display_name == (await _user(user_id)).display_name == name
+    else:
+        assert (register.status_code, patch.status_code) == (422, 422)
+        assert registered is None and (await _user(user_id)).display_name is None
+
+
+async def test_account_validation_does_not_echo_credentials():
+    async with _client() as client:
+        response = await client.post("/api/v1/auth/reset-password", json={"new_password": "short-private"})
+    assert response.status_code == 422
+    assert all("input" not in error for error in response.json()["detail"])
+
+
+def test_access_logs_omit_account_query_strings():
+    import logging
+
+    logger = logging.getLogger("uvicorn.access")
+    args = ("client", "GET", "/api/v1/auth/verify?token=private", "1.1", 200)
+    record = logger.makeRecord(logger.name, logging.INFO, "", 0, '%s - "%s %s HTTP/%s" %d', args, None)
+    assert not logger.filter(record) or "?" not in record.getMessage()
