@@ -997,6 +997,32 @@ describe("DocBot's cards in the Ask AI panel (chat approvals, PR 1)", () => {
     expect(screen.queryByRole('region', { name: 'Reminder proposal' })).toBeNull()
   })
 
+  it('shows the steps under each reply, open under the latest, and keeps a choice when a message arrives', async () => {
+    const user = userEvent.setup()
+    const traced = (content: string) => ({ ...reply(), content, action: { ...reply().action, kind: 'answer', trace: [{ kind: 'read_bill', text: `Read for ${content}`, documents: [{ id: 'x', title: 'Bill x' }] }] } })
+    const steps = (content: string) => screen.getByText(content).closest('[data-message]')!.querySelector('details')!
+    vi.mocked(listConversations).mockResolvedValueOnce([{ id: 'c1', title: '[Bill x] Chat' }] as never)
+    vi.mocked(getConversation).mockResolvedValueOnce({ messages: [traced('One.'), traced('Two.')] } as never)
+    vi.mocked(getDocument).mockResolvedValue(bill('x', '123.47'))
+    vi.mocked(sendMessage).mockResolvedValue({ user_message: {}, assistant_message: traced('Three.') } as never)
+    renderPage('/app/documents/x')
+    await user.click(await screen.findByRole('button', { name: 'Ask AI' }))
+    await screen.findByText('Two.')
+    expect(steps('One.')).not.toHaveAttribute('open')
+    expect(steps('Two.')).toHaveAttribute('open')
+    await user.click(steps('One.').querySelector('summary')!)
+    await user.type(screen.getByPlaceholderText('Ask a question about this document...'), 'Next{Enter}')
+    await screen.findByText('Three.')
+    expect(steps('One.')).toHaveAttribute('open')
+    expect(steps('Two.')).not.toHaveAttribute('open')
+    expect(steps('Three.')).toHaveAttribute('open')
+
+    // This document is already open, so its link shows the Summary tab rather than doing nothing.
+    await user.click(within(steps('Three.')).getByRole('link', { name: 'Bill x' }))
+    expect(screen.queryByText('Three.')).toBeNull()
+    expect(screen.getByRole('region', { name: 'Bill review' })).toBeVisible()
+  })
+
   it('starts a new reply at its top when its card is taller than the panel; a restored chat opens at the end', async () => {
     const rect = Element.prototype.getBoundingClientRect
     const height = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(300)

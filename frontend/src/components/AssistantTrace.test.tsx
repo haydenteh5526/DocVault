@@ -67,3 +67,26 @@ it('uses compact rows on desktop and larger targets on narrow or touch screens',
     expect(target).toHaveClass('max-lg:min-h-11', 'pointer-coarse:min-h-11')
   }
 })
+
+it('still shows a reply whose steps come from another version of the server', () => {
+  const newer = [{ kind: 'something_new', text: 'Did something new.' }] as unknown as TraceStep[]
+  render(<AssistantTrace trace={newer} latest />)
+  expect(screen.getByRole('listitem')).toHaveTextContent('Did something new.')
+})
+
+it('hands a plain click on a document to the page, and leaves a click that opens a new tab to the browser', async () => {
+  const user = userEvent.setup()
+  const open = vi.fn()
+  render(<MemoryRouter><AssistantTrace trace={[search]} latest onOpenDocument={open} /></MemoryRouter>)
+  const link = screen.getByRole('link', { name: 'Lease' })
+  await user.click(link)
+  expect(open).toHaveBeenCalledExactlyOnceWith('d2')
+  await user.keyboard('{Control>}')
+  await user.click(link)
+  expect(open).toHaveBeenCalledTimes(1)
+})
+
+it('is quieter than the answer above it', () => {
+  const { container } = render(<AssistantTrace trace={[read]} latest />)
+  expect(container.querySelector('details')).toHaveClass('text-xs', 'text-muted-foreground')
+})

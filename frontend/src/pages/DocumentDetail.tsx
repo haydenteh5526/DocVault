@@ -23,6 +23,7 @@ import { confirmBillAndRefresh, reloadDocument } from '@/lib/billConfirm'
 import { recordAssistantProposal, storeReminderProposal } from '@/lib/billReminder'
 import { useChatScroll } from '@/lib/useChatScroll'
 import { AssistantActionCard } from '@/components/AssistantAction'
+import { AssistantTrace } from '@/components/AssistantTrace'
 import { refreshBillData, storeHousemates, storeSavedSplit } from '@/lib/billSplit'
 import { accountIdFromToken, useAuth } from '@/lib/auth'
 import { refreshDocuments } from '@/lib/refreshDocuments'
@@ -1036,6 +1037,7 @@ function DocumentChat({ documentId, documentTitle, initialQuestion, onOpenDocume
   // Messages from this index on arrived while the panel was open.
   const [liveFrom, setLiveFrom] = useState(0)
   const chat = useChatScroll(messages, loading, liveFrom)
+  const latestReply = messages.map(m => m.role).lastIndexOf('assistant')
 
   const doSubmit = useCallback(async (question: string) => {
     if (!question.trim()) return
@@ -1135,6 +1137,7 @@ function DocumentChat({ documentId, documentTitle, initialQuestion, onOpenDocume
                   )}
                 </div>
                 {msg.role === 'assistant' && msg.action && <AssistantActionCard action={msg.action} onOpenDocument={onOpenDocument} />}
+                <AssistantTrace trace={msg.action?.trace} latest={i === latestReply} onOpenDocument={onOpenDocument} />
                 </div>
                 {msg.role === 'user' && (
                   <div className="flex-shrink-0 w-8 h-8 rounded-full bg-secondary flex items-center justify-center shadow-sm">
