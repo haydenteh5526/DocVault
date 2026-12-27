@@ -86,7 +86,8 @@ async def run_turn(
                 meta = SelectorMeta(selector="pending", model=None, fallback_reason=None)
                 understood = TraceStep(kind="understood", text="Took your reply as the answer to the last question.")
                 return await run_selection(
-                    db, user_id, filled, bills, scope_id, focus_id, question, rag_history, meta, scope_title, understood
+                    db, user_id, filled, bills, scope_id, focus_id, question, rag_history, meta, scope_title, understood,
+                    answers=action.get("missing"),
                 )
 
     history: list[tuple[str, str]] = []

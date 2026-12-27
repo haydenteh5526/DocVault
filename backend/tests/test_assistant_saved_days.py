@@ -11,7 +11,7 @@ from app.dependencies import async_session
 from app.models.base import HouseholdPreferences, Reminder, ReminderProposal
 from app.schemas.assistant import Selection
 from app.services import routines
-from app.services.assistant.reminder_times import mentions_time
+from app.services.assistant.reminder_times import mentions_time, reminder_days
 from app.services.assistant.rules import select_by_rules
 from tests.accounts import create_users_and_document, delete_users
 from tests.test_assistant_turn import (
@@ -181,14 +181,92 @@ async def test_a_bill_due_sooner_than_the_setting_is_for_today(bill, today, now,
     assert _steps(message) == [RULES, READ, ("used_setting", text), PROPOSED]
 
 
-async def test_an_overdue_bill_asks(bill, today):
+OVERDUE = "Owner only was due on 23 November 2026, so the date for a reminder before it has already passed."
+STOPPED = ("stopped", "Stopped: this bill is overdue.")
+
+
+@pytest.mark.parametrize("text", [ASK, f"{ASK} 2 days before it's due", f"{ASK} on the due date", f"{ASK} tomorrow"])
+@pytest.mark.parametrize("saved", [None, 3])
+async def test_an_overdue_bill_gets_a_plain_reply_and_no_proposal(bill, today, text, saved):
     owner_id, _, document_id = bill
     today(date(2026, 11, 24))
-    await _save_days(owner_id, 3)
-    message = await _ask(owner_id, document_id)
-    assert message["action"]["missing"] == "how_many_days"
-    assert _steps(message) == [RULES, READ, ASKED]
+    if saved is not None:
+        await _save_days(owner_id, saved)
+    message = await _ask(owner_id, document_id, text)
+    action = message["action"]
+    assert message["content"] == OVERDUE
+    assert (action["kind"], action["reason"], action["document_id"]) == ("notice", "overdue", str(document_id))
+    assert action["pending"] is None and action["missing"] is None and action["proposal"] is None
+    assert _steps(message) == [RULES, READ, STOPPED]
     assert await _count(ReminderProposal, document_id) == 0
+
+
+async def test_a_bill_due_today_is_not_overdue(bill, today):
+    owner_id, _, document_id = bill
+    today(date(2026, 11, 23))
+    message = await _ask(owner_id, document_id, f"{ASK} on the due date")
+    assert message["action"]["kind"] == "reminder_proposal"
+    assert await _details(document_id) == (0, "2026-11-23")
+
+
+async def test_an_answer_given_after_the_bill_became_overdue_gets_the_same_reply(bill, today):
+    owner_id, _, document_id = bill
+    async with _client() as client:
+        conversation = await _confirmed_chat(client, owner_id, document_id)
+        first = await _say(client, owner_id, conversation, ASK)
+        assert first["action"]["missing"] == "how_many_days"
+        today(date(2026, 11, 24))
+        message = await _say(client, owner_id, conversation, "2")
+    assert message["content"] == OVERDUE
+    assert _steps(message) == [PENDING_REPLY, READ, STOPPED]
+    assert await _count(ReminderProposal, document_id) == 0
+
+
+async def test_a_number_counted_from_today_asks_and_the_answer_is_used(bill):
+    owner_id, _, document_id = bill
+    await _save_days(owner_id, 5)
+    async with _client() as client:
+        conversation = await _confirmed_chat(client, owner_id, document_id)
+        first = await _say(client, owner_id, conversation, f"{ASK} in two days")
+        assert _steps(first) == [RULES, READ, ASKED]
+        again = await _say(client, owner_id, conversation, "in two days")
+        assert again["action"]["missing"] == "how_many_days"
+        assert await _count(ReminderProposal, document_id) == 0
+        await _say(client, owner_id, conversation, "2")
+    assert await _details(document_id) == (2, "2026-11-21")
+
+
+async def test_the_days_until_the_bill_is_due_are_not_the_reminders(bill):
+    owner_id, _, document_id = bill
+    await _save_days(owner_id, 5)
+    message = await _ask(owner_id, document_id, "Remind me about the Owner only bill due in a week")
+    assert await _details(document_id) == (5, "2026-11-18")
+    assert _steps(message)[2][0] == "used_setting"
+
+
+@pytest.mark.parametrize("request_text, kind, days", [
+    ("Remind me in two days.", "question", None),
+    ("Remind me about the bill due in two days", "reminder_proposal", 5),
+    ("Remind me two days before it's due.", "reminder_proposal", 2),
+])
+async def test_the_number_is_read_from_the_message_that_gave_it(bill, request_text, kind, days):
+    owner_id, _, document_id = bill
+    await _save_days(owner_id, 5)
+    async with _client() as client:
+        _, conversation = await _two_bills(client, owner_id, document_id)
+        first = await _say(client, owner_id, conversation, request_text)
+        assert first["action"]["missing"] == "which_bill"
+        second = await _say(client, owner_id, conversation, "2")
+    assert second["action"]["kind"] == kind
+    if days is not None:
+        assert (await _details(uuid.UUID(first["action"]["option_ids"][1])))[0] == days
+
+
+async def test_a_number_the_model_counted_from_today_asks(bill, monkeypatch):
+    owner_id, _, document_id = bill
+    _fake_model(monkeypatch, (Selection(tool="propose_reminder", days_before_due=21), None))
+    message = await _ask(owner_id, document_id, f"{ASK} in three weeks")
+    assert message["action"]["missing"] == "how_many_days"
 
 
 async def test_the_day_changes_at_midnight_in_ireland(bill, monkeypatch):
@@ -251,6 +329,30 @@ SETTING, ASK_DAYS = "setting", "asks"
     ("Remind me a week before", 7),
     ("Remind me on the due date", 0),
     ("Remind me the day it's due", 0),
+    ("Remind me 2 days before", 2),
+    ("Remind me a couple of days before", 2),
+    ("Remind me a day early", 1),
+    ("Remind me about the bill due on Friday 2 days before", 2),
+    ("My bill is due in two days, remind me 1 day before", 1),
+    # A number that counts from today.
+    ("Remind me in two days", ASK_DAYS),
+    ("Remind me about the gas bill in 2 days", ASK_DAYS),
+    ("Remind me in a week", ASK_DAYS),
+    ("Remind me in a fortnight", ASK_DAYS),
+    ("Remind me in a couple of days", ASK_DAYS),
+    ("Remind me two days from now", ASK_DAYS),
+    ("Remind me in two days' time", ASK_DAYS),
+    ("Remind me within a week", ASK_DAYS),
+    ("Remind me a week on Friday", ASK_DAYS),
+    ("Remind me in two days, 3 days before it's due", ASK_DAYS),
+    ("Remind me in two days about the bill due in a week", ASK_DAYS),
+    ("Remind me the gas bill is due in two days", ASK_DAYS),
+    ("Remind me about the bill due in a week", SETTING),
+    ("Remind me about the bill due in two days", SETTING),
+    ("Remind me about the bill that's due in 5 days", SETTING),
+    ("My gas bill is due in a week, remind me about it", SETTING),
+    ("Remind me about the bill due in 10 days", SETTING),
+    ("The bill is due in 10 days. Remind me 3 days before.", 3),
     # A number that can't be used.
     ("Remind me 90 days before", ASK_DAYS),
     ("Remind me 3 weeks before Flat 4 electric is due", ASK_DAYS),
@@ -341,8 +443,9 @@ SETTING, ASK_DAYS = "setting", "asks"
 def test_a_time_for_the_reminder_is_never_replaced_by_the_setting(text, expected):
     selection = select_by_rules(text, [], [])
     assert selection.tool == "propose_reminder"
-    if selection.days_before_due is not None:
-        outcome = selection.days_before_due
+    days = reminder_days(text, list(TITLES), selection.days_before_due)
+    if days is not None:
+        outcome = days
     else:
         outcome = ASK_DAYS if mentions_time(text, list(TITLES)) else SETTING
     assert outcome == expected

@@ -1,7 +1,7 @@
 """Chat messages go through the assistant: tool selection, records, questions, fallbacks and storage."""
 import json
 import uuid
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from unittest.mock import Mock
 
 import pytest
@@ -60,6 +60,12 @@ def _stub_retrieval(monkeypatch):
         return RAGResult(STUB, [])
 
     monkeypatch.setattr("app.services.assistant.tools.generate_rag_answer", stub)
+
+
+@pytest.fixture(autouse=True)
+def _before_the_bills_are_due(monkeypatch):
+    """The bills here are due on 23 November 2026, and an overdue bill gets no reminder."""
+    monkeypatch.setattr("app.services.assistant.tools.irish_today", lambda: date(2026, 11, 10))
 
 
 @pytest.fixture

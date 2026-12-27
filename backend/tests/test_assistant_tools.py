@@ -38,6 +38,12 @@ SENDING = (
 )
 
 
+@pytest.fixture(autouse=True)
+def _before_the_bills_are_due(monkeypatch):
+    """The bills here are due on 23 November 2026, and an overdue bill gets no reminder."""
+    monkeypatch.setattr("app.services.assistant.tools.irish_today", lambda: date(2026, 11, 10))
+
+
 @pytest.fixture
 async def bill():
     owner_id, other_id, document_id = await create_users_and_document(raw_text=BILL)

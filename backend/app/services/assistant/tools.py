@@ -23,7 +23,7 @@ from app.schemas.bill_split import BillSplitRequest
 from app.schemas.document import BillSourceLine
 from app.schemas.reminder import ReminderProposalRequest
 from app.services.assistant.bills import BillRef, resolve_bill
-from app.services.assistant.reminder_times import mentions_time
+from app.services.assistant.reminder_times import mentions_time, reminder_days
 from app.services.assistant.rules import named_bill
 from app.services.bill_review import extract_bill_review
 from app.services.bill_revisions import latest_revision
@@ -136,16 +136,6 @@ def _setting_step(setting: int, days: int) -> TraceStep:
     return TraceStep(kind="used_setting", text=text)
 
 
-def _gave_a_time(question: str, history: list[ChatTurn], meta: SelectorMeta, bills: list[BillRef]) -> bool:
-    """Whether the request holds a time that the selection doesn't, so the owner is asked."""
-    messages = [question]
-    if meta.selector == "pending":
-        # This message only chose the bill. The request is the owner's message before it.
-        messages += [turn.content for turn in history if turn.role == "user"][-1:]
-    titles = [bill.title for bill in bills]
-    return any(mentions_time(message, titles) for message in messages)
-
-
 def _euro(amount: str) -> str:
     return f"€{amount}"
 
@@ -180,7 +170,9 @@ async def run_selection(
     meta: SelectorMeta,
     scope_title: str | None = None,
     understood: TraceStep | None = None,
+    answers: str | None = None,
 ) -> TurnResult:
+    """`answers` is the `missing` value of the assistant's question, when this message answers one."""
     # A service conflict rolls the session back and expires loaded rows, so read the ids now.
     ids = {b.ref: b.document.id for b in bills}
     trace = [understood] if understood else []
@@ -387,12 +379,25 @@ async def run_selection(
     if tool == "propose_reminder":
         if revision is None:
             return not_confirmed()
-        days, setting = selection.days_before_due, None
-        if days is None and not _gave_a_time(question, history, meta, bills):
+        today = irish_today()
+        if revision.due_date < today:
+            trace.append(TraceStep(kind="stopped", text="Stopped: this bill is overdue."))
+            return reply(
+                f"{title} was due on {fmt_date(revision.due_date)}, "
+                "so the date for a reminder before it has already passed.",
+                "notice",
+                bill,
+                reason="overdue",
+            )
+        # A message that only chose the bill leaves the request in the owner's message before it.
+        earlier = [turn.content for turn in history if turn.role == "user"][-1:] if answers == "which_bill" else []
+        titles = [b.title for b in bills]
+        days, setting = reminder_days((earlier or [question])[0], titles, selection.days_before_due), None
+        if days is None and not any(mentions_time(message, titles) for message in [question, *earlier]):
             preferences = await get_preferences_row(db, user_id)
             if preferences is not None:
                 setting = preferences.reminder_days_before_due
-                days = days_before_due(setting, revision.due_date, irish_today())
+                days = days_before_due(setting, revision.due_date, today)
         if days is None:
             trace.append(TraceStep(kind="asked", text="Asked how many days before the due date."))
             return reply(
