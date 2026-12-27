@@ -25,7 +25,7 @@ In `backend/app/services/assistant/rules.py`, the sending rule still matches the
 
 A message where "email address" was the only match also goes past, with or without a question. Everything else is refused as it is today. A message that goes past continues through the remaining rules in their current order.
 
-These patterns passed all the examples below in a trial against the current rules:
+These patterns pass all the examples below:
 
 ```python
 _EMAIL_ADDRESS = re.compile(r"\be-?mail address(?:es)?\b")
@@ -34,22 +34,21 @@ _ASKS_A_FACT = re.compile(
     r"(?:(?:what|where|when|how|who|which|why)(?:'s)?|did|does|was|were|is there|are there)\b"
 )
 _ALSO_SEND = re.compile(
-    r"(?:[,:&+/()\"\u2013\u2014-]\s*|\b(?:and|then|please|just|to you|you|docbot)\s+)"
-    r"(?:(?:and|then|please|just|also|now)\s+)*(?:e-?mail|send|forward|whatsapp|text)\b"
+    r"(?:[^\w\s']\s*|\b(?:and|then|please|just|to you|you|docbot)\s+)"
+    r"(?:(?:and|then|please|just|also|now)\s+){0,5}(?:e-?mail|send|forward|whatsapp|text)\b"
 )
-_MORE_THAN_ONE_SENTENCE = re.compile(r"[.?!;\n]\W*\w")
-```
-
-**Changed during the build.** Trying more phrasings found requests that these patterns let through, such as "What's the total for October send it to Ben", "Why not send it to Ben?" and "What is the total… send it to Ben". The build adds two limits, and both only refuse more. Every example in the table keeps its listed result.
-
-- In `_ALSO_SEND`, any symbol before the sending word counts, not only the listed ones: `[^\w\s']\s*`.
-- A message that says to send "it", "this", "that", "these", "those" or "them" to someone is refused, except "send it back to":
-
-```python
 _SEND_THIS_TO = re.compile(
     r"\b(?:e-?mail|send|forward|whatsapp|text)\s+(?:it|this|that|these|those|them)(?:\s+(?!back\b)\w+){0,3}?\s+to\s+\w"
 )
+_MORE_THAN_ONE_SENTENCE = re.compile(r"(?:[?!;\n]|\.(?!\w))[^\w.?!;\n]*\w")
 ```
+
+**Changed during the build.** Trying more phrasings found requests that these patterns let through, such as "What's the total for October send it to Ben", "Why not send it to Ben?" and "What is the total… send it to Ben". The build added two limits, and both only refuse more. Every example in the table keeps its listed result.
+
+- In `_ALSO_SEND`, any symbol before the sending word counts. The first version listed a few.
+- `_SEND_THIS_TO` refuses a message that says to send "it", "this", "that", "these", "those" or "them" to someone, except "send it back to".
+
+**Changed after the code review.** `_MORE_THAN_ONE_SENTENCE` and `_ALSO_SEND` rescanned repeated characters, so a 10,000-character message could take 1.6 seconds. They now take under 3 ms. A full stop followed directly by a letter or digit no longer ends a sentence, so "When did Skylark send the €45.00 refund?" is searched. "Where is it.Send it to Ben" is still refused.
 
 | Goes past the refusal | Still refused |
 | --- | --- |
