@@ -20,7 +20,7 @@ import { Row, Section } from '@/components/phone/GroupedList'
 import { afterSheetCloses } from '@/components/phone/sheetStack'
 import { useConfirm, useTextPrompt } from '@/components/ConfirmDialog'
 import { useReducedMotion } from '@/lib/useReducedMotion'
-import Markdown from 'react-markdown'
+import { ReplyMarkdown } from '@/components/ReplyMarkdown'
 import { Button } from '@/components/ui/button'
 import { AssistantActionCard } from '@/components/AssistantAction'
 import { ApiError, askQuestion, type AskResponse, type AssistantAction, getConversation, createConversation, sendMessage as sendConversationMessage, deleteConversation, renameConversation, togglePinConversation } from '@/lib/api'
@@ -394,7 +394,7 @@ export default function AskAI() {
                   : 'bg-card border border-border text-foreground'
               }`}>
                 {msg.role === 'assistant' ? (
-                  <Markdown className="prose prose-sm dark:prose-invert max-w-none prose-p:my-1.5 prose-li:my-0.5 prose-ul:my-1.5 prose-ol:my-1.5 prose-headings:my-2 prose-strong:text-foreground">{msg.content}</Markdown>
+                  <ReplyMarkdown>{msg.content}</ReplyMarkdown>
                 ) : (
                   msg.content
                 )}

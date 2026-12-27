@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { Search, FileText, SearchX, Clock, ArrowRight } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { Excerpt } from '@/components/Excerpt'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent } from '@/components/ui/card'
 import { searchDocuments, type SearchResult } from '@/lib/api'
@@ -171,8 +172,7 @@ export default function SearchPage() {
                             )}
                           </div>
                           <p className="mt-1.5 line-clamp-3 text-sm leading-relaxed text-muted-foreground">
-                            {r.chunk_text.split(/(<b>.*?<\/b>)/gis).map((part, j) => part.toLowerCase().startsWith('<b>') && part.toLowerCase().endsWith('</b>')
-                              ? <mark key={j} className="bg-mark text-mark-text">{part.slice(3,-4)}</mark> : part)}
+                            <Excerpt text={r.chunk_text} match="highlight" />
                           </p>
                         </div>
                         <ArrowRight size={16} className="text-muted-foreground group-hover:text-foreground transition-all shrink-0 mt-1 group-hover:translate-x-0.5" />

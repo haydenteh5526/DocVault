@@ -8,6 +8,7 @@ import { useNavigate } from 'react-router-dom'
 import { searchDocuments } from '@/lib/api'
 import { useTheme } from '@/lib/theme'
 import { usePhone } from '@/lib/useMediaQuery'
+import { Excerpt } from './Excerpt'
 import { Sheet } from './phone/Sheet'
 import { afterSheetCloses } from './phone/sheetStack'
 
@@ -118,7 +119,7 @@ export function CommandPalette({ open, onClose }: Props) {
                     </div>
                     <div className="min-w-0 flex-1">
                       <p className="font-medium truncate">{r.document_title}</p>
-                      <p className="text-[11px] text-muted-foreground line-clamp-1 mt-0.5" dangerouslySetInnerHTML={{ __html: r.chunk_text }} />
+                      <p className="text-[11px] text-muted-foreground line-clamp-1 mt-0.5"><Excerpt text={r.chunk_text} /></p>
                     </div>
                     <ArrowRight size={13} className="text-muted-foreground shrink-0 mt-1" />
                   </Command.Item>
