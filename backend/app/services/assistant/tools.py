@@ -23,7 +23,8 @@ from app.schemas.bill_split import BillSplitRequest
 from app.schemas.document import BillSourceLine
 from app.schemas.reminder import ReminderProposalRequest
 from app.services.assistant.bills import BillRef, resolve_bill
-from app.services.assistant.rules import mentions_days, named_bill
+from app.services.assistant.reminder_times import mentions_time
+from app.services.assistant.rules import named_bill
 from app.services.bill_review import extract_bill_review
 from app.services.bill_revisions import latest_revision
 from app.services.bill_split import BillSplitConflict, preview_split
@@ -135,14 +136,14 @@ def _setting_step(setting: int, days: int) -> TraceStep:
     return TraceStep(kind="used_setting", text=text)
 
 
-def _gave_days(question: str, history: list[ChatTurn], meta: SelectorMeta, bills: list[BillRef]) -> bool:
-    """Whether the request holds a number of days that the selection doesn't, so the owner is asked."""
+def _gave_a_time(question: str, history: list[ChatTurn], meta: SelectorMeta, bills: list[BillRef]) -> bool:
+    """Whether the request holds a time that the selection doesn't, so the owner is asked."""
     messages = [question]
     if meta.selector == "pending":
         # This message only chose the bill. The request is the owner's message before it.
         messages += [turn.content for turn in history if turn.role == "user"][-1:]
     titles = [bill.title for bill in bills]
-    return any(mentions_days(message, titles) for message in messages)
+    return any(mentions_time(message, titles) for message in messages)
 
 
 def _euro(amount: str) -> str:
@@ -387,7 +388,7 @@ async def run_selection(
         if revision is None:
             return not_confirmed()
         days, setting = selection.days_before_due, None
-        if days is None and not _gave_days(question, history, meta, bills):
+        if days is None and not _gave_a_time(question, history, meta, bills):
             preferences = await get_preferences_row(db, user_id)
             if preferences is not None:
                 setting = preferences.reminder_days_before_due

@@ -1,4 +1,5 @@
 """The chat uses the days saved in Settings when a reminder request gives none, and says so (issue #35)."""
+import time
 import uuid
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
@@ -10,7 +11,8 @@ from app.dependencies import async_session
 from app.models.base import HouseholdPreferences, Reminder, ReminderProposal
 from app.schemas.assistant import Selection
 from app.services import routines
-from app.services.assistant.rules import mentions_days
+from app.services.assistant.reminder_times import mentions_time
+from app.services.assistant.rules import select_by_rules
 from tests.accounts import create_users_and_document, delete_users
 from tests.test_assistant_turn import (
     BILL,
@@ -234,22 +236,136 @@ async def test_a_bill_confirmed_again_meanwhile_does_not_get_days_counted_from_t
     assert _steps(message) == [RULES, READ, ("stopped", "Stopped: the bill changed.")]
 
 
+TITLES = ("Flat 4 electric", "90", "Monday Gas", "October electricity bill")
+SETTING, ASK_DAYS = "setting", "asks"
+
+
 @pytest.mark.parametrize("text, expected", [
-    ("Remind me about the electric bill", False),
-    ("Remind me before this one is due", False),
-    ("Remind me about the October 2026 bill", False),
-    ("Remind me about Flat 4 electric", False),
-    ("the second one", False),
-    ("Remind me 90 days before", True),
-    ("Remind me 3 weeks before Flat 4 electric is due", True),
-    ("Remind me three weeks before", True),
-    ("Remind me thirty days before", True),
-    ("Remind me two working days before", True),
-    ("Remind me a month before", True),
-    ("Remind me a few days before", True),
-    ("Remind me the day before", True),
-    ("Remind me on the due date", True),
-    ("Remind me on 20 November", True),
+    # No time given.
+    ("Remind me about the electric bill", SETTING),
+    ("Remind me before this one is due", SETTING),
+    ("Remind me to pay the gas bill on time", SETTING),
+    ("Good morning, remind me about the gas bill", SETTING),
+    # A number of days before the due date.
+    ("Remind me two days before it's due", 2),
+    ("Remind me a week before", 7),
+    ("Remind me on the due date", 0),
+    ("Remind me the day it's due", 0),
+    # A number that can't be used.
+    ("Remind me 90 days before", ASK_DAYS),
+    ("Remind me 3 weeks before Flat 4 electric is due", ASK_DAYS),
+    ("Remind me three weeks before", ASK_DAYS),
+    ("Remind me thirty days before", ASK_DAYS),
+    ("Remind me two working days before", ASK_DAYS),
+    ("Remind me a month before", ASK_DAYS),
+    ("Remind me a few days before", ASK_DAYS),
+    ("Remind me some days before", ASK_DAYS),
+    # A time for the reminder.
+    ("Remind me tomorrow", ASK_DAYS),
+    ("Remind me about the gas bill tomorrow morning", ASK_DAYS),
+    ("Remind me tonight", ASK_DAYS),
+    ("Remind me later today", ASK_DAYS),
+    ("Remind me on Friday", ASK_DAYS),
+    ("Remind me about the gas bill on Friday", ASK_DAYS),
+    ("Remind me next Fri", ASK_DAYS),
+    ("Remind me next week", ASK_DAYS),
+    ("Remind me next month about the gas bill", ASK_DAYS),
+    ("Remind me this weekend", ASK_DAYS),
+    ("Remind me on 3 January", ASK_DAYS),
+    ("Remind me on the 3rd", ASK_DAYS),
+    ("Remind me on the first of the month", ASK_DAYS),
+    ("Remind me in January about the electricity bill", ASK_DAYS),
+    ("Remind me before January", ASK_DAYS),
+    ("Remind me the day before", ASK_DAYS),
+    ("Remind me the night before it's due", ASK_DAYS),
+    ("Remind me just before it's due", ASK_DAYS),
+    ("Remind me after the due date", ASK_DAYS),
+    ("Remind me at the end of the month", ASK_DAYS),
+    ("Remind me at month end", ASK_DAYS),
+    ("Remind me in an hour", ASK_DAYS),
+    ("Remind me every month", ASK_DAYS),
+    ("Remind me after Christmas", ASK_DAYS),
+    ("Remind me right now", ASK_DAYS),
+    ("Remind me January about the bill", ASK_DAYS),
+    ("Remind me in early January about the bill", ASK_DAYS),
+    ("Remind me the previous day", ASK_DAYS),
+    ("Remind me the week it's due", ASK_DAYS),
+    ("Remind me once it's overdue", ASK_DAYS),
+    ("Remind me nearer the time", ASK_DAYS),
+    ("Remind me as late as possible", ASK_DAYS),
+    ("Remind me at lunchtime", ASK_DAYS),
+    ("Remind me at 5pm", ASK_DAYS),
+    ("Remind me weekly about the gas bill", ASK_DAYS),
+    ("Remind me asap", ASK_DAYS),
+    # The time belongs to the bill.
+    ("Remind me about my monthly gas bill", SETTING),
+    ("Remind me about the Friday bill", SETTING),
+    ("Remind me about the bill I got yesterday", SETTING),
+    ("Remind me about the bill due in 3 weeks", SETTING),
+    ("Remind me about the bill due 03/01/2027", SETTING),
+    ("May I have a reminder about the gas bill", SETTING),
+    ("Remind me about the January electricity bill", SETTING),
+    ("Remind me about January's electricity bill", SETTING),
+    ("Remind me about the January one", SETTING),
+    ("Remind me about the October 2026 bill", SETTING),
+    ("Remind me about the bill for January", SETTING),
+    ("Remind me before the January bill is due", SETTING),
+    ("Remind me about this month's gas bill", SETTING),
+    ("Remind me about last month's gas bill", SETTING),
+    ("Remind me about the bill from last month", SETTING),
+    ("Remind me about the bill due on Friday", SETTING),
+    ("Remind me about the bill that's due on Friday", SETTING),
+    ("Remind me about the bill due tomorrow", SETTING),
+    ("Remind me about the bill due next week", SETTING),
+    ("Remind me about the bill due on 3 January", SETTING),
+    ("Remind me about the bill due at the end of the month", SETTING),
+    ("My gas bill is due on Friday, remind me about it", SETTING),
+    ("Remind me about Monday Gas", SETTING),
+    ("Remind me about Flat 4 electric", SETTING),
+    ("Remind me about the October electricity bill", SETTING),
+    # One time for the bill and one for the reminder.
+    ("Remind me on Thursday about the bill due on Friday", ASK_DAYS),
+    ("Remind me tomorrow about the January electricity bill", ASK_DAYS),
+    ("Remind me on Friday about Monday Gas", ASK_DAYS),
+    ("My gas bill is due on Friday, remind me tomorrow", ASK_DAYS),
+    ("Remind me about the bill due on Friday 90 days before", ASK_DAYS),
+    # It can be read either way.
+    ("Remind me before it's due on Friday", ASK_DAYS),
+    ("Remind me the gas bill is due tomorrow", ASK_DAYS),
+    ("Remind me when it's due", ASK_DAYS),
+    ("Remind me on Monday Gas", ASK_DAYS),
+    ("Remind me about the bill I uploaded on Friday", ASK_DAYS),
+    ("Remind me about this month electricity bill", ASK_DAYS),
+    ("Remind me about the €45 gas bill", ASK_DAYS),
 ])
-def test_what_counts_as_the_owner_giving_a_number(text, expected):
-    assert mentions_days(text, ["Flat 4 electric", "90"]) is expected
+def test_a_time_for_the_reminder_is_never_replaced_by_the_setting(text, expected):
+    selection = select_by_rules(text, [], [])
+    assert selection.tool == "propose_reminder"
+    if selection.days_before_due is not None:
+        outcome = selection.days_before_due
+    else:
+        outcome = ASK_DAYS if mentions_time(text, list(TITLES)) else SETTING
+    assert outcome == expected
+
+
+@pytest.mark.parametrize("run", ["due ", "due on the end of ", "january a b ", "in the next ", "remind me ", "1 "])
+def test_a_long_message_is_read_quickly(run):
+    started = time.perf_counter()
+    mentions_time(run * 20_000, list(TITLES))
+    assert time.perf_counter() - started < 5
+
+
+@pytest.mark.parametrize("reply, expected", [
+    ("2", SETTING), ("the second one", SETTING), ("October", SETTING), ("the October one", SETTING),
+    ("Monday Gas", SETTING), ("the October one, on Friday", ASK_DAYS), ("the October one, 90 days before", ASK_DAYS),
+])
+def test_a_reply_that_chooses_a_bill_is_not_a_time(reply, expected):
+    assert (ASK_DAYS if mentions_time(reply, list(TITLES)) else SETTING) == expected
+
+
+async def test_a_named_time_asks_in_the_chat(bill):
+    owner_id, _, document_id = bill
+    await _save_days(owner_id, 5)
+    message = await _ask(owner_id, document_id, f"{ASK} tomorrow")
+    assert _steps(message) == [RULES, READ, ASKED]
+    assert await _count(ReminderProposal, document_id) == 0
