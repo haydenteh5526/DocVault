@@ -1102,8 +1102,8 @@ async def test_ordinary_requests_do_not_start_asking_which_bill(bill, today):
         bills = await owner_bills(db, owner_id)
         city = next(b for b in bills if b.title == CITY[0])
         for text, _expected in UNDERSTOOD:
-            selection = Selection(tool="propose_reminder", document_ref=city.ref)
-            result = await run_selection(db, owner_id, selection, bills, None, None, text, [], META)
+            selection = Selection(tool="propose_reminder")
+            result = await run_selection(db, owner_id, selection, bills, None, city.document.id, text, [], META)
             assert result.action.missing != "which_bill", text
             await db.rollback()
             bills = await owner_bills(db, owner_id)

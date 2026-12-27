@@ -194,11 +194,13 @@ async def _converse(rng, monkeypatch, account, way_in):
             said.append(f"How much is {other}?")
             if chat.about(await chat.say(said[-1])) != other:
                 return said, None, None
-            chose, shapes, given, plain = (*TITLES[other], other), REQUESTS, None, True
+            here = first if way_in == "panel" else other  # in a panel, "it" is the panel's bill again
+            chose, shapes, given, plain = (*TITLES[here], here), REQUESTS, None, True
             continue
         if shape == "number":
             n = rng.randrange(len(account))
             text, picked = rng.choice([str(n + 1), ORDINALS[n]]), account[n]
+            plain = plain and chose[2] in (None, picked)  # another title was written out before this choice
             chose = (*TITLES[picked], picked)
         else:
             text = shape.format(words)
@@ -221,7 +223,9 @@ async def _converse(rng, monkeypatch, account, way_in):
         if action.kind != "question":
             return said, None, None
         if action.missing == "which_bill" and (picked or "{}" in shape and named[2]):
-            return said, None, "asked which bill after a choice or a full title"
+            # "Pay May rent a week before" also writes out the title "Rent a week before", so asking is right.
+            if picked or not any(title.lower() in text.lower() and title.lower() not in words.lower() for title in account):
+                return said, None, "asked which bill after a choice or a full title"
         if action.missing == "how_many_days":
             if plain and (given is not None or setting is not None):
                 return said, None, "asked for days it had"
