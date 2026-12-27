@@ -658,6 +658,7 @@ export async function findSimilarDocuments(id: string): Promise<{ similar: Simil
 
 export async function searchDocuments(q: string): Promise<{ results: SearchResult[] }> {
   const res = await authorizedFetch(`${BASE}/search?q=${encodeURIComponent(q)}`)
+  if (!res.ok) throw new Error('Search failed')
   return res.json()
 }
 
