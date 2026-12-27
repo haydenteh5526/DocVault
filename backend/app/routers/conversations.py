@@ -20,6 +20,7 @@ router = APIRouter()
 
 class ConversationCreate(BaseModel):
     title: str | None = None
+    document_id: uuid.UUID | None = None
 
 
 class ConversationUpdate(BaseModel):
@@ -30,6 +31,7 @@ class ConversationUpdate(BaseModel):
 class ConversationSummary(BaseModel):
     id: str
     title: str
+    document_id: uuid.UUID | None
     is_pinned: bool
     created_at: datetime
     updated_at: datetime
@@ -48,6 +50,8 @@ class MessageOut(BaseModel):
 class ConversationDetail(BaseModel):
     id: str
     title: str
+    document_id: uuid.UUID | None
+    is_pinned: bool
     created_at: datetime
     updated_at: datetime
     messages: list[MessageOut]
@@ -86,6 +90,7 @@ async def list_conversations(
         select(
             Conversation.id,
             Conversation.title,
+            Conversation.document_id,
             Conversation.is_pinned,
             Conversation.created_at,
             Conversation.updated_at,
@@ -103,6 +108,7 @@ async def list_conversations(
         ConversationSummary(
             id=str(row.id),
             title=row.title,
+            document_id=row.document_id,
             is_pinned=row.is_pinned,
             created_at=row.created_at,
             updated_at=row.updated_at,
@@ -118,11 +124,26 @@ async def create_conversation(
     db: AsyncSession = Depends(get_db),
     user_id: uuid.UUID = Depends(get_current_user_id),
 ):
-    """Create a new empty conversation."""
+    """Create a new empty conversation, or one of the caller's documents' own chat."""
+    title = body.title or "New conversation"
+    if body.document_id is not None:
+        # The lock keeps the document until the chat is saved.
+        document_title = (
+            await db.execute(
+                select(Document.title)
+                .where(Document.id == body.document_id, Document.user_id == user_id)
+                .with_for_update(read=True, key_share=True)
+            )
+        ).scalar_one_or_none()
+        if document_title is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found")
+        # Migration 022 reads this title when the column has to be filled again. The column holds 255 characters.
+        title = f"[{document_title[:240]}] Chat"
     conversation = Conversation(
         id=uuid.uuid4(),
         user_id=user_id,
-        title=body.title or "New conversation",
+        document_id=body.document_id,
+        title=title,
     )
     db.add(conversation)
     await db.commit()
@@ -131,6 +152,8 @@ async def create_conversation(
     return ConversationDetail(
         id=str(conversation.id),
         title=conversation.title,
+        document_id=conversation.document_id,
+        is_pinned=conversation.is_pinned,
         created_at=conversation.created_at,
         updated_at=conversation.updated_at,
         messages=[],
@@ -158,6 +181,8 @@ async def get_conversation(
     return ConversationDetail(
         id=str(conversation.id),
         title=conversation.title,
+        document_id=conversation.document_id,
+        is_pinned=conversation.is_pinned,
         created_at=conversation.created_at,
         updated_at=conversation.updated_at,
         messages=[
@@ -209,6 +234,7 @@ async def update_conversation(
     return ConversationSummary(
         id=str(conversation.id),
         title=conversation.title,
+        document_id=conversation.document_id,
         is_pinned=conversation.is_pinned,
         created_at=conversation.created_at,
         updated_at=conversation.updated_at,
@@ -253,6 +279,15 @@ async def send_message(
     if not conversation:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Conversation not found")
 
+    # A document's chat is only ever about that document, whatever the request says.
+    own_document_id = conversation.document_id
+    if own_document_id is not None and body.document_id not in (None, own_document_id):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"code": "document_mismatch", "message": "This chat belongs to another document."},
+        )
+    document_id = own_document_id or body.document_id
+
     # Load existing messages for history context
     msg_stmt = (
         select(ConversationMessage)
@@ -265,11 +300,11 @@ async def send_message(
     # The conversation can be scoped to one of the caller's documents; anyone else's is a 404.
     scope_id = None
     scope_title = None
-    if body.document_id is not None:
+    if document_id is not None:
         scope = (
             await db.execute(
                 select(Document.id, Document.title).where(
-                    Document.id == body.document_id, Document.user_id == user_id
+                    Document.id == document_id, Document.user_id == user_id
                 )
             )
         ).one_or_none()
@@ -279,12 +314,26 @@ async def send_message(
 
     # Read what is needed after the turn now: the turn may commit or roll back this session.
     is_first_message = not existing_messages
-    keeps_title = conversation.title.startswith("[")
 
     # Run the turn before adding either message: the reminder service commits or rolls back the session.
     result = await run_turn(
-        db, user_id, body.question, scope_id, list(existing_messages), scope_title=scope_title
+        db,
+        user_id,
+        body.question,
+        scope_id,
+        list(existing_messages),
+        scope_title=scope_title,
+        only_scope=own_document_id is not None,
     )
+
+    # Deleting a document deletes its chat, which can happen while the reply is written.
+    still_there = await db.execute(
+        select(Conversation.id)
+        .where(Conversation.id == conversation_id, Conversation.user_id == user_id)
+        .with_for_update(read=True, key_share=True)
+    )
+    if still_there.scalar_one_or_none() is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Conversation not found")
 
     user_msg = ConversationMessage(
         id=uuid.uuid4(),
@@ -305,7 +354,7 @@ async def send_message(
     db.add(assistant_msg)
 
     # Update conversation title if it's the first message (auto-generate from question)
-    if is_first_message and not keeps_title:
+    if is_first_message and own_document_id is None:
         title = body.question[:100].strip()
         if len(body.question) > 100:
             title += "..."
