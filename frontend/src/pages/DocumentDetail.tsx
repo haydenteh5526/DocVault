@@ -782,9 +782,9 @@ function TagEditor({ doc, onChange }: { doc: Document; onChange: (tags: Tag[]) =
       </div>
       <div className="flex flex-wrap gap-1.5 items-center">
         {docTags.map(tag => (
-          <span key={tag.id} className="inline-flex items-center gap-1 rounded-full bg-primary/[0.08] px-2.5 py-1 text-xs font-medium text-primary">
-            {tag.name}
-            <button onClick={() => detach(tag)} className="hover:text-destructive" aria-label={`Remove ${tag.name}`}><X size={12} /></button>
+          <span key={tag.id} className="inline-flex max-w-full items-center gap-1 rounded-2xl bg-primary/[0.08] px-2.5 py-1 text-xs font-medium text-primary">
+            <span className="min-w-0 [overflow-wrap:anywhere]">{tag.name}</span>
+            <button onClick={() => detach(tag)} className="shrink-0 hover:text-destructive" aria-label={`Remove ${tag.name}`}><X size={12} /></button>
           </span>
         ))}
         {adding ? (
@@ -807,7 +807,7 @@ function TagEditor({ doc, onChange }: { doc: Document; onChange: (tags: Tag[]) =
       {adding && available.length > 0 && (
         <div className="flex flex-wrap gap-1.5 mt-2">
           {available.map(tag => (
-            <button key={tag.id} onClick={() => attach(tag)} className="rounded-full bg-muted px-2.5 py-1 text-xs text-muted-foreground hover:bg-primary/[0.08] hover:text-primary transition-colors">
+            <button key={tag.id} onClick={() => attach(tag)} className="max-w-full rounded-2xl bg-muted px-2.5 py-1 text-left text-xs [overflow-wrap:anywhere] text-muted-foreground hover:bg-primary/[0.08] hover:text-primary transition-colors">
               {tag.name}
             </button>
           ))}

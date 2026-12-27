@@ -46,7 +46,7 @@ export function useConfirm(): [(message: string, confirmLabel?: string) => Promi
     : <Dialog open={ask !== null} onOpenChange={open => { if (!open) reply(false) }}>
         <DialogPortal><DialogOverlay className={overlay}/>
           <DialogContent role="alertdialog" aria-describedby={undefined} className={panel}>
-            <DialogTitle className="text-sm font-medium leading-relaxed">{message}</DialogTitle>
+            <DialogTitle className="text-sm font-medium leading-relaxed [overflow-wrap:anywhere]">{message}</DialogTitle>
             <div className="mt-5 flex justify-end gap-2">
               <Button variant="ghost" onClick={() => reply(false)}>Cancel</Button>
               <Button variant="destructive" onClick={() => reply(true)}>{label}</Button>

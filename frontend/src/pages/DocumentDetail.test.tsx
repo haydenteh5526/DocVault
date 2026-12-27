@@ -18,6 +18,7 @@ import {
   getConversation,
   getDocument,
   getHousemates,
+  getTags,
   listConversations,
   moveToCategory,
   previewBillSplit,
@@ -247,6 +248,16 @@ describe('tags', () => {
     await act(async () => { finish() })
     await waitFor(() => expect(client.isFetching({ queryKey: ['document', 'x'] })).toBe(0))
     expect(screen.getByRole('button', { name: 'Remove Rent' })).toBeVisible()
+  })
+
+  it('wraps the longest name without spaces, on the document and in the choices', async () => {
+    const long = 'x'.repeat(50)
+    vi.mocked(getDocument).mockResolvedValue({ ...tagged, tags: [{ id: 't2', name: long, color: null }] })
+    vi.mocked(getTags).mockResolvedValueOnce([{ id: 't3', name: 'y'.repeat(50), color: null }])
+    renderPage('/app/documents/x')
+    expect(await screen.findByText(long)).toHaveClass('min-w-0', '[overflow-wrap:anywhere]')
+    await userEvent.click(screen.getByRole('button', { name: 'Add tag' }))
+    expect(screen.getByRole('button', { name: 'y'.repeat(50) })).toHaveClass('max-w-full', '[overflow-wrap:anywhere]')
   })
 
   it('keeps a tag that could not be removed', async () => {

@@ -65,6 +65,15 @@ describe("the app's own confirmation (plan PR 7, Revision 5)", () => {
     expect(await screen.findByText('Answer: true')).toBeInTheDocument()
   })
 
+  it.each([1366, 390])('breaks a long name without spaces at %i px', async width => {
+    mediaAt(width)
+    const user = userEvent.setup()
+    render(<ConfirmHarness/>)
+    await user.click(screen.getByRole('button', { name: 'Delete chat' }))
+    const box = screen.getByRole(width === 390 ? 'dialog' : 'alertdialog')
+    expect(within(box).getByText(QUESTION)).toHaveClass('[overflow-wrap:anywhere]')
+  })
+
   it('asks on a phone in an action sheet with a destructive Delete and Cancel', async () => {
     mediaAt(390)
     const user = userEvent.setup()
