@@ -33,3 +33,17 @@ export function recordReminderProposal(queryClient: QueryClient, documentId: str
 export function recordAssistantProposal(queryClient: QueryClient, action: AssistantAction | null | undefined): void {
   if (action?.kind === 'reminder_proposal' && action.document_id) recordReminderProposal(queryClient, action.document_id, action.proposal)
 }
+
+const deletedBills = new WeakMap<QueryClient, Set<string>>()
+
+/**
+ * A card has found that its bill was deleted: read the overview again, so Activity, the menu and the bell stop showing
+ * it as waiting. Once per bill, however many cards it has or times they appear, because a deleted bill stays deleted.
+ */
+export function refreshOverviewAfterDeletion(queryClient: QueryClient, documentId: string): void {
+  const known = deletedBills.get(queryClient) ?? new Set<string>()
+  deletedBills.set(queryClient, known)
+  if (known.has(documentId)) return
+  known.add(documentId)
+  void queryClient.invalidateQueries({ queryKey: ['overview'] })
+}

@@ -9,6 +9,7 @@ import {
   type ReminderProposalRequest,
 } from '@/lib/api'
 import { formatBillDate } from '@/components/BillReview'
+import { DECIDING, DecisionButton } from '@/components/DecisionButton'
 import { DEFAULT_WHAT_HAPPENED, REASON, ReminderDetailsList, WHAT_HAPPENED } from '@/components/ReminderDetails'
 import { proposedByText } from '@/lib/assistant'
 import { formatTimestamp } from '@/lib/dates'
@@ -274,10 +275,8 @@ export function BillReminderPanel({
         <ReminderDetailsList details={current.details} title={title} today={today} />
         <p className="text-sm">Nothing is sent to anyone. The reminder is saved in your account only.</p>
         <div className="flex gap-2">
-          <Button size="sm" onClick={() => approve(current)} disabled={disabled}>Approve and save</Button>
-          <Button size="sm" variant="outline" onClick={() => cancel(current)} disabled={disabled}>
-            Cancel proposal
-          </Button>
+          <DecisionButton decision="approve" running={busy === 'approve'} onClick={() => approve(current)} disabled={disabled} />
+          <DecisionButton decision="cancel" running={busy === 'cancel'} onClick={() => cancel(current)} disabled={disabled} />
           {blocked && <Button size="sm" variant="outline" onClick={loadLatest} disabled={busy === 'refresh'}>Load latest</Button>}
         </div>
         {currentReminder && <SavedBlock proposal={currentReminder} title={title} today={today} stays />}
@@ -321,6 +320,7 @@ export function BillReminderPanel({
       {list.length > 0 && <History proposals={list} currentId={currentReminder?.id} />}
       {/* Always on the page, so screen readers announce the notice when its text appears. */}
       <p role="status" className={showRefreshNotice ? 'text-sm' : 'sr-only'}>
+        {(busy === 'approve' || busy === 'cancel') && current?.status === 'pending' && DECIDING[busy]}
         {showRefreshNotice &&
           'Your change was saved. The rest of this page could not be refreshed and may be out of date.'}
       </p>

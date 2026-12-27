@@ -2,11 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { formatBillDate } from '@/components/BillReview'
+import { DECIDING, DecisionButton } from '@/components/DecisionButton'
 import { DEFAULT_WHAT_HAPPENED, REASON, ReminderDetailsList, WHAT_HAPPENED } from '@/components/ReminderDetails'
 import { StatusTag } from '@/components/StatusTag'
 import { ApiError, approveReminder, cancelReminder, getDocument, type ReminderProposal } from '@/lib/api'
 import { reloadDocument } from '@/lib/billConfirm'
-import { recordReminderProposal } from '@/lib/billReminder'
+import { recordReminderProposal, refreshOverviewAfterDeletion } from '@/lib/billReminder'
 import { isMissing, useBillReads } from '@/lib/useBillReads'
 import { cn } from '@/lib/utils'
 
@@ -78,6 +79,11 @@ export function ReminderCard({ documentId, title, proposal: made, onOpenDocument
   else view = reading ? 'checking' : 'unreadable'
 
   undecided.current = view === 'pending' || view === 'blocked' || view === 'unreadable' || view === 'checking'
+
+  const isDeleted = view === 'deleted'
+  useEffect(() => {
+    if (isDeleted) refreshOverviewAfterDeletion(queryClient, documentId)
+  }, [isDeleted, queryClient, documentId])
 
   // The one object the card shows and an approval sends.
   const proposal = known ?? made
@@ -176,7 +182,7 @@ export function ReminderCard({ documentId, title, proposal: made, onOpenDocument
   const tag = view === 'blocked' ? TAGS.pending : view in TAGS ? TAGS[view as keyof typeof TAGS] : null
 
   return (
-    <section ref={card} aria-label="Reminder proposal" className="mt-2 space-y-3 rounded-lg border border-border bg-card p-3 text-sm">
+    <section ref={card} aria-label="Reminder proposal" className="relative mt-2 space-y-3 rounded-lg border border-border bg-card p-3 text-sm">
       {tag ? <div>{tag}</div> : view === 'checking' && <div aria-hidden className="invisible">{TAGS.pending}</div>}
       {view !== 'blocked' && (
         // A new element for the refusal, so that screen readers announce it even if focus is elsewhere.
@@ -195,8 +201,10 @@ export function ReminderCard({ documentId, title, proposal: made, onOpenDocument
           ))}
           {view === 'pending' && (
             <>
-              <Button ref={approveButton} type="button" size="sm" className={TARGET} disabled={busy !== null} onClick={() => decide('approve')}>Approve and save</Button>
-              <Button ref={cancelButton} type="button" size="sm" variant="outline" className={TARGET} disabled={busy !== null} onClick={() => decide('cancel')}>Cancel proposal</Button>
+              <DecisionButton ref={approveButton} decision="approve" running={busy === 'approve'} className={TARGET} disabled={busy !== null} onClick={() => decide('approve')} />
+              <DecisionButton ref={cancelButton} decision="cancel" running={busy === 'cancel'} className={TARGET} disabled={busy !== null} onClick={() => decide('cancel')} />
+              {/* On the page before its text, so screen readers announce the change. */}
+              <p role="status" className="sr-only">{busy && busy !== 'read' ? DECIDING[busy] : null}</p>
             </>
           )}
           {view === 'blocked' && (

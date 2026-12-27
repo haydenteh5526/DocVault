@@ -84,6 +84,8 @@ After the first review on 27 December, the Architect approved explaining a refus
 - "This date has already passed." has its own line in the attention colour, on the card and in the bill's panel.
 - A new reply whose card doesn't fit starts at its top, in both chats (`useChatScroll`). Restored chats open at the end.
 - A 255-character title now wraps in the Activity rail and no longer squeezes the document page's breadcrumb.
+- While a decision runs, the pressed button says "Saving…" or "Cancelling…", on the card and in the bill's panel, and keeps its width.
+- When a card finds that its bill was deleted, it refreshes `['overview']` once for that bill.
 - `e2e/app.spec.ts`: a third old string changed, because "Remind on 21 November 2026" is now a label and a value.
 - The `bill-workflow` journey expected an old reply for an account with no documents. The #84 routing on `main` had already changed it.
 - The tests were written first but committed with their code, because the pre-commit type check rejects a test for a file that doesn't exist.
