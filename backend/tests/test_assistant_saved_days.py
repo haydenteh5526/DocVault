@@ -2,7 +2,7 @@
 import random
 import time
 import uuid
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -19,11 +19,14 @@ from tests.test_assistant_turn import (
     BILL,
     READ,
     RULES,
+    _add_document,
     _chat,
     _client,
     _confirmed_chat,
     _count,
     _fake_model,
+    _headers,
+    _rename,
     _say,
     _steps,
     _two_bills,
@@ -895,3 +898,84 @@ async def test_a_number_only_the_model_saw_asks_after_the_bill_is_chosen_too(bil
         assert first["action"]["missing"] == "which_bill"
         message = await _say(client, owner_id, conversation, "the September one")
     assert message["action"]["missing"] == "how_many_days"
+
+
+DECEMBER = ("December electricity bill", "2027-01-06", "2026-12-01", "2026-12-31")
+JANUARY = ("January electricity bill", "2027-02-06", "2027-01-01", "2027-01-31")  # due after December's due month
+VODAFONE, ELECTRICITY, GAS = (
+    (title, "2027-01-20", "2026-12-01", "2026-12-31") for title in ("Vodafone", "Electricity", "Gas bill")
+)
+
+
+async def _asked_how_many_days(client, owner_id, document_id, first, second, about):
+    """Two confirmed bills, the first one older, and a chat where DocBot has asked how many days about one of them."""
+    await _rename(document_id, first[0])
+    ids = {first[0]: document_id, second[0]: await _add_document(owner_id, second[0], minutes=1)}
+    for title, due, start, end in (first, second):
+        detail = (await client.get(f"/api/v1/documents/{ids[title]}", headers=_headers(owner_id))).json()
+        confirmed = await client.post(
+            f"/api/v1/documents/{ids[title]}/bill-revisions",
+            headers=_headers(owner_id),
+            json={
+                "amount_due": "123.47", "due_date": due, "billing_period_start": start, "billing_period_end": end,
+                "base_revision": 0, "reviewed": detail["bill_review"],
+            },
+        )
+        assert confirmed.status_code == 201
+    conversation = await _chat(client, owner_id)
+    asked = await _say(client, owner_id, conversation, f"Remind me about {about[0]} tomorrow")
+    assert (asked["action"]["missing"], asked["action"]["document_id"]) == ("how_many_days", str(ids[about[0]]))
+    return ids, conversation
+
+
+@pytest.mark.parametrize("swapped", [False, True])
+@pytest.mark.parametrize("about, other, reply, kind", [
+    (DECEMBER, JANUARY, "Remind me about the January electricity bill 2 days before", "reminder_proposal"),
+    (DECEMBER, JANUARY, "Remind me about the January bill 2 days before", "reminder_proposal"),
+    # Without "remind me", the router searches the bill that the new message names.
+    (DECEMBER, JANUARY, "2 days before the January electricity bill is due", "answer"),
+    (DECEMBER, JANUARY, "January electricity bill", "answer"),
+    (JANUARY, DECEMBER, "Remind me about the December electricity bill 2 days before", "reminder_proposal"),
+    (VODAFONE, GAS, "Remind me about the gas bill 2 days before", "reminder_proposal"),
+    (ELECTRICITY, GAS, "Remind me about the gas bill 2 days before", "reminder_proposal"),
+    (GAS, ELECTRICITY, "Remind me about electricity 2 days before", "reminder_proposal"),
+])
+async def test_an_answer_that_names_another_bill_is_a_new_request(bill, today, swapped, about, other, reply, kind):
+    owner_id, _, document_id = bill
+    today(date(2026, 12, 28))
+    pair = (other, about) if swapped else (about, other)
+    async with _client() as client:
+        ids, conversation = await _asked_how_many_days(client, owner_id, document_id, *pair, about)
+        message = await _say(client, owner_id, conversation, reply)
+    action = message["action"]
+    assert action["kind"] == kind and action["meta"]["selector"] == "rules"
+    # Never a card for the bill the question was about.
+    assert await _count(ReminderProposal, ids[about[0]]) == 0
+    assert (action["document_id"], action["document_title"]) == (str(ids[other[0]]), other[0])
+    if kind == "reminder_proposal":
+        assert action["proposal"]["details"]["due_date"] == other[1]
+        assert await _details(ids[other[0]]) == (2, str(date.fromisoformat(other[1]) - timedelta(days=2)))
+
+
+@pytest.mark.parametrize("swapped", [False, True])
+@pytest.mark.parametrize("about, other, reply", [
+    (DECEMBER, JANUARY, "2"),
+    (DECEMBER, JANUARY, "two"),
+    (DECEMBER, JANUARY, "2 days before"),
+    (DECEMBER, JANUARY, "2 days before the December electricity bill is due"),
+    (DECEMBER, JANUARY, "Remind me about the December electricity bill 2 days before"),
+    (DECEMBER, JANUARY, "Remind me about the December bill 2 days before"),
+    (JANUARY, DECEMBER, "Remind me about the January bill 2 days before"),
+    (VODAFONE, GAS, "Remind me about Vodafone 2 days before"),
+])
+async def test_an_answer_that_names_no_bill_or_this_one_is_about_this_one(bill, today, swapped, about, other, reply):
+    owner_id, _, document_id = bill
+    today(date(2026, 12, 28))
+    pair = (other, about) if swapped else (about, other)
+    async with _client() as client:
+        ids, conversation = await _asked_how_many_days(client, owner_id, document_id, *pair, about)
+        message = await _say(client, owner_id, conversation, reply)
+    assert message["action"]["document_id"] == str(ids[about[0]])
+    assert message["action"]["meta"]["selector"] == "pending"
+    assert (await _details(ids[about[0]]))[0] == 2
+    assert await _count(ReminderProposal, ids[other[0]]) == 0
