@@ -15,11 +15,11 @@ from app.services.assistant.rules import (
     _OPENS_QUESTION,
     _fold,
     fill_pending,
-    read_bill,
     read_list_number,
     select_by_rules,
 )
 from app.services.assistant.tools import run_selection
+from app.services.assistant.which_bill import bill_for_reminder
 from app.services.bill_revisions import latest_revision
 from app.services.housemates import list_housemates
 from app.services.rag_service import ChatTurn
@@ -44,9 +44,8 @@ async def _answers_how_many_days(
     """Whether a reply to "How many days before the due date?" answers it, or tries to. If not, it's a new request."""
     if asked_about is None:
         return False
-    # Compare the bills before any number is read: a month can fit both bills. A bare "2" is days here, not bill 2.
-    named = read_bill(reply, bills) if read_list_number(reply) is None else None
-    if named not in (None, asked_about.ref):
+    # Decide the bill before any number is read, because a month can fit both. The reminder tool asks which if unclear.
+    if bill_for_reminder(reply, asked_about, bills) not in (None, asked_about):
         return False
     revision = await latest_revision(db, asked_about.document.id)
     dates = (revision.due_date, revision.billing_period_start, revision.billing_period_end) if revision else None
@@ -57,6 +56,16 @@ async def _answers_how_many_days(
         return False
     is_request = _ASKS.search(folded) or _OPENS_QUESTION.search(folded) or _NEW_REQUEST.match(folded)
     return not is_request and len(folded.split()) <= 8
+
+
+def _open_requests(past: list[tuple[str, str, dict | None]]) -> list[str]:
+    """The owner's messages since DocBot first asked which bill, and the one before that, newest first."""
+    requests = []
+    for (_, content, _), (_, _, action) in zip(past[-2::-2], past[::-2], strict=False):
+        if (action or {}).get("missing") != "which_bill":
+            break
+        requests.append(content)
+    return requests
 
 
 async def run_turn(
@@ -114,7 +123,15 @@ async def run_turn(
                     answers = await _answers_how_many_days(db, question, asked_about, bills, housemates)
                     filled = pending if answers else None
                 else:
-                    filled = fill_pending(pending, action.get("missing"), question, bills, housemates)
+                    # For a reminder, a title written out in full is the bill, even with a shorter title inside it.
+                    written = bill_for_reminder(question, None, bills) if pending.tool == "propose_reminder" else None
+                    offered = [written] if written else bills
+                    filled = fill_pending(pending, action.get("missing"), question, offered, housemates)
+                    if filled is None and pending.tool == "propose_reminder" and action.get("missing") == "which_bill":
+                        routed = select_by_rules(question, bills, housemates)
+                        if routed.tool == "propose_reminder" and routed.document_ref is None:
+                            # "Remind me about it" doesn't say which, so the question stays open.
+                            filled = pending
                 if filled is not None and action.get("missing") in ("which_people", "how_many_days", "what_topic"):
                     # The question was about a bill that was already resolved: keep it (by its current ref).
                     resolved = _document_id(action)
@@ -130,7 +147,7 @@ async def run_turn(
                 understood = TraceStep(kind="understood", text="Took your reply as the answer to the last question.")
                 return await run_selection(
                     db, user_id, filled, bills, scope_id, focus_id, question, rag_history, meta, scope_title, understood,
-                    answers=action.get("missing"),
+                    answers=action.get("missing"), requests=_open_requests(past),
                 )
 
     history: list[tuple[str, str]] = []

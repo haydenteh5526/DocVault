@@ -23,15 +23,9 @@ from app.schemas.bill_split import BillSplitRequest
 from app.schemas.document import BillSourceLine
 from app.schemas.reminder import ReminderProposalRequest
 from app.services.assistant.bills import BillRef, resolve_bill
-from app.services.assistant.reminder_times import (
-    ASK,
-    SETTING,
-    kinds_of_bill,
-    read_answer,
-    read_choice,
-    read_reminder,
-)
+from app.services.assistant.reminder_times import ASK, SETTING, read_answer, read_choice, read_reminder
 from app.services.assistant.rules import named_bill
+from app.services.assistant.which_bill import bill_for_reminder
 from app.services.bill_review import extract_bill_review
 from app.services.bill_revisions import latest_revision
 from app.services.bill_split import BillSplitConflict, preview_split
@@ -146,14 +140,6 @@ def _setting_step(setting: int, days: int, remind_on: date) -> TraceStep:
     return TraceStep(kind="used_setting", text=text)
 
 
-def _means_another_bill(question: str, chosen: BillRef, bills: list[BillRef]) -> bool:
-    """Whether the message names a kind of bill that another bill's title has and the chosen one's doesn't."""
-    kinds = kinds_of_bill(question)
-    if kinds & kinds_of_bill(chosen.title):
-        return False
-    return any(kinds & kinds_of_bill(bill.title) for bill in bills if bill.ref != chosen.ref)
-
-
 def _euro(amount: str) -> str:
     return f"€{amount}"
 
@@ -189,8 +175,12 @@ async def run_selection(
     scope_title: str | None = None,
     understood: TraceStep | None = None,
     answers: str | None = None,
+    requests: list[str] | None = None,
 ) -> TurnResult:
-    """`answers` is the `missing` value of the assistant's question, when this message answers one."""
+    """`answers` is the `missing` value of the assistant's question, when this message answers one.
+
+    `requests` are the owner's earlier messages that "which bill?" was asked about, newest first.
+    """
     # A service conflict rolls the session back and expires loaded rows, so read the ids now.
     ids = {b.ref: b.document.id for b in bills}
     trace = [understood] if understood else []
@@ -238,9 +228,11 @@ async def run_selection(
         return TurnResult(content=content, action=action, sources=[])
 
     bill = resolve_bill(bills, selection.document_ref, scope_id, focus_id)
-    if tool == "propose_reminder" and bill and answers != "which_bill" and _means_another_bill(question, bill, bills):
-        # Asking for days here would leave the reminder on a bill the owner may not mean.
-        bill = None
+    if tool == "propose_reminder":
+        # Without this, a message that names another bill could still get the last bill talked about. While
+        # "which bill?" is open, only the answer to it gives a bill.
+        still_open = answers == "which_bill" and selection.document_ref is None
+        bill = bill_for_reminder(question, None if still_open else bill, bills)
     if bill is None and tool in NEEDS_BILL:
         titles = [b.title for b in bills]
         listing = "\n".join(f"{n}. {title}" for n, title in enumerate(titles, start=1))
@@ -415,14 +407,14 @@ async def run_selection(
         if answers == "how_many_days":
             reading = read_answer(question, title, dates)
         elif answers == "which_bill":
-            # The request is the owner's message before this one. A number given with the bill replaces its number.
-            reading = read_choice(question, title, dates)
-            if reading == SETTING:
-                request = next((turn.content for turn in reversed(history) if turn.role == "user"), "")
-                reading = read_reminder(request, title, dates)
-                if reading == ASK:
+            # The newest message that gives a time wins, so a number given with the bill replaces the request's.
+            for message in [question, *(requests or [])]:
+                reading = read_choice(message, title, dates)
+                if reading == ASK and message != question:
                     # The request can itself be an answer, such as "2 days before the gas bill is due".
-                    reading = read_answer(request, title, dates)
+                    reading = read_answer(message, title, dates)
+                if reading != SETTING:
+                    break
         else:
             reading = read_reminder(question, title, dates)
         # After "which bill?" the selector is "pending", whoever made the first selection.
@@ -441,7 +433,8 @@ async def run_selection(
                 "question",
                 bill,
                 missing="how_many_days",
-                pending=selection.model_copy(update={"document_ref": None}),
+                # A number that couldn't be used is forgotten: the next message gives the days.
+                pending=selection.model_copy(update={"document_ref": None, "days_before_due": None}),
             )
         numbers = await current_request_numbers(db, document_id)
         if numbers is None:
