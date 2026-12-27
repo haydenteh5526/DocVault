@@ -2,6 +2,7 @@
 import json
 import uuid
 from datetime import datetime, timedelta
+from unittest.mock import Mock
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -10,8 +11,10 @@ from sqlalchemy import delete, func, select, update
 from app.config import settings
 from app.dependencies import async_session
 from app.main import app
-from app.models.base import BillSplit, ConversationMessage, Document, Reminder, ReminderProposal
-from app.schemas.assistant import Selection
+from app.models.base import BillSplit, ConversationMessage, DocChunk, Document, Reminder, ReminderProposal
+from app.schemas.assistant import AssistantAction, Selection
+from app.services import rag_service
+from app.services.assistant.model import parse_selection
 from app.services.auth_service import create_access_token
 from app.services.rag_service import RAGResult, Source
 from tests.accounts import create_users_and_document, delete_users
@@ -33,6 +36,13 @@ VALUES = {
 }
 FOUR = ("Aoife", "Ben", "Chidi", "Dara")
 STUB = "I don't have information about that in your documents."
+RULES = ("understood", "Read your request with the keyword rules.")
+READ = ("read_bill", "Read the confirmed Owner only, revision 1.")
+LISTED = ("wrote", "No answer model is set up, so the passages are listed.")
+
+
+def _steps(message):
+    return [(step["kind"], step["text"]) for step in message["action"]["trace"]]
 
 
 def _headers(user_id):
@@ -203,6 +213,8 @@ async def test_split_between_the_four_of_us(bill):
         message = await _say(client, owner_id, conversation, "Split it between the four of us.")
     action = message["action"]
     assert action["kind"] == "split_preview"
+    assert _steps(message) == [RULES, READ, ("calculated", "Split €123.47 between 4 people in whole cents.")]
+    assert not any(name in json.dumps(action["trace"]) for name in FOUR)
     assert [s["amount"] for s in action["preview"]["shares"]] == ["30.87", "30.87", "30.87", "30.86"]
     assert await _count(BillSplit, document_id) == 0
 
@@ -224,6 +236,10 @@ async def test_invented_people_from_the_model_are_asked_about(bill, monkeypatch)
     assert second["action"]["kind"] == "split_preview"
     assert len(second["action"]["preview"]["shares"]) == 2
     assert second["action"]["meta"]["selector"] == "pending"
+    assert _steps(second) == [
+        ("understood", "Took your reply as the answer to the last question."), READ,
+        ("calculated", "Split €123.47 between 2 people in whole cents."),
+    ]
 
 
 async def _two_bills(client, owner_id, document_id):
@@ -301,6 +317,9 @@ async def test_an_enquiry_draft_is_returned_for_the_owner_to_edit(bill):
             client, owner_id, conversation, "Draft a question for the supplier about the standing charge."
         )
     assert message["action"]["kind"] == "enquiry_draft"
+    assert _steps(message) == [RULES, READ, ("drafted", "Wrote a draft with 1 line quoted from Owner only. Nothing was sent.")]
+    trace = json.dumps(message["action"]["trace"])
+    assert "standing" not in trace.lower() and "18.20" not in trace
     assert '"Standing charge: EUR 18.20"' in message["action"]["draft"]
 
 
@@ -313,6 +332,8 @@ async def test_payment_and_sending_requests_explain_the_alternative(bill):
         sending = await _say(client, owner_id, conversation, "Email this bill to my landlord.")
     assert paying["action"]["reason"] == "payment" and paying["content"].startswith("I can't pay bills")
     assert sending["action"]["reason"] == "external_sending"
+    assert _steps(paying) == [RULES, ("refused", "Refused: DocVault can't pay bills or move money.")]
+    assert _steps(sending) == [RULES, ("refused", "Refused: DocVault can't send anything outside your account.")]
     assert await _count(ReminderProposal, document_id) == 0 and await _count(BillSplit, document_id) == 0
 
 
@@ -378,6 +399,10 @@ async def test_a_valid_model_selection_is_used_and_recorded(bill, monkeypatch):
     assert action["kind"] == "reminder_proposal"
     assert action["proposal"]["details"]["remind_on"] == "2026-11-20"
     assert action["meta"]["selector"] == "model" and action["meta"]["model"] == "test-model"
+    assert _steps(message) == [
+        ("understood", "Read your request with the local model test-model."), READ,
+        ("proposed", "Prepared reminder proposal 1. No reminder was saved."),
+    ]
 
 
 @pytest.mark.asyncio
@@ -405,6 +430,7 @@ async def test_messages_are_stored_with_their_action_and_reopen(bill):
     messages = detail["messages"]
     assert messages[0]["role"] == "user" and messages[0]["action"] is None
     assert messages[1]["action"] == sent["action"]
+    assert _steps(messages[1]) == [RULES, READ]
     assert messages[2]["content"] == "Old" and messages[2]["action"] is None
 
 
@@ -614,6 +640,7 @@ async def test_a_non_bill_scope_is_searched_for_cost_but_cannot_have_a_bill_remi
         assert cost["content"] == STUB and searched() == str(lease)
         remind = await _say(client, owner_id, conversation, "Remind me two days before it's due.", lease)
         assert remind["content"] == notice and remind["action"]["reason"] == "not_a_bill"
+        assert _steps(remind) == [RULES, ("stopped", "Stopped: I couldn't use this document as a bill.")]
         assert await _count(ReminderProposal, document_id) == 0
         named = await _say(client, owner_id, conversation, "How much is the Owner only bill?", lease)
     assert named["action"]["kind"] == "bill_facts" and named["action"]["document_id"] == str(document_id)
@@ -668,6 +695,7 @@ async def test_a_reminder_question_takes_a_natural_answer(bill, reply, remind_on
         second = await _say(client, owner_id, conversation, reply)
     assert second["action"]["kind"] == "reminder_proposal"
     assert second["action"]["proposal"]["details"]["remind_on"] == remind_on
+    assert _steps(first) == [RULES, READ, ("asked", "Asked how many days before.")]
     assert second["action"]["meta"]["selector"] == "pending"
     assert await _count(ReminderProposal, document_id) == 1
 
@@ -780,3 +808,96 @@ async def test_a_short_title_does_not_take_a_scoped_request(bill):
     assert message["action"]["kind"] == "reminder_proposal"
     assert message["action"]["document_id"] == str(document_id)
     assert await _count(ReminderProposal, document_id) == 1 and await _count(ReminderProposal, eir) == 0
+
+
+async def test_trace_survives_reload_only_for_the_owner(bill):
+    owner, other, doc = bill
+    await _rename(doc, "A" * 255)
+    short = "A" * 79 + "…"
+    async with _client() as client:
+        chat = await _confirmed_chat(client, owner, doc)
+        sent = await _say(client, owner, chat, "How much do I owe?")
+        url = f"/api/v1/conversations/{chat}"
+        for method, suffix, body in [
+            ("GET", "", None), ("PATCH", "", {"title": "Edited"}), ("DELETE", "", None),
+            ("POST", "/messages", {"question": "Read my bill"}),
+        ]:
+            response = await client.request(method, url + suffix, headers=_headers(other), json=body)
+            assert response.status_code == 404
+        old = {k: v for k, v in sent["action"].items() if k != "trace"}
+        async with async_session() as db:
+            db.add(ConversationMessage(conversation_id=uuid.UUID(chat), role="assistant", content="Old", action=old))
+            await db.commit()
+        _, loaded, legacy = (await client.get(url, headers=_headers(owner))).json()["messages"]
+    assert loaded == sent
+    assert _steps(loaded) == [RULES, ("read_bill", f"Read the confirmed {short}, revision 1.")]
+    assert loaded["action"]["trace"][1]["documents"] == [{"id": str(doc), "title": short}]
+    assert legacy["action"] == old and AssistantAction.model_validate(old).trace == []
+
+
+async def test_trace_does_not_repeat_selector_inputs_or_errors(bill, monkeypatch):
+    owner, _, _ = bill
+    _fake_model(monkeypatch, parse_selection({"tool_calls": [{}, {}]}), (None, "error: SECRET"))
+    async with _client() as client:
+        chat = await _chat(client, owner)
+        for _ in range(2):
+            message = await _say(client, owner, chat, "Pay this bill for SECRET.")
+            assert _steps(message) == [
+                ("understood", "The local model didn't give a usable answer, so the keyword rules were used."),
+                ("refused", "Refused: DocVault can't pay bills or move money."),
+            ]
+            assert "SECRET" not in json.dumps(message["action"]["trace"])
+
+
+async def test_search_trace_reports_only_the_matches_it_found(bill, monkeypatch):
+    owner, _, doc = bill
+    monkeypatch.setattr("app.services.assistant.tools.generate_rag_answer", rag_service.generate_rag_answer)
+    embed = Mock(return_value=[1.0] * 1536)
+    monkeypatch.setattr(rag_service.embedding_service, "get_embedding", embed)
+    async with _client() as client:
+        chat = await _chat(client, owner)
+        empty = await _say(client, owner, chat, "Boiler?", doc)
+        assert _steps(empty) == [RULES, ("searched", "There was no searchable text.")]
+        async with async_session() as db:
+            db.add_all([DocChunk(document_id=doc, chunk_index=i, chunk_text=line, embedding=[-1.0] * 1536)
+                        for i, line in enumerate(["Boiler SECRET", "Unrelated"])])
+            await db.commit()
+        mixed = await _say(client, owner, chat, "Boiler?")
+        assert _steps(mixed) == [RULES, ("searched", "Searched all your documents: 2 passages from 1 document. The search found a keyword match."), LISTED]
+        assert mixed["action"]["trace"][1]["documents"] == [{"id": str(doc), "title": "Owner only"}]
+        embed.side_effect = rag_service.embedding_service.EmbeddingError("SECRET")
+        one = await _say(client, owner, chat, "Boiler?")
+        assert _steps(one) == [RULES, ("searched", "Searched all your documents: 1 passage from 1 document. The search found a keyword match."), LISTED]
+        none = await _say(client, owner, chat, "Oven?", doc)
+        assert _steps(none) == [RULES, ("searched", "Searched Owner only and found no match.")]
+        for msg in (mixed, one, none):
+            assert "SECRET" not in json.dumps(msg["action"]["trace"])
+
+
+async def test_writer_trace_matches_the_actual_check_and_reply(bill, monkeypatch):
+    owner, _, doc = bill
+    monkeypatch.setattr("app.services.assistant.tools.generate_rag_answer", rag_service.generate_rag_answer)
+    monkeypatch.setattr(rag_service.embedding_service, "get_embedding", lambda _: [1.0] * 1536)
+    monkeypatch.setattr(settings, "ANSWER_MODEL", "local")
+    async with async_session() as db:
+        db.add(DocChunk(document_id=doc, chunk_index=0, chunk_text="Secret 18.20", embedding=[1.0] * 1536))
+        await db.commit()
+    wrote = ("wrote", "Wrote the answer with local.")
+    decline = rag_service.NOT_FOUND_ANSWER
+    failure = ("wrote", "The local model didn't give a usable answer, so the passages are listed.")
+    async with _client() as client:
+        chat = await _chat(client, owner)
+        for replies, answer, steps in [
+            (["42", "YES"], "42", [wrote, ("checked", "Checked the answer against those documents.")]),
+            (["42", "NO"], decline, [wrote, ("checked", "The answer failed the document check, so it was withheld.")]),
+            (["42", "maybe"], "42", [wrote, ("checked", "The check gave no clear result, so the answer is unchecked.")]),
+            ([decline], decline, [wrote]),
+            ([RuntimeError("SECRET")], rag_service.LOCAL_MODEL_FAILED_HEADER + "\n\nOwner only:\nSecret 18.20", [failure]),
+        ]:
+            writer = Mock(side_effect=[(r, 10) if isinstance(r, str) else r for r in replies])
+            monkeypatch.setattr(rag_service, "_generate_answer_ollama", writer)
+            message = await _say(client, owner, chat, "What is the secret?", doc)
+            assert message["content"] == answer and writer.call_count == len(replies)
+            assert _steps(message) == [RULES, ("searched", "Searched Owner only: 1 passage from 1 document."), *steps]
+            trace = json.dumps(message["action"]["trace"]).lower()
+            assert "secret" not in trace and "18.20" not in trace

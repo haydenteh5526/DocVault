@@ -236,6 +236,7 @@ async def test_two_bills_and_no_hint_asks_which(bill):
     result = await _run(owner_id, tool="get_bill_facts")
     action = result.action
     assert action.kind == "question" and action.missing == "which_bill"
+    assert action.trace[-1].text == "Asked which bill you mean."
     assert action.options == ["Second bill", "Owner only"]
     assert action.pending.tool == "get_bill_facts" and action.pending.document_ref is None
     assert result.content.startswith("Which bill do you mean?")
@@ -247,6 +248,7 @@ async def test_no_bills_says_so():
     try:
         result = await _run(owner_id, tool="get_bill_facts")
         assert result.action.kind == "notice" and result.action.reason == "no_bills"
+        assert result.action.trace[-1].text == "Stopped: I couldn't find a bill."
         assert result.content == (
             "I can't find a bill in your documents yet. Upload one, then open it and confirm its values."
         )
@@ -295,6 +297,7 @@ async def test_people_the_owner_never_saved_are_asked_about(bill, selection):
     result = await _run(owner_id, tool="split_bill", **selection)
     action = result.action
     assert action.kind == "question" and action.missing == "which_people"
+    assert action.trace[-1].text == "Asked who is sharing."
     assert action.options == list(FOUR)
     assert action.preview is None
     assert result.content == f"Who is sharing this bill? Your saved housemates are {', '.join(FOUR)}."
@@ -305,12 +308,16 @@ async def test_a_split_needs_housemates_and_a_confirmed_bill(bill):
     owner_id, _, document_id = bill
     result = await _run(owner_id, tool="split_bill", count=4)
     assert result.action.reason == "not_confirmed"
+    assert [step.text for step in result.action.trace] == [
+        "Read Owner only, which has no confirmed values.", "Stopped: the bill has no confirmed values.",
+    ]
     assert result.content == (
         "Owner only has no confirmed values yet. Open the bill, check the amount and dates, and confirm them first."
     )
     await _confirmed(document_id)
     result = await _run(owner_id, tool="split_bill", count=4)
     assert result.action.kind == "notice" and result.action.reason == "no_housemates"
+    assert result.action.trace[-1].text == "Stopped: no housemates are saved."
     assert result.content == (
         "You have no saved housemates yet. Open the bill and add them in the Bill split panel."
     )
@@ -368,6 +375,8 @@ async def test_a_waiting_proposal_is_reported_not_duplicated(bill):
     await _run(owner_id, tool="propose_reminder", days_before_due=2)
     result = await _run(owner_id, tool="propose_reminder", days_before_due=2)
     assert result.action.kind == "notice" and result.action.reason == "proposal_pending"
+    assert [step.kind for step in result.action.trace] == ["read_bill", "stopped"]
+    assert result.action.trace[-1].text == "Stopped: a proposal is already waiting."
     assert result.content == (
         "A reminder proposal is already waiting for your decision on this bill. "
         "Open the bill to approve or cancel it."
@@ -401,9 +410,11 @@ async def test_the_enquiry_draft_uses_confirmed_values_and_the_matching_line(bil
 
     result = await _run(owner_id, tool="draft_enquiry", topic="late fees")
     assert result.action.evidence == [] and "The bill shows" not in result.action.draft
+    assert result.action.trace[-1].text == "Wrote a draft for you to edit. Nothing was sent."
 
     result = await _run(owner_id, tool="draft_enquiry", topic=None)
     assert result.action.kind == "question" and result.action.missing == "what_topic"
+    assert result.action.trace[-1].text == "Asked what to ask about."
     assert result.content == "What should the question to the supplier be about?"
 
 
@@ -442,6 +453,7 @@ async def test_a_decline_without_a_reason_is_other(bill):
     owner_id, _, _ = bill
     result = await _run(owner_id, tool="decline")
     assert result.action.reason == "other"
+    assert result.action.trace[-1].text == "Refused: this isn't something DocVault can do."
 
 
 @pytest.mark.asyncio
@@ -464,6 +476,7 @@ async def test_one_saved_housemate_is_not_asked_about_forever(bill):
     await _roster(owner_id, "Aoife")
     result = await _run(owner_id, tool="split_bill", count=2)
     assert result.action.kind == "notice" and result.action.reason == "no_housemates"
+    assert result.action.trace[-1].text == "Stopped: only one housemate is saved."
     assert result.content == (
         "A split needs at least two people and you have saved only one housemate. "
         "Open the bill and add them in the Bill split panel."
@@ -484,14 +497,16 @@ async def test_a_bill_that_changes_mid_request_writes_nothing(bill, monkeypatch)
     result = await _run(owner_id, tool="propose_reminder", days_before_due=2)
     assert result.action.kind == "notice" and result.action.reason == "changed"
     assert result.content == "The bill changed while I was preparing that. Ask again."
+    assert [s.text for s in result.action.trace] == ["Read the confirmed Owner only, revision 2.", "Stopped: the bill changed."]
     assert await _count(ReminderProposal, document_id) == 0
 
     from app.services.bill_split import BillSplitConflict
 
     async def conflicting(*args, **kwargs):
-        raise BillSplitConflict("revision_changed", "changed")
+        raise BillSplitConflict("unknown_housemate", "private error")
 
     monkeypatch.setattr("app.services.assistant.tools.preview_split", conflicting)
     result = await _run(owner_id, tool="split_bill", people=[], count=4)
     assert result.action.kind == "notice" and result.action.reason == "changed"
+    assert [s.text for s in result.action.trace] == ["Read the confirmed Owner only, revision 2.", "Stopped: the housemate list changed."]
     assert await _count(BillSplit, document_id) == 0

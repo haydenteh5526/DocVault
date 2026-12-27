@@ -45,6 +45,7 @@ async def test_generate_rag_answer_when_no_documents(monkeypatch):
     result = await rag_service.generate_rag_answer("How?", uuid.uuid4(), db)
 
     assert result.answer == "I don't have any documents to answer from."
+    assert (result.outcome, result.via, result.check) == ("no_documents", "none", None)
     assert result.sources == []
     assert db.calls[0][1]["embedding"] == "[0.1,0.2]"
 
@@ -54,6 +55,7 @@ async def test_generate_rag_answer_rejects_irrelevant_vectors(monkeypatch):
     db = _Database([_chunk(similarity=0.1)], [])
 
     result = await rag_service.generate_rag_answer("unrelated", uuid.uuid4(), db)
+    assert (result.outcome, result.via, result.writer_model) == ("not_found", "floor", None)
 
     assert result.answer == "I couldn't find this in your documents."
     assert result.sources == []
@@ -112,6 +114,7 @@ async def test_a_keyword_match_still_answers_below_the_floor(monkeypatch):
     result = await rag_service.generate_rag_answer("ZX-42", uuid.uuid4(), db)
 
     assert {s.document_title for s in result.sources} == {"Manual", "Boiler Manual"}
+    assert (result.outcome, result.via) == ("passages", "keyword_fallback")
 
 
 EXAMPLE_ENERGY = "\n".join([
