@@ -44,6 +44,16 @@ class RoutineReport:
     warranties_ending: list[tuple[uuid.UUID, str, date]]
 
 
+def irish_today() -> date:
+    return datetime.now(ZoneInfo(IRISH_TIME)).date()
+
+
+def days_before_due(setting: int, due_date: date, today: date) -> int | None:
+    """The saved days, or fewer when the bill is due sooner, so the reminder is never in the past. None if overdue."""
+    days_left = (due_date - today).days
+    return min(setting, days_left) if days_left >= 0 else None
+
+
 def _in_scope(user_id: uuid.UUID | None):
     """Rows for one account, or for every account that has not switched the daily check off."""
     if user_id is not None:
@@ -71,7 +81,7 @@ async def run_bill_check(
     db: AsyncSession, *, user_id: uuid.UUID | None = None, today: date | None = None
 ) -> RoutineReport:
     """Propose reminders for bills due in the next 14 days. With `user_id`, only that account's documents."""
-    today = today or datetime.now(ZoneInfo(IRISH_TIME)).date()
+    today = today or irish_today()
     latest = (
         select(BillRevision.document_id, func.max(BillRevision.revision_number).label("revision_number"))
         .group_by(BillRevision.document_id)
@@ -100,7 +110,9 @@ async def run_bill_check(
         if preferences is not None and not preferences.routines_enabled:
             items.append(_skipped(document, "routines_off"))
             continue
-        if revision.due_date < today:
+        lead = preferences.reminder_days_before_due if preferences is not None else DEFAULT_LEAD_DAYS
+        days = days_before_due(lead, revision.due_date, today)
+        if days is None:
             items.append(_skipped(document, "past_due"))
             continue
         # Read the numbers the request will carry first. A proposal made before this read is then seen by the
@@ -114,12 +126,10 @@ async def run_bill_check(
         if already.scalar_one():
             items.append(_skipped(document, "already_proposed"))
             continue
-        lead = preferences.reminder_days_before_due if preferences is not None else DEFAULT_LEAD_DAYS
-        days_left = (revision.due_date - today).days
         # The request carries the revision this check looked at, so a bill re-confirmed meanwhile conflicts.
         request = ReminderProposalRequest(
             action="bill_reminder",
-            days_before_due=min(lead, days_left),
+            days_before_due=days,
             bill_revision=revision.revision_number,
             bill_split=numbers[1],
             base_proposal=numbers[2],
