@@ -4,6 +4,12 @@ import logging
 import uuid
 
 import pytest
+from botocore.exceptions import (
+    ConnectionClosedError,
+    ConnectTimeoutError,
+    EndpointConnectionError,
+    ReadTimeoutError,
+)
 from sqlalchemy import select
 
 from app.dependencies import async_session
@@ -198,6 +204,37 @@ async def test_every_document_is_tried_when_all_fail(storage, accounts):
     assert response.status_code == 503
     assert sorted(tried) == ["one.pdf", "three.pdf", "two.pdf"]
     assert await _ids(owner_id) == {str(theirs), *(str(i) for i in docs.values())}
+
+
+@pytest.mark.parametrize("error", [
+    EndpointConnectionError(endpoint_url="http://storage"),
+    ConnectTimeoutError(endpoint_url="http://storage"),
+    ReadTimeoutError(endpoint_url="http://storage"),
+    ConnectionClosedError(endpoint_url="http://storage"),
+], ids=lambda error: type(error).__name__)
+async def test_an_unreachable_storage_is_tried_once_and_the_rest_stay(storage, accounts, monkeypatch, error):
+    owner_id, _, theirs = accounts
+    docs = await _documents(owner_id, "one", "two", "three")
+    body = {"document_ids": [str(i) for i in docs.values()]}
+    tried = []
+
+    def _goes_down_after_the_first(key):
+        tried.append(key)
+        if len(tried) > 2:  # the first document's file and thumbnail
+            raise error
+
+    monkeypatch.setattr(storage_service, "delete_file", _goes_down_after_the_first)
+    async with _client(owner_id) as owner:
+        response = await owner.post("/documents/bulk/delete", json=body)
+        assert response.status_code == 503
+        assert response.json()["detail"]["code"] == "delete_incomplete"
+        assert len(tried) == 3
+        # The one already deleted is gone. The one that failed and the one never tried are still listed.
+        left = await _ids(owner_id) - {str(theirs)}
+        assert left == {str(i) for name, i in docs.items() if f"{name}.pdf" != tried[0]}
+        monkeypatch.setattr(storage_service, "delete_file", storage.delete_file)
+        assert (await owner.post("/documents/bulk/delete", json=body)).status_code == 204
+        assert await _ids(owner_id) == {str(theirs)}
 
 
 async def test_a_bulk_delete_never_touches_another_account(storage, accounts):

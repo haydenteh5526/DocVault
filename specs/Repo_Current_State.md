@@ -245,7 +245,7 @@ On branch `fix/uploads-and-library` ([plan](plans/2026-12-27-hands-on-fixes-4-li
 - Preview and Download ask for a new link when theirs is more than 10 minutes old. Download saves the file under the document's title. New images are stored as the type they really are.
 - A star or a new name shows in the library and on the document page straight away. The page sends the state it shows, one request at a time. A tag or chat title that was not saved says so.
 - Deletes waiting for Undo are sent in one request when the page is closed, reloaded or left in the normal way.
-- Deleting several documents handles one at a time: its files, then its row. If storage fails for one, that one stays, the rest go, and the page says "Some documents couldn't be deleted. Try again." Each removal gives up after about 8 seconds when storage can't be reached.
+- Deleting several documents handles one at a time: its files, then its row. If storage fails for one, that one stays, the rest go, and the page says "Some documents couldn't be deleted. Try again." When storage can't be reached at all, it stops after about 8 seconds, however many were chosen, and the ones not handled yet stay.
 - A new message replaces the last one about the same thing. A phone shows at most two that offer no Undo, and moves them to the top when they would cover the control just used.
 - Deleting a folder asks first. Two folders can't have the same name, ignoring case and outer spaces.
 - Titles and chat titles stop at 255 characters, folder names at 100 and tags at 50, in the fields and on the server. A long file name is shortened and keeps its extension.

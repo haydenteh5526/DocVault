@@ -587,6 +587,9 @@ async def bulk_delete(req: BulkDeleteRequest, db: AsyncSession = Depends(get_db)
             await db.rollback()
             logger.warning("Could not delete document %s (%s)", document_id, type(exc).__name__)
             failed = True
+            # Every other file would wait just as long, so the rest stay listed for another try.
+            if isinstance(exc, storage_service.UNREACHABLE):
+                break
     if failed:
         raise HTTPException(503, {
             "code": "delete_incomplete", "message": "Some documents couldn't be deleted. Try again.",

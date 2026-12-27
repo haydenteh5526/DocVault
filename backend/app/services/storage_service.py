@@ -5,13 +5,16 @@ from urllib.parse import quote
 
 import boto3
 from botocore.config import Config
-from botocore.exceptions import ClientError
+from botocore.exceptions import ClientError, HTTPClientError
+from botocore.exceptions import ConnectionError as StorageConnectionError
 
 from app.config import settings
 
 # An owner who deletes several documents waits for each one, so an unreachable store must fail soon. botocore's own
 # limits add up to almost two minutes a file.
 _QUICK = {"connect_timeout": 3, "read_timeout": 10, "retries": {"total_max_attempts": 2}}
+# Storage did not answer at all. Any other error is about the one object asked for.
+UNREACHABLE = (StorageConnectionError, HTTPClientError)
 
 
 def get_s3_client(endpoint: str | None = None, **config):

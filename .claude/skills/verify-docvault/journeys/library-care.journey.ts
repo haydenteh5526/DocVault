@@ -594,23 +594,28 @@ test('a page the browser kept carries on after the owner comes back', async ({ p
 test('documents whose files cannot be removed stay, and can be deleted again', async ({ page }) => {
   const proof = evidence(page, 'library-care');
   const picture = await textImage(page, ['Paid in full']);
-  const ids = [await store(page, 'one.png', 'image/png', picture), await store(page, 'two.png', 'image/png', picture)];
+  const names = ['One', 'Two', 'Three'];
+  const ids: string[] = [];
+  for (const name of names) ids.push(await store(page, name.toLowerCase() + '.png', 'image/png', picture));
   const storage = verificationContainer('storage');
   try {
     for (const id of ids) await waitProcessed(page, id);
     await page.goto('/app/documents');
     // By keyboard: on a phone an invisible 44 px area covers the box, and Playwright won't click through it.
-    for (const name of ['One', 'Two']) await page.getByRole('checkbox', { name: 'Select ' + name, exact: true }).press('Space');
-    await expect(page.getByText('2 selected')).toBeVisible();
+    for (const name of names) await page.getByRole('checkbox', { name: 'Select ' + name, exact: true }).press('Space');
+    await expect(page.getByText('3 selected')).toBeVisible();
     const remove = async () => {
       await page.getByRole('button', { name: 'Delete selected' }).click();
       await page.locator('[role=dialog], [role=alertdialog]').getByRole('button', { name: 'Delete', exact: true }).click();
     };
     execFileSync('docker', ['stop', '-t', '2', storage]);
     try {
+      const started = Date.now();
       await remove();
-      await expect(toast(page, "Some documents couldn't be deleted. Try again.")).toBeVisible({ timeout: 60_000 });
-      await expect(page.getByText('2 selected')).toBeVisible();
+      // One wait for storage, not one for each document.
+      await expect(toast(page, "Some documents couldn't be deleted. Try again.")).toBeVisible({ timeout: 16_000 });
+      proof.record('storage-down', { documents: names.length, seconds_until_the_message: (Date.now() - started) / 1000 });
+      await expect(page.getByText('3 selected')).toBeVisible();
       await proof.shot('some-not-deleted');
       for (const id of ids) expect((await api(page, `/api/v1/documents/${id}`)).status).toBe(200);
     } finally {
@@ -618,7 +623,7 @@ test('documents whose files cannot be removed stay, and can be deleted again', a
     }
     await expect.poll(() => execFileSync('docker', ['inspect', '-f', '{{.State.Health.Status}}', storage], { encoding: 'utf8' }).trim(), { timeout: 40_000 }).toBe('healthy');
     await remove();
-    await expect(toast(page, '2 documents deleted')).toBeVisible({ timeout: 20_000 });
+    await expect(toast(page, '3 documents deleted')).toBeVisible({ timeout: 20_000 });
     for (const id of ids) expect((await api(page, `/api/v1/documents/${id}`)).status).toBe(404);
   } finally {
     for (const id of ids) await deleteDocument(page, id);
