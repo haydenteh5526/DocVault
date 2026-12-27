@@ -139,7 +139,7 @@ export default function SearchChats() {
                         />
                       </form>
                     ) : (
-                      <Link to={`/app/ask/${conv.id}`} className="min-w-0 flex-1 truncate py-2 text-sm font-medium hover:underline">
+                      <Link to={`/app/ask/${conv.id}`} className="min-w-0 flex-1 truncate py-2 text-sm font-medium hover:underline max-lg:min-h-[44px] max-lg:content-center">
                         {conv.is_pinned && <span aria-label="Pinned">★ </span>}{conv.title || 'New conversation'}
                       </Link>
                     )}

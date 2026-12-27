@@ -497,7 +497,7 @@ export default function DocumentDetail() {
                 <Card className="border-border">
                   <CardContent className="p-6">
                     <details open={!!highlightTerm}>
-                      <summary className="text-sm font-semibold text-foreground/80 cursor-pointer flex items-center gap-2 select-none">
+                      <summary className="max-lg:min-h-[44px] text-sm font-semibold text-foreground/80 cursor-pointer flex items-center gap-2 select-none">
                         <FileText size={15} className="text-primary" /> Extracted Text
                         <span className="text-xs text-muted-foreground font-normal ml-2">({doc.raw_text.split(/\s+/).length.toLocaleString()} words)</span>
                       </summary>

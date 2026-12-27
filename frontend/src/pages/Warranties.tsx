@@ -103,7 +103,7 @@ export default function Warranties() {
                   {/* On phones the title takes the row and the status wraps under it (PR 7b proof). The 3.75rem here and ml-15 on the
                       status row are the 48 px icon plus the 12 px gap, so the status lines up under the title. */}
                   <div className="flex-1 min-w-0 max-sm:basis-[calc(100%-3.75rem)]">
-                    <Link to={'/app/documents/' + w.document_id} className="block truncate font-semibold hover:underline">{w.document_title}</Link>
+                    <Link to={'/app/documents/' + w.document_id} className="block truncate font-semibold hover:underline max-lg:min-h-[44px] max-lg:content-center">{w.document_title}</Link>
                     <div className="flex min-w-0 items-center gap-2 mt-1 max-sm:flex-wrap max-sm:gap-y-0.5">
                       <p className="text-sm text-muted-foreground">
                         {w.expiry_date ? `Expires ${formatBillDate(w.expiry_date)}` : 'No expiry date detected'}
