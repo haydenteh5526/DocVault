@@ -70,6 +70,18 @@ The page doesn't import again. The boundary knows a failed file by the browser's
 
 Two cases have no second try and go straight to the message: the very first visit, before the service worker runs, and a browser with service workers turned off.
 
+## Revision 2: after the reviews of `6c50dcc` (28 December 2026)
+
+1. Recent chats catches a list that can't be loaded: "Could not load your chats." with **Try again**. It no longer stays on its loading state.
+2. In a browser without `field-sizing`, the draft box measures its text again when its width changes.
+3. Spaces and line breaks around the reply are ignored when it is compared for "Looked in:".
+4. This replaces task 4's rule. When a question is sent from the message box or its Send button, focus returns to the box on desktop after the reply, unless the owner has moved on to something else since. It never does on a phone.
+5. "Sources:" and "Looked in:" are `text-xs`. Under "Looked in:" the passage has no yellow highlight, because it made an unrelated line look like the answer.
+6. The message box's focused border is `--foreground` in both chats.
+7. A long draft is checked with scroll bars shown. `scrollbar-width: thin` is added only if none appears.
+
+When `main` and `fix/uploads-and-library` are merged in, `sw.js` keeps both its direct route for `/api/` and the second try. One test of the merged file covers both: an `/api/` call is never tried twice, and a page file is.
+
 ## Tests first
 
 Each task has a test that fails without it, except 9, which may pass at once. Task 1: the first import fails and the second works; both fail inside the shell, then another page opens; both fail on a public page; and an ordinary render error still reaches the existing screen.
