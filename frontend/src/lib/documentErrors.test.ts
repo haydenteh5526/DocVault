@@ -106,6 +106,28 @@ describe('account changes during a protected request', () => {
     expect(window.location.href).toBe('/app')
   })
 
+  it('sends the deletes with the token it has when the page closes during a renewal, and keeps the session', async () => {
+    const old = expiring('a1', 20)
+    localStorage.setItem('token', old)
+    const renewed = expiring('a1', 900)
+    let answer!: (value: Response) => void
+    const fetch = vi.fn((...[url]: [string, RequestInit?]) => url.endsWith('/auth/refresh')
+      ? new Promise<Response>(resolve => { answer = resolve })
+      : Promise.resolve(new Response(null, { status: 401 })))
+    vi.stubGlobal('fetch', fetch)
+    const renewing = keepSignInFresh()
+    // The old token has ended, so the server refuses the delete and the document stays.
+    expect(await sendDeletesOnClose(['d1'])).toBe(false)
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual(['/api/v1/auth/refresh', '/api/v1/documents/bulk/delete'])
+    expect(fetch.mock.calls[1][1]?.headers).toMatchObject({ Authorization: 'Bearer ' + old })
+    expect(localStorage.getItem('refresh_token')).toBe('refresh-a1')
+    expect(window.location.href).toBe('/app')
+    // Had the browser kept the page, the renewal would still count.
+    answer(Response.json({ access_token: renewed, refresh_token: 'rotated' }))
+    await renewing
+    expect(localStorage.getItem('token')).toBe(renewed)
+  })
+
   it('lets a delete already on its way outlive the page', async () => {
     const fetch = vi.fn().mockResolvedValue(new Response(null, { status: 204 }))
     vi.stubGlobal('fetch', fetch)

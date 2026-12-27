@@ -219,7 +219,7 @@ On branch `fix/uploads-and-library` ([plan](plans/2026-12-27-hands-on-fixes-4-li
 - A file with nothing to read says "No text found" in the library, the Overview and the bell, and its page explains why. It does not count as something that needs the owner.
 - Preview and Download ask for a new link when theirs is more than 10 minutes old. Download saves the file under the document's title. New uploads are stored under the extension of what they are.
 - A star or a new name shows in the library and on the document page straight away. The page sends the state it shows, one request at a time. A tag or chat title that was not saved says so.
-- Deletes waiting for Undo are sent in one request when the page is closed, reloaded or left.
+- Deletes waiting for Undo are sent in one request when the page is closed, reloaded or left in the normal way.
 - Deleting a folder asks first. Two folders can't have the same name, ignoring case and outer spaces.
 - Titles and chat titles stop at 255 characters, folder names at 100 and tags at 50, in the fields and on the server. A long file name is shortened and keeps its extension.
 - A bill confirmation names the document it was made on. The server refuses it for any other with 409 `document_mismatch`.
@@ -233,6 +233,7 @@ Two of the four full runs of those browser specs had one failure each, under sev
 Known limits:
 
 - Deletes on page close were checked in Chromium only. A browser that can't route requests past the service worker could still drop one, and the document then stays in the library.
+- A browser that is killed without closing the page, as a phone can do to an app in the background, sends nothing. The document then stays.
 - If the sign-in ended before Delete was pressed and the page closes before it is renewed, the delete is refused and the document stays.
 - A page loaded before this change shows "Could not save. Try again." for a refused confirmation, because its own code has no other message. Reloading fixes it, and nothing is saved.
 

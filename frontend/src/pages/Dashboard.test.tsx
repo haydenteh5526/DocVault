@@ -735,6 +735,27 @@ describe('row deletion during list refreshes', () => {
       expect(rows()).toEqual(['Select ' + bill.title, 'Select ' + receipt.title])
     })
 
+    it('carries on without Undo when the browser kept the page and the owner comes back', async () => {
+      const { remove } = await openList()
+      await remove(bill)
+      let answer!: (deleted: boolean) => void
+      vi.mocked(sendDeletesOnClose).mockImplementationOnce(() => new Promise(resolve => { answer = resolve }))
+      act(() => { window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })) })
+      act(() => { window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })) })
+      expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
+      expect(rows()).toEqual(['Select ' + receipt.title])
+      // The answer comes only now, and a list read before it must not bring the row back.
+      vi.mocked(getDocuments).mockResolvedValue({ documents: [receipt], total: 1 })
+      await act(async () => { answer(true) })
+      await advance(5000)
+      expect(rows()).toEqual(['Select ' + receipt.title])
+      expect(deleteDocument).not.toHaveBeenCalled()
+      // The page works as before: another delete waits, and can be undone.
+      await remove(receipt)
+      fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+      expect(rows()).toEqual(['Select ' + receipt.title])
+    })
+
     it('renews a sign-in that is about to end when the delete starts, as a closing page cannot', async () => {
       const { remove } = await openList()
       await remove(bill)
