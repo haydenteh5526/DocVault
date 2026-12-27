@@ -13,6 +13,7 @@ export function overviewFixture(overrides: Partial<Overview> = {}): Overview {
     counts: { total: attention.length },
     statuses: {},
     processing: 0,
+    suggestions: [],
     ...overrides,
   }
 }

@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.models.base import ConversationMessage
-from app.schemas.assistant import Selection, SelectorMeta, TurnResult
+from app.schemas.assistant import Selection, SelectorMeta, TraceStep, TurnResult, trace_label
 from app.services.assistant.bills import owner_bills
 from app.services.assistant.model import SelectorInput, select_by_model
 from app.services.assistant.rules import fill_pending, read_list_number, select_by_rules
@@ -88,7 +88,10 @@ async def run_turn(
                 filled = None
             if filled is not None:
                 meta = SelectorMeta(selector="pending", model=None, fallback_reason=None)
-                return await run_selection(db, user_id, filled, bills, scope_id, focus_id, question, rag_history, meta, scope_title)
+                understood = TraceStep(kind="understood", text="Took your reply as the answer to the last question.")
+                return await run_selection(
+                    db, user_id, filled, bills, scope_id, focus_id, question, rag_history, meta, scope_title, understood
+                )
 
     history: list[tuple[str, str]] = []
     for role, content, action in past[-6:]:
@@ -118,8 +121,16 @@ async def run_turn(
             model=None,
             fallback_reason=None if reason == "no model configured" else reason,
         )
+        text = (
+            "The local model couldn't work out what you asked, so key words were matched instead."
+            if meta.fallback_reason else "Worked out what you asked by matching key words."
+        )
     else:
         meta = SelectorMeta(selector="model", model=settings.ASSISTANT_MODEL, fallback_reason=None)
+        text = f"Worked out what you asked with the local model {trace_label(settings.ASSISTANT_MODEL)}."
     if only_scope:
         selection = selection.model_copy(update={"document_ref": None})
-    return await run_selection(db, user_id, selection, bills, scope_id, focus_id, question, rag_history, meta, scope_title)
+    return await run_selection(
+        db, user_id, selection, bills, scope_id, focus_id, question, rag_history, meta, scope_title,
+        TraceStep(kind="understood", text=text),
+    )

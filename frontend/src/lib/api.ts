@@ -1,8 +1,6 @@
-import { accountIdFromToken, tokenExpiry } from './auth'
+import { accountIdFromToken, currentSession, endSession, tokenExpiry, type Session } from './session'
 
 const BASE = '/api/v1'
-
-const storedAccount = () => accountIdFromToken(localStorage.getItem('token'))
 
 function getHeaders(): HeadersInit {
   const headers: HeadersInit = {}
@@ -12,19 +10,20 @@ function getHeaders(): HeadersInit {
 }
 
 function clearSessionAndRedirect() {
+  endSession()
   localStorage.removeItem('token')
   localStorage.removeItem('refresh_token')
   window.location.href = '/login'
 }
 
-// Share a refresh only among requests from the same account.
+// Share a refresh only among requests from the same session.
 const refreshes = new Map<string, Promise<boolean>>()
 
-async function tryRefresh(account: string): Promise<boolean> {
+async function tryRefresh(session: Session): Promise<boolean> {
   const refreshToken = localStorage.getItem('refresh_token')
   if (!refreshToken) return false
 
-  let refreshPromise = refreshes.get(account)
+  let refreshPromise = refreshes.get(session.id)
   if (!refreshPromise) {
     refreshPromise = (async () => {
       try {
@@ -35,7 +34,7 @@ async function tryRefresh(account: string): Promise<boolean> {
         })
         if (!res.ok) return false
         const data = await res.json()
-        if (storedAccount() !== account || accountIdFromToken(data.access_token) !== account) return false
+        if (!session.isCurrent() || accountIdFromToken(data.access_token) !== session.accountId) return false
         if (data.access_token) localStorage.setItem('token', data.access_token)
         if (data.refresh_token) localStorage.setItem('refresh_token', data.refresh_token)
         return !!data.access_token
@@ -43,8 +42,8 @@ async function tryRefresh(account: string): Promise<boolean> {
         return false
       }
     })()
-    refreshes.set(account, refreshPromise)
-    refreshPromise.finally(() => refreshes.delete(account))
+    refreshes.set(session.id, refreshPromise)
+    refreshPromise.finally(() => refreshes.delete(session.id))
   }
   return refreshPromise
 }
@@ -54,9 +53,9 @@ async function tryRefresh(account: string): Promise<boolean> {
  * first, so this is called when something is put off that may have to be sent then. A failure changes nothing.
  */
 export async function keepSignInFresh(): Promise<void> {
-  const account = storedAccount()
+  const session = currentSession()
   const expiry = tokenExpiry(localStorage.getItem('token'))
-  if (account && expiry !== null && expiry - Date.now() < 60_000) await tryRefresh(account)
+  if (session.accountId && expiry !== null && expiry - Date.now() < 60_000) await tryRefresh(session)
 }
 
 /**
@@ -64,20 +63,22 @@ export async function keepSignInFresh(): Promise<void> {
  * single silent refresh using the stored refresh token, then retries the
  * original request once. If refresh fails, the session is cleared and the user
  * is redirected to /login.
+ *
+ * A request belongs to the session it starts in. If that session ends first, the
+ * request never settles, so nothing after it runs: no next request, no message
+ * and no cache write, and a late 401 cannot sign out whoever is signed in now.
  */
-async function authorizedFetch(input: string, init: RequestInit = {}): Promise<Response> {
-  const run = () => fetch(input, { ...init, headers: { ...getHeaders(), ...(init.headers || {}) } })
-
-  const account = storedAccount()
-  const first = await run()
-  if (first.status !== 401 || !account || storedAccount() !== account) return first
-
-  const refreshed = await tryRefresh(account)
-  if (storedAccount() !== account) return first
-  const response = refreshed ? await run() : first
-  if (storedAccount() !== account) return first
-  if (response.status === 401) clearSessionAndRedirect()
-  return response
+function authorizedFetch(input: string, init: RequestInit = {}): Promise<Response> {
+  const session = currentSession()
+  const run = () => session.keep(fetch(input, { ...init, headers: { ...getHeaders(), ...(init.headers || {}) } }))
+  async function request() {
+    const first = await run()
+    if (first.status !== 401 || !session.accountId) return first
+    const response = await session.keep(tryRefresh(session)) ? await run() : first
+    if (response.status === 401) clearSessionAndRedirect()
+    return response
+  }
+  return request()
 }
 
 export interface Tag {
@@ -377,6 +378,7 @@ export interface UserProfile {
   email: string
   display_name: string | null
   created_at: string
+  two_factor_enabled: boolean
 }
 
 export async function getProfile(): Promise<UserProfile> {
@@ -462,8 +464,10 @@ export async function getDocuments(categoryId?: string): Promise<{ documents: Do
 }
 
 export async function exportDocuments(format: 'json' | 'csv'): Promise<void> {
+  const session = currentSession()
   const res = await authorizedFetch(`${BASE}/documents/export?format=${format}`)
-  const blob = await res.blob()
+  // The documents can take a while to arrive, and must not be saved in a later session.
+  const blob = await session.keep(res.blob())
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
@@ -661,12 +665,12 @@ export async function bulkDeleteDocuments(documentIds: string[]): Promise<void> 
  * never renews or ends the session: the page may be gone before an answer comes. True once they are deleted.
  */
 export async function sendDeletesOnClose(documentIds: string[]): Promise<boolean> {
-  const res = await fetch(`${BASE}/documents/bulk/delete`, {
+  const res = await currentSession().keep(fetch(`${BASE}/documents/bulk/delete`, {
     method: 'POST',
     keepalive: true,
     headers: { ...getHeaders(), 'Content-Type': 'application/json' },
     body: JSON.stringify({ document_ids: documentIds }),
-  })
+  }))
   return res.ok
 }
 
@@ -701,6 +705,7 @@ export async function findSimilarDocuments(id: string): Promise<{ similar: Simil
 
 export async function searchDocuments(q: string): Promise<{ results: SearchResult[] }> {
   const res = await authorizedFetch(`${BASE}/search?q=${encodeURIComponent(q)}`)
+  if (!res.ok) throw new Error('Search failed')
   return res.json()
 }
 
@@ -758,7 +763,8 @@ export async function confirm2FA(code: string): Promise<void> {
 }
 
 export async function disable2FA(): Promise<void> {
-  await authorizedFetch(`${BASE}/auth/2fa/disable`, { method: 'POST' })
+  const res = await authorizedFetch(`${BASE}/auth/2fa/disable`, { method: 'POST' })
+  if (!res.ok) throw new Error('Could not turn off two-factor sign-in. Try again.')
 }
 
 // === Warranties ===
@@ -857,6 +863,8 @@ export interface Overview {
   statuses: Record<string, DocumentStatusInfo>
   /** Documents pending or processing. */
   processing: number
+  /** Questions DocBot can answer from these documents: the button's words, and what is sent. */
+  suggestions: { label: string; question: string }[]
 }
 
 /** The owner's overview: the one answer every surface that shows attention reads. */
@@ -868,7 +876,8 @@ export async function getOverview(): Promise<Overview> {
 
 // === Account ===
 export async function deleteAccount(): Promise<void> {
-  await authorizedFetch(`${BASE}/auth/account`, { method: 'DELETE' })
+  const res = await authorizedFetch(`${BASE}/auth/account`, { method: 'DELETE' })
+  if (!res.ok) throw new Error('Could not delete your account. Some files may already be gone. Try again.')
 }
 
 // === Tags ===
@@ -962,8 +971,18 @@ export interface AssistantBillFacts {
   evidence: BillReview | null
 }
 
+export interface TraceStep {
+  kind: 'understood' | 'read_bill' | 'calculated' | 'proposed' | 'drafted' | 'searched'
+    | 'wrote' | 'checked' | 'asked' | 'refused' | 'stopped'
+  text: string
+  documents: { id: string; title: string }[]
+  /** How a `checked` step ended. Steps saved before this was recorded have none. */
+  check?: 'passed' | 'rejected' | 'failed' | null
+}
+
 /** What the assistant did for a chat message. Mirrors `AssistantAction` in `backend/app/schemas/assistant.py`. */
 export interface AssistantAction {
+  trace?: TraceStep[]
   kind: 'answer' | 'bill_facts' | 'split_preview' | 'reminder_proposal' | 'enquiry_draft' | 'question' | 'notice' | 'declined'
   meta: { selector: 'model' | 'rules' | 'pending'; model: string | null; fallback_reason: string | null }
   document_id?: string | null

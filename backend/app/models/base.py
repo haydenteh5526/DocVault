@@ -22,6 +22,8 @@ document_tags = Table(
 
 class User(Base):
     __tablename__ = "users"
+    # Sign-in looks accounts up by this expression. Not unique: older accounts may differ only in case.
+    __table_args__ = (Index("ix_users_email_folded", text('lower(email::text COLLATE "C")')),)
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     email: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
@@ -323,7 +325,9 @@ class Conversation(Base):
     __table_args__ = (
         Index("idx_conversations_user", "user_id"),
         Index("idx_conversations_updated", "user_id", "updated_at"),
-        Index("idx_conversations_user_document", "user_id", "document_id"),
+        Index(
+            "uq_conversations_document", "document_id", unique=True, postgresql_where=text("document_id IS NOT NULL")
+        ),
     )
 
 

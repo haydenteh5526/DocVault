@@ -139,11 +139,12 @@ class _S3:
 
     def delete_objects(self, **kwargs):
         self.deleted.append(kwargs)
+        return {}
 
 
 def test_delete_user_files_removes_entire_prefix(monkeypatch):
     s3 = _S3()
-    monkeypatch.setattr(storage_service, "get_s3_client", lambda: s3)
+    monkeypatch.setattr(storage_service, "get_s3_client", lambda **config: s3)
 
     deleted = storage_service.delete_user_files("user-123")
 
@@ -160,6 +161,15 @@ def test_delete_user_files_removes_entire_prefix(monkeypatch):
     }]
 
 
+def test_delete_user_files_fails_when_storage_keeps_a_file(monkeypatch):
+    """S3 reports a file it could not remove inside a successful reply."""
+    s3 = _S3()
+    s3.delete_objects = lambda **kwargs: {"Errors": [{"Key": "users/user-123/a.pdf", "Code": "AccessDenied"}]}
+    monkeypatch.setattr(storage_service, "get_s3_client", lambda **config: s3)
+    with pytest.raises(RuntimeError, match="1 file"):
+        storage_service.delete_user_files("user-123")
+
+
 def test_delete_user_files_handles_empty_prefix(monkeypatch):
     class EmptyPaginator:
         def paginate(self, **kwargs):
@@ -172,7 +182,7 @@ def test_delete_user_files_handles_empty_prefix(monkeypatch):
         def delete_objects(self, **kwargs):
             raise AssertionError("delete_objects should not be called")
 
-    monkeypatch.setattr(storage_service, "get_s3_client", lambda: EmptyS3())
+    monkeypatch.setattr(storage_service, "get_s3_client", lambda **config: EmptyS3())
     assert storage_service.delete_user_files("nobody") == 0
 
 
@@ -341,3 +351,50 @@ def test_removing_a_file_gives_up_quickly_when_storage_does_not_answer(monkeypat
     assert (quick.connect_timeout, quick.read_timeout, quick.retries["total_max_attempts"]) == (3, 10, 2)
     assert quick.signature_version == usual.signature_version == "s3v4"
     assert usual.connect_timeout == 60
+
+
+def test_only_account_deletion_uses_short_storage_timeouts(monkeypatch):
+    configs = []
+
+    def client(service, config, **kwargs):
+        configs.append(config)
+        return _S3()
+
+    monkeypatch.setattr(storage_service.boto3, "client", client)
+    storage_service.get_s3_client()
+    storage_service.delete_user_files("user-123")
+    usual, deletion = configs
+    assert (usual.connect_timeout, usual.read_timeout) == (60, 60)
+    assert deletion.connect_timeout <= 5 and deletion.read_timeout <= 10
+    assert deletion.retries == {"total_max_attempts": 2}
+    assert deletion.signature_version == usual.signature_version == "s3v4"
+
+
+def _paged_s3(*pages, fail_after=None):
+    class Paginator:
+        def paginate(self, **kwargs):
+            for number, count in enumerate(pages):
+                if number == fail_after:
+                    raise ConnectionError("listing failed")
+                yield {"Contents": [{"Key": f"users/u/{number}-{i}"} for i in range(count)]}
+
+    s3 = _S3()
+    s3.get_paginator = lambda operation: Paginator()
+    return s3
+
+
+def test_delete_user_files_sends_at_most_a_thousand_keys_at_a_time(monkeypatch):
+    s3 = _paged_s3(1500, 1000)
+    monkeypatch.setattr(storage_service, "get_s3_client", lambda **config: s3)
+    assert storage_service.delete_user_files("u") == 2500
+    batches = [[item["Key"] for item in call["Delete"]["Objects"]] for call in s3.deleted]
+    assert [len(batch) for batch in batches] == [1000, 1000, 500]
+    assert len({key for batch in batches for key in batch}) == 2500
+
+
+def test_a_listing_failure_deletes_nothing(monkeypatch):
+    s3 = _paged_s3(1000, 1000, fail_after=1)
+    monkeypatch.setattr(storage_service, "get_s3_client", lambda **config: s3)
+    with pytest.raises(ConnectionError):
+        storage_service.delete_user_files("u")
+    assert s3.deleted == []

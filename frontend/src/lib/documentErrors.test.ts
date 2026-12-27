@@ -52,7 +52,11 @@ describe('account changes during a protected request', () => {
       })
       .mockResolvedValue(new Response(null, { status: 204 }))
     vi.stubGlobal('fetch', fetch)
-    await expect(deleteDocument('d1')).rejects.toMatchObject({ status: 401, message: 'First response' })
+    // The request ends with the session it started in, so nothing after it runs.
+    const settled = vi.fn()
+    deleteDocument('d1').then(settled, settled)
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(settled).not.toHaveBeenCalled()
     expect(fetch).toHaveBeenCalledTimes(phase === 'request' ? 1 : 2)
     expect(localStorage.getItem('token')).toBe(token('a2'))
     expect(localStorage.getItem('refresh_token')).toBe('refresh-a2')

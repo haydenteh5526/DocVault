@@ -30,9 +30,12 @@ test('two bills with one title keep their own chats, and a bill date needs a ful
     }
     await page.setViewportSize(usual);
   };
-  const openAsk = async (id: string) => {
+  const openTab = async (id: string) => {
     await goInApp(page, `/app/documents/${id}`);
     await page.getByRole('button', { name: 'Ask AI' }).click();
+  };
+  const openAsk = async (id: string) => {
+    await openTab(id);
     await expect(page.getByPlaceholder('Ask a question about this document...')).toBeEnabled();
   };
   const ask = async (text: string) => {
@@ -41,6 +44,7 @@ test('two bills with one title keep their own chats, and a bill date needs a ful
   };
   const main = page.getByRole('main');
   const facts = page.getByRole('region', { name: 'Bill facts' });
+  const writing = page.getByRole('status', { name: 'DocBot is writing' });
   const ids: string[] = [];
   const made: string[] = [];
   try {
@@ -75,6 +79,17 @@ test('two bills with one title keep their own chats, and a bill date needs a ful
     await ask('When is this bill due?');
     await openAsk(second);
     await expect(facts).toContainText('€80.10');
+    // Coming straight back shows the question and the dots again.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await openTab(first);
+    await expect(main.getByText('When is this bill due?')).toBeVisible();
+    await expect(writing).toBeInViewport();
+    await expect(page.getByPlaceholder('Ask a question about this document...')).toBeDisabled();
+    // Only the chat scrolls: the dots' hidden text must not make the page taller than the window.
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(0);
+    await shot('first-bill-is-still-waiting');
+    await page.emulateMedia({ reducedMotion: null });
+    await openAsk(second);
     const late = page.waitForResponse(r => r.url().endsWith('/messages') && r.request().method() === 'POST');
     release();
     expect((await late).status()).toBe(200);
@@ -92,11 +107,14 @@ test('two bills with one title keep their own chats, and a bill date needs a ful
     await shot('renamed-bill-keeps-its-chat');
     const own = (await chats(page)).filter(chat => chat.document_id);
     expect(own.map(chat => chat.document_id).sort()).toEqual([...ids].sort());
+    // Opening a bill's chat again gives the same one.
+    const again = await api<Chat>(page, '/api/v1/conversations', { method: 'POST', body: { document_id: first } });
+    expect([again.status, again.body.id]).toEqual([200, own.find(chat => chat.document_id === first)!.id]);
     const mismatch = await api<{ detail: { code: string } }>(page, `/api/v1/conversations/${own[0].id}/messages`,
       { method: 'POST', body: { question: 'Hello', document_id: ids.find(id => id !== own[0].document_id) } });
     expect([mismatch.status, mismatch.body.detail.code]).toEqual([409, 'document_mismatch']);
 
-    // A normal chat, and an old shared one: before migration 022 the page sent both bills' questions to one "[Bill] Chat".
+    // A normal chat, and an old shared one: before migration 023 the page sent both bills' questions to one "[Bill] Chat".
     await api(page, `/api/v1/documents/${first}`, { method: 'PATCH', body: { title: 'Bill' } });
     const question = 'How much is this bill?';
     for (const [title, about] of [['[urgent] when is my bill due?', [second]], ['[Bill] Chat', [first, second]]] as const) {
@@ -140,7 +158,6 @@ test('two bills with one title keep their own chats, and a bill date needs a ful
     await page.emulateMedia({ reducedMotion: 'reduce' });
     // In DocBot too, a reply stays with the chat it was asked in, and so do the dots and the disabled box.
     const box = page.getByPlaceholder('Message DocBot');
-    const writing = page.getByRole('status', { name: 'DocBot is writing' });
     let answer!: () => void;
     const waiting = new Promise<void>(resolve => { answer = resolve; });
     await page.route('**/api/v1/conversations/*/messages', async route => { await waiting; await route.continue(); }, { times: 1 });

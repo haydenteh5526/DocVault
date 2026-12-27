@@ -5,6 +5,7 @@ import { ArrowRight, Camera, CheckCircle, FileText, Upload as UploadIcon, X } fr
 import { useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { uploadDocument } from '@/lib/api'
+import { usePageSession } from '@/lib/session'
 import { refreshDocuments } from '@/lib/refreshDocuments'
 import { refusalFor, UPLOAD_ACCEPT, uploadFailure, withUploadType } from '@/lib/uploadRules'
 import { useToast } from '@/components/Toast'
@@ -28,6 +29,8 @@ export default function UploadPage() {
   const fileInput = useRef<HTMLInputElement>(null)
   const cameraInput = useRef<HTMLInputElement>(null)
   const uploading = useRef(false)
+  // The files in this queue belong to the session that chose them.
+  const session = usePageSession()
   const goTo = useTransitionNavigate()
   const client = useQueryClient()
   const { toast } = useToast()
@@ -81,9 +84,11 @@ export default function UploadPage() {
     setBusy(true)
     try {
       for (const item of items) {
+        if (!session.isCurrent()) return
         setQueue(prev => prev.map(row => row.id === item.id ? {...row,status:'uploading',failure:undefined} : row))
         try {
           const doc = await uploadDocument(withUploadType(item.file), item.id)
+          if (!session.isCurrent()) return
           setQueue(prev => prev.map(row => row.id === item.id ? {...row,status:'done',docId:doc.id} : row))
           await Promise.all([refreshDocuments(client), client.invalidateQueries({queryKey:['overview']})])
         } catch (error) {

@@ -15,6 +15,7 @@ const overview = (count: number): Overview => ({
   counts: { total: count },
   statuses: {},
   processing: 0,
+  suggestions: [],
 })
 
 describe('attentionStatusText', () => {

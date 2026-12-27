@@ -44,7 +44,7 @@ def _send(to_email: str, subject: str, html: str, fallback_url: str | None = Non
                 "to": [to_email],
                 "subject": subject,
                 "html": html,
-            }), label="resend.send")
+            }), label="resend.send", private=True)  # the body holds a sign-in link
             logger.info("Sent email to %s", to_email)
             return
         except Exception as e:  # noqa: BLE001

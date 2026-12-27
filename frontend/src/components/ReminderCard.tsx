@@ -196,8 +196,8 @@ export function ReminderCard({ documentId, title, proposal: made, onOpenDocument
         <div className="flex flex-wrap gap-2">
           {/* While checking, hold the room a waiting proposal needs. Without it the card grows under the message box, and
               "Approve and save" appears where the owner was about to press "Open bill". */}
-          {view === 'checking' && ['Approve and save', 'Cancel proposal'].map(label => (
-            <span key={label} aria-hidden className={cn(buttonVariants({ size: 'sm' }), TARGET, 'invisible')}>{label}</span>
+          {view === 'checking' && (['default', 'outline'] as const).map((variant, i) => (
+            <span key={variant} aria-hidden className={cn(buttonVariants({ size: 'sm', variant }), TARGET, 'invisible')}>{['Approve and save', 'Cancel proposal'][i]}</span>
           ))}
           {view === 'pending' && (
             <>

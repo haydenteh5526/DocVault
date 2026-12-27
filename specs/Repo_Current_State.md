@@ -181,6 +181,25 @@ Known limits:
 - On Upload, screen readers hear how many files were skipped, but not which file was a duplicate or which types are accepted. Adding the same duplicate twice is probably announced only once.
 - The delete toast's Undo still disappears after about five seconds, and there is no keyboard shortcut to reach it.
 
+## Search and suggestions, 27 December 2026
+
+On branch `fix/search-box` ([plan](plans/2026-12-27-hands-on-fixes-3-search.md)), not merged yet:
+
+- The quick search box shows text from a file as text. Before this, a crafted file could run code in the owner's signed-in page when it appeared in the results. The problem was reproduced with a harmless marker, in Chromium and in unit tests, before it was fixed.
+- DocBot's replies no longer load pictures, because a picture's address could carry document text to another site.
+- Enter in the quick search box opens the first document. It used to switch the theme.
+- The Search page says "No results found" when no words match and no passage reaches 0.55 similarity.
+- DocBot suggests questions from the owner's documents, or none.
+- Results in the quick search box belong only to the text now in the field. Searching, failed and empty each have their own line, and the selected row is outlined.
+- When a search fails, the Search page says so and offers to try again.
+- Text in the CSV export that starts with `=`, `+`, `-`, `@`, a tab or a line break gets a leading apostrophe, so a spreadsheet reads it as text. So does text with spaces before one of the four signs, and the signs' full-width forms. The calendar file escapes every kind of line break.
+
+With `main` at `f5fd567` merged in (`615d601`), Ruff, 1,376 backend tests at 84% coverage on Python 3.12, the type check, lint, 1,001 frontend tests and the production build passed. On a disposable keyless stack, 100 browser tests passed and 3 recording scripts were skipped. The password reset test hit the limit of ten sign-ins a minute and passed when run on its own. The stack has no embedding service, so the 0.55 limit was checked only by backend tests with made-up vectors.
+
+After the first reviews, at `f72b8a6`, 1,032 frontend tests, 432 backend tests in the files that cover documents and exports, Ruff, and 52 browser tests for search, DocBot and the phone passed.
+
+After the re-checks, with `main` at `e59f652` merged in (`398fd0b`), 1,057 frontend tests, Ruff, 98 backend tests for exports, search, suggestions and the overview, and the `search` journey at five sizes passed.
+
 ## Reminder approval in the chat, issue #35, 27 December 2026
 
 On branch `feature/chat-approvals-1-reminder-card` ([plan](plans/2026-12-27-chat-approvals-1-reminder-card.md)), not merged yet. The owner can approve or cancel DocBot's reminder on its card, in DocBot and in a document's Ask AI panel. The card shows the proposal's current state after a reload or a decision made elsewhere, and lists the bill, amount, due date, billing period, reminder date and each person's share. The approve and cancel routes and their tests did not change. DocBot's reply now names the bill.
@@ -196,7 +215,7 @@ Known limits:
 
 ## Each document's own chat and full years, 27 December 2026
 
-On branch `fix/right-bill-and-date` ([plan](plans/2026-12-27-hands-on-fixes-2-right-bill.md)), not merged yet and not reviewed yet. It starts from the reminder card branch above. Two bills called "Bill" used to share one Ask AI chat, so one could show the other's amount. A document's chat is now found by the document's id, answers only from that document, survives a rename and is deleted with the document. A late reply never appears on another document. Recent chats lists every chat without a document, and a pinned chat still says so after a reload. A bill date outside 2000 to 2099 is refused by the page and the server.
+On branch `fix/right-bill-and-date` ([plan](plans/2026-12-27-hands-on-fixes-2-right-bill.md)), not merged yet. Two bills called "Bill" used to share one Ask AI chat, so one could show the other's amount. A document's chat is now found by the document's id, answers only from that document, survives a rename and is deleted with the document. A late reply never appears on another document. Recent chats lists every chat without a document, and a pinned chat still says so after a reload. A bill date outside 2000 to 2099 is refused by the page and the server.
 
 After the first design review, each form message sits under its own field and moves focus there, an old "[Bill] Chat" is shown as "Bill chat", every panel on the document page starts fresh for each document, and DocBot at `/app/ask` also keeps a late reply in the chat it was asked in.
 
@@ -204,10 +223,14 @@ Verification: at `9743f26`, Ruff and 1,376 backend tests passed at 84% coverage 
 
 At `6f55694`, after those fixes: the type check, lint, build and 1,001 frontend tests passed, the browser suite gave 101 passed and three recording scripts skipped with no retries, and the `document-chat` journey passed on desktop and phone. The backend and the mobile app had not changed since the runs above.
 
+After the first code review, a document has one chat, enforced by the database, and work in progress stops when the account changes in this tab or another. At `7198e21`: Ruff and 1,390 backend tests passed in four parts with a database each, the migration round trip passed, and so did the type check, lint, build and 1,032 frontend tests. The 69 browser tests for the app, DocBot, the phone and the Overview passed before a one-word layout fix, and the three about chats passed again after it, as did the `document-chat` journey on desktop and phone. On 20,000 chats and 50,000 messages, migration 023 took about 1.3 seconds. Writes waited for that long and reads for about 0.3 seconds.
+
+After the re-check, work belongs to a session and not to an account, a document's questions queue outside the page, and migration 023 takes its locks before it reads. At `84c0801`, with the accounts and search changes merged in: Ruff and 1,505 backend tests passed at 84% coverage, the migration round trip passed, and so did the type check, lint, build and 1,375 frontend tests, and the `document-chat` journey on desktop and phone. The browser suite gave 100 passed, three recording scripts skipped, one flaky and one failed. The failed one, the password reset, hit the limit of 10 sign-ins a minute and passed twice alone. The flaky one opened a blank sign-in page because Windows had run out of network buffers, and passed three times alone. On the same 20,000 chats the migration now takes about 2.3 seconds, and chats wait for all of it. A real PostgreSQL test runs messages, renames and deletions against it.
+
 Known limits:
 
 - An old shared chat stays without a document and is listed in Recent chats as "Bill chat". The owner can read, rename or delete it there.
-- If the owner leaves a document while its reply is being written and comes straight back, the reply appears only when the chat is opened again after it is saved.
+- When one account signs out and another signs in, the Search page still lists the first account's recent searches on that browser, and the mobile app does not yet stop a question that is in progress. A message already on screen at a sign-out stays until it fades.
 - When DocBot cannot use a chat it answers without saving, as before. If the owner has moved to another chat by then, that answer is not shown.
 - The server could not tell which bill a confirmation was made from when two bills had the same unread fields. The next section closes this.
 
@@ -242,8 +265,44 @@ Known limits:
 - If the sign-in ended before Delete was pressed and the page closes before it is renewed, the delete is refused and the document stays.
 - A page loaded before this change shows "Could not save. Try again." for a refused confirmation, because its own code has no other message. Reloading fixes it, and nothing is saved.
 
+## Account fixes from the hands-on test, 27 December 2026
+
+On branch `fix/accounts`, design review approved, code review findings fixed and waiting for a re-check, not merged ([plan](plans/2026-12-27-hands-on-fixes-1-accounts.md)).
+
+- Email addresses match whatever the case of the letters A to Z when registering, resending the verification email, signing in, entering a 2FA code, resetting a password and using Google. New accounts store those letters in lower case. Any other difference, such as an accent or a lookalike letter, means a different account. A typed address with a character that only looks like an ordinary letter, such as the Kelvin sign, is refused. Existing rows are unchanged. If two old accounts differ only in case, the spelling typed picks the account, then the older one. Two registrations at once leave one account. Migration 022 adds an index for this lookup.
+- An unknown address takes as long as a wrong password when signing in, and the reset email is sent after the reply.
+- `/auth/me` returns `two_factor_enabled` and never the secret. Settings shows neither 2FA button until it has read the state, and offers "Try again" if it can't.
+- A refused 2FA change, account deletion or name save shows an error and changes nothing on screen. After a failed deletion the owner stays signed in. The server deletes the account row and then the files, and commits last, so a refused delete touches no file and a storage failure keeps the account. If storage fails part of the way through, or the final commit fails, some or all files may be gone while the account and its records remain, and trying again finishes the deletion. The API keeps answering while files are removed, and gives up on frozen storage after about 20 seconds. If another tab signs in to a different account while a deletion, name save or 2FA change runs, the result does nothing to the new account. The confirm button never sits where Delete account was, so a second click there, fast or slow, cannot delete the account.
+- Names are limited to 100 characters. A name saved in Settings or on the Profile page shows in the sidebar and greeting at once.
+- Validation errors under `/api/v1/auth/` no longer repeat what was sent. Other pages keep their full errors. Access logs leave out account requests that carry a link token or Google code, database errors leave out the values, and a failed Resend call logs only the kind of error. With no email provider set, the link is still logged for development.
+
+After merging `main` with PR #91, Ruff was clean and 1,385 backend tests passed at 84% coverage on Python 3.12. The migration round trip passed with two accounts that differ only in case. The frontend type check, lint, 984 tests and build passed. On a disposable keyless stack, the sign-in, email, accessibility and phone Settings and Profile specs passed 28 of 30, with two recording specs skipped and no retries. The full app and phone specs last ran at `06caeac`. A live check with storage stopped kept the account. At `1f8bb83`, 90 pairs of clicks on Delete account, at five sizes with normal and enlarged text, deleted nothing, and the frontend tests passed. With the browser's own font at 150% or more, a 1366 px window shows no page content on the pages tried, and at 200% a 1920 px window pushes it below the sidebar. That was there before and is not fixed. Google sign-in was tested only against a stand-in for Google.
+
+## Steps behind each reply, issue #35, 27 December 2026
+
+On branch `feature/chat-approvals-2-steps` ([plan](plans/2026-12-27-chat-approvals-2-steps.md), Revision 5), not merged yet. Each new DocBot reply shows "How DocBot did this" with the steps the server recorded, in DocBot and in a document's Ask AI panel. The steps are the same after a reload. There is no migration, new route or change to prompts, search or answers.
+
+At `20bfef1`, Ruff, the type check, lint, 974 frontend tests and the production build passed, as did 1,351 backend tests at 84% coverage on Python 3.12, in four parts with a database each. All 71 browser tests for the app, DocBot, the phone and accessibility passed on a disposable keyless stack, as did the `docbot-ask` journey on desktop and phone. The frozen selection test stayed at 80.0% with no unsafe row. After the design review, the wording, icons, search links and one scroll position changed. At `b91dbe6`, 976 frontend tests, the 436 backend assistant and answer tests, the 14 browser tests for reminders and DocBot and the journey passed. The full backend suite was not repeated. After the code review, DocBot stops if the bill was confirmed again before the reminder was prepared. At `3743ab1`, Ruff and the 437 backend assistant and answer tests passed.
+
+`4caccbd` changed `rag_service.py` to report the search, writer and check results. What the writer receives was compared on the 172 evaluation questions, at `7b9814b` and `080a621`, and again at `cea27ca`. It is byte for byte the same: 172 of 172 contexts from direct search (683,632 bytes) and 165 of 165 from the chat (453,849 bytes). The same seven chat questions never reach the writer. Fixture embeddings and saved searches were used and the writer was stubbed, so this covers the writer's input and not its answers.
+
+At `186f937`, with `main` at `00605df` merged in, Ruff and all 1,520 backend tests passed at 85% coverage, as did the type check, lint, 1,406 frontend tests and the production build. The 64 browser tests for the app, DocBot and the phone passed, and so did the `docbot-ask` and `document-chat` journeys on desktop and phone.
+
+The screenshots of written answers used a local stand-in for the answer model.
+
+Known limits:
+
+- The search step counts every document it found. The writer may have read fewer when they are long, and the steps don't say which.
+- The check is a yes or no from the model that wrote the answer, so it can be wrong. The step says so.
+- A card's step describes the moment of the reply. "Prepared reminder proposal 1 for your approval" stays after approval, and the card above it shows the current state.
+- When a reopened chat's last reply doesn't fit, its steps are open but start below the visible area.
+- In the document panel at 320×700, the chat area is only about 100 to 150 px high under the page's header, so a reply needs scrolling with or without steps.
+- Nobody has listened to the steps with a screen reader or tried them on a physical phone.
+
 ## Remaining evidence and limits
 
+- The web app has no content security policy, and the sign-in token is kept in `localStorage`. Each needs its own plan.
+- Suggestions are checked against the keyword router. With `ASSISTANT_MODEL` set, a local model chooses the tool first, and that path was not tested with them.
 - Offline reads of API data no longer work: the service worker stopped storing API responses so one account's data cannot be served to another on the same browser. Static assets are still cached.
 - DocBot's daily check (PR A2, merged in #38) only proposes: nothing is saved without the owner's approval of the exact proposal. It looks at confirmed bills due from today to 14 days ahead (Irish date) and skips a bill once any proposal exists for its current confirmed revision, so a cancelled proposal is not made again until the bill is re-confirmed. The cron runs at 07:30 in the worker's own clock (ARQ uses the container's time zone, not Irish time). "Check now" is limited to 10 an hour per address. Household preferences are typed fields only. They are not yet used by the chat (planned for PR A1 in issue #35), and a saved preferences row cannot be deleted, only changed.
 - Saved housemate labels are names only, not linked to user accounts. They can be added and removed but not renamed. The save is checked on the server. The two-tab conflict was checked once by hand in two real browser tabs, not by an automated test.

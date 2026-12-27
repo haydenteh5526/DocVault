@@ -13,7 +13,7 @@
 
 ## Fix 1: a chat belongs to a document by id
 
-- Migration `022_conversation_document`: `conversations.document_id`, nullable, a foreign key to `documents.id` with `ON DELETE CASCADE`, and an index on `(user_id, document_id)`.
+- Migration `023_conversation_document`: `conversations.document_id`, nullable, a foreign key to `documents.id` with `ON DELETE CASCADE`, and an index on `(user_id, document_id)`.
 - **Filling old rows.** Only chats whose title starts with "[" are looked at. If every saved reply that names a document names the same one, and the chat's owner still has it, the chat gets that id. If no reply names a document and exactly one of the owner's documents has the title in the brackets, it gets that id. Anything else stays empty. A mixed chat is never given to either bill. Downgrade drops the column.
 - `POST /conversations` accepts `document_id` and gives a 404 for one that isn't the owner's. List and detail return `document_id`, and detail also returns `is_pinned`, so a pinned chat stops offering "Pin conversation".
 - `POST /conversations/{id}/messages` in a document's chat always uses that document. A different `document_id` in the request gives 409 `document_mismatch`, and nothing runs or is saved.
@@ -37,7 +37,7 @@ Due date and billing period must fall between 1 January 2000 and 31 December 209
 
 ## Decided while building
 
-- Migration 022 is stricter than the rule above in four cases, and each leaves the chat empty. The title must be exactly "[title] Chat", which is what the page has always written. One unreadable saved reply is enough to leave a chat empty. So is a reply that names one document while the title is another's. A chat matched only by its title must be newer than the document.
+- Migration 023 is stricter than the rule above in four cases, and each leaves the chat empty. The title must be exactly "[title] Chat", which is what the page has always written. One unreadable saved reply is enough to leave a chat empty. So is a reply that names one document while the title is another's. A chat matched only by its title must be newer than the document.
 - In a document's chat, naming another bill no longer switches to it. The reply on a document that is not a bill now ends "To ask about a bill, open it first."
 - A topic clicked on a summary is asked once, and only in that document's chat.
 
@@ -51,6 +51,25 @@ From the builder's report and the design review of `b507a64`.
 - **Recent chats shows an old "[Bill] Chat" as "Bill chat".** Only the display changes. Search and rename use the shown text.
 - A bill request on a document that is not a bill no longer offers an "Open bill" button, which opened that same document.
 - **Server, not changed.** The confirmation says nothing about which document it was made from, so the server cannot tell two identical reviews apart. Closing that needs a required `document_id` in `BillConfirmation`, compared with the document in the address, and a 409 `document_mismatch`.
+
+## Revision 2, 27 December 2026
+
+From the code review of `8ffd836`. Where it differs, it replaces the text above.
+
+- **A document has one chat**, enforced by a unique index on `document_id` where it is set. That index also serves the lookup when a document is deleted, so the `(user_id, document_id)` index is gone. `POST /conversations` returns the document's existing chat with 200.
+- **Migration 023** gives a document only to the chat used last. A chat older than its document, or a missing date on either, leaves it unassigned. It reads everything first, under a lock that lets the app keep reading, and then changes the table.
+- **Work in progress stops when the account changes.** `isCurrentAccount` in `lib/auth.tsx` is checked before each further request, cache write or message, and signing out or in forgets the questions still waiting for a reply.
+- A question is sent once, however often Enter is pressed. A document's chat shows a question whose reply is still being written when the owner comes back to it, and a topic clicked meanwhile goes after it in the same chat.
+- A remembered chat that no longer exists opens an empty DocBot page. An open rename question closes when the chat changes.
+
+## Revision 3, 27 December 2026
+
+From the re-check of `a1d6c74`. Where it differs, it replaces the text above.
+
+- **The migration is number 023**, after the accounts one. It takes all its locks before it reads, and never waits for one table while it holds another, so it cannot deadlock with a request. Chats and new documents wait until it is done.
+- **A session, and not an account, owns work in progress.** `lib/session.ts` replaces `isCurrentAccount`. A session ends at every sign-out and sign-in, in every tab, and lasts through a token refresh. A signed-in request that outlives its session never settles, so nothing after it runs.
+- **A document's questions wait in a queue outside the page**, in `lib/waitingReplies.ts`. Each is sent once and in order, wherever the owner is by then, and the chat shows them all.
+- Nothing is said about an export, a shared link or a rename after its session has ended.
 
 ## Checks
 

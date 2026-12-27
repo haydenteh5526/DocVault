@@ -21,9 +21,12 @@ from app.schemas.overview import (
     OverviewOut,
     RecentDocument,
     SourceLine,
+    Suggestion,
     UpcomingItem,
 )
 from app.schemas.reminder import ReminderProposalOut
+from app.services.assistant.bills import RECENT_DOCUMENTS, number_bills
+from app.services.assistant.suggestions import ConfirmedBill, suggest
 from app.services.bill_review import extract_bill_review
 from app.services.bill_revisions import latest_revision
 from app.services.bill_split import latest_split
@@ -262,6 +265,19 @@ def _counts(facts: list[_Facts]) -> dict[str, int]:
     return counts
 
 
+def _suggestions(facts: list[_Facts], today: date) -> list[Suggestion]:
+    # The bills a chat would number, chosen by the same rule as `owner_bills` from the facts already loaded.
+    finished = [f for f in facts if f.doc.processing_status == "complete"]  # facts are newest first
+    found = [f for f in finished[:RECENT_DOCUMENTS] if f.revision is not None or f.review is not None]
+    bills = number_bills([f.doc for f in found])
+    confirmed = [
+        ConfirmedBill(ref=bill.ref, due=f.revision.due_date,
+                      has_reminder=any(p.status in ("pending", "saved") for p in f.proposals))
+        for bill, f in zip(bills, found) if f.revision is not None
+    ]
+    return suggest(bills, confirmed, any(classify_kind(f.doc.document_type) == "Insurance" for f in finished), today)
+
+
 async def build_overview(db: AsyncSession, user_id: uuid.UUID, today: date) -> OverviewOut:
     facts = await _load(db, user_id)
     attention = _attention(facts, today)
@@ -276,4 +292,5 @@ async def build_overview(db: AsyncSession, user_id: uuid.UUID, today: date) -> O
         counts=_counts(facts),
         statuses={f.doc.id: _status(f) for f in facts},
         processing=sum(1 for f in facts if f.doc.processing_status in _IN_PROGRESS),
+        suggestions=_suggestions(facts, today),
     )

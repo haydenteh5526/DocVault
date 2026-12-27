@@ -8,6 +8,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ApiError, checkBillsNow, getOverview, getProfile, RETRY_FAILED_MESSAGE, retryDocumentProcessing, type Document, type Overview as OverviewData } from '@/lib/api'
 import { attentionFixture, overviewFixture, statusFixture } from '@/lib/overviewFixture'
 import { ToastProvider } from '@/components/Toast'
+import { endSession } from '@/lib/session'
 import Overview from './Overview'
 
 vi.mock('@/lib/api', async importOriginal => {
@@ -224,22 +225,25 @@ describe('Overview (4b-1)', () => {
     expect(screen.getByTestId('ask-question')).toHaveTextContent('When is the gas bill due?')
   })
 
-  it('hands each prompt chip to /app/ask with its exact text', async () => {
-    const chips = [
-      'When is my next bill due?',
-      'Which warranties end this year?',
-      'What does my insurance cover?',
-    ]
-    for (const chip of chips) {
-      const user = userEvent.setup()
-      vi.mocked(getOverview).mockResolvedValue(overviewFixture({ counts: { total: 1 } }))
-      renderOverview()
-      await screen.findByText('All caught up')
-      await user.click(screen.getByRole('button', { name: chip }))
-      expect(await screen.findByTestId('ask-path')).toHaveTextContent('/app/ask')
-      expect(screen.getByTestId('ask-question')).toHaveTextContent(chip)
-      cleanup()
-    }
+  it("sends a suggestion's full question to /app/ask, and offers only what the server suggests", async () => {
+    const user = userEvent.setup()
+    const question = 'When is Synthetic broadband bill for the flat in Athlone due?'
+    vi.mocked(getOverview).mockResolvedValue(overviewFixture({
+      counts: { total: 1 },
+      suggestions: [{ label: 'When is Synthetic broadband bill for the flat i… due?', question }],
+    }))
+    renderOverview()
+    await user.click(await screen.findByRole('button', { name: 'When is Synthetic broadband bill for the flat i… due?' }))
+    expect(await screen.findByTestId('ask-path')).toHaveTextContent('/app/ask')
+    expect(screen.getByTestId('ask-question')).toHaveTextContent(question)
+  })
+
+  it('offers no suggestions when the documents give it none', async () => {
+    vi.mocked(getOverview).mockResolvedValue(overviewFixture({ counts: { total: 1 } }))
+    renderOverview()
+    await screen.findByText('All caught up')
+    expect(screen.queryByRole('group', { name: 'Suggestions' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'When is my next bill due?' })).toBeNull()
   })
 
   it('shows Checking… and aria-busy skeletons inside the brief slot while loading, with no spinner', () => {
@@ -493,6 +497,19 @@ describe('Overview (4b-2): Needs your yes, EmptyVault and calm state', () => {
     await user.click(link)
     expect(await screen.findByTestId('doc-path')).toHaveTextContent('/app/documents/w1')
     expect(screen.getByTestId('doc-from')).toHaveTextContent('overview')
+  })
+
+  it('says and refreshes nothing when the session ends while Check now is running', async () => {
+    let finish!: (value: never) => void
+    vi.mocked(getOverview).mockResolvedValue(overviewFixture({ counts: { total: 1 } }))
+    vi.mocked(checkBillsNow).mockReturnValueOnce(new Promise<never>(resolve => { finish = resolve }))
+    const { client } = renderOverview()
+    await userEvent.click(await screen.findByRole('button', { name: 'Check now' }))
+    const invalidate = vi.spyOn(client, 'invalidateQueries')
+    endSession()
+    await act(async () => { finish({ proposed: [{}], skipped: [], warranties_ending: [] } as never) })
+    expect(invalidate).not.toHaveBeenCalled()
+    expect(screen.queryByText(/DocBot checked your bills/)).toBeNull()
   })
 
   it('moves Check now to Needs your yes, announces and toasts outcomes, invalidates queries and guards concurrent clicks', async () => {

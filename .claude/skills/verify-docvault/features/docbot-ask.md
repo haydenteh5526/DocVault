@@ -8,6 +8,7 @@ DocBot is the assistant at `/app/ask`. Asked about a bill, it answers from the b
 - `ask-reminder-card` a reminder request returns a `Reminder proposal` region that saves nothing.
 - `ask-approve` `Approve and save` on the card saves the reminder once, and the card says `Saved` after a reload.
 - `ask-open-bill` `Open bill` on the card opens the bill at its Reminder section, history `Proposed by DocBot`.
+- `ask-steps` every new reply ends with `How DocBot did this · N steps`, open under the latest reply and closed under earlier ones.
 - `ask-split` a split request with no saved housemates answers `You have no saved housemates yet.`
 - `ask-refuse-pay` `Pay this bill for me.` answers `I can't pay bills or move money.`
 - `ask-draft` a supplier question returns an `Enquiry draft` region with an editable `Draft to edit`.

@@ -555,5 +555,5 @@ async def test_the_route_serves_the_signed_in_owner(owner):
     assert body["attention"][0]["document_id"] == str(bill)
     assert body["statuses"][str(bill)]["label"] == "Needs confirming"
     assert set(body) == {"attention", "attention_count", "upcoming", "next_after_window", "recent", "counts",
-                         "statuses", "processing"}
+                         "statuses", "processing", "suggestions"}
     assert unauthenticated.status_code == 401

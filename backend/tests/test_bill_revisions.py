@@ -334,6 +334,9 @@ async def test_every_bill_date_needs_a_year_from_2000_to_2099(field, year, statu
             review = await _review(client, document_id, owner_id)
             response = await _post(client, document_id, owner_id, {**VALUES, **dates, "reviewed": review})
             assert response.status_code == status, response.text
+            if status == 422:
+                # Refused for its own year, and not for the order of the period.
+                assert {error["loc"][-1] for error in response.json()["detail"]} >= {field}
         assert await _row_count(document_id) == (1 if status == 201 else 0)
     finally:
         await delete_users(owner_id, other_id)

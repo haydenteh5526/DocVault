@@ -61,9 +61,10 @@ type TextAsk = { title: string; label: string; value: string; submitLabel?: stri
 
 /**
  * The app's own text question, in place of window.prompt (plan PR 7, Revision 5): a dialog on desktop, a sheet that
- * fits its content on a phone. Answers the trimmed text, or null when cancelled.
+ * fits its content on a phone. Answers the trimmed text, or null when cancelled. `dismiss` closes an open question and
+ * answers null, for when what it asks about is no longer on screen.
  */
-export function useTextPrompt(): [(ask: TextAsk) => Promise<string | null>, ReactNode] {
+export function useTextPrompt(): [(ask: TextAsk) => Promise<string | null>, ReactNode, () => void] {
   const phone = usePhone()
   const [ask, setAsk] = useState<TextAsk | null>(null)
   const [text, setText] = useState('')
@@ -85,6 +86,11 @@ export function useTextPrompt(): [(ask: TextAsk) => Promise<string | null>, Reac
     if (phone) void afterSheetCloses().then(() => resolve(value))
     else resolve(value)
   }
+  const dismiss = useCallback(() => {
+    answer.current?.(null)
+    answer.current = null
+    setAsk(null)
+  }, [])
   const submit = (e: SyntheticEvent) => { e.preventDefault(); if (text.trim()) reply(text.trim()) }
   const { title, label, submitLabel = 'Save', maxLength = CHAT_TITLE_MAX } = shown.current
   const form = <form onSubmit={submit}>
@@ -106,5 +112,5 @@ export function useTextPrompt(): [(ask: TextAsk) => Promise<string | null>, Reac
           </DialogContent>
         </DialogPortal>
       </Dialog>
-  return [prompt, element]
+  return [prompt, element, dismiss]
 }

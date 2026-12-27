@@ -5,7 +5,9 @@ Each document's **Ask AI** tab has its own chat, found by the document's id. It 
 ## Sub-features
 
 - `chat-own` two bills with the same title show their own answers and messages.
-- `chat-late-reply` a reply that arrives after the owner has opened another document never appears there. It is in the first document's chat when they return.
+- `chat-late-reply` a reply that arrives after the owner has opened another document never appears there. Coming straight back shows the question and the dots again, and the reply once it is written.
+- `chat-queue` a topic clicked on the summary while a reply is being written waits its turn, whichever page the owner is on. Unit tests cover it, because the keyless stack writes no topics.
+- `chat-one` a document has one chat. Asking for it again gives the same one.
 - `chat-rename` a renamed document keeps its chat.
 - `chat-mismatch` a message sent to one document's chat with another document's id gets 409 `document_mismatch`, and nothing is saved.
 - `chat-delete` deleting a document deletes its chat and no other.
@@ -30,10 +32,10 @@ Preconditions:
 - Two bills of this run's own, €45.00 and €80.10, read to `complete` and both renamed to `Bill` through the API.
 
 - **Ask on each bill.** Click `getByRole('button', { name: 'Ask AI' })`, fill `Ask a question about this document...` with `How much is this bill?`, press Enter. The `Bill facts` region shows that bill's amount and `<main>` never shows the other's. Shots `first-bill-own-answer` and `second-bill-own-answer`.
-- **Hold a reply back.** Route the next `POST /conversations/*/messages` so it waits, ask on the first bill, open the second, then let it go. The second bill still shows one `Bill facts` card. Shot `late-reply-stays-off-the-other-bill`.
+- **Hold a reply back.** Route the next `POST /conversations/*/messages` so it waits, ask on the first bill, open the second, then let it go. While it waits, going back to the first shows the question, the dots and a disabled box, and only the chat scrolls. Shot `first-bill-is-still-waiting`. The second bill still shows one `Bill facts` card. Shot `late-reply-stays-off-the-other-bill`.
 - **Rename and reload.** The first bill still shows both of its replies. Shot `renamed-bill-keeps-its-chat`.
 - **Recent chats.** The two chats without a document are listed and the bills' own chats are not. Shot `recent-chats`.
-- **Old shared chat.** With both bills called `Bill`, one chat without a document is asked about each by `document_id`, as the page did before migration 022. Opened from `Bill chat`, it holds both answers. Shot `old-shared-chat-holds-both-answers`.
+- **Old shared chat.** With both bills called `Bill`, one chat without a document is asked about each by `document_id`, as the page did before migration 023. Opened from `Bill chat`, it holds both answers. Shot `old-shared-chat-holds-both-answers`.
 - **DocBot's late reply.** Hold a reply in one chat and open the other: no dots, and the box is enabled. Back in the first, the question and the dots show. After the release the reply is there once. Shots `docbot-other-chat-is-not-waiting`, `docbot-own-chat-is-still-waiting` and `docbot-reply-in-its-own-chat`.
 - **Not a bill.** On a lease, ask for a bill reminder. Shot `not-a-bill-reply`.
 - **Pin, on desktop.** Pin the chat from `Conversation options`, reload and open the menu again. Shot `pinned-chat-after-reload`.

@@ -3,7 +3,7 @@ import uuid
 from datetime import date
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints, field_validator
 
 from app.schemas.bill_split import BillSplitPreview
 from app.schemas.document import BillReview, BillSourceLine
@@ -54,11 +54,48 @@ class BillFacts(BaseModel):
     evidence: BillReview | None
 
 
+TRACE_LABEL_LIMIT = 80
+TRACE_TEXT_LIMIT = 200
+TRACE_DOCUMENT_LIMIT = 5
+TRACE_STEP_LIMIT = 8
+
+
+def trace_label(value: str, *, limit: int = TRACE_LABEL_LIMIT) -> str:
+    return value if len(value) <= limit else value[:limit - 1] + "…"
+
+
+class TraceDocument(BaseModel):
+    id: uuid.UUID
+    title: Annotated[str, BeforeValidator(trace_label)] = Field(max_length=TRACE_LABEL_LIMIT)
+
+
+class TraceStep(BaseModel):
+    kind: Literal[
+        "understood", "read_bill", "calculated", "proposed", "drafted", "searched",
+        "wrote", "checked", "asked", "refused", "stopped",
+    ]
+    text: str = Field(max_length=TRACE_TEXT_LIMIT)
+    documents: list[TraceDocument] = Field(default_factory=list, max_length=TRACE_DOCUMENT_LIMIT)
+    # How a `checked` step ended, so the page can show a withheld answer differently without reading the text.
+    check: Literal["passed", "rejected", "failed"] | None = None
+
+    @field_validator("text", mode="before")
+    @classmethod
+    def _shorten_text(cls, text: str) -> str:
+        return trace_label(text, limit=TRACE_TEXT_LIMIT)
+
+    @field_validator("documents", mode="before")
+    @classmethod
+    def _limit_links(cls, documents: list) -> list:
+        return documents[:TRACE_DOCUMENT_LIMIT]
+
+
 class AssistantAction(BaseModel):
     kind: Literal[
         "answer", "bill_facts", "split_preview", "reminder_proposal", "enquiry_draft", "question", "notice", "declined"
     ]
     meta: SelectorMeta
+    trace: list[TraceStep] = Field(default_factory=list, max_length=TRACE_STEP_LIMIT)
     document_id: uuid.UUID | None = None
     document_title: str | None = None
     facts: BillFacts | None = None
@@ -72,6 +109,14 @@ class AssistantAction(BaseModel):
     option_ids: list[uuid.UUID] | None = None
     pending: Selection | None = None
     reason: str | None = None
+
+    @field_validator("trace", mode="before")
+    @classmethod
+    def _limit_steps(cls, steps: list) -> list:
+        # Keep the final outcome, including a rejection or a reason the tool stopped.
+        if len(steps) > TRACE_STEP_LIMIT:
+            return [*steps[:TRACE_STEP_LIMIT - 1], steps[-1]]
+        return steps
 
 
 class TurnResult(BaseModel):

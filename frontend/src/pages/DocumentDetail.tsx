@@ -1,16 +1,16 @@
-import { useCallback, useEffect, useLayoutEffect, useState, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState, useRef } from 'react'
 import { kindOf } from '@/lib/kinds'
 import { ASSISTANT_NAME } from '@/lib/assistant'
 import { useConfirm } from '@/components/ConfirmDialog'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useParams, useNavigate, useLocation } from 'react-router-dom'
 import { ArrowLeft, FileText, Info, Eye, MessageSquare, Send, Bot, Check, Share2, X, Plus, Tag as TagIcon, Loader2, Download, Star, Trash2, User, Sparkles, AlertTriangle, BookOpen, Zap, Hash, ChevronLeft, ChevronRight } from 'lucide-react'
-import Markdown from 'react-markdown'
+import { ReplyMarkdown } from '@/components/ReplyMarkdown'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent } from '@/components/ui/card'
-import { getDocument, askQuestion, shareDocument, findSimilarDocuments, getTags, createTag, addTagToDocument, removeTagFromDocument, deleteDocument, listConversations, createConversation, getConversation, sendMessage as sendConversationMessage, getCategories, createCategory, moveToCategory, type AssistantAction, type Document, type Tag, type SimilarDocument } from '@/lib/api'
+import { getDocument, shareDocument, findSimilarDocuments, getTags, createTag, addTagToDocument, removeTagFromDocument, deleteDocument, listConversations, getConversation, getCategories, createCategory, moveToCategory, type Document, type Tag, type SimilarDocument } from '@/lib/api'
 import { useToast } from '@/components/Toast'
 import { TAG_NAME_MAX } from '@/lib/nameLimits'
 import { DocBotMark } from '@/components/DocBotMark'
@@ -23,11 +23,15 @@ import { BillSplitPanel } from '@/components/BillSplit'
 import { BillReminderPanel } from '@/components/BillReminder'
 import { ApiError, addHousemate, removeHousemate, previewBillSplit, saveBillSplit, proposeReminder, approveReminder, cancelReminder, type BillConfirmation } from '@/lib/api'
 import { confirmBillAndRefresh, reloadDocument } from '@/lib/billConfirm'
-import { recordAssistantProposal, storeReminderProposal } from '@/lib/billReminder'
+import { storeReminderProposal } from '@/lib/billReminder'
 import { useChatScroll } from '@/lib/useChatScroll'
+import { askDocument } from '@/lib/documentChat'
+import { documentQuestions, rememberDocumentChat, useDocumentQuestions, type ChatMessage } from '@/lib/waitingReplies'
 import { AssistantActionCard } from '@/components/AssistantAction'
+import { AssistantTrace } from '@/components/AssistantTrace'
 import { refreshBillData, storeHousemates, storeSavedSplit } from '@/lib/billSplit'
-import { accountIdFromToken, useAuth } from '@/lib/auth'
+import { useAuth } from '@/lib/auth'
+import { usePageSession } from '@/lib/session'
 import { changeFavourite, FAVOURITE_FAILED, patchDocument, refreshDocument } from '@/lib/documentCache'
 import { refreshDocuments } from '@/lib/refreshDocuments'
 import { isGeneratedSummary } from '@/lib/summary'
@@ -85,20 +89,19 @@ export default function DocumentDetail() {
     }
   }, [docQuery.data?.id, hash])
   const { accountId } = useAuth()
+  const session = usePageSession()
   const housemates = useHousemates(!!(doc?.bill_review || doc?.confirmed_bill))
   const preferences = useHouseholdPreferences(!!(doc?.bill_review || doc?.confirmed_bill))
   // A failed reload keeps the document already loaded; only a document that never loaded is "not found".
   const notFound = docQuery.isError && !docQuery.data
   // Cache-backed setter so existing optimistic `setDoc({...doc, ...})` calls
   // keep working unchanged.
-  const setDoc = (updated: Document) => queryClient.setQueryData(['document', id], updated)
+  // A result that arrives after the session has ended is not put in the next one's cache.
+  const setDoc = (updated: Document) => { if (session.isCurrent()) queryClient.setQueryData(['document', id], updated) }
   const [searchParams] = useState(() => new URLSearchParams(window.location.search))
   const highlightTerm = searchParams.get('q')
   const initialTab = (['preview', 'info', 'ask'].includes(searchParams.get('tab') || '') ? searchParams.get('tab') : 'info') as 'preview' | 'info' | 'ask'
   const [tab, setTabState] = useState<'preview' | 'info' | 'ask'>(initialTab)
-  // A topic clicked on Summary, asked once, in that document's chat only.
-  const [pendingQuestion, setPendingQuestion] = useState<{ documentId: string; question: string } | null>(null)
-  const clearPendingQuestion = useCallback(() => setPendingQuestion(null), [])
   const [downloading, setDownloading] = useState(false)
   const { toast, clear } = useToast()
   const content = useRef<HTMLDivElement>(null)
@@ -241,7 +244,7 @@ export default function DocumentDetail() {
     const cache = queryClient.getQueryCache()
     const queryKey = ['document', doc.id]
     const original = cache.find({ queryKey })
-    const current = () => accountId && accountIdFromToken(localStorage.getItem('token')) === accountId
+    const current = () => session.isCurrent()
       && original && cache.find({ queryKey }) === original
     function refreshAfterDelete() {
       void refreshDocuments(queryClient)
@@ -371,10 +374,7 @@ export default function DocumentDetail() {
       {/* Main Content Area */}
       {tab === 'ask' && (
         <div className="flex-1 flex flex-col overflow-hidden">
-          {/* Keyed by document, so a late reply for one never appears on another. */}
-          <DocumentChat key={doc.id} documentId={doc.id} documentTitle={doc.title} onOpenDocument={openFromCard}
-            initialQuestion={pendingQuestion?.documentId === doc.id ? pendingQuestion.question : undefined}
-            onInitialQuestionAsked={clearPendingQuestion} />
+          <DocumentChat key={doc.id} documentId={doc.id} documentTitle={doc.title} onOpenDocument={openFromCard} />
         </div>
       )}
       {/* Stays mounted while hidden so an unsaved bill correction survives a tab switch. */}
@@ -485,7 +485,7 @@ export default function DocumentDetail() {
             <>
               {/* AI Summary */}
               {isGeneratedSummary(doc.summary) && doc.summary && (
-                <RichSummary summary={doc.summary} onTopicClick={(topic) => { setPendingQuestion({ documentId: doc.id, question: `Tell me about ${topic} in this document` }); setTab('ask') }} />
+                <RichSummary summary={doc.summary} onTopicClick={(topic) => { askDocument(queryClient, session, doc.id, `Tell me about ${topic} in this document`); setTab('ask') }} />
               )}
 
               {/* Key Information */}
@@ -576,7 +576,7 @@ function FilingSuggestion({ doc, content }: { doc: Document; content: React.RefO
   const strip = useRef<HTMLDivElement>(null)
   const previousTop = useRef<number | undefined>(undefined)
   const still = useReducedMotion()
-  const { accountId } = useAuth()
+  const session = usePageSession()
   const queryClient = useQueryClient()
   const { toast } = useToast()
 
@@ -624,7 +624,7 @@ function FilingSuggestion({ doc, content }: { doc: Document; content: React.RefO
     const cache = queryClient.getQueryCache()
     const original = cache.find({ queryKey })
     // A login or logout can replace the cache between any two requests, even for the same key.
-    const current = () => accountId && accountIdFromToken(localStorage.getItem('token')) === accountId
+    const current = () => session.isCurrent()
       && original && cache.find({ queryKey }) === original && queryClient.getQueryData<Document>(queryKey)?.id === doc.id
     if (!current()) return
     preserveFocus()
@@ -731,6 +731,7 @@ function Badge({ children, variant = 'secondary', className = '' }: { children: 
 }
 
 function TagEditor({ doc, onChange }: { doc: Document; onChange: (tags: Tag[]) => void }) {
+  const session = usePageSession()
   const [allTags, setAllTags] = useState<Tag[]>([])
   const [input, setInput] = useState('')
   const [adding, setAdding] = useState(false)
@@ -764,6 +765,7 @@ function TagEditor({ doc, onChange }: { doc: Document; onChange: (tags: Tag[]) =
     if (!name) return
     try {
       const tag = await createTag(name)
+      if (!session.isCurrent()) return
       setAllTags(prev => (prev.some(t => t.id === tag.id) ? prev : [...prev, tag]))
       if (!docTags.some(t => t.id === tag.id)) {
         await addTagToDocument(doc.id, tag.id)
@@ -827,16 +829,19 @@ function ShareButton({ documentId }: { documentId: string }) {
   const [failed, setFailed] = useState(false)
   const [loading, setLoading] = useState(false)
   const { toast } = useToast()
+  const session = usePageSession()
 
   async function handleShare() {
     setLoading(true)
     setFailed(false)
     try {
       const { share_url } = await shareDocument(documentId, 24)
+      if (!session.isCurrent()) return
       await navigator.clipboard.writeText(share_url)
       setCopied(true)
       setTimeout(() => setCopied(false), 2500)
     } catch {
+      if (!session.isCurrent()) return
       setFailed(true)
       // Announced by the page's own status line.
       toast('Could not copy the link.', 'error', { announce: false })
@@ -1087,87 +1092,55 @@ function RichSummary({ summary, onTopicClick }: { summary: string; onTopicClick?
 
 
 /** The document's own chat, found by the document's id. Render it with `key={documentId}`. */
-function DocumentChat({ documentId, documentTitle, initialQuestion, onInitialQuestionAsked, onOpenDocument }: {
+function DocumentChat({ documentId, documentTitle, onOpenDocument }: {
   documentId: string
   documentTitle: string
-  initialQuestion?: string
-  onInitialQuestionAsked: () => void
   onOpenDocument: (documentId: string, section?: 'reminder') => void
 }) {
   const queryClient = useQueryClient()
+  const session = usePageSession()
   const [input, setInput] = useState('')
-  const [messages, setMessages] = useState<{ role: 'user' | 'assistant'; content: string; action?: AssistantAction | null }[]>([])
-  const [loading, setLoading] = useState(false)
-  const convIdRef = useRef<string | null>(null)
-  const opening = useRef<Promise<void> | null>(null)
-  const hasAutoSubmitted = useRef(false)
-  // Messages from this index on arrived while the panel was open.
-  const [liveFrom, setLiveFrom] = useState(0)
-  const chat = useChatScroll(messages, loading, liveFrom)
+  const [saved, setSaved] = useState<ChatMessage[]>([])
+  // Questions asked in this session, here or from the summary, and whether or not this tab was open.
+  const questions = useDocumentQuestions(documentId)
+  const messages = useMemo(() => {
+    const read = new Set(saved.map(m => m.id))
+    // One that was saved before the chat was read is already in it.
+    const live = questions.filter(({ reply }) => !reply?.id || !read.has(reply.id))
+    return [...saved, ...live.flatMap(({ question, reply }): ChatMessage[] => [{ role: 'user', content: question }, ...(reply ? [reply] : [])])]
+  }, [saved, questions])
+  const loading = questions.some(({ reply }) => !reply)
+  const chat = useChatScroll(messages, loading, saved.length)
+  const latestReply = messages.map(m => m.role).lastIndexOf('assistant')
 
-  // Loads the document's newest chat once. A failed load is tried again when a question is sent.
-  const openChat = useCallback(() => {
-    async function load() {
-      const own = (await listConversations()).filter(c => c.document_id === documentId)
-      if (own.length === 0) return
-      const newest = own.reduce((a, b) => (b.updated_at > a.updated_at ? b : a))
-      const saved = (await getConversation(newest.id)).messages
-      convIdRef.current = newest.id
-      setLiveFrom(saved.length)
-      // A question typed meanwhile is already on screen and goes after them.
-      setMessages(typed => [...saved.map(m => ({ role: m.role, content: m.content, action: m.action ?? null })), ...typed])
-    }
-    opening.current ??= load().catch((error: unknown) => {
-      opening.current = null
-      throw error
-    })
-    return opening.current
-  }, [documentId])
-
-  const doSubmit = useCallback(async (question: string) => {
-    if (!question.trim()) return
-    setInput('')
-    setMessages(prev => [...prev, { role: 'user', content: question }])
-    setLoading(true)
+  const failed = useRef(false)
+  const readChat = useCallback(async () => {
+    failed.current = false
     try {
-      // Wait for the saved chat, so a quick question does not start a second one.
-      await openChat()
-      convIdRef.current ??= (await createConversation(documentId)).id
-      const convId = convIdRef.current
-      const data = await sendConversationMessage(convId, question, documentId)
-      const { content, action } = data.assistant_message
-      recordAssistantProposal(queryClient, action)
-      setMessages(prev => [...prev, { role: 'assistant', content, action }])
+      const own = (await session.keep(listConversations())).find(c => c.document_id === documentId)
+      if (!own) return
+      const data = await session.keep(getConversation(own.id))
+      rememberDocumentChat(documentId, own.id)
+      setSaved(data.messages.map(m => ({ id: m.id, role: m.role, content: m.content, action: m.action ?? null })))
     } catch {
-      try {
-        const data = await askQuestion(question, documentId)
-        setMessages(prev => [...prev, { role: 'assistant', content: data.answer }])
-      } catch {
-        setMessages(prev => [...prev, { role: 'assistant', content: 'Sorry, something went wrong.' }])
-      }
-    } finally {
-      setLoading(false)
+      failed.current = true
     }
-  }, [documentId, openChat, queryClient])
+  }, [session, documentId])
+  useEffect(() => { void readChat() }, [readChat])
 
-  useEffect(() => { openChat().catch(() => {}) }, [openChat])
-
-  useEffect(() => {
-    if (!initialQuestion || hasAutoSubmitted.current) return
-    hasAutoSubmitted.current = true
-    onInitialQuestionAsked()
-    void doSubmit(initialQuestion)
-  }, [initialQuestion, onInitialQuestionAsked, doSubmit])
-
-  async function handleSubmit(e: React.FormEvent) {
+  function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    await doSubmit(input)
+    // Read from the queue itself, which knows of a question before the box is drawn disabled.
+    if (!input.trim() || documentQuestions(documentId).some(({ reply }) => !reply)) return
+    if (failed.current) void readChat()
+    askDocument(queryClient, session, documentId, input)
+    setInput('')
   }
 
   return (
     <div className="h-full flex flex-col overflow-hidden">
       {/* Messages — scrollable area */}
-      <div ref={chat.scroller} className="flex-1 min-h-0 overflow-y-auto">
+      <div ref={chat.scroller} className="relative flex-1 min-h-0 overflow-y-auto">
         <div className="max-w-3xl mx-auto px-4 sm:px-6 py-6 space-y-6 min-h-full flex flex-col">
           {messages.length === 0 ? (
             <div className="flex-1 flex flex-col items-center justify-center text-center">
@@ -1181,7 +1154,8 @@ function DocumentChat({ documentId, documentTitle, initialQuestion, onInitialQue
             </div>
           ) : (
             messages.map((msg, i) => (
-              <div key={i} ref={i === messages.length - 1 ? chat.newest : undefined} data-message className={`flex scroll-mt-4 gap-3 ${msg.role === 'user' ? 'justify-end' : ''}`}>
+              // Keyed by its saved id, so opened steps and edits stay with their reply when the saved chat arrives above it.
+              <div key={msg.id ?? i} ref={i === messages.length - 1 ? chat.newest : undefined} data-message className={`flex scroll-mt-4 gap-3 ${msg.role === 'user' ? 'justify-end' : ''}`}>
                 {msg.role === 'assistant' && (
                   <div className="flex-shrink-0 w-8 h-8 rounded-full bg-primary flex items-center justify-center">
                     <Bot size={14} className="text-primary-foreground" />
@@ -1195,12 +1169,13 @@ function DocumentChat({ documentId, documentTitle, initialQuestion, onInitialQue
                     : 'bg-card border border-border text-foreground rounded-bl-md shadow-sm'
                 }`}>
                   {msg.role === 'assistant' ? (
-                    <Markdown className="prose prose-sm dark:prose-invert max-w-none prose-p:my-1.5 prose-li:my-0.5 prose-ul:my-1.5 prose-ol:my-1.5 prose-headings:my-2 prose-strong:text-foreground">{msg.content}</Markdown>
+                    <ReplyMarkdown>{msg.content}</ReplyMarkdown>
                   ) : (
                     msg.content
                   )}
                 </div>
                 {msg.role === 'assistant' && msg.action && <AssistantActionCard action={msg.action} onOpenDocument={onOpenDocument} />}
+                <AssistantTrace trace={msg.action?.trace} latest={i === latestReply} onOpenDocument={onOpenDocument} />
                 </div>
                 {msg.role === 'user' && (
                   <div className="flex-shrink-0 w-8 h-8 rounded-full bg-secondary flex items-center justify-center shadow-sm">

@@ -5,6 +5,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { Send, Plus, History, FileText, MoreVertical, MoreHorizontal, Pin, Pencil, Trash2, Activity as ActivityIcon } from 'lucide-react'
 import { useAuth } from '@/lib/auth'
+import { usePageSession } from '@/lib/session'
 import { DocBotMark } from '@/components/DocBotMark'
 import { StatusLed } from '@/components/vault/StatusLed'
 import { DocBotActivity } from '@/components/DocBotActivity'
@@ -20,19 +21,19 @@ import { Row, Section } from '@/components/phone/GroupedList'
 import { afterSheetCloses } from '@/components/phone/sheetStack'
 import { useConfirm, useTextPrompt } from '@/components/ConfirmDialog'
 import { useReducedMotion } from '@/lib/useReducedMotion'
-import Markdown from 'react-markdown'
+import { ReplyMarkdown } from '@/components/ReplyMarkdown'
 import { Button } from '@/components/ui/button'
 import { AssistantActionCard } from '@/components/AssistantAction'
+import { AssistantTrace } from '@/components/AssistantTrace'
 import { recordAssistantProposal } from '@/lib/billReminder'
 import { useChatScroll } from '@/lib/useChatScroll'
-import { trackReply, waitingReply, type ChatMessage } from '@/lib/waitingReplies'
+import { readWithWaiting, trackReply, type ChatMessage } from '@/lib/waitingReplies'
 import { ApiError, askQuestion, getConversation, createConversation, sendMessage as sendConversationMessage, deleteConversation, renameConversation, togglePinConversation } from '@/lib/api'
 
 
-const SUGGESTIONS = ['When is my next bill due?', 'What needs my yes?', 'Find a warranty']
-
 export default function AskAI() {
   const {accountId} = useAuth()
+  const session = usePageSession()
   // /app/ask restores this session's last thread; /app/ask/:id opens that one.
   const homeKey = accountId ? 'docbot-thread:'+accountId : null
   const { conversationId } = useParams<{ conversationId?: string }>()
@@ -77,11 +78,13 @@ export default function AskAI() {
   const [conversationDocument, setConversationDocument] = useState<string | null>(null)
   const [isPinned, setIsPinned] = useState(false)
   // The chat on screen. Opening another one replaces this object, so whatever finishes later can tell that it moved on.
-  const view = useRef<{ id: string | null }>({ id: null })
+  // `busy` while a question is being answered in it, which is known at once, before the box is drawn disabled.
+  const view = useRef<{ id: string | null; busy?: boolean }>({ id: null })
   const mounted = useRef(true)
   useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
   const skipReloadRef = useRef(false)
   const chat = useChatScroll(messages, loading, liveFrom)
+  const latestReply = messages.map(m => m.role).lastIndexOf('assistant')
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const navigate = useNavigate()
   const goTo = useTransitionNavigate()
@@ -103,7 +106,7 @@ export default function AskAI() {
       setLoading(false)
     }
     const mine = view.current
-    const showing = () => current && view.current === mine
+    const showing = () => current && view.current === mine && session.isCurrent()
     if (id) {
       // Skip reload if we just created this conversation locally
       if (skipReloadRef.current) {
@@ -112,11 +115,8 @@ export default function AskAI() {
         return
       }
       setHistoryStatus('loading')
-      const before = waitingReply(id)
-      getConversation(id)
-        // A reply that finished meanwhile may be missing from what was just read.
-        .then(data => before && waitingReply(id) !== before ? getConversation(id) : data)
-        .then(async data => {
+      readWithWaiting(id, () => getConversation(id), showing)
+        .then(async ({ data, waiting }) => {
           if (!showing()) return
           // The thread on screen is the one the DocBot menu reopens (review L5).
           if (homeKey) sessionStorage.setItem(homeKey, id)
@@ -130,13 +130,14 @@ export default function AskAI() {
             id: m.id, role: m.role, content: m.content, sources: m.sources || undefined, action: m.action ?? null,
           }))
           setMessages(saved)
-          const waiting = waitingReply(id)
           if (!waiting) return
           // Its reply is still being written: show the question and the dots again until it arrives.
           const asked: ChatMessage[] = [...saved, { role: 'user', content: waiting.question }]
           setMessages(asked)
           setLoading(true)
+          mine.busy = true
           const reply = await waiting.reply
+          mine.busy = false
           if (!showing()) return
           const alreadyRead = !reply || (reply.id !== undefined && saved.some(m => m.id === reply.id))
           setMessages(alreadyRead ? saved : [...asked, reply])
@@ -149,14 +150,18 @@ export default function AskAI() {
             return
           }
           if (homeKey) sessionStorage.removeItem(homeKey)
-          // Conversation not found, redirect to fresh ask
-          navigate('/app/ask', { replace: true })
+          // The chat is gone: start with an empty page. At /app/ask the address stays the same, so nothing reruns this.
+          view.current = { id: null }
+          setActiveConversationId(null)
+          setThread('new')
+          setHistoryStatus('ready')
+          if (conversationId) navigate('/app/ask', { replace: true })
         })
     } else {
       setHistoryStatus('ready')
     }
     return () => { current = false }
-  }, [conversationId, homeKey, navigate, restoreAttempt])
+  }, [conversationId, session, homeKey, navigate, restoreAttempt])
 
   // Auto-expand textarea
   useEffect(() => {
@@ -176,7 +181,11 @@ export default function AskAI() {
   }
 
   async function send(question: string, fresh = false) {
+    // The question, the chat's history and the reply belong to the session that asked.
+    const allowed = () => session.isCurrent()
     const mine = view.current
+    if (mine.busy || !allowed()) return
+    mine.busy = true
     const showing = () => mounted.current && view.current === mine
     const lastThread = homeKey && sessionStorage.getItem(homeKey)
     let convId = fresh ? null : activeConversationId
@@ -185,6 +194,7 @@ export default function AskAI() {
 
     // The standalone ask endpoint, when the chat cannot be used. Its answer is not saved.
     async function fallback(error: unknown): Promise<ChatMessage | null> {
+      if (!allowed()) return null
       // The chat was deleted after the owner left it, and the question went with it.
       if (!showing() && error instanceof ApiError && error.status === 404) return null
       try {
@@ -195,8 +205,9 @@ export default function AskAI() {
         return { role: 'assistant', content: 'Sorry, something went wrong.' }
       }
     }
-    async function start(): Promise<string> {
+    async function start(): Promise<string | null> {
       const { id } = await createConversation()
+      if (!allowed()) return null
       if (showing()) {
         mine.id = id
         setActiveConversationId(id)
@@ -216,6 +227,7 @@ export default function AskAI() {
     async function answer(id: string): Promise<ChatMessage | null> {
       try {
         const { assistant_message: m } = await sendConversationMessage(id, question)
+        if (!allowed()) return null
         recordAssistantProposal(queryClient, m.action)
         return { id: m.id, role: 'assistant', content: m.content, sources: m.sources || undefined, action: m.action ?? null }
       } catch (error) {
@@ -226,14 +238,16 @@ export default function AskAI() {
     let reply: ChatMessage | null
     try {
       convId ??= await start()
+      if (!convId) return
       const written = answer(convId)
       trackReply(convId, question, written)
       reply = await written
     } catch (error) {
       reply = await fallback(error)
     }
+    mine.busy = false
     // Another chat is on screen now. This one shows its reply when it is opened again.
-    if (!showing()) return
+    if (!showing() || !allowed()) return
     if (reply) setMessages(prev => [...prev, reply])
     setLoading(false)
   }
@@ -263,23 +277,22 @@ export default function AskAI() {
     if (view.current === mine) setIsPinned(newPinned)
   }
   // The app's own dialogs in place of window.prompt and window.confirm (Revision 5).
-  const [askText, renameDialog] = useTextPrompt()
+  const [askText, renameDialog, dismissRename] = useTextPrompt()
   const [confirm, confirmDialog, dismissConfirm] = useConfirm()
-  // An open delete question is about the chat it was asked in.
-  useEffect(() => { dismissConfirm() }, [conversationId, dismissConfirm])
+  // An open rename or delete question is about the chat it was asked in.
+  useEffect(() => { dismissRename(); dismissConfirm() }, [conversationId, dismissRename, dismissConfirm])
   async function renameCurrent() {
     if (!activeConversationId) return
     const mine = view.current
     const newTitle = await askText({ title: 'Rename conversation', label: 'Conversation title', value: conversationTitle, submitLabel: 'Save' })
-    if (newTitle) {
-      await renameConversation(activeConversationId, newTitle)
-      if (view.current === mine) setConversationTitle(newTitle)
-    }
+    if (!newTitle || view.current !== mine || !session.isCurrent()) return
+    await renameConversation(activeConversationId, newTitle)
+    if (view.current === mine) setConversationTitle(newTitle)
   }
   async function deleteCurrent() {
     if (!activeConversationId) return
     const mine = view.current
-    if (!(await confirm(CONFIRM_DELETE_CONVERSATION, 'Delete'))) return
+    if (!(await confirm(CONFIRM_DELETE_CONVERSATION, 'Delete')) || view.current !== mine || !session.isCurrent()) return
     await deleteConversation(activeConversationId)
     if (homeKey && sessionStorage.getItem(homeKey) === activeConversationId) sessionStorage.removeItem(homeKey)
     // The owner has opened another chat meanwhile: that one stays.
@@ -431,7 +444,7 @@ export default function AskAI() {
                   : 'bg-card border border-border text-foreground'
               }`}>
                 {msg.role === 'assistant' ? (
-                  <Markdown className="prose prose-sm dark:prose-invert max-w-none prose-p:my-1.5 prose-li:my-0.5 prose-ul:my-1.5 prose-ol:my-1.5 prose-headings:my-2 prose-strong:text-foreground">{msg.content}</Markdown>
+                  <ReplyMarkdown>{msg.content}</ReplyMarkdown>
                 ) : (
                   msg.content
                 )}
@@ -455,6 +468,8 @@ export default function AskAI() {
                   ))}
                 </div>
               )}
+              {/* Last, so what DocBot said, what needs a decision and where it came from are all read first. */}
+              <AssistantTrace trace={msg.action?.trace} latest={i === latestReply} sourcesShown={!!msg.sources?.length} />
             </div>
           </div>
         ))}
@@ -478,8 +493,8 @@ export default function AskAI() {
       <div ref={composerBar} className="docbot-composer-bar shrink-0 px-4 sm:px-8 py-4">
         <form onSubmit={handleSubmit} className="max-w-3xl mx-auto">
           {/* Chat first on a phone: ideas above the composer while the thread is empty. They only fill the field. */}
-          {messages.length === 0 && historyStatus === 'ready' && <div className="-mx-4 mb-3 flex gap-2 overflow-x-auto px-4 lg:hidden" aria-label="Suggestions" role="group">
-            {SUGGESTIONS.map(text => <button key={text} type="button" className="press shrink-0 rounded-full border px-3 text-sm text-muted-foreground" onClick={() => { setInput(text); textareaRef.current?.focus() }}>{text}</button>)}
+          {messages.length === 0 && historyStatus === 'ready' && activity.suggestions.length > 0 && <div className="mb-3 flex flex-wrap gap-2 lg:hidden" aria-label="Suggestions" role="group">
+            {activity.suggestions.map(({ label, question }) => <button key={question} type="button" className="press min-h-11 max-w-full rounded-full border px-3 py-1 text-left text-sm text-muted-foreground wrap-anywhere" onClick={() => { setInput(question); textareaRef.current?.focus() }}>{label}</button>)}
           </div>}
           <div className="relative group">
             <div className="docbot-composer relative flex items-end gap-2 bg-card border border-input rounded-3xl p-2 focus-within:border-muted-foreground transition-colors">

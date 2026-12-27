@@ -6,7 +6,7 @@ import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import App from '../App'
 import { setDocBotWorking } from '../lib/docbotWorking'
-import { getDocument, getDocuments, getOverview, listConversations, type Conversation, type Document } from '../lib/api'
+import { getDocument, getDocuments, getOverview, listConversations, updateProfile, type Conversation, type Document } from '../lib/api'
 import { attentionFixture, overviewFixture } from '../lib/overviewFixture'
 
 vi.mock('../lib/api', async importOriginal => {
@@ -16,6 +16,7 @@ vi.mock('../lib/api', async importOriginal => {
     listConversations: vi.fn(async () => []),
     getDocument: vi.fn(),
     getProfile: vi.fn(async () => ({ display_name: 'Test', email: 'test@example.com' })),
+    updateProfile: vi.fn(),
     getDocuments: vi.fn(async () => ({ documents: [], total: 0 })),
     getExpiringWarranties: vi.fn(async () => []),
     getHousemates: vi.fn(async () => []),
@@ -33,7 +34,6 @@ vi.mock('../pages/Warranties', () => ({ default: () => <p>Warranties page</p> })
 vi.mock('../pages/SearchChats', () => ({ default: () => <p>Chats page</p> }))
 vi.mock('../pages/Profile', () => ({ default: () => <p>Profile page</p> }))
 vi.mock('../pages/DocumentDetail', () => ({ default: () => <p>Document page</p> }))
-vi.mock('../pages/Settings', () => ({ default: () => <p>Settings content</p> }))
 
 const token = `h.${btoa(JSON.stringify({ sub: 'a1' }))}.s`
 
@@ -78,6 +78,15 @@ afterEach(() => {
 })
 
 describe('AppShell navigation', () => {
+  it('shows the saved name in the sidebar without a reload', async () => {
+    renderShell('/app/settings')
+    const field = await screen.findByDisplayValue('Test')
+    await userEvent.clear(field)
+    await userEvent.type(field, 'Robin')
+    vi.mocked(updateProfile).mockResolvedValueOnce({ display_name: 'Robin', email: 'test@example.com' })
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByRole('button', { name: /Account.*Robin/ })).toBeVisible()
+  })
   it('the sidebar links to search and warranties, and Settings opens from the account menu', async () => {
     const user = userEvent.setup()
     renderShell()

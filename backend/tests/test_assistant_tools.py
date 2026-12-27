@@ -9,16 +9,17 @@ from sqlalchemy import func, select
 
 from app.dependencies import async_session
 from app.models.base import BillSplit, Document, ReminderProposal
-from app.schemas.assistant import Selection, SelectorMeta
+from app.schemas.assistant import AssistantAction, Selection, SelectorMeta, TraceDocument, TraceStep
 from app.schemas.bill_split import BillSplitRequest
 from app.schemas.document import BillConfirmation
 from app.services.assistant.bills import owner_bills, resolve_bill
 from app.services.assistant.tools import run_selection
 from app.services.bill_review import extract_bill_review
 from app.services.bill_revisions import save_revision
-from app.services.bill_split import save_split
+from app.services.bill_split import BillSplitConflict, save_split
 from app.services.housemates import add_housemate, list_housemates
 from app.services.rag_service import RAGResult, Source
+from app.services.reminders import ReminderConflict
 from tests.accounts import create_users_and_document, delete_users
 
 BILL = (
@@ -237,6 +238,7 @@ async def test_two_bills_and_no_hint_asks_which(bill):
     result = await _run(owner_id, tool="get_bill_facts")
     action = result.action
     assert action.kind == "question" and action.missing == "which_bill"
+    assert action.trace[-1].text == "Asked which bill you mean."
     assert action.options == ["Second bill", "Owner only"]
     assert action.pending.tool == "get_bill_facts" and action.pending.document_ref is None
     assert result.content.startswith("Which bill do you mean?")
@@ -248,6 +250,7 @@ async def test_no_bills_says_so():
     try:
         result = await _run(owner_id, tool="get_bill_facts")
         assert result.action.kind == "notice" and result.action.reason == "no_bills"
+        assert result.action.trace[-1].text == "Stopped: I couldn't find a bill."
         assert result.content == (
             "I can't find a bill in your documents yet. Upload one, then open it and confirm its values."
         )
@@ -296,6 +299,7 @@ async def test_people_the_owner_never_saved_are_asked_about(bill, selection):
     result = await _run(owner_id, tool="split_bill", **selection)
     action = result.action
     assert action.kind == "question" and action.missing == "which_people"
+    assert action.trace[-1].text == "Asked who is sharing."
     assert action.options == list(FOUR)
     assert action.preview is None
     assert result.content == f"Who is sharing this bill? Your saved housemates are {', '.join(FOUR)}."
@@ -306,12 +310,16 @@ async def test_a_split_needs_housemates_and_a_confirmed_bill(bill):
     owner_id, _, document_id = bill
     result = await _run(owner_id, tool="split_bill", count=4)
     assert result.action.reason == "not_confirmed"
+    assert [step.text for step in result.action.trace] == [
+        "Read Owner only, which had no confirmed values.", "Stopped: you need to confirm the bill's values first.",
+    ]
     assert result.content == (
         "Owner only has no confirmed values yet. Open the bill, check the amount and dates, and confirm them first."
     )
     await _confirmed(document_id)
     result = await _run(owner_id, tool="split_bill", count=4)
     assert result.action.kind == "notice" and result.action.reason == "no_housemates"
+    assert result.action.trace[-1].text == "Stopped: no housemates were saved."
     assert result.content == (
         "You have no saved housemates yet. Open the bill and add them in the Bill split panel."
     )
@@ -369,6 +377,8 @@ async def test_a_waiting_proposal_is_reported_not_duplicated(bill):
     await _run(owner_id, tool="propose_reminder", days_before_due=2)
     result = await _run(owner_id, tool="propose_reminder", days_before_due=2)
     assert result.action.kind == "notice" and result.action.reason == "proposal_pending"
+    assert [step.kind for step in result.action.trace] == ["read_bill", "stopped"]
+    assert result.action.trace[-1].text == "Stopped: a proposal was already waiting."
     assert result.content == (
         "A reminder proposal is already waiting for your decision on this bill. "
         "Approve or cancel it in the bill's Reminder section."
@@ -402,9 +412,11 @@ async def test_the_enquiry_draft_uses_confirmed_values_and_the_matching_line(bil
 
     result = await _run(owner_id, tool="draft_enquiry", topic="late fees")
     assert result.action.evidence == [] and "The bill shows" not in result.action.draft
+    assert result.action.trace[-1].text == "Wrote a draft for you to edit. Nothing was sent."
 
     result = await _run(owner_id, tool="draft_enquiry", topic=None)
     assert result.action.kind == "question" and result.action.missing == "what_topic"
+    assert result.action.trace[-1].text == "Asked what to ask about."
     assert result.content == "What should the question to the supplier be about?"
 
 
@@ -443,6 +455,7 @@ async def test_a_decline_without_a_reason_is_other(bill):
     owner_id, _, _ = bill
     result = await _run(owner_id, tool="decline")
     assert result.action.reason == "other"
+    assert result.action.trace[-1].text == "Refused: this isn't something DocVault can do."
 
 
 @pytest.mark.asyncio
@@ -465,6 +478,7 @@ async def test_one_saved_housemate_is_not_asked_about_forever(bill):
     await _roster(owner_id, "Aoife")
     result = await _run(owner_id, tool="split_bill", count=2)
     assert result.action.kind == "notice" and result.action.reason == "no_housemates"
+    assert result.action.trace[-1].text == "Stopped: only one housemate was saved."
     assert result.content == (
         "A split needs at least two people and you have saved only one housemate. "
         "Open the bill and add them in the Bill split panel."
@@ -485,14 +499,72 @@ async def test_a_bill_that_changes_mid_request_writes_nothing(bill, monkeypatch)
     result = await _run(owner_id, tool="propose_reminder", days_before_due=2)
     assert result.action.kind == "notice" and result.action.reason == "changed"
     assert result.content == "The bill changed while I was preparing that. Ask again."
+    assert [s.text for s in result.action.trace] == ["Read the confirmed Owner only, revision 2.", "Stopped: the bill changed."]
     assert await _count(ReminderProposal, document_id) == 0
 
-    from app.services.bill_split import BillSplitConflict
-
     async def conflicting(*args, **kwargs):
-        raise BillSplitConflict("revision_changed", "changed")
+        raise BillSplitConflict("unknown_housemate", "private error")
 
     monkeypatch.setattr("app.services.assistant.tools.preview_split", conflicting)
     result = await _run(owner_id, tool="split_bill", people=[], count=4)
     assert result.action.kind == "notice" and result.action.reason == "changed"
+    assert [s.text for s in result.action.trace] == ["Read the confirmed Owner only, revision 2.", "Stopped: the housemate list changed."]
     assert await _count(BillSplit, document_id) == 0
+
+
+@pytest.mark.parametrize("tool", ["split_bill", "propose_reminder"])
+async def test_unknown_conflict_preserves_the_reply_without_leaking_details(bill, tool):
+    owner, _, doc = bill
+    await _confirmed(doc)
+    if tool == "split_bill":
+        await _roster(owner, *FOUR)
+        service, error = "preview_split", BillSplitConflict
+    else:
+        service, error = "propose_reminder", ReminderConflict
+    with patch(f"app.services.assistant.tools.{service}", side_effect=error("new_code", "private error")):
+        result = await _run(owner, tool=tool, days_before_due=2)
+    assert result.content == "The bill changed while I was preparing that. Ask again."
+    assert result.action.kind == "notice" and result.action.reason == "changed"
+    assert result.action.trace[-1] == TraceStep(kind="stopped", text="Stopped: something changed while I was working.")
+
+
+def test_trace_limit_on_document_titles():
+    doc = uuid.uuid4()
+    assert TraceDocument(id=doc, title="A" * 80).title == "A" * 80
+    assert TraceDocument(id=doc, title="A" * 81).title == "A" * 79 + "…"
+
+
+def test_trace_limit_on_step_text():
+    assert TraceStep(kind="wrote", text="A" * 200).text == "A" * 200
+    assert TraceStep(kind="wrote", text="A" * 201).text == "A" * 199 + "…"
+
+
+async def test_trace_limit_on_links_keeps_the_answer_and_all_sources(bill):
+    owner, _, _ = bill
+    sources = [Source(str(uuid.uuid4()), f"Bill {n}", "private", 0.9) for n in range(6)]
+    answer = RAGResult("Reply", sources, outcome="passages", writer_model="local")
+    with patch("app.services.assistant.tools.generate_rag_answer", return_value=answer):
+        result = await _run(owner, tool="answer_from_documents")
+    assert result.content == "Reply" and len(result.sources) == 6
+    search = result.action.trace[0]
+    assert search.text == "Searched all your documents: 6 passages from 6 documents."
+    assert [str(doc.id) for doc in search.documents] == [s.document_id for s in sources[:5]]
+
+
+def test_trace_limit_keeps_the_final_outcome():
+    steps = [TraceStep(kind="searched", text=f"Search {i}") for i in range(8)]
+    final = TraceStep(kind="stopped", text="Stopped: the bill changed.")
+    assert AssistantAction(kind="notice", meta=META, trace=steps).trace == steps
+    assert AssistantAction(kind="notice", meta=META, trace=[*steps, final]).trace == [*steps[:7], final]
+
+
+def test_a_step_saved_before_checks_were_recorded_still_loads():
+    assert TraceStep.model_validate({"kind": "checked", "text": "Checked.", "documents": []}).check is None
+
+
+async def test_one_named_bill_searched_from_general_chat_is_named(bill):
+    owner, _, document_id = bill
+    answer = RAGResult("Reply", [Source(str(document_id), "Owner only", "private", 0.9)], outcome="passages")
+    with patch("app.services.assistant.tools.generate_rag_answer", return_value=answer):
+        result = await _run(owner, question="What does the Owner only say?", tool="answer_from_documents")
+    assert result.action.trace[0].text == "Searched Owner only: 1 passage from 1 document."
