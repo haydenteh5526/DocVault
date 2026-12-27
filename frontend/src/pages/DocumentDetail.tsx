@@ -527,7 +527,7 @@ export default function DocumentDetail() {
               </Card>
 
               {/* Extracted Text (expandable) */}
-              {doc.raw_text?.trim() && (
+              {doc.raw_text && !hasNoText(doc) && (
                 <Card className="border-border">
                   <CardContent className="p-6">
                     <details open={!!highlightTerm}>
@@ -544,7 +544,7 @@ export default function DocumentDetail() {
               )}
 
               {/* Related Documents */}
-              {doc.raw_text?.trim() && (
+              {doc.raw_text && !hasNoText(doc) && (
                 <RelatedDocuments key={doc.id} documentId={doc.id} />
               )}
             </>

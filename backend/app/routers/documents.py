@@ -35,6 +35,7 @@ from app.services.bill_review import extract_bill_review
 from app.services.bill_revisions import BillReviewConflict, latest_revision, save_revision
 from app.services.bill_split import BillSplitConflict, BillSplitInputError, latest_split, preview_split, save_split
 from app.services.key_dates import reviews_bills
+from app.services.readable_text import has_text
 from app.services.reminders import (
     ReminderConflict,
     ReminderNotFound,
@@ -678,6 +679,7 @@ def _to_response(doc: Document) -> DocumentOut:
         document_type=doc.document_type,
         category_id=doc.category_id,
         raw_text=doc.raw_text,
+        has_text=has_text(doc.raw_text),
         summary=doc.summary,
         file_size=doc.file_size,
         page_count=doc.page_count,

@@ -403,7 +403,7 @@ describe('an upload turning into a document in the list (R7)', () => {
   it('says "No text found" for a file with nothing to read, in the row, the filter and the announcement', async () => {
     localStorage.setItem('docvault-view', 'list')
     vi.mocked(getDocuments).mockResolvedValueOnce({ documents: [doc({ processing_status: 'processing', raw_text: null })], total: 1 })
-    vi.mocked(getDocuments).mockResolvedValue({ documents: [doc({ raw_text: null })], total: 1 })
+    vi.mocked(getDocuments).mockResolvedValue({ documents: [doc({ raw_text: null, has_text: false })], total: 1 })
     vi.mocked(getOverview).mockResolvedValue(ready({ statuses: { d1: statusFixture('No text found') } }))
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const { container } = clientRender(client)

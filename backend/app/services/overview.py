@@ -7,7 +7,7 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
-from sqlalchemy import case, func, or_, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only
 
@@ -29,6 +29,7 @@ from app.services.bill_revisions import latest_revision
 from app.services.bill_split import latest_split
 from app.services.categorisation_service import KINDS
 from app.services.key_dates import DatedLine, classify_kind, extract_key_dates, reviews_bills, scans_text
+from app.services.readable_text import column_has_text
 from app.services.reminders import list_proposals
 
 UPCOMING_DAYS = 60
@@ -99,13 +100,12 @@ async def _load(db: AsyncSession, user_id: uuid.UUID) -> list[_Facts]:
                 item.review = extract_bill_review(text)
             item.key_dates = extract_key_dates(text, item.doc.document_type)
 
-    # Query 3: complete documents with nothing to read in them. Reading the length never loads a long text.
-    has_words = case((func.octet_length(Document.raw_text) > 1000, True), else_=Document.raw_text.regexp_match(r"\S"))
+    # Query 3: complete documents with nothing to read in them.
     blank = await db.execute(
         select(Document.id).where(
             Document.user_id == user_id,
             Document.processing_status == "complete",
-            or_(Document.raw_text.is_(None), has_words.is_(False)),
+            ~column_has_text(Document.raw_text),
         )
     )
     for doc_id in blank.scalars():
@@ -226,6 +226,8 @@ def _outcome(f: _Facts) -> tuple[str, str]:
         return "due_date_flagged", "Due date flagged"
     if f.revision is not None:
         return "bill_confirmed", "Bill confirmed"
+    if f.no_text:
+        return "no_text", "No text found"
     if f.warranty_end:
         return "warranty_added", "Warranty added"
     kinds = {found.kind for found in f.key_dates}
@@ -233,8 +235,6 @@ def _outcome(f: _Facts) -> tuple[str, str]:
         return "renewal_found", "Renewal found"
     if "contract_end" in kinds:
         return "term_end_found", "Term end found"
-    if f.no_text:
-        return "no_text", "No text found"
     return "ready", "Ready"
 
 

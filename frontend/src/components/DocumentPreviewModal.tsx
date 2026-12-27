@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import type { Document } from '@/lib/api'
 import { isPdfLink, ORIGINAL_FAILED, useOriginalLink } from '@/lib/originalLink'
 import { isGeneratedSummary, summaryOverview } from '@/lib/summary'
+import { hasNoText } from './DocumentStatus'
 import { usePhone } from '@/lib/useMediaQuery'
 import { Sheet } from './phone/Sheet'
 import { afterSheetCloses } from './phone/sheetStack'
@@ -167,7 +168,7 @@ function PreviewBody({ doc, onClose, onOpen }: { doc: Document; onClose: () => v
                   </div>
                 )}
 
-                {!isGeneratedSummary(doc.summary) && doc.raw_text && (
+                {!isGeneratedSummary(doc.summary) && doc.raw_text && !hasNoText(doc) && (
                   <div>
                     <p className="text-[10px] text-muted-foreground uppercase tracking-wider font-medium mb-1.5">Extracted text</p>
                     <p className="text-[12px] text-foreground/70 leading-relaxed line-clamp-5 font-mono">{doc.raw_text.slice(0, 300)}{doc.raw_text.length > 300 ? '…' : ''}</p>

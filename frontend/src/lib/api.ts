@@ -94,6 +94,8 @@ export interface Document {
   document_type: string | null
   category_id: string | null
   raw_text: string | null
+  /** False when the server found nothing to read in `raw_text`. */
+  has_text?: boolean
   bill_review?: BillReview | null
   confirmed_bill?: BillRevision | null
   bill_split?: BillSplit | null

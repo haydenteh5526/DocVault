@@ -30,6 +30,8 @@ class DocumentOut(BaseModel):
     document_type: str | None = None
     category_id: uuid.UUID | None = None
     raw_text: str | None = None
+    # False when nothing in the text can be read. The page and the overview follow the same rule.
+    has_text: bool = True
     summary: str | None = None
     file_size: int | None = None
     page_count: int = 1

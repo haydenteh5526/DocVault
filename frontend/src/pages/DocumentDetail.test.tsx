@@ -186,7 +186,7 @@ async function splitAndSave(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe('a document with no readable text', () => {
-  const blank = { ...bill('x', '0'), title: 'Blank page', raw_text: null, document_type: null, confirmed_bill: null }
+  const blank = { ...bill('x', '0'), title: 'Blank page', raw_text: null, has_text: false, document_type: null, confirmed_bill: null }
   const message = "No text was found in this file. You can view and download it, but search and DocBot can't use it. If it is a scan, try a clearer one."
 
   it.each([null, '', ' \n '])('says so, with nothing to try again (%j)', async raw_text => {
@@ -198,7 +198,7 @@ describe('a document with no readable text', () => {
   })
 
   it.each([
-    ['with text', { raw_text: 'Readable' }],
+    ['with text', { raw_text: 'Readable', has_text: true }],
     ['still being read', { processing_status: 'processing' }],
     ['that failed', { processing_status: 'failed' }],
   ])('says nothing about a document %s', async (_, extra) => {

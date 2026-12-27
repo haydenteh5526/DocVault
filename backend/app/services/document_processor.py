@@ -24,6 +24,7 @@ from app.services import (
     warranty_extraction,
 )
 from app.services.key_dates import LEGACY_GUESS_LABELS
+from app.services.readable_text import has_text
 
 logger = get_logger("processor")
 
@@ -96,8 +97,8 @@ def _run_ocr_and_metadata(file_bytes: bytes, content_type: str) -> tuple[str, ob
         else file_bytes
     )
     raw_text = ocr_service.extract_text(processed, content_type)
-    if not raw_text.strip():
-        raw_text = ""  # only spaces is the same as no text
+    if not has_text(raw_text):
+        raw_text = ""
     metadata = categorisation_service.categorise_document(raw_text)
     return raw_text, metadata
 
@@ -205,9 +206,10 @@ async def process_document(document_id: str | uuid.UUID) -> None:
             # Don't auto-assign category — keep document at root.
             # The detected document_type is stored as metadata for the user to see.
             doc.raw_text = raw_text or None
-            _apply_details(doc, raw_text, metadata)
+            # A summary of text that is no longer there goes too. Everything else a blank read leaves alone.
+            doc.summary = summary
             if raw_text:
-                doc.summary = summary
+                _apply_details(doc, raw_text, metadata)
 
             existing = (await db.execute(select(DocChunk).where(DocChunk.document_id == doc.id))).scalars().all()
             for c in existing:

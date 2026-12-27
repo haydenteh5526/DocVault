@@ -4,7 +4,7 @@ import { Badge } from './ui/badge'
 /** A document whose file was read and held no text. It can be viewed and downloaded, but not searched. */
 export const NO_TEXT = 'No text found'
 export function hasNoText(doc: Document): boolean {
-  return doc.processing_status === 'complete' && !doc.raw_text?.trim()
+  return doc.processing_status === 'complete' && doc.has_text === false
 }
 
 /**

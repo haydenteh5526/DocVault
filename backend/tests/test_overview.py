@@ -336,7 +336,8 @@ async def test_each_outcome_row(owner, setup, outcome, label):
     assert (recent.outcome, recent.outcome_label) == (outcome, label)
 
 
-@pytest.mark.parametrize("text", [None, "", "  \n\t \f "])
+@pytest.mark.parametrize("text", [None, "", "  \n\t \f ", " \n" * 5000, "\u00a0\u3000\ufeff" * 700],
+                         ids=["none", "empty", "short", "long", "other spaces"])
 @pytest.mark.parametrize("kind", [None, "Manual", "Bill"])
 async def test_a_document_with_no_readable_text_says_so(owner, text, kind):
     blank = await _doc(owner, "Blank page", text, kind)
@@ -351,8 +352,31 @@ async def test_a_document_with_no_readable_text_says_so(owner, text, kind):
     assert out.statuses[still_reading].label == "Reading the text"
     assert out.statuses[failed].label == "Could not read this file"
     assert out.statuses[warranty].label == "No text found"
+    # The chip and the bell say the same, whatever was saved about the document before.
+    outcomes = {doc.title: doc.outcome for doc in out.recent}
+    assert (outcomes["Blank page"], outcomes["Card with a saved warranty"]) == ("no_text", "no_text")
+    [detail] = [item for item in out.upcoming] + ([out.next_after_window] if out.next_after_window else [])
+    assert detail.kind == "warranty_end"  # the saved date itself still counts
     # It can't be acted on, so it is not something that needs the owner's yes.
     assert [item.document_id for item in out.attention] == [failed]
+
+
+async def test_text_after_a_long_blank_start_is_text(owner):
+    late = await _doc(owner, "Late text", " \n" * 5000 + "Hello", "Manual")
+    assert (await _overview(owner)).statuses[late].label == "Ready"
+
+
+async def test_the_document_and_the_overview_agree_on_blank_text(owner):
+    texts = {"a": None, "b": " " * 3000, "c": "\u00a0\ufeff", "d": " x ", "e": "\n" * 3000 + "x"}
+    ids = {name: await _doc(owner, name, text, "Manual") for name, text in texts.items()}
+    out = await _overview(owner)
+    headers = {"Authorization": f"Bearer {create_access_token(owner)}"}
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test/api/v1", headers=headers) as client:
+        listed = {doc["title"]: doc["has_text"] for doc in (await client.get("/documents")).json()["documents"]}
+        for name, doc_id in ids.items():
+            detail = (await client.get(f"/documents/{doc_id}")).json()
+            assert detail["has_text"] == listed[name] == (out.statuses[doc_id].label != "No text found"), name
+    assert listed == {"a": False, "b": False, "c": False, "d": True, "e": True}
 
 
 async def test_a_confirmed_bill_that_lost_its_text_stays_confirmed(owner):

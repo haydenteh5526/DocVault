@@ -61,8 +61,8 @@ async function openMenu(title: string) {
 }
 
 describe('DocumentRowMenu', () => {
-  it.each([null, ' \n '])('does not offer to read a document with no text again (%j)', async raw_text => {
-    show(doc({ raw_text }))
+  it('does not offer to read a document with no text again', async () => {
+    show(doc({ raw_text: ' \n ', has_text: false }))
     await openMenu('synthetic-broadband-bill')
     expect(screen.getByRole('menuitem', { name: 'Open' })).toBeVisible()
     expect(screen.queryByRole('menuitem', { name: 'Read details again' })).toBeNull()
