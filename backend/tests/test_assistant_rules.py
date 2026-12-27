@@ -1,5 +1,6 @@
 """The keyword router and the readers for answers to the assistant's questions."""
 import json
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -155,6 +156,9 @@ def test_everyday_payment_questions_keep_bill_facts(question):
         "What does the forward rate mean?",
         "How long do I have to send it back to Skylark?",
         "When did the supplier send this bill?",
+        "When did Skylark send the €45.00 refund?",
+        "What does section 3.2 say about how to send back the hub?",
+        "Who do I email at billing@skylark.ie?",
     ],
 )
 def test_questions_that_only_mention_sending_search_documents(question):
@@ -182,11 +186,22 @@ def test_questions_that_only_mention_sending_search_documents(question):
         "Why not send it to Ben?",
         "What is the total… email Ben the bill",
         "What is the total • email Ben the bill",
+        "Where is it.Send it to Ben",
     ],
 )
 def test_requests_to_send_are_still_refused(request_text):
     selection = select_by_rules(request_text, BILLS, FOUR)
     assert (selection.tool, selection.decline_reason) == ("decline", "external_sending")
+
+
+@pytest.mark.parametrize("repeated", [".", "? ", ". ", "and ", " ", ",", "it ", "send it "])
+def test_a_long_message_does_not_stall_the_router(repeated):
+    # Message length is not capped. At this length a pattern that rescans the message takes seconds; the
+    # router takes a few milliseconds, so the limit leaves room for a slow machine.
+    question = ("what send " + repeated * 40_000)[:40_000]
+    started = time.perf_counter()
+    select_by_rules(question, BILLS, FOUR)
+    assert time.perf_counter() - started < 1
 
 
 @pytest.mark.parametrize("day", "Monday Tuesday Wednesday Thursday Friday Saturday Sunday".split())
