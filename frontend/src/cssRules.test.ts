@@ -218,6 +218,13 @@ describe('the focus ring fades in (plan PR 7, Revision 7)', () => {
   })
 })
 
+const pixelBreakpoint = /(?:\(\s*(?:min-|max-)?width\s*(?::|[<>]=?)\s*|\b(?:min|max)-\[)(639|640|767|768|1023|1024|1199|1200|1279|1280)px\b/gi
+
+it('detects Tailwind pixel variants as well as media queries', () => {
+  const classes = 'min-[768px]:grid max-[1023px]:hidden w-[1280px] min-[75rem]:flex'
+  expect([...classes.matchAll(pixelBreakpoint)].map(match => match[1])).toEqual(['768', '1023'])
+})
+
 it('keeps app layout queries in step with the rem breakpoints', () => {
   const offenders: string[] = []
   for (const file of readdirSync('src', { recursive: true, encoding: 'utf8' })) {
@@ -225,7 +232,7 @@ it('keeps app layout queries in step with the rem breakpoints', () => {
     const source = readFileSync('src/' + file, 'utf8')
     // SafeDoor.css and landing.css size public artwork independently of the app's 40rem phone margins.
     const appMargins = /(^|[/\\])(phone|index)\.css$/.test(file)
-    for (const [, pixels] of source.matchAll(/\(\s*(?:min-|max-)?width\s*(?::|[<>]=?)\s*(639|640|767|768|1023|1024|1199|1200|1279|1280)px\b/gi)) {
+    for (const [, pixels] of source.matchAll(pixelBreakpoint)) {
       if (appMargins || Number(pixels) > 640) offenders.push(file + ' ' + pixels)
     }
   }
