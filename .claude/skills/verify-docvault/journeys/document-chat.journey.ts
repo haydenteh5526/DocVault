@@ -83,7 +83,7 @@ test('two bills with one title keep their own chats, and a bill date needs a ful
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await openTab(first);
     await expect(main.getByText('When is this bill due?')).toBeVisible();
-    await expect(writing).toBeInViewport();
+    await expect(main.locator('[data-writing]')).toBeInViewport();
     await expect(page.getByPlaceholder('Ask a question about this document...')).toBeDisabled();
     // Only the chat scrolls: the dots' hidden text must not make the page taller than the window.
     expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(0);
