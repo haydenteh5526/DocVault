@@ -11,7 +11,7 @@ import { DocumentStatus, statusLabel } from '@/components/DocumentStatus'
 import { DocumentRowMenu } from '@/components/DocumentRowMenu'
 import { FacetFilter } from '@/components/FacetFilter'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { useMediaQuery } from '@/lib/useMediaQuery'
+import { WIDE, useMediaQuery } from '@/lib/useMediaQuery'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ApiError, RETRY_FAILED_MESSAGE, retryDocumentProcessing, getDocuments, searchDocuments, deleteDocument, bulkDeleteDocuments, getCategories, createCategory, renameCategory, deleteCategory, moveToCategory, toggleFavourite, renameDocument, KINDS, type Document } from '@/lib/api'
@@ -36,7 +36,7 @@ const deletesByList = new WeakMap<object, Map<string, Document | null>>()
 
 export default function Dashboard() {
   const [selected, setSelected] = useState<Set<string>>(new Set())
-  const shortHint = useMediaQuery('not all and (min-width: 1280px)')
+  const shortHint = !useMediaQuery(WIDE)
   const [creatingFolder, setCreatingFolder] = useState(false)
   const [newFolderName, setNewFolderName] = useState('')
   const [editingFolder, setEditingFolder] = useState<string | null>(null)

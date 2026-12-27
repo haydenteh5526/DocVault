@@ -38,8 +38,8 @@ const recent: Overview['recent'] = [
 let reducedMotion = false
 function mediaAt(width: number) {
   window.matchMedia = vi.fn((query: string) => {
-    const min = /min-width:\s*(\d+)px/.exec(query)
-    const wide = min ? width >= Number(min[1]) : false
+    const min = /min-width:\s*(\d+)(px|rem)/.exec(query)
+    const wide = min ? width >= Number(min[1]) * (min[2] === 'rem' ? 16 : 1) : false
     return {
       matches: query.startsWith('not all and') ? !wide : query.includes('reduced-motion') ? reducedMotion : wide, media: query,
       addEventListener: vi.fn(), removeEventListener: vi.fn(), addListener: vi.fn(), removeListener: vi.fn(),

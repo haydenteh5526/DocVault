@@ -152,7 +152,7 @@
 
 /* Toasts (plan PR 7, Revisions 6 and 7): clear of DocBot's composer, and 12 px above the bottom menu on phones. */
 .toast-stack { position: fixed; z-index: 100; right: 24px; bottom: var(--toast-bottom, 24px); display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
-@media not all and (min-width: 1024px) {
+@media not all and (min-width: 64rem) {
   /* Above whichever is higher: the bottom menu, or DocBot's composer when its page sets --toast-bottom (Revision 7). */
   .toast-stack { left: 16px; right: 16px; bottom: max(calc(var(--phone-tabbar-height, 0px) + 12px), var(--toast-bottom, 0px)); }
   .toast-stack > * { width: 100%; max-width: 24rem; margin-inline: auto; min-width: 0; }
@@ -160,7 +160,7 @@
 
 /* Phone fields at 16 px, so iOS Safari does not zoom in when one takes focus. Unlayered, so it wins over text-sm; fields
    already larger (text-lg) keep their size. */
-@media not all and (min-width: 1024px) {
+@media not all and (min-width: 64rem) {
   input:not([type='checkbox']):not([type='radio']):not(.text-lg), textarea, select { font-size: 16px; }
 }
 

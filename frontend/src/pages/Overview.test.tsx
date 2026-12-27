@@ -30,11 +30,11 @@ let reduced = false
 function setViewport(width: number, reducedMotion = false) {
   reduced = reducedMotion
   window.matchMedia = vi.fn((query: string) => {
-    const min = /min-width:\s*(\d+)px/.exec(query)
+    const min = /min-width:\s*(\d+)(px|rem)/.exec(query)
     const matched = query.includes('reduced-motion')
       ? reduced
       : min
-        ? width >= Number(min[1])
+        ? width >= Number(min[1]) * (min[2] === 'rem' ? 16 : 1)
         : false
     return {
       matches: query.startsWith('not all and') ? !matched : matched,

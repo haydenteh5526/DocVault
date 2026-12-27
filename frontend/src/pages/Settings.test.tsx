@@ -481,7 +481,7 @@ describe('household settings', () => {
 describe('Settings on a phone (plan PR 7, Revision 7)', () => {
   const media = window.matchMedia
   function width(phone: boolean) {
-    window.matchMedia = vi.fn((query: string) => ({ matches: query.startsWith('not all and (min-width: 1024px)') ? phone : false, media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as unknown as typeof window.matchMedia
+    window.matchMedia = vi.fn((query: string) => ({ matches: query.startsWith('not all and (min-width: 64rem)') ? phone : false, media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as unknown as typeof window.matchMedia
   }
   beforeEach(() => {
     vi.mocked(getProfile).mockResolvedValue({ email: 'owner@example.com', display_name: 'Owner', created_at: '2026-01-01T00:00:00' } as never)

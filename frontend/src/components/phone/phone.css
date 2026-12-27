@@ -1,5 +1,5 @@
 /*
- * The phone layout (below 1024 px, plan PR 7 Revision 2): the desktop design, fitted to phones.
+ * The phone layout (below 64rem, plan PR 7 Revision 2): the desktop design, fitted to phones.
  * AppShell sets .phone on its root. Colours, type and surfaces are the app's own tokens; only fit and motion live here.
  * Reduced transparency needs no rule: every phone surface is opaque and nothing is blurred; the sheet's dim is a plain scrim.
  */
@@ -30,8 +30,8 @@
   padding: env(safe-area-inset-top) max(8px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
 }
 .phone .phone-navbar:has(> button:first-child) { padding-left: max(8px, env(safe-area-inset-left)); }
-/* From 640 px the pages use 32 px edges, so the bar's title lines up with them. */
-@media (min-width: 640px) {
+/* From 40rem the pages use 32 px edges, so the bar's title lines up with them. */
+@media (min-width: 40rem) {
   .phone .phone-navbar { padding-left: max(32px, env(safe-area-inset-left)); padding-right: max(24px, env(safe-area-inset-right)); }
   .phone .phone-navbar:has(> button:first-child) { padding-left: max(24px, env(safe-area-inset-left)); }
 }

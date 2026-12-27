@@ -120,7 +120,7 @@ describe('Dashboard rows', () => {
 describe('Documents motion (plan PR 7, Revision 2)', () => {
   const media = window.matchMedia
   beforeEach(() => {
-    window.matchMedia = vi.fn((query: string) => ({ matches: query.includes('min-width: 1024px') && !query.startsWith('not'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as unknown as typeof window.matchMedia
+    window.matchMedia = vi.fn((query: string) => ({ matches: query.includes('min-width: 64rem') && !query.startsWith('not'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as unknown as typeof window.matchMedia
   })
   afterEach(() => { window.matchMedia = media })
 

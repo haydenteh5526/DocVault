@@ -715,7 +715,7 @@ describe("DocBot's motion (plan PR 7, Revision 2)", () => {
   let reduce = false
   beforeEach(() => {
     reduce = false
-    window.matchMedia = vi.fn((query: string) => ({ matches: query.includes('reduced-motion') ? reduce : query.includes('min-width: 1024px') && !query.startsWith('not'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as unknown as typeof window.matchMedia
+    window.matchMedia = vi.fn((query: string) => ({ matches: query.includes('reduced-motion') ? reduce : query.includes('min-width: 64rem') && !query.startsWith('not'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as unknown as typeof window.matchMedia
   })
   afterEach(() => { window.matchMedia = media })
   function page(path = '/app/ask') {
@@ -827,7 +827,7 @@ describe("DocBot's motion (plan PR 7, Revision 2)", () => {
       unobserve() {}
       disconnect() {}
     } as unknown as typeof ResizeObserver
-    window.matchMedia = vi.fn((query: string) => ({ matches: query.startsWith('not all and (min-width: 1024px)'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as unknown as typeof window.matchMedia
+    window.matchMedia = vi.fn((query: string) => ({ matches: query.startsWith('not all and (min-width: 64rem)'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as unknown as typeof window.matchMedia
     page()
     await screen.findByPlaceholderText('Message DocBot')
     const bar = observed.find(el => el.classList.contains('docbot-composer-bar'))!

@@ -31,11 +31,13 @@ Base: `fix/search-box` at `4738593` (PR #92). Merge `main` once that lands. No m
 
 - `useMediaQuery.ts` exports `DESKTOP = '(min-width: 64rem)'`, `PHONE = 'not all and (min-width: 64rem)'` and the wide query DocBot uses, `(min-width: 80rem)`. `App.tsx`, `AppNav.tsx`, `AgentHeader.tsx` and `AskAI.tsx` import them. `index.css` and `phone.css` use the same rem values (`64rem`, and `40rem` for `640px`).
 - At the default font size nothing changes at any width. With larger text, a screen that is too narrow for the desktop layout gets the phone layout as a whole.
-- A test fails if a width media query in `src` uses `px` for these breakpoints.
+- Revision 1 includes the Documents search hint in the shared wide query. Guard 1023, 1024, 1279 and 1280 px in scripts and styles throughout `src`. Guard 639 and 640 px only in `phone.css` and `index.css`. Public sign-in and landing artwork has its own dimensions and no script switches the app layout there.
 
 ### 3. The phone bars at 200% text
 
-At 320 and 390 px with a 32 px browser font: no label overlaps, is cut off or runs off the screen, and the page never scrolls sideways. Let the bars grow with the text (heights in rem with today's pixel heights as the minimum) and keep `--phone-navbar-height` and `--phone-tabbar-height` true, since the page padding and toasts use them. If the three tab labels still can't fit, limit the tab label's size to what fits, because its icon and accessible name carry it too. No visible change at the default size.
+At 320 and 390 px with a 32 px browser font: no label overlaps, is cut off or runs off the screen, and the page never scrolls sideways. Let the bars grow with the text (heights in rem with today's pixel heights as the minimum) and keep `--phone-navbar-height` and `--phone-tabbar-height` true, since the page padding and toasts use them. If the four tab labels still can't fit, limit the tab label's size to what fits, because its icon and accessible name carry it too. No visible change at the default size.
+
+Revision 1 also covers wrapping on the 320 px bill page and Settings tabs at 200%. Keep these changes to a few classes. Check sign-in at 200% and report any clipping separately.
 
 ### 4. The bell
 
@@ -61,11 +63,11 @@ At 320 and 390 px with a 32 px browser font: no label overlaps, is cut off or ru
 
 ### 7. Toasts on Overview
 
-First reproduce it at 1366×768 and 390×844 with enough on Overview to fill the screen. Give the scrolling page enough space at its end for the toast's height, so everything can be scrolled clear of it. Don't move the toast or change how long it stays.
+First reproduce it at 1366×768 and 390×844 with enough on Overview to fill the screen. Revision 1 limits the fix to phones. Desktop already scrolls clear. Give the scrolling page enough space at its end for the toast's height, so everything can be scrolled clear of it. Don't move the toast or change how long it stays.
 
 ### 8. Touch targets on phones
 
-Measure the area that responds to a finger, not only the visible box: `phone.css` already gives links an invisible 44 px area. Fix what is really under 44 px: Overview's activity chips, chat links, warranty titles, search result titles, and the "Extracted Text" and "Household options" summaries. Neighbouring areas must not overlap. Don't make desktop rows taller.
+Measure the area that responds to a finger, not only the visible box: `phone.css` already gives links an invisible 44 px area. Revision 1 covers chat links, warranty titles and the "Extracted Text" summary. Overview activity chips and search result titles already respond across 44 px. There is no "Household options" summary in this version. Neighbouring areas must not overlap. Don't make desktop rows taller.
 
 ## Tests first
 

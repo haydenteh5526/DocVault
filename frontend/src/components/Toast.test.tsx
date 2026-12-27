@@ -23,7 +23,7 @@ afterEach(cleanup)
 
 describe('where toasts sit (plan PR 7, Revision 6)', () => {
   it("sits 12 px above the bottom menu or DocBot's composer, whichever is higher, on phones, centred with 16 px side margins and no minimum width (Revision 7)", () => {
-    const rule = /@media not all and \(min-width: 1024px\) \{([\s\S]*?)\n\}/.exec(index.slice(index.indexOf('.toast-stack')))![1]
+    const rule = /@media not all and \(min-width: 64rem\) \{([\s\S]*?)\n\}/.exec(index.slice(index.indexOf('.toast-stack')))![1]
     expect(rule).toMatch(/\.toast-stack \{[^}]*left: 16px; right: 16px;[^}]*bottom: max\(calc\(var\(--phone-tabbar-height, 0px\) \+ 12px\), var\(--toast-bottom, 0px\)\);/)
     expect(rule).toMatch(/\.toast-stack > \* \{[^}]*max-width: 24rem; margin-inline: auto;[^}]*min-width: 0;/)
   })

@@ -135,7 +135,7 @@ describe('Recent chats on a phone (PR 7b design review round 3)', () => {
   const media = window.matchMedia
   afterEach(() => { window.matchMedia = media })
   function width(phone: boolean) {
-    window.matchMedia = vi.fn((query: string) => ({ matches: query.startsWith('not all and (min-width: 1024px)') ? phone : false, media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as unknown as typeof window.matchMedia
+    window.matchMedia = vi.fn((query: string) => ({ matches: query.startsWith('not all and (min-width: 64rem)') ? phone : false, media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as unknown as typeof window.matchMedia
   }
 
   it('lines the rows up with the 16 px edge, as the label and hairlines are', async () => {
