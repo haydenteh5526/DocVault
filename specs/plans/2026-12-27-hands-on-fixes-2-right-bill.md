@@ -35,6 +35,12 @@ Due date and billing period must fall between 1 January 2000 and 31 December 209
 6. Years 0001, 0027, 1999, 2000, 2099, 2100 and 10000 in the page and the API, for all three dates.
 7. A pinned chat shows as pinned after a reload.
 
+## Decided while building
+
+- Migration 022 is stricter than the rule above in four cases, and each leaves the chat empty. The title must be exactly "[title] Chat", which is what the page has always written. One unreadable saved reply is enough to leave a chat empty. So is a reply that names one document while the title is another's. A chat matched only by its title must be newer than the document.
+- In a document's chat, naming another bill no longer switches to it. The reply on a document that is not a bill now ends "To ask about a bill, open it first."
+- A topic clicked on a summary is asked once, and only in that document's chat.
+
 ## Checks
 
 - [ ] The tests fail first, then pass. The full backend and frontend suites pass, and the migration round trip passes.

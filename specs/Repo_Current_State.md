@@ -193,7 +193,18 @@ Known limits:
 
 - A card reads its bill when it appears and, until its proposal is settled, when the window gets focus. A saved card therefore shows a later change to the bill only after it is opened again. A decision made elsewhere while both windows stay in view shows only after one of those, and the server refuses an approval that no longer applies.
 - The Overview list and the Activity rail still link to the bill and have no approve button.
-- Two documents with the same title still share one Ask AI chat. Each card names its own bill and approves only that one.
+
+## Each document's own chat and full years, 27 December 2026
+
+On branch `fix/right-bill-and-date` ([plan](plans/2026-12-27-hands-on-fixes-2-right-bill.md)), not merged yet and not reviewed yet. It starts from the reminder card branch above. Two bills called "Bill" used to share one Ask AI chat, so one could show the other's amount. A document's chat is now found by the document's id, answers only from that document, survives a rename and is deleted with the document. A late reply never appears on another document. Recent chats lists every chat without a document, and a pinned chat still says so after a reload. A bill date outside 2000 to 2099 is refused by the page and the server.
+
+Verification: at `9743f26`, Ruff and 1,376 backend tests passed at 84% coverage on Python 3.12, in three parts with a database each. The migration test upgrades, downgrades and upgrades again on its own PostgreSQL database with 30 kinds of old chat. The type check, lint, 961 frontend tests, the production build and the mobile type check and doctor passed. On a disposable keyless stack the browser suite gave 100 passed, three recording scripts skipped and one flaky: a phone test hit a Windows socket error while the laptop was short of memory, then passed on retry and three more times. The `document-chat`, `docbot-ask` and `bill-workflow` journeys passed on desktop and phone.
+
+Known limits:
+
+- An old shared chat stays without a document and is listed in Recent chats as "[Bill] Chat". The owner can read, rename or delete it there.
+- If the owner leaves a document while its reply is being written and comes straight back, the reply appears only when the chat is opened again after it is saved.
+- In DocBot at `/app/ask`, a reply that arrives after switching to another normal chat still appears in the wrong one until a reload. That was so before this change.
 
 ## Remaining evidence and limits
 
