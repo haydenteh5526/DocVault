@@ -1,4 +1,4 @@
-import { accountIdFromToken } from './auth'
+import { accountIdFromToken, tokenExpiry } from './auth'
 
 const BASE = '/api/v1'
 
@@ -47,6 +47,16 @@ async function tryRefresh(account: string): Promise<boolean> {
     refreshPromise.finally(() => refreshes.delete(account))
   }
   return refreshPromise
+}
+
+/**
+ * Renew an access token that ends within a minute. A closing page can send a request but can't wait to renew a token
+ * first, so this is called when something is put off that may have to be sent then. A failure changes nothing.
+ */
+export async function keepSignInFresh(): Promise<void> {
+  const account = storedAccount()
+  const expiry = tokenExpiry(localStorage.getItem('token'))
+  if (account && expiry !== null && expiry - Date.now() < 60_000) await tryRefresh(account)
 }
 
 /**
@@ -631,13 +641,28 @@ export async function cancelReminder(documentId: string, proposalId: string): Pr
 }
 
 export async function deleteDocument(id: string): Promise<void> {
-  const res = await authorizedFetch(`${BASE}/documents/${id}`, { method: 'DELETE' })
+  // The owner can no longer undo it, so it goes through even if the page is closed now.
+  const res = await authorizedFetch(`${BASE}/documents/${id}`, { method: 'DELETE', keepalive: true })
   if (!res.ok) throw await apiErrorFrom(res, 'Failed to delete document')
 }
 
 export async function bulkDeleteDocuments(documentIds: string[]): Promise<void> {
   const res = await authorizedFetch(`${BASE}/documents/bulk/delete`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ document_ids: documentIds }) })
   if (!res.ok) throw await apiErrorFrom(res, 'Could not delete the documents. Try again.')
+}
+
+/**
+ * Delete documents as the page closes. It is one request, because a browser limits how many can outlive a page, and it
+ * never renews or ends the session: the page may be gone before an answer comes. True once they are deleted.
+ */
+export async function sendDeletesOnClose(documentIds: string[]): Promise<boolean> {
+  const res = await fetch(`${BASE}/documents/bulk/delete`, {
+    method: 'POST',
+    keepalive: true,
+    headers: { ...getHeaders(), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ document_ids: documentIds }),
+  })
+  return res.ok
 }
 
 export async function setFavourite(id: string, isFavourite: boolean): Promise<{ is_favourite: boolean }> {

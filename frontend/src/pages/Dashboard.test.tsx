@@ -5,14 +5,14 @@ import { act, fireEvent, render, screen, cleanup, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { ApiError, createCategory, moveToCategory, bulkDeleteDocuments, deleteDocument, getDocuments, getDocument, getOverview, getWarranties, searchDocuments, renameDocument, retryDocumentProcessing, type Document, type Overview } from '@/lib/api'
+import { ApiError, createCategory, moveToCategory, bulkDeleteDocuments, deleteDocument, sendDeletesOnClose, keepSignInFresh, getDocuments, getDocument, getOverview, getWarranties, searchDocuments, renameDocument, retryDocumentProcessing, type Document, type Overview } from '@/lib/api'
 import { attentionFixture, overviewFixture, statusFixture } from '@/lib/overviewFixture'
 import { ToastProvider } from '@/components/Toast'
 import Dashboard from './Dashboard'
 
 vi.mock('@/lib/api', async importOriginal => {
   const actual = await importOriginal<typeof import('@/lib/api')>()
-  return { ...actual, retryDocumentProcessing: vi.fn(), createCategory: vi.fn(), moveToCategory: vi.fn(), getDocuments: vi.fn(), getDocument: vi.fn(async () => doc()), searchDocuments: vi.fn(async () => ({results:[]})), getCategories: vi.fn(async () => []), renameDocument: vi.fn(), deleteDocument: vi.fn(async () => undefined), bulkDeleteDocuments: vi.fn(async () => undefined), getWarranties: vi.fn(async () => []), getOverview: vi.fn() }
+  return { ...actual, retryDocumentProcessing: vi.fn(), createCategory: vi.fn(), moveToCategory: vi.fn(), getDocuments: vi.fn(), getDocument: vi.fn(async () => doc()), searchDocuments: vi.fn(async () => ({results:[]})), getCategories: vi.fn(async () => []), renameDocument: vi.fn(), deleteDocument: vi.fn(async () => undefined), sendDeletesOnClose: vi.fn(async () => true), keepSignInFresh: vi.fn(async () => undefined), bulkDeleteDocuments: vi.fn(async () => undefined), getWarranties: vi.fn(async () => []), getOverview: vi.fn() }
 })
 vi.mock('@/lib/auth', async importOriginal => ({
   ...await importOriginal<typeof import('@/lib/auth')>(), useAuth: () => ({ accountId: 'a1' }),
@@ -586,6 +586,86 @@ describe('row deletion during list refreshes', () => {
     else localStorage.setItem('token', token('a2'))
     await advance(5000)
     expect(deleteDocument).not.toHaveBeenCalled()
+  })
+
+  describe('when the page is closed or reloaded', () => {
+    const close = () => act(async () => { window.dispatchEvent(new Event('pagehide')) })
+
+    it('sends every delete still waiting, in one request, and none of them again', async () => {
+      const { remove } = await openList()
+      await remove(bill)
+      await advance(1000)
+      await remove(receipt)
+      await close()
+      expect(vi.mocked(sendDeletesOnClose).mock.calls.map(([ids]) => [...ids].sort())).toEqual([[bill.id, receipt.id]])
+      expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
+      // A page the browser kept can carry on, and can be closed again.
+      await close()
+      await advance(5000)
+      expect(sendDeletesOnClose).toHaveBeenCalledTimes(1)
+      expect(deleteDocument).not.toHaveBeenCalled()
+    })
+
+    it('sends a delete made before the owner moved to another page', async () => {
+      const { remove, view } = await openList()
+      await remove(bill)
+      view.unmount()
+      await close()
+      expect(sendDeletesOnClose).toHaveBeenCalledWith([bill.id])
+    })
+
+    it('sends nothing that was undone', async () => {
+      const { remove } = await openList()
+      await remove(bill)
+      await advance(4000)
+      await remove(receipt)
+      fireEvent.click(screen.getAllByRole('button', { name: 'Undo' })[0])
+      await close()
+      expect(vi.mocked(sendDeletesOnClose).mock.calls).toEqual([[[receipt.id]]])
+      expect(rows()).toEqual(['Select ' + bill.title])
+      await advance(5000)
+      expect(deleteDocument).not.toHaveBeenCalled()
+    })
+
+    it('sends nothing when nothing waits, or when the delete has already gone', async () => {
+      const { remove } = await openList()
+      await close()
+      vi.mocked(deleteDocument).mockImplementationOnce(() => new Promise(() => {}))
+      await remove(bill)
+      await advance(5000)
+      expect(deleteDocument).toHaveBeenCalledOnce()
+      await close()
+      expect(sendDeletesOnClose).not.toHaveBeenCalled()
+    })
+
+    it.each(['logout', 'switch'])('sends nothing after %s', async change => {
+      const { client, remove } = await openList()
+      await remove(bill)
+      if (change === 'logout') { client.clear(); localStorage.removeItem('token') }
+      else localStorage.setItem('token', token('a2'))
+      await close()
+      await advance(5000)
+      expect(sendDeletesOnClose).not.toHaveBeenCalled()
+      expect(deleteDocument).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['refused', async () => false],
+      ['cut off', async () => { throw new TypeError('offline') }],
+    ])('shows the document again if the owner comes back and the delete was %s', async (_, outcome) => {
+      const { remove } = await openList()
+      await remove(bill)
+      vi.mocked(sendDeletesOnClose).mockImplementationOnce(outcome)
+      await close()
+      await advance()
+      expect(rows()).toEqual(['Select ' + bill.title, 'Select ' + receipt.title])
+    })
+
+    it('renews a sign-in that is about to end when the delete starts, as a closing page cannot', async () => {
+      const { remove } = await openList()
+      await remove(bill)
+      expect(keepSignInFresh).toHaveBeenCalledOnce()
+    })
   })
 
   it('does not refill a cleared cache from Undo', async () => {

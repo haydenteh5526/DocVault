@@ -7,6 +7,7 @@ import { replaceEqualDeep, useQuery, useQueryClient } from '@tanstack/react-quer
 import { accountIdFromToken, useAuth } from '@/lib/auth'
 import { changeFavourite, FAVOURITE_FAILED, patchDocument, refreshDocument } from '@/lib/documentCache'
 import { refreshDocuments } from '@/lib/refreshDocuments'
+import { holdDelete } from '@/lib/waitingDeletes'
 import { Trash2, FolderOpen, FolderPlus, Upload, Pencil, Star, Search } from 'lucide-react'
 import { DocumentStatus, hasNoText, NO_TEXT, statusLabel } from '@/components/DocumentStatus'
 import { DocumentRowMenu } from '@/components/DocumentRowMenu'
@@ -15,7 +16,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { ApiError, RETRY_FAILED_MESSAGE, retryDocumentProcessing, getDocuments, searchDocuments, deleteDocument, bulkDeleteDocuments, getCategories, createCategory, renameCategory, deleteCategory, moveToCategory, renameDocument, KINDS, type Document } from '@/lib/api'
+import { ApiError, RETRY_FAILED_MESSAGE, retryDocumentProcessing, getDocuments, searchDocuments, deleteDocument, keepSignInFresh, bulkDeleteDocuments, getCategories, createCategory, renameCategory, deleteCategory, moveToCategory, renameDocument, KINDS, type Document } from '@/lib/api'
 import { kindOf } from '@/lib/kinds'
 import { useConfirm } from '@/components/ConfirmDialog'
 import { useToast } from '@/components/Toast'
@@ -187,10 +188,35 @@ export default function Dashboard() {
       pending.delete(id)
       setDocs(docs => docs.some(d => d.id === id) ? docs : [...docs, latest])
     }
+    const deleted = () => {
+      pending.set(id, null)
+      void refreshDocuments(queryClient)
+      void queryClient.invalidateQueries({ queryKey: ['document', id] })
+      void queryClient.invalidateQueries({ queryKey: ['document-search'] })
+      void refreshWarranties()
+      void refreshOverview()
+    }
     let started = false
-    const timer = setTimeout(async () => {
+    const start = () => {
       started = true
+      clearTimeout(timer)
+      release()
       dismiss()
+    }
+    void keepSignInFresh()
+    // Closing or reloading the page ends Undo, so the delete is sent then rather than lost.
+    const release = holdDelete(id, {
+      current,
+      sending: start,
+      settled: ok => {
+        if (!current()) return
+        if (ok) return deleted()
+        restore()
+        void refreshDocuments(queryClient)
+      },
+    })
+    const timer = setTimeout(async () => {
+      start()
       if (!current()) return
       try {
         await deleteDocument(id)
@@ -204,13 +230,7 @@ export default function Dashboard() {
         }
         toast('This document has already been deleted.', 'error')
       }
-      if (!current()) return
-      pending.set(id, null)
-      void refreshDocuments(queryClient)
-      void queryClient.invalidateQueries({ queryKey: ['document', id] })
-      void queryClient.invalidateQueries({ queryKey: ['document-search'] })
-      void refreshWarranties()
-      void refreshOverview()
+      if (current()) deleted()
     }, 5000)
     const dismiss = toast(`Deleting "${doc.title || 'Document'}"`, 'info', {
       action: {
@@ -218,6 +238,7 @@ export default function Dashboard() {
         onClick: () => {
           if (started || !current()) return
           clearTimeout(timer)
+          release()
           restore()
           void refreshOverview()
         },
