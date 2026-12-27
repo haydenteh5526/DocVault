@@ -43,7 +43,7 @@ _SEND_THIS_TO = re.compile(
 _MORE_THAN_ONE_SENTENCE = re.compile(r"(?:[?!;\n]|\.(?!\w))[^\w.?!;\n]*\w")
 ```
 
-**Changed during the build.** Trying more phrasings found requests that these patterns let through, such as "What's the total for October send it to Ben", "Why not send it to Ben?" and "What is the total… send it to Ben". The build added two limits, and both only refuse more. Every example in the table keeps its listed result.
+**Changed during the build.** Trying more phrasings found requests that the first version let through, such as "What's the total for October send it to Ben", "Why not send it to Ben?" and "What is the total… send it to Ben". The build added two limits, and both only refuse more. Every example in the table keeps its listed result.
 
 - In `_ALSO_SEND`, any symbol before the sending word counts. The first version listed a few.
 - `_SEND_THIS_TO` refuses a message that says to send "it", "this", "that", "these", "those" or "them" to someone, except "send it back to".
