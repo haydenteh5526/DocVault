@@ -52,6 +52,16 @@ From the builder's report and the design review of `b507a64`.
 - A bill request on a document that is not a bill no longer offers an "Open bill" button, which opened that same document.
 - **Server, not changed.** The confirmation says nothing about which document it was made from, so the server cannot tell two identical reviews apart. Closing that needs a required `document_id` in `BillConfirmation`, compared with the document in the address, and a 409 `document_mismatch`.
 
+## Revision 2, 27 December 2026
+
+From the code review of `8ffd836`. Where it differs, it replaces the text above.
+
+- **A document has one chat**, enforced by a unique index on `document_id` where it is set. That index also serves the lookup when a document is deleted, so the `(user_id, document_id)` index is gone. `POST /conversations` returns the document's existing chat with 200.
+- **Migration 022** gives a document only to the chat used last. A chat older than its document, or a missing date on either, leaves it unassigned. It reads everything first, under a lock that lets the app keep reading, and then changes the table.
+- **Work in progress stops when the account changes.** `isCurrentAccount` in `lib/auth.tsx` is checked before each further request, cache write or message, and signing out or in forgets the questions still waiting for a reply.
+- A question is sent once, however often Enter is pressed. A document's chat shows a question whose reply is still being written when the owner comes back to it, and a topic clicked meanwhile goes after it in the same chat.
+- A remembered chat that no longer exists opens an empty DocBot page. An open rename question closes when the chat changes.
+
 ## Checks
 
 - [ ] The tests fail first, then pass. The full backend and frontend suites pass, and the migration round trip passes.
