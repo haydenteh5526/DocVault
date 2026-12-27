@@ -30,6 +30,13 @@ async function ask(page: Page, title: string) {
   await page.getByRole('button', { name: 'Send message' }).click();
 }
 
+/** The dates one test uses, worked out once, so a run that crosses midnight in Ireland still compares the same ones. */
+const dates = () => ({ due: dublinDate(20), remindOn: dublinDate(18), tomorrow: dublinDate(1), today: dublinDate(0), yesterday: dublinDate(-1) });
+
+const usedText = 'Used your setting: remind 2 days before the due date.';
+const cappedText = (today: string) => `Your setting is 2 days before, but the bill is due sooner, so the reminder is for ${today}.`;
+const overdueText = (title: string, due: string) => `${title} was due on ${due}, so the date for a reminder before it has already passed.`;
+
 const steps = (page: Page) => page.locator('details[data-steps]').last();
 /** The chat scrolls smoothly to a new reply, so wait until its steps stop moving before a shot. */
 async function settled(page: Page) {
@@ -45,11 +52,9 @@ async function settled(page: Page) {
 const QUESTION = 'How many days before the due date should the reminder be?';
 
 async function cleanUp(page: Page, ids: string[]) {
-  const conversation = await page.evaluate(() => {
-    const key = Object.keys(sessionStorage).find(k => k.startsWith('docbot-thread:'));
-    return key ? sessionStorage.getItem(key) : null;
-  });
-  if (conversation) await api(page, `/api/v1/conversations/${conversation}`, { method: 'DELETE' });
+  // Both accounts are disposable and each test starts with no chat, so every chat here is this test's.
+  const { body } = await api<{ id: string }[]>(page, '/api/v1/conversations');
+  for (const chat of body) await api(page, `/api/v1/conversations/${chat.id}`, { method: 'DELETE' });
   for (const id of ids) await deleteDocument(page, id);
 }
 
@@ -77,11 +82,12 @@ test('DocBot uses the saved setting, caps it for a bill due sooner, and stops fo
   const proof = evidence(page, 'docbot-saved-days');
   await skipOnboarding(page);
   await signIn(page, account(2));
+  const { due, remindOn, tomorrow, today, yesterday } = dates();
   const ids: string[] = [];
   try {
-    const later = await confirmedBill(page, 'city-electric-bill', dublinDate(20), ids);
-    const soon = await confirmedBill(page, 'river-gas-bill', dublinDate(1), ids);
-    const overdue = await confirmedBill(page, 'hill-water-bill', dublinDate(-1), ids);
+    const later = await confirmedBill(page, 'city-electric-bill', due, ids);
+    const soon = await confirmedBill(page, 'river-gas-bill', tomorrow, ids);
+    const overdue = await confirmedBill(page, 'hill-water-bill', yesterday, ids);
 
     await goInApp(page, '/app/settings?tab=household');
     await page.getByLabel('Remind me before a bill is due').fill('2');
@@ -95,7 +101,7 @@ test('DocBot uses the saved setting, caps it for a bill due sooner, and stops fo
     await ask(page, later.title);
     await expect(cards).toHaveCount(1, { timeout: 30_000 });
     await expect(cards.last().getByRole('button', { name: 'Approve and save' })).toBeEnabled();
-    await expect(steps(page).getByRole('listitem').nth(2)).toHaveText('Used your setting: remind 2 days before the due date.');
+    await expect(steps(page).getByRole('listitem').nth(2)).toHaveText(usedText);
     await settled(page);
     await proof.shot('setting-used');
     await steps(page).scrollIntoViewIfNeeded();
@@ -113,15 +119,14 @@ test('DocBot uses the saved setting, caps it for a bill due sooner, and stops fo
     await expect(cards).toHaveCount(2, { timeout: 30_000 });
     await expect(cards.last().getByRole('button', { name: 'Approve and save' })).toBeEnabled();
     await expect(steps(page).getByRole('listitem').nth(2))
-      .toHaveText('Your setting is 2 days before, but the bill is due sooner, so the reminder is for today.');
+      .toHaveText(cappedText(today.text));
     await settled(page);
     await proof.shot('capped');
     await steps(page).scrollIntoViewIfNeeded();
     await proof.shot('capped-steps');
 
     await ask(page, overdue.title);
-    const passed = `${overdue.title} was due on ${dublinDate(-1).text}, so the date for a reminder before it has already passed.`;
-    await expect(page.getByText(passed, { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText(overdueText(overdue.title, yesterday.text), { exact: true })).toBeVisible({ timeout: 30_000 });
     await expect(steps(page).getByRole('listitem').last()).toHaveText('Stopped: this bill is overdue.');
     await expect(page.getByText(QUESTION, { exact: true })).toHaveCount(0);
     await settled(page);
@@ -137,8 +142,63 @@ test('DocBot uses the saved setting, caps it for a bill due sooner, and stops fo
     }
     proof.record('side-effects', stored);
     expect(stored.map(s => s.proposals)).toEqual([
-      [{ days: 2, remind_on: dublinDate(18).iso, saved: false }], [{ days: 1, remind_on: dublinDate(0).iso, saved: false }], [],
+      [{ days: 2, remind_on: remindOn.iso, saved: false }], [{ days: 1, remind_on: today.iso, saved: false }], [],
     ]);
+  } finally {
+    await cleanUp(page, ids);
+  }
+});
+
+test("the document's Ask AI panel gives the same replies and steps", async ({ page }) => {
+  const proof = evidence(page, 'docbot-saved-days-panel');
+  await skipOnboarding(page);
+  await signIn(page, account(2));
+  const { due, tomorrow, today, yesterday } = dates();
+  const ids: string[] = [];
+  const askInPanel = async (id: string) => {
+    await goInApp(page, `/app/documents/${id}`);
+    await page.getByRole('button', { name: 'Ask AI' }).click();
+    const box = page.getByPlaceholder('Ask a question about this document...');
+    await box.fill('Remind me about this bill');
+    await box.press('Enter');
+  };
+  const card = page.getByRole('region', { name: 'Reminder proposal' });
+  const fits = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  try {
+    const later = await confirmedBill(page, 'city-electric-bill', due, ids);
+    const soon = await confirmedBill(page, 'river-gas-bill', tomorrow, ids);
+    const overdue = await confirmedBill(page, 'hill-water-bill', yesterday, ids);
+    const saved = await api(page, '/api/v1/household/preferences', { method: 'PUT', body: { reminder_days_before_due: 2, default_split_rule: 'equal', routines_enabled: true } });
+    expect(saved.status).toBe(200);
+
+    await askInPanel(later.id);
+    await expect(card.getByRole('button', { name: 'Approve and save' })).toBeEnabled({ timeout: 30_000 });
+    await expect(steps(page).getByRole('listitem').nth(2)).toHaveText(usedText);
+    await settled(page);
+    await proof.shot('setting-used');
+    const sizes = test.info().project.name === 'desktop' ? [[820, 1180], [1920, 1080], [1366, 768]] : [[390, 844]];
+    for (const [width, height] of sizes) {
+      await page.setViewportSize({ width, height });
+      await steps(page).getByRole('listitem').last().scrollIntoViewIfNeeded();
+      await fits();
+      await proof.shot(`setting-used-steps-${width}x${height}`);
+    }
+
+    await askInPanel(soon.id);
+    await expect(card.getByRole('button', { name: 'Approve and save' })).toBeEnabled({ timeout: 30_000 });
+    await expect(steps(page).getByRole('listitem').nth(2)).toHaveText(cappedText(today.text));
+    await settled(page);
+    await proof.shot('capped');
+    await steps(page).getByRole('listitem').last().scrollIntoViewIfNeeded();
+    await fits();
+    await proof.shot('capped-steps');
+
+    await askInPanel(overdue.id);
+    await expect(page.getByText(overdueText(overdue.title, yesterday.text), { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(steps(page).getByRole('listitem').last()).toHaveText('Stopped: this bill is overdue.');
+    await settled(page);
+    await fits();
+    await proof.shot('overdue');
   } finally {
     await cleanUp(page, ids);
   }

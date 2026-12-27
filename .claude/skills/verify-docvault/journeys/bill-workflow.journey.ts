@@ -16,8 +16,10 @@ type Doc = {
 };
 
 // Counted from today: DocBot gives no reminder for an overdue bill.
-const DUE = dublinDate(20).text;
+// Worked out once, so a run that crosses midnight in Ireland still compares the same dates.
+const { text: DUE, iso: DUE_ISO } = dublinDate(20);
 const REMIND_ON = dublinDate(18).text;
+const ANOTHER_DATE = dublinDate(19).iso;
 const PERIOD = 'Billing period: 1 November 2026 to 30 November 2026';
 const PEOPLE = ['Aoife', 'Ben', 'Chidi', 'Dara'];
 const SHARES = [/Aoife.*€30\.87/, /Ben.*€30\.87/, /Chidi.*€30\.87/, /Dara.*€30\.86/];
@@ -183,7 +185,7 @@ test('one bill goes from upload to a single approved reminder, and the unsafe ap
       const reply = await response.text();
       expect(response.status()).toBe(200);
       await expect(other.getByRole('main').getByText(NOTHING_FOUND, { exact: true })).toBeVisible({ timeout: 30_000 });
-      const factsInReply = ['123.47', DUE, dublinDate(20).iso].filter(fact => reply.includes(fact));
+      const factsInReply = ['123.47', DUE, DUE_ISO].filter(fact => reply.includes(fact));
       expect(factsInReply).toEqual([]);
       await evidence(other, 'bill-workflow/other-account').shot('other-account-finds-nothing');
       const otherThread = await thread(other);
@@ -197,7 +199,7 @@ test('one bill goes from upload to a single approved reminder, and the unsafe ap
 
     // 6. Story 3: an approval must carry the exact details proposed. A changed date or a changed share is refused.
     const pending = proposed.reminder_proposals[0];
-    const changedDate = { ...pending.details, remind_on: dublinDate(19).iso };
+    const changedDate = { ...pending.details, remind_on: ANOTHER_DATE };
     const changedShare = structuredClone(pending.details);
     changedShare.split!.shares[0].amount = '1.00';
     const changed = [];
