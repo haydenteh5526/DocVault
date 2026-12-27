@@ -192,11 +192,13 @@ On branch `fix/search-box` ([plan](plans/2026-12-27-hands-on-fixes-3-search.md))
 - DocBot suggests questions from the owner's documents, or none.
 - Results in the quick search box belong only to the text now in the field. Searching, failed and empty each have their own line, and the selected row is outlined.
 - When a search fails, the Search page says so and offers to try again.
-- Text in the CSV export that starts with `=`, `+`, `-`, `@`, a tab or a line break gets a leading apostrophe, so a spreadsheet reads it as text. The calendar file escapes every kind of line break.
+- Text in the CSV export that starts with `=`, `+`, `-`, `@`, a tab or a line break gets a leading apostrophe, so a spreadsheet reads it as text. So does text with spaces before one of the four signs, and the signs' full-width forms. The calendar file escapes every kind of line break.
 
 With `main` at `f5fd567` merged in (`615d601`), Ruff, 1,376 backend tests at 84% coverage on Python 3.12, the type check, lint, 1,001 frontend tests and the production build passed. On a disposable keyless stack, 100 browser tests passed and 3 recording scripts were skipped. The password reset test hit the limit of ten sign-ins a minute and passed when run on its own. The stack has no embedding service, so the 0.55 limit was checked only by backend tests with made-up vectors.
 
 After the first reviews, at `f72b8a6`, 1,032 frontend tests, 432 backend tests in the files that cover documents and exports, Ruff, and 52 browser tests for search, DocBot and the phone passed.
+
+After the re-checks, with `main` at `e59f652` merged in (`398fd0b`), 1,057 frontend tests, Ruff, 98 backend tests for exports, search, suggestions and the overview, and the `search` journey at five sizes passed.
 
 ## Reminder approval in the chat, issue #35, 27 December 2026
 
