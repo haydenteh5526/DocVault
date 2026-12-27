@@ -37,7 +37,7 @@ export function AssistantTrace({ trace, latest, onOpenDocument }: Props) {
     onOpenDocument(documentId)
   }
   return (
-    <details open={latest} className="group/trace mt-1.5 min-w-0 text-xs leading-5 text-muted-foreground [overflow-wrap:anywhere]">
+    <details data-steps open={latest} className="group/trace mt-1.5 min-w-0 text-xs leading-5 text-muted-foreground [overflow-wrap:anywhere]">
       <summary className="flex min-h-6 w-fit max-w-full cursor-pointer list-none items-center gap-1.5 rounded-sm hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring max-lg:min-h-11 pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden">
         <ChevronDown aria-hidden="true" size={14} className="shrink-0 -rotate-90 group-open/trace:rotate-0" />
         How {ASSISTANT_NAME} did this · {trace.length} {trace.length === 1 ? 'step' : 'steps'}
@@ -48,7 +48,7 @@ export function AssistantTrace({ trace, latest, onOpenDocument }: Props) {
           const Icon = icons[kind] ?? MessageSquare
           return (
             <li key={index} className="flex items-start gap-2">
-              <Icon aria-hidden="true" size={14} className="mt-[3px] shrink-0" />
+              <Icon aria-hidden="true" size={14} className="h-[1lh] shrink-0" />
               <div className="min-w-0">
                 {text}
                 {documents?.map(({ id, title }) => (

@@ -217,11 +217,11 @@ describe('where a new reply with a card lands', () => {
   afterEach(() => { Element.prototype.getBoundingClientRect = rect; window.matchMedia = media; vi.restoreAllMocks() })
 
   /** The reply starts `tall` px above the end of the chat, in a space 400 px high. */
-  async function answer(tall: number, reduce = false, replied: object = action) {
+  async function answer(tall: number, reduce = false, replied: object = action, saved = conversation('a')) {
     window.matchMedia = vi.fn((query: string) => ({ matches: query.includes('reduced-motion') && reduce, media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as unknown as typeof window.matchMedia
     vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(400)
     Element.prototype.getBoundingClientRect = function () { return { top: this.hasAttribute('data-message') ? -tall : 0, bottom: 0, height: 0, left: 0, right: 0, width: 0 } as DOMRect }
-    vi.mocked(getConversation).mockImplementation(async id => conversation(id))
+    vi.mocked(getConversation).mockResolvedValue(saved)
     vi.mocked(sendMessage).mockResolvedValue({ user_message: {}, assistant_message: { content: 'New draft.', sources: null, action: replied } } as never)
     const scroll = vi.mocked(Element.prototype.scrollIntoView)
     render(<QueryClientProvider client={new QueryClient()}><AuthProvider><MemoryRouter initialEntries={['/app/ask/a']}><Routes>
@@ -229,9 +229,10 @@ describe('where a new reply with a card lands', () => {
     </Routes></MemoryRouter></AuthProvider></QueryClientProvider>)
     await screen.findByText('Here is a draft.')
     const restored = scroll.mock.calls.slice(-1)[0]?.[0]
+    const restoredTo = scroll.mock.contexts.slice(-1)[0] as HTMLElement | undefined
     await userEvent.setup().type(screen.getByPlaceholderText('Message DocBot'), 'Another{Enter}')
     const reply = (await screen.findByText('New draft.')).closest('[data-message]')
-    return { restored, reply, target: scroll.mock.contexts.slice(-1)[0], options: scroll.mock.calls.slice(-1)[0]?.[0] }
+    return { restored, restoredTo, reply, target: scroll.mock.contexts.slice(-1)[0], options: scroll.mock.calls.slice(-1)[0]?.[0] }
   }
 
   it('starts at the top of the reply when it is taller than the space; a restored chat opens at the end', async () => {
@@ -239,6 +240,15 @@ describe('where a new reply with a card lands', () => {
     expect(restored).not.toMatchObject({ block: 'start' })
     expect(target).toBe(reply)
     expect(options).toEqual({ block: 'start', behavior: 'smooth' })
+  })
+
+  it('reopens a chat at the end of its last card, with the steps below, when they do not all fit', async () => {
+    const saved = conversation('a')
+    Object.assign(saved.messages[saved.messages.length - 1].action!, { trace: [{ kind: 'drafted', text: 'Wrote a draft.', documents: [] }] })
+    const { restored, restoredTo } = await answer(500, false, action, saved)
+    expect(restoredTo).toContainElement(screen.getAllByRole('region', { name: 'Enquiry draft' })[0])
+    expect(restoredTo?.querySelector('details')).toBeNull()
+    expect(restored).toEqual({ block: 'end', behavior: 'smooth' })
   })
 
   it('starts at the top of an answer that only its steps make too tall, so the steps never hide the answer', async () => {
