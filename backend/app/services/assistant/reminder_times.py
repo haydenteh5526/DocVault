@@ -12,41 +12,53 @@ SETTING, ASK = "setting", "ask"
 Reading = int | Literal["setting", "ask"]  # days before the due date, or no time was given, or not understood
 Dates = tuple[date, date, date]  # the confirmed due date, then the first and last day of the billing period
 
-_KINDS = ("electricity", "electric", "gas", "water", "broadband", "internet", "phone", "rent", "insurance")
+_KINDS = re.compile(r"\b(?:electricity|electric|gas|water|broadband|internet|phone|rent|insurance)\b")
 _HELLO = r"(?:(?:(?:hi|hello|hey)(?: docbot)?|good (?:morning|afternoon|evening)),? )?(?:please,? )?"
 _BYE = r"(?:,? (?:please|thanks|thank you))?[.!?]?"
 _OPENING = (
-    r"(?:(?:(?:can|could|will|would) you (?:please )?)?(?:remind me|(?:set|make|create|give me|add) a reminder)"
-    r"|(?:i want|i need|i'd like) (?:a reminder|to be reminded))"
+    r"(?:(?:(?:can|could|will|would) you (?:please )?)?(?:(?:remind|nudge|alert|notify) me"
+    r"|(?:set|set me|make|create|give me|add) a reminder)"
+    r"|(?:i want|i need|i'd like|i would like) (?:a reminder|to be reminded)|i need you to remind me)"
 )
+_START = rf"(?:(?:and|also) )?{_HELLO}"
+_DUE_DATE = "the (?:due date|deadline)"
 # With the words the router knows, enough to see that a title is only a time. Such a title needs "bill" after it.
 _TIMES = _BILL_WORDS.union("asap early later soon morning evening mon tue wed thu fri sat sun jan feb mar apr jun jul "
                            "aug sep oct nov dec".split())
 
 
-def _bill(title: str, dates: Dates | None) -> str:
-    """This bill, and no other: its title, "it", or "the October electric bill" with its own month and kind."""
+def _kinds(text: str) -> set[str]:
+    return {re.sub("^electric(ity)?$", "electric(?:ity)?", kind) for kind in _KINDS.findall(text)}
+
+
+def _bill(text: str, title: str, dates: Dates | None) -> tuple[str, str]:
+    """This bill, and no other: its title, "it", or "the October electric bill" with its own month and kind.
+
+    Then the short form of a reply that chooses a bill, such as "October" or "electricity bill".
+    """
     name = " ".join(_fold(title).split())
     words = name.split()
-    electric = {"electric", "electricity"}
-    kinds = [kind for kind in _KINDS if kind in words or kind in electric and electric.intersection(words)]
+    # A title that names no kind goes with one kind, so take it from the message. Two kinds there are two bills.
+    said = _kinds(_fold(text))
+    kinds = _kinds(name) or (said if len(said) == 1 else set())
     months = [month for month in _MONTHS if month in words]
     months += [f"{_MONTHS[day.month - 1]}(?: {day.year})?" for day in dates or ()]
     month, kind = ("|".join(names) or "(?!)" for names in (months, kinds))
     only_a_time = all(word in _TIMES or re.search(r"\d", word) for word in words)
-    named = rf"(?:(?:the|my|our) )?{re.escape(name)}{' bill' if only_a_time else '(?: bill)?'}" if name else "(?!)"
-    return rf"(?:{named}|(?:the|my|our|this|that) (?:(?:{month}) )?(?:(?:{kind}) )?(?:bill|one)|it|this|that)"
+    title = rf"(?:(?:the|my|our) )?{re.escape(name)}{' bill' if only_a_time else '(?: bill)?'}" if name else "(?!)"
+    slot = rf"(?:{title}|(?:the|my|our|this|that) (?:(?:{month}) )?(?:(?:{kind}) )?(?:bill|one)|it|this|that)"
+    return slot, rf"(?:(?:the|my|our) )?(?:(?:{month})(?: (?:{kind}))?|(?:{kind}))(?: (?:bill|one))?"
 
 
 def _time(bill: str) -> str:
     """"2 days before", "a week early", "on the due date", or "before it's due", which gives no time of its own."""
-    before = rf"before (?:the due date|it's due|{bill} is due)"
+    before = rf"(?:before|ahead of) (?:{_DUE_DATE}|it's due|{bill} is due)"
     count = rf"(?P<count>a|[0-9]{{1,2}}|{_NUMBER_WORDS}) (?P<unit>day|week)s?"
-    return rf"(?P<time>{count} (?:{before}|before|early|ahead)|on the due date|{before})"
+    return rf"(?P<time>{count} (?:{before}|before|early|ahead)|on {_DUE_DATE}|{before})"
 
 
 def _read(shape: str, text: str) -> Reading:
-    found = re.fullmatch(_HELLO + shape + _BYE, " ".join(_fold(text).split()))
+    found = re.fullmatch(shape + _BYE, " ".join(_fold(text).split()))
     if not found:
         return ASK
     if not found["count"]:
@@ -57,19 +69,22 @@ def _read(shape: str, text: str) -> Reading:
 
 
 def read_reminder(text: str, title: str, dates: Dates | None = None) -> Reading:
-    """Read a request: an opening, then this bill, with at most one time before or after it."""
-    bill = _bill(title, dates)
+    """Read a request: an opening, then this bill, with at most one time before or after it, or before the opening."""
+    bill, _ = _bill(text, title, dates)
     about = rf" (?:about|for|to pay) {bill}"
-    time = rf"(?:(?:(?<=reminder) for)? {_time(bill)})?"
-    return _read(rf"{_OPENING}(?P<bill>{about})?{time}(?(bill)|(?(time)(?:{about})?|(?!)))", text)
+    time = rf"(?:(?:(?<=reminder) for|(?(bill),))? {_time(bill)})?"
+    reading = _read(rf"{_START}{_OPENING}(?P<bill>{about})?{time}(?(bill)|(?(time)(?:{about})?|(?!)))", text)
+    return _read(rf"{_START}{_time(bill)},? {_OPENING}(?:{about})?", text) if reading == ASK else reading
 
 
 def read_choice(text: str, title: str, dates: Dates | None = None) -> Reading:
     """Read a reply to "Which bill do you mean?": a list number or this bill, then at most one time."""
     if read_list_number(text) is not None or _fold(text).split() == _fold(title).split():
         return SETTING
-    bill = _bill(title, dates)
-    return _read(rf"{bill}(?: {_time(bill)})?", text)
+    bill, short = _bill(text, title, dates)
+    reading = _read(rf"{_HELLO}{bill}(?:,? {_time(bill)})?", text)
+    # "October 5 days before" can start with a date, so a time after the short form needs its comma.
+    return _read(rf"{_HELLO}{short}(?:, {_time(bill)})?", text) if reading == ASK else reading
 
 
 def read_answer(text: str, title: str, dates: Dates | None = None) -> Reading:
@@ -77,5 +92,5 @@ def read_answer(text: str, title: str, dates: Dates | None = None) -> Reading:
     bare = re.fullmatch(rf"([0-9]{{1,2}}|{_NUMBER_WORDS})[.!]?", _fold(text).strip())
     if bare:
         text = f"{bare[1]} days before"
-    readings = _read(_time(_bill(title, dates)), text), read_reminder(text, title, dates)
+    readings = _read(_HELLO + _time(_bill(text, title, dates)[0]), text), read_reminder(text, title, dates)
     return next((days for days in readings if isinstance(days, int)), ASK)
