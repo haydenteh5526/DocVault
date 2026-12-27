@@ -195,6 +195,20 @@ Known limits:
 - The Overview list and the Activity rail still link to the bill and have no approve button.
 - Two documents with the same title still share one Ask AI chat. Each card names its own bill and approves only that one.
 
+## Steps behind each reply, issue #35, 27 December 2026
+
+On branch `feature/chat-approvals-2-steps` ([plan](plans/2026-12-27-chat-approvals-2-steps.md), Revision 2), not merged yet. Each new DocBot reply shows "How DocBot did this" with the steps the server recorded, in DocBot and in a document's Ask AI panel. The steps are the same after a reload. There is no migration, new route or change to prompts, search or answers.
+
+At `20bfef1`, Ruff, the type check, lint, 974 frontend tests and the production build passed, as did 1,351 backend tests at 84% coverage on Python 3.12, in four parts with a database each. All 71 browser tests for the app, DocBot, the phone and accessibility passed on a disposable keyless stack, as did the `docbot-ask` journey on desktop and phone. The frozen selection test stayed at 80.0% with no unsafe row. The screenshots of written answers used a local stand-in for the answer model.
+
+Known limits:
+
+- The search step lists every document it found, up to five. The writer may have read fewer when they are long, and the steps don't say which.
+- A card's step describes the moment of the reply. "Prepared reminder proposal 1 for your approval" stays after approval, and the card above it shows the current state.
+- When a reopened chat's last reply doesn't fit, its steps are open but start below the visible area.
+- In the document panel at 320×700, the chat area is only about 100 to 150 px high under the page's header, so a reply needs scrolling with or without steps.
+- Nobody has listened to the steps with a screen reader or tried them on a physical phone.
+
 ## Remaining evidence and limits
 
 - Offline reads of API data no longer work: the service worker stopped storing API responses so one account's data cannot be served to another on the same browser. Static assets are still cached.
