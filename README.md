@@ -244,7 +244,7 @@ DocVault/
 | GET | `/api/v1/household/preferences` | Get your household preferences, or the defaults with `saved: false` |
 | PUT | `/api/v1/household/preferences` | Save your reminder lead days (0 to 60), usual split rule and daily-check switch |
 | POST | `/api/v1/routines/check` | Run DocBot's bill check for your account now (10 an hour; 409 when switched off); it only proposes |
-| GET | `/api/v1/search?q=...` | Search your documents |
+| GET | `/api/v1/search?q=...` | Search your documents. Matches by meaning must reach 0.55 similarity |
 | POST | `/api/v1/ai/ask` | Ask a question and retrieve source excerpts |
 
 See the full [API reference](http://localhost:8000/docs) while the stack is running.

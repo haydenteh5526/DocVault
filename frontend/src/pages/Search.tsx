@@ -175,7 +175,7 @@ export default function SearchPage() {
                               </span>
                             )}
                           </div>
-                          <p className="mt-1.5 line-clamp-3 text-sm leading-relaxed text-muted-foreground">
+                          <p className="mt-1.5 line-clamp-3 wrap-anywhere text-sm leading-relaxed text-muted-foreground">
                             <Excerpt text={r.chunk_text} match="highlight" />
                           </p>
                         </div>

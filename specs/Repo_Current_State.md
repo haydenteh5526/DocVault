@@ -181,8 +181,21 @@ Known limits:
 - On Upload, screen readers hear how many files were skipped, but not which file was a duplicate or which types are accepted. Adding the same duplicate twice is probably announced only once.
 - The delete toast's Undo still disappears after about five seconds, and there is no keyboard shortcut to reach it.
 
+## Search and suggestions, 27 December 2026
+
+On branch `fix/search-box` ([plan](plans/2026-12-27-hands-on-fixes-3-search.md)), not merged yet:
+
+- The quick search box shows text from a file as text. Before this, a crafted file could run code in the owner's signed-in page when it appeared in the results. The problem was reproduced with a harmless marker, in Chromium and in unit tests, before it was fixed.
+- DocBot's replies no longer load pictures, because a picture's address could carry document text to another site.
+- Enter in the quick search box opens the first document. It used to switch the theme.
+- The Search page says "No results found" when no words match and no passage reaches 0.55 similarity.
+- DocBot suggests questions from the owner's documents, or none.
+
 ## Remaining evidence and limits
 
+- The web app has no content security policy, and the sign-in token is kept in `localStorage`. Each needs its own plan.
+- The CSV export writes titles as they are, so a spreadsheet may read a title that starts with `=` as a formula.
+- Suggestions are checked against the keyword router. With `ASSISTANT_MODEL` set, a local model chooses the tool first, and that path was not tested with them.
 - Offline reads of API data no longer work: the service worker stopped storing API responses so one account's data cannot be served to another on the same browser. Static assets are still cached.
 - DocBot's daily check (PR A2, merged in #38) only proposes: nothing is saved without the owner's approval of the exact proposal. It looks at confirmed bills due from today to 14 days ahead (Irish date) and skips a bill once any proposal exists for its current confirmed revision, so a cancelled proposal is not made again until the bill is re-confirmed. The cron runs at 07:30 in the worker's own clock (ARQ uses the container's time zone, not Irish time). "Check now" is limited to 10 an hour per address. Household preferences are typed fields only. They are not yet used by the chat (planned for PR A1 in issue #35), and a saved preferences row cannot be deleted, only changed.
 - Saved housemate labels are names only, not linked to user accounts. They can be added and removed but not renamed. The save is checked on the server. The two-tab conflict was checked once by hand in two real browser tabs, not by an automated test.
