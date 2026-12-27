@@ -3,9 +3,12 @@ import '@testing-library/jest-dom/vitest'
 import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import type { TraceStep } from '@/lib/api'
+import { ASSISTANT_NAME } from '@/lib/assistant'
 import { AssistantTrace } from './AssistantTrace'
+
+vi.mock('@/lib/assistant', () => ({ ASSISTANT_NAME: 'Pip' }))
 
 afterEach(cleanup)
 
@@ -26,11 +29,11 @@ it('opens only the latest reply and closes it when a newer one arrives', () => {
     {!latest && <AssistantTrace trace={[read, search]} latest />}
   </MemoryRouter>
   const { rerender } = render(replies(true))
-  const first = screen.getByText('How DocBot did this · 1 step')
+  const first = screen.getByText(`How ${ASSISTANT_NAME} did this · 1 step`)
   expect(first.closest('details')).toHaveAttribute('open')
   rerender(replies(false))
   expect(first.closest('details')).not.toHaveAttribute('open')
-  const current = screen.getByText('How DocBot did this · 2 steps').closest('details')!
+  const current = screen.getByText(`How ${ASSISTANT_NAME} did this · 2 steps`).closest('details')!
   expect(current).toHaveAttribute('open')
   const list = within(current).getByRole('list')
   expect(list.tagName).toBe('OL')
@@ -45,7 +48,7 @@ it('opens only the latest reply and closes it when a newer one arrives', () => {
 it('keeps the native summary focusable and lets the reader toggle it', async () => {
   const user = userEvent.setup()
   render(<AssistantTrace trace={[read]} latest={false} />)
-  const summary = screen.getByText('How DocBot did this · 1 step')
+  const summary = screen.getByText(`How ${ASSISTANT_NAME} did this · 1 step`)
   expect(summary.tagName).toBe('SUMMARY')
   summary.focus()
   expect(summary).toHaveFocus()
@@ -53,4 +56,14 @@ it('keeps the native summary focusable and lets the reader toggle it', async () 
   expect(summary.parentElement).toHaveAttribute('open')
   await user.click(summary)
   expect(summary.parentElement).not.toHaveAttribute('open')
+})
+
+it('uses compact rows on desktop and larger targets on narrow or touch screens', () => {
+  const { container } = render(<MemoryRouter><AssistantTrace trace={[search]} latest /></MemoryRouter>)
+  const targets = container.querySelectorAll('summary, a')
+  expect(targets).toHaveLength(3)
+  for (const target of targets) {
+    expect(target).not.toHaveClass('min-h-11')
+    expect(target).toHaveClass('max-lg:min-h-11', 'pointer-coarse:min-h-11')
+  }
 })

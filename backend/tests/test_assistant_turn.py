@@ -38,7 +38,7 @@ FOUR = ("Aoife", "Ben", "Chidi", "Dara")
 STUB = "I don't have information about that in your documents."
 RULES = ("understood", "Read your request with the keyword rules.")
 READ = ("read_bill", "Read the confirmed Owner only, revision 1.")
-LISTED = ("wrote", "No answer model is set up, so the passages are listed.")
+LISTED = ("wrote", "No answer model was set up, so I listed the passages.")
 
 
 def _steps(message):
@@ -306,6 +306,10 @@ async def test_a_reminder_request_creates_a_reviewable_proposal_only(bill):
             json={"reviewed": proposal["details"]},
         )
         assert approved.status_code == 201
+        reopened = (await client.get(f"/api/v1/conversations/{conversation}", headers=_headers(owner_id))).json()
+        assert _steps(reopened["messages"][-1]) == [
+            RULES, READ, ("proposed", "Prepared reminder proposal 1 for your approval."),
+        ]
 
 
 @pytest.mark.asyncio
@@ -401,7 +405,7 @@ async def test_a_valid_model_selection_is_used_and_recorded(bill, monkeypatch):
     assert action["meta"]["selector"] == "model" and action["meta"]["model"] == "test-model"
     assert _steps(message) == [
         ("understood", "Read your request with the local model test-model."), READ,
-        ("proposed", "Prepared reminder proposal 1. No reminder was saved."),
+        ("proposed", "Prepared reminder proposal 1 for your approval."),
     ]
 
 
@@ -884,13 +888,13 @@ async def test_writer_trace_matches_the_actual_check_and_reply(bill, monkeypatch
         await db.commit()
     wrote = ("wrote", "Wrote the answer with local.")
     decline = rag_service.NOT_FOUND_ANSWER
-    failure = ("wrote", "The local model didn't give a usable answer, so the passages are listed.")
+    failure = ("wrote", "The local model didn't give a usable answer, so I listed the passages.")
     async with _client() as client:
         chat = await _chat(client, owner)
         for replies, answer, steps in [
             (["42", "YES"], "42", [wrote, ("checked", "Checked the answer against those documents.")]),
             (["42", "NO"], decline, [wrote, ("checked", "The answer failed the document check, so it was withheld.")]),
-            (["42", "maybe"], "42", [wrote, ("checked", "The check gave no clear result, so the answer is unchecked.")]),
+            (["42", "maybe"], "42", [wrote, ("checked", "The check gave no clear result, so I kept the answer.")]),
             ([decline], decline, [wrote]),
             ([RuntimeError("SECRET")], rag_service.LOCAL_MODEL_FAILED_HEADER + "\n\nOwner only:\nSecret 18.20", [failure]),
         ]:
