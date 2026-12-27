@@ -191,6 +191,8 @@ On branch `fix/search-box` ([plan](plans/2026-12-27-hands-on-fixes-3-search.md))
 - The Search page says "No results found" when no words match and no passage reaches 0.55 similarity.
 - DocBot suggests questions from the owner's documents, or none.
 
+With `main` at `f5fd567` merged in (`615d601`), Ruff, 1,376 backend tests at 84% coverage on Python 3.12, the type check, lint, 1,001 frontend tests and the production build passed. On a disposable keyless stack, 100 browser tests passed and 3 recording scripts were skipped. The password reset test hit the limit of ten sign-ins a minute and passed when run on its own. The stack has no embedding service, so the 0.55 limit was checked only by backend tests with made-up vectors.
+
 ## Reminder approval in the chat, issue #35, 27 December 2026
 
 On branch `feature/chat-approvals-1-reminder-card` ([plan](plans/2026-12-27-chat-approvals-1-reminder-card.md)), not merged yet. The owner can approve or cancel DocBot's reminder on its card, in DocBot and in a document's Ask AI panel. The card shows the proposal's current state after a reload or a decision made elsewhere, and lists the bill, amount, due date, billing period, reminder date and each person's share. The approve and cancel routes and their tests did not change. DocBot's reply now names the bill.
