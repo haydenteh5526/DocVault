@@ -65,6 +65,24 @@ Document titles (255 characters), folder names (100), tags (50) and chat titles 
 - The service worker now sends API requests past itself. Without that, Chromium dropped about a third of the deletes sent on page close.
 - An already open page can't show "Reload the page, then confirm again.", since that text is in the new code. The new page shows it for any 422.
 
+## Revision 1, 27 December 2026
+
+From the code and design reviews of `4f63d09`. The Architect checked the code findings and chose these fixes.
+
+1. **One file is stored once.** The page sends an `upload_id`, the queue item's UUID, with every try of that file. The document's id is a uuid5 of the owner's id and the `upload_id`, so two owners can never meet. If the owner already has that document, it is returned and nothing is stored again. If two requests race, the loser removes only the object it stored and returns the winner's document. Without an `upload_id` it works as before. A document deleted in the meantime can be created again.
+2. **Bulk delete, one document at a time.** Its files are removed, then its row, then the next document. A storage failure leaves that document listed, is logged without personal data and doesn't stop the others. Any failure answers "Some documents couldn't be deleted. Try again." and the list refreshes. Removing a missing object is not an error. Files go first on purpose: a leftover row can be deleted again, but a leftover file would be kept after the owner was told it was gone. Storage calls run off the event loop, and the single delete keeps the same order.
+3. **The image's real type.** The stored type and extension come from what Pillow decoded. A PDF still needs only its `%PDF` start: a damaged one fails to read and offers "Try again".
+4. **One rule for "no readable text".** It ignores white space at any length, and the overview, the bell and the document use it. A blank reread clears the generated summary and nothing else: warranty data and everything the owner set or confirmed stay.
+5. **Folders** are locked before the current name is read, on case-only renames too.
+6. **Tags** that another request just added are returned, not a 500.
+7. **Deletes on page close** survive a normal close or reload. A browser killed without closing the page can lose one, and then the document stays.
+8. **Messages.** A new message for the same action replaces the old one. Each document keeps its own Undo. A phone shows at most two messages without Undo, and they never cover the control just used.
+9. **The longest names**, without spaces, wrap in the folder question and in tags.
+10. **Small fixes.** A successful download clears the earlier download error. An accepted file says "Uploaded" in the queue.
+11. **After right-bill merges:** uploads and downloads follow that branch's session rule, and each file must still be in the queue when it is sent.
+
+Proof adds the longest names, the "No text found" filter and actions menu, the chat title limit, chat rename, and Overview and the bell at 820×1180 and 1920×1080. 390×844 and 320×700 are checked before the design re-check. Every browser run saves page errors, console errors and failed requests.
+
 ## Checks
 
 - [x] The tests fail first, then pass. The full backend, frontend and mobile checks pass.
