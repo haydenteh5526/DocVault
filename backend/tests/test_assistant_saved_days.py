@@ -12,9 +12,12 @@ from app.dependencies import async_session
 from app.models.base import HouseholdPreferences, Reminder, ReminderProposal
 from app.schemas.assistant import Selection
 from app.services import routines
+from app.services.assistant.bills import owner_bills
 from app.services.assistant.reminder_times import read_answer, read_choice, read_reminder
 from app.services.assistant.rules import read_list_number, select_by_rules
+from app.services.assistant.tools import run_selection
 from tests.accounts import create_users_and_document, delete_users
+from tests.test_assistant_tools import META
 from tests.test_assistant_turn import (
     BILL,
     READ,
@@ -907,8 +910,8 @@ VODAFONE, ELECTRICITY, GAS = (
 )
 
 
-async def _asked_how_many_days(client, owner_id, document_id, first, second, about):
-    """Two confirmed bills, the first one older, and a chat where DocBot has asked how many days about one of them."""
+async def _confirmed_pair(client, owner_id, document_id, first, second):
+    """Two confirmed bills, the first one older, and a new chat."""
     await _rename(document_id, first[0])
     ids = {first[0]: document_id, second[0]: await _add_document(owner_id, second[0], minutes=1)}
     for title, due, start, end in (first, second):
@@ -922,7 +925,12 @@ async def _asked_how_many_days(client, owner_id, document_id, first, second, abo
             },
         )
         assert confirmed.status_code == 201
-    conversation = await _chat(client, owner_id)
+    return ids, await _chat(client, owner_id)
+
+
+async def _asked_how_many_days(client, owner_id, document_id, first, second, about):
+    """The same, after DocBot has asked how many days about one of them."""
+    ids, conversation = await _confirmed_pair(client, owner_id, document_id, first, second)
     asked = await _say(client, owner_id, conversation, f"Remind me about {about[0]} tomorrow")
     assert (asked["action"]["missing"], asked["action"]["document_id"]) == ("how_many_days", str(ids[about[0]]))
     return ids, conversation
@@ -979,3 +987,107 @@ async def test_an_answer_that_names_no_bill_or_this_one_is_about_this_one(bill, 
     assert message["action"]["meta"]["selector"] == "pending"
     assert (await _details(ids[about[0]]))[0] == 2
     assert await _count(ReminderProposal, ids[other[0]]) == 0
+
+
+RIVER, CITY, POWER = (
+    (title, "2027-01-20", "2026-12-01", "2026-12-31") for title in ("River gas bill", "City electric bill", "Electricity")
+)
+GAS_2_DAYS = "Remind me about the gas bill 2 days before"
+
+
+def _asks_which_bill(message):
+    action = message["action"]
+    assert (action["kind"], action["missing"], action["proposal"]) == ("question", "which_bill", None)
+    assert _steps(message)[-1] == ("asked", "Asked which bill you mean.")
+
+
+@pytest.mark.parametrize("swapped", [False, True])
+@pytest.mark.parametrize("after_question", [False, True])
+@pytest.mark.parametrize("chosen, other, text", [
+    (VODAFONE, RIVER, GAS_2_DAYS),
+    (VODAFONE, RIVER, "2 days before the gas bill is due"),
+    (CITY, RIVER, GAS_2_DAYS),
+    (CITY, RIVER, "2 days before the gas bill is due"),
+    (RIVER, CITY, "Remind me about the electricity bill 2 days before"),
+    (VODAFONE, POWER, "Remind me about the electric bill 2 days before"),
+])
+@pytest.mark.parametrize("by_number", [False, True])
+async def test_a_kind_that_only_another_bill_has_asks_which_bill(
+    bill, today, swapped, after_question, chosen, other, text, by_number
+):
+    if not after_question and not text.startswith("Remind"):
+        pytest.skip("on its own, the router doesn't take this for a reminder")
+    owner_id, _, document_id = bill
+    today(date(2026, 12, 28))
+    pair = (other, chosen) if swapped else (chosen, other)
+    async with _client() as client:
+        if after_question:
+            ids, conversation = await _asked_how_many_days(client, owner_id, document_id, *pair, chosen)
+        else:
+            ids, conversation = await _confirmed_pair(client, owner_id, document_id, *pair)
+            await _say(client, owner_id, conversation, f"How much is {chosen[0]}?")
+        message = await _say(client, owner_id, conversation, text)
+        _asks_which_bill(message)
+        assert await _count(ReminderProposal, ids[chosen[0]]) == await _count(ReminderProposal, ids[other[0]]) == 0
+        number = str(message["action"]["options"].index(other[0]) + 1)
+        card = await _say(client, owner_id, conversation, number if by_number else other[0])
+    # The number of days survives the choice, and the card is for the bill that was chosen.
+    assert (card["action"]["kind"], card["action"]["document_id"]) == ("reminder_proposal", str(ids[other[0]]))
+    assert (await _details(ids[other[0]]))[0] == 2
+    assert await _count(ReminderProposal, ids[chosen[0]]) == 0
+
+
+@pytest.mark.parametrize("reply", ["Vodafone", "number"])
+async def test_the_owners_choice_of_bill_is_not_questioned_again(bill, today, reply):
+    owner_id, _, document_id = bill
+    today(date(2026, 12, 28))
+    async with _client() as client:
+        ids, conversation = await _confirmed_pair(client, owner_id, document_id, VODAFONE, RIVER)
+        asked = await _say(client, owner_id, conversation, GAS_2_DAYS)
+        _asks_which_bill(asked)
+        number = str(asked["action"]["options"].index("Vodafone") + 1)
+        card = await _say(client, owner_id, conversation, number if reply == "number" else reply)
+    assert (card["action"]["kind"], card["action"]["document_id"]) == ("reminder_proposal", str(ids["Vodafone"]))
+    assert (await _details(ids["Vodafone"]))[0] == 2
+
+
+@pytest.mark.parametrize("chosen, other, text, expected", [
+    # No other bill has that kind, so nothing changes.
+    (VODAFONE, CITY, GAS_2_DAYS, "reminder_proposal"),
+    (CITY, VODAFONE, GAS_2_DAYS, "how_many_days"),
+    # The chosen bill has the kind itself.
+    (CITY, RIVER, "Remind me about the electricity bill 2 days before", "reminder_proposal"),
+    (RIVER, CITY, "Remind me about the River gas bill 2 days before", "reminder_proposal"),
+    # Two kinds: one of them is this bill's, or only another bill has one.
+    (CITY, RIVER, "Remind me about the electric bill and the gas bill", "how_many_days"),
+    (VODAFONE, RIVER, "Remind me about the water bill and the gas bill", "which_bill"),
+    (VODAFONE, CITY, "Remind me about the water bill and the gas bill", "how_many_days"),
+])
+async def test_which_bill_is_asked_only_for_a_kind_another_bill_has(bill, today, chosen, other, text, expected):
+    owner_id, _, document_id = bill
+    today(date(2026, 12, 28))
+    async with _client() as client:
+        ids, conversation = await _confirmed_pair(client, owner_id, document_id, chosen, other)
+        await _say(client, owner_id, conversation, f"How much is {chosen[0]}?")
+        action = (await _say(client, owner_id, conversation, text))["action"]
+    assert expected in (action["kind"], action["missing"])
+    if expected != "which_bill":
+        assert action["document_id"] == str(ids[chosen[0]])
+
+
+async def test_ordinary_requests_do_not_start_asking_which_bill(bill, today):
+    """Every request in the table, about City electric bill, with a gas bill in the same account."""
+    owner_id, _, document_id = bill
+    today(date(2026, 12, 28))
+    async with _client() as client:
+        await _confirmed_pair(client, owner_id, document_id, CITY, RIVER)
+    async with async_session() as db:
+        bills = await owner_bills(db, owner_id)
+        city = next(b for b in bills if b.title == CITY[0])
+        for text, _expected in UNDERSTOOD:
+            selection = Selection(tool="propose_reminder", document_ref=city.ref)
+            result = await run_selection(db, owner_id, selection, bills, None, None, text, [], META)
+            assert result.action.missing != "which_bill", text
+            await db.rollback()
+            bills = await owner_bills(db, owner_id)
+            city = next(b for b in bills if b.title == CITY[0])
