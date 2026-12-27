@@ -1,5 +1,6 @@
 import uuid
 from contextlib import contextmanager
+from pathlib import Path
 from types import SimpleNamespace
 
 from google import genai
@@ -387,3 +388,9 @@ def test_generate_answer_gemini_maps_assistant_history(monkeypatch):
     assert [item["parts"][0]["text"] for item in captured["contents"][:-1]] == [f"turn-{i}" for i in range(1, 6)]
     assert "Document context" in captured["contents"][-1]["parts"][0]["text"]
     assert captured["config"]["temperature"] == rag_service.ANSWER_TEMPERATURE
+
+
+def test_the_web_app_knows_the_not_found_reply():
+    """The web app heads the sources "Looked in:" under exactly this reply, so the two sentences change together."""
+    source = (Path(__file__).parents[2] / "frontend" / "src" / "lib" / "assistant.ts").read_text(encoding="utf-8")
+    assert f'export const NOT_FOUND_REPLY = "{rag_service.NOT_FOUND_ANSWER}"' in source

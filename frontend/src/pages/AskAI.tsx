@@ -9,7 +9,7 @@ import { usePageSession } from '@/lib/session'
 import { DocBotMark } from '@/components/DocBotMark'
 import { StatusLed } from '@/components/vault/StatusLed'
 import { DocBotActivity } from '@/components/DocBotActivity'
-import { ASSISTANT_NAME, chatTitle, CONFIRM_DELETE_CONVERSATION } from '@/lib/assistant'
+import { ASSISTANT_NAME, chatTitle, CONFIRM_DELETE_CONVERSATION, NOT_FOUND_REPLY } from '@/lib/assistant'
 import { useDocBotActivity } from '@/lib/useDocBotActivity'
 import { markState } from '@/lib/attention'
 import { Dialog, DialogContent, DialogTitle, DialogClose, DialogPortal, DialogOverlay } from '@/components/ui/dialog'
@@ -27,6 +27,7 @@ import { AssistantActionCard } from '@/components/AssistantAction'
 import { AssistantTrace } from '@/components/AssistantTrace'
 import { recordAssistantProposal } from '@/lib/billReminder'
 import { useChatScroll } from '@/lib/useChatScroll'
+import { useReturnFocus } from '@/lib/useReturnFocus'
 import { readWithWaiting, trackReply, type ChatMessage } from '@/lib/waitingReplies'
 import { ApiError, askQuestion, getConversation, createConversation, sendMessage as sendConversationMessage, deleteConversation, renameConversation, togglePinConversation } from '@/lib/api'
 
@@ -86,6 +87,18 @@ export default function AskAI() {
   const chat = useChatScroll(messages, loading, liveFrom)
   const latestReply = messages.map(m => m.role).lastIndexOf('assistant')
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const noteFocus = useReturnFocus(textareaRef, loading, thread)
+  const chatMenuButton = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!chatMenuOpen) return
+    const close = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      setChatMenuOpen(false)
+      chatMenuButton.current?.focus()
+    }
+    document.addEventListener('keydown', close)
+    return () => document.removeEventListener('keydown', close)
+  }, [chatMenuOpen])
   const navigate = useNavigate()
   const goTo = useTransitionNavigate()
   const queryClient = useQueryClient()
@@ -176,6 +189,7 @@ export default function AskAI() {
     e?.preventDefault()
     if (!input.trim() || loading || historyStatus !== 'ready') return
     const question = input
+    noteFocus()
     setInput('')
     await send(question)
   }
@@ -366,7 +380,7 @@ export default function AskAI() {
       {!phone && hasConversation && (
         <div className="absolute top-3 right-4 z-20">
           <button
-            aria-label="Conversation options" onClick={() => setChatMenuOpen(!chatMenuOpen)}
+            ref={chatMenuButton} aria-label="Conversation options" aria-expanded={chatMenuOpen} onClick={() => setChatMenuOpen(!chatMenuOpen)}
             className="p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-accent/50 transition-colors"
           >
             <MoreVertical size={18} />
@@ -456,7 +470,7 @@ export default function AskAI() {
               {/* Citation pills */}
               {msg.sources && msg.sources.length > 0 && (
                 <div className="mt-2.5 flex flex-wrap gap-1.5">
-                  <span className="text-[10px] text-muted-foreground mr-0.5 self-center">Sources:</span>
+                  <span className="text-[10px] text-muted-foreground mr-0.5 self-center">{msg.content === NOT_FOUND_REPLY ? 'Looked in:' : 'Sources:'}</span>
                   {msg.sources.map((s, j) => (
                     <button
                       key={j}

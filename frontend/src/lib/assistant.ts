@@ -1,6 +1,8 @@
 /** The assistant's name. Used only in text people read, never in code identifiers or storage keys. */
 export const ASSISTANT_NAME = 'DocBot'
 export const DOCBOT_PATH = '/app/ask'
+/** The whole reply when nothing was found: NOT_FOUND_ANSWER in backend/app/services/rag_service.py, where a test compares them. */
+export const NOT_FOUND_REPLY = "I couldn't find this in your documents."
 /** Asked before a conversation is deleted, everywhere (plan PR 7, Revision 5): the delete cannot be undone. */
 export const CONFIRM_DELETE_CONVERSATION = "Delete this conversation? This can't be undone."
 

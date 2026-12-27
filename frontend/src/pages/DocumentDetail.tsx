@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState, useRef } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useState, useRef } from 'react'
 import { kindOf } from '@/lib/kinds'
 import { ASSISTANT_NAME } from '@/lib/assistant'
 import { useConfirm } from '@/components/ConfirmDialog'
@@ -22,6 +22,7 @@ import { ApiError, addHousemate, removeHousemate, previewBillSplit, saveBillSpli
 import { confirmBillAndRefresh, reloadDocument } from '@/lib/billConfirm'
 import { storeReminderProposal } from '@/lib/billReminder'
 import { useChatScroll } from '@/lib/useChatScroll'
+import { useReturnFocus } from '@/lib/useReturnFocus'
 import { askDocument } from '@/lib/documentChat'
 import { documentQuestions, rememberDocumentChat, useDocumentQuestions, type ChatMessage } from '@/lib/waitingReplies'
 import { AssistantActionCard } from '@/components/AssistantAction'
@@ -1034,6 +1035,19 @@ function RichSummary({ summary, onTopicClick }: { summary: string; onTopicClick?
 }
 
 
+function WritingDots() {
+  return (
+    <div data-writing aria-hidden="true" className="flex gap-3">
+      <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center">
+        <Bot size={14} className="text-primary-foreground" />
+      </div>
+      <div className="flex items-center gap-1.5 bg-card border border-border rounded-2xl rounded-bl-md px-5 py-4 shadow-sm">
+        <span className="docbot-dot" /><span className="docbot-dot" /><span className="docbot-dot" />
+      </div>
+    </div>
+  )
+}
+
 /** The document's own chat, found by the document's id. Render it with `key={documentId}`. */
 function DocumentChat({ documentId, documentTitle, onOpenDocument }: {
   documentId: string
@@ -1053,8 +1067,12 @@ function DocumentChat({ documentId, documentTitle, onOpenDocument }: {
     return [...saved, ...live.flatMap(({ question, reply }): ChatMessage[] => [{ role: 'user', content: question }, ...(reply ? [reply] : [])])]
   }, [saved, questions])
   const loading = questions.some(({ reply }) => !reply)
+  // Questions are answered in turn, so the dots go under the first one that has no reply yet.
+  const answering = messages.findIndex((m, i) => i >= saved.length && m.role === 'user' && messages[i + 1]?.role !== 'assistant')
   const chat = useChatScroll(messages, loading, saved.length)
   const latestReply = messages.map(m => m.role).lastIndexOf('assistant')
+  const box = useRef<HTMLInputElement>(null)
+  const noteFocus = useReturnFocus(box, loading, documentId)
 
   const failed = useRef(false)
   const readChat = useCallback(async () => {
@@ -1076,6 +1094,7 @@ function DocumentChat({ documentId, documentTitle, onOpenDocument }: {
     // Read from the queue itself, which knows of a question before the box is drawn disabled.
     if (!input.trim() || documentQuestions(documentId).some(({ reply }) => !reply)) return
     if (failed.current) void readChat()
+    noteFocus()
     askDocument(queryClient, session, documentId, input)
     setInput('')
   }
@@ -1098,7 +1117,8 @@ function DocumentChat({ documentId, documentTitle, onOpenDocument }: {
           ) : (
             messages.map((msg, i) => (
               // Keyed by its saved id, so opened steps and edits stay with their reply when the saved chat arrives above it.
-              <div key={msg.id ?? i} ref={i === messages.length - 1 ? chat.newest : undefined} data-message className={`flex scroll-mt-4 gap-3 ${msg.role === 'user' ? 'justify-end' : ''}`}>
+              <Fragment key={msg.id ?? i}>
+              <div ref={i === messages.length - 1 ? chat.newest : undefined} data-message className={`flex scroll-mt-4 gap-3 ${msg.role === 'user' ? 'justify-end' : ''}`}>
                 {msg.role === 'assistant' && (
                   <div className="flex-shrink-0 w-8 h-8 rounded-full bg-primary flex items-center justify-center">
                     <Bot size={14} className="text-primary-foreground" />
@@ -1126,19 +1146,12 @@ function DocumentChat({ documentId, documentTitle, onOpenDocument }: {
                   </div>
                 )}
               </div>
+              {i === answering && <WritingDots />}
+              </Fragment>
             ))
           )}
-          {loading && (
-            <div className="flex gap-3">
-              <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center">
-                <Bot size={14} className="text-primary-foreground" />
-              </div>
-              <div role="status" aria-label={`${ASSISTANT_NAME} is writing`} className="flex items-center gap-1.5 bg-card border border-border rounded-2xl rounded-bl-md px-5 py-4 shadow-sm">
-                <span className="sr-only">{ASSISTANT_NAME} is writing</span>
-                <span className="docbot-dot" /><span className="docbot-dot" /><span className="docbot-dot" />
-              </div>
-            </div>
-          )}
+          {/* One element for as long as DocBot is writing, so the dots moving on to the next question are not announced again. */}
+          {loading && <span role="status" aria-label={`${ASSISTANT_NAME} is writing`} className="sr-only">{ASSISTANT_NAME} is writing</span>}
           <div ref={chat.end} />
         </div>
         </div>
@@ -1147,6 +1160,7 @@ function DocumentChat({ documentId, documentTitle, onOpenDocument }: {
         <div className="shrink-0 border-t border-border/40 bg-background p-4">
           <form onSubmit={handleSubmit} className="max-w-3xl mx-auto relative group flex items-end gap-2 bg-card border border-border/60 rounded-xl p-1.5 shadow-sm focus-within:border-primary/30 transition-all duration-300">
             <Input 
+              ref={box}
               value={input} 
               onChange={(e) => setInput(e.target.value)} 
               placeholder="Ask a question about this document..." 
