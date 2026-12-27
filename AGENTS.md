@@ -37,7 +37,7 @@ Merge with a merge commit pinned to the reviewed head SHA (`gh pr merge <n> --me
 ## Pull requests
 
 - Keep the description short and plain: what changed and why in a few lines, one line per check, the review reports with each finding marked fixed or left, and the proof table for a UI change. No narrative or restated plan.
-- Use a descriptive project branch and the configured Git identity. Submit a pull request to protected `main`, reference the relevant issue and record verification. GitHub Issues holds progress and acceptance criteria. Use a closing keyword only when the PR meets all acceptance checks.
+- Use a descriptive project branch and the configured Git identity. Submit a pull request to protected `main`, reference the relevant issue with `Part of #N` and record verification. GitHub Issues holds progress and acceptance criteria. Don't use closing keywords, because a merge must not close an issue.
 - Keep the branch current with `main`, resolve review conversations and wait for the four checks before merging.
 - Maintain dependencies manually through tested PRs. Keep scheduled dependency updates disabled and retain the CI audits.
 
