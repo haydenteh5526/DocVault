@@ -442,7 +442,7 @@ function AccountSettings() {
   const { toast } = useToast()
   const [qr, setQr] = useState<string | null>(null)
   const [secret, setSecret] = useState('')
-  const { profile, applyChange } = useAccountProfile()
+  const { profile, applyChange, stillSignedIn } = useAccountProfile()
   const twoFAEnabled = profile.data?.two_factor_enabled
   // Wait for an answer from this visit. Later background reads must not replace what is on screen.
   const checking = profile.isPending || (profile.isFetching && (profile.isError || !profile.isFetchedAfterMount))
@@ -459,12 +459,13 @@ function AccountSettings() {
     setDeleteError(false)
     try {
       const data = await setup2FA()
+      if (!stillSignedIn()) return
       setQr(data.qr_code)
       setSecret(data.secret)
       setCode('')
       setCodeError('')
     } catch {
-      setFactorError('Could not turn on two-factor sign-in. Try again.')
+      if (stillSignedIn()) setFactorError('Could not turn on two-factor sign-in. Try again.')
     } finally {
       setBusy(false)
     }
@@ -476,12 +477,13 @@ function AccountSettings() {
     setDeleteError(false)
     try {
       await confirm2FA(code)
-      await applyChange({ two_factor_enabled: true })
+      if (!await applyChange({ two_factor_enabled: true })) return
       setQr(null)
       setSecret('')
       setCode('')
       toast('Two-factor sign-in is on.')
     } catch (err) {
+      if (!stillSignedIn()) return
       // A TypeError is the browser's own "Failed to fetch", not a message for the owner.
       setCodeError(err instanceof Error && !(err instanceof TypeError) ? err.message : 'Could not turn on two-factor sign-in. Try again.')
     } finally {
@@ -495,10 +497,10 @@ function AccountSettings() {
     setDeleteError(false)
     try {
       await disable2FA()
-      await applyChange({ two_factor_enabled: false })
+      if (!await applyChange({ two_factor_enabled: false })) return
       toast('2FA disabled')
     } catch {
-      setFactorError('Could not turn off two-factor sign-in. Try again.')
+      if (stillSignedIn()) setFactorError('Could not turn off two-factor sign-in. Try again.')
     } finally {
       setBusy(false)
     }
@@ -512,10 +514,12 @@ function AccountSettings() {
     try {
       await deleteAccount()
     } catch {
-      setDeleteError(true)
+      if (stillSignedIn()) setDeleteError(true)
       setBusy(false)
       return
     }
+    // The deleted account may no longer be the one signed in here.
+    if (!stillSignedIn()) return
     logout()
     navigate('/')
   }

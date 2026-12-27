@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi, afterEach } from 'vitest'
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { render, screen, cleanup } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -14,6 +14,13 @@ vi.mock('@/lib/api', async importOriginal => {
   return { ...actual, getProfile: vi.fn(), getDocuments: vi.fn(), getCategories: vi.fn(), updateProfile: vi.fn() }
 })
 
+vi.mock('@/lib/auth', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/lib/auth')>()),
+  useAuth: () => ({ accountId: 'a1' }),
+}))
+
+const signInAs = (account: string) => localStorage.setItem('token', `h.${btoa(JSON.stringify({ sub: account }))}.s`)
+beforeEach(() => signInAs('a1'))
 afterEach(() => { cleanup(); vi.clearAllMocks() })
 
 function renderProfile() {
@@ -116,5 +123,31 @@ describe('Profile name save', () => {
     await userEvent.click(document.body)
     expect(await screen.findByRole('heading', { name: 'Owner Jr' })).toBeVisible()
     expect(updateProfile).toHaveBeenCalledOnce()
+  })
+
+  it('leaves the new account alone when another tab switches account during a save', async () => {
+    const { client, field } = await edit('Robin')
+    let finish!: () => void
+    vi.mocked(updateProfile).mockReturnValueOnce(new Promise(resolve => { finish = () => resolve({ email: owner.email, display_name: 'Robin' }) }))
+    await userEvent.type(field, '{Enter}')
+    signInAs('a2')
+    const other = { ...owner, email: 'other@example.com', display_name: 'Other' }
+    client.setQueryData(['profile'], other)
+    finish()
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(client.getQueryData(['profile'])).toEqual(other)
+    expect(client.getQueryState(['profile'])?.isInvalidated).toBe(false)
+    expect(screen.queryByText('Profile updated')).toBeNull()
+  })
+
+  it('stops if the switch lands while the old reads are being cancelled', async () => {
+    const { client, field } = await edit('Robin')
+    vi.mocked(updateProfile).mockResolvedValueOnce({ email: owner.email, display_name: 'Robin' })
+    vi.spyOn(client, 'cancelQueries').mockImplementationOnce(async () => { signInAs('a2') })
+    await userEvent.type(field, '{Enter}')
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(client.getQueryData(['profile'])).toMatchObject({ display_name: 'Owner' })
+    expect(client.getQueryState(['profile'])?.isInvalidated).toBe(false)
+    expect(screen.queryByText('Profile updated')).toBeNull()
   })
 })

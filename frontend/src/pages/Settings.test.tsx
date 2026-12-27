@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import '@testing-library/jest-dom/vitest'
-import { render, screen, cleanup, waitFor, within, fireEvent } from '@testing-library/react'
+import { act, render, screen, cleanup, waitFor, within, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
@@ -43,7 +43,13 @@ vi.mock('@/lib/api', async importOriginal => {
 })
 
 const logout = vi.fn()
-vi.mock('@/lib/auth', () => ({ useAuth: () => ({ logout, accountId: 'a1' }) }))
+vi.mock('@/lib/auth', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/lib/auth')>()),
+  useAuth: () => ({ logout, accountId: 'a1' }),
+}))
+
+const signInAs = (account: string) => localStorage.setItem('token', `h.${btoa(JSON.stringify({ sub: account }))}.s`)
+beforeEach(() => signInAs('a1'))
 
 const owner = { email: 'owner@example.com', display_name: 'Owner', created_at: '2026-01-01', two_factor_enabled: false }
 
@@ -185,6 +191,66 @@ describe('two-factor setup', () => {
     fireEvent.click(confirm, { detail: 1 })
     await waitFor(() => expect(logout).toHaveBeenCalled())
     expect(logout).toHaveBeenCalledOnce()
+  })
+
+  describe('when another tab switches account while a request runs', () => {
+    function pending<T>() {
+      let finish!: (value: T) => void
+      let fail!: () => void
+      const promise = new Promise<T>((resolve, reject) => { finish = resolve; fail = () => reject(new Error('private')) })
+      return { promise, finish, fail }
+    }
+    const settle = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+
+    it('a finished deletion does not sign the new account out', async () => {
+      const request = pending<void>()
+      vi.mocked(deleteAccount).mockReturnValueOnce(request.promise)
+      renderAccount()
+      await userEvent.click(screen.getByText('Delete account'))
+      await userEvent.click(screen.getByText('Yes, delete everything'))
+      signInAs('a2')
+      request.finish()
+      await settle()
+      expect(logout).not.toHaveBeenCalled()
+    })
+
+    it.each(['finish', 'fail'] as const)('a two-factor change says nothing (%s)', async outcome => {
+      vi.mocked(getProfile).mockResolvedValue({ ...owner, two_factor_enabled: true })
+      const request = pending<void>()
+      vi.mocked(disable2FA).mockReturnValueOnce(request.promise)
+      renderAccount()
+      await userEvent.click(await screen.findByText('Disable 2FA'))
+      signInAs('a2')
+      if (outcome === 'finish') request.finish()
+      else request.fail()
+      await settle()
+      expect(screen.queryByText('2FA disabled')).toBeNull()
+      expect(screen.queryByText(/Could not turn off/)).toBeNull()
+      expect(screen.getByText('2FA is enabled')).toBeVisible()
+    })
+
+    it('a setup that finishes does not show the old account\'s key', async () => {
+      const request = pending<Awaited<ReturnType<typeof setup2FA>>>()
+      vi.mocked(setup2FA).mockReturnValueOnce(request.promise)
+      renderAccount()
+      await userEvent.click(await screen.findByText('Enable 2FA'))
+      signInAs('a2')
+      request.finish({ secret: 'ABCDEF', qr_code: 'data:image/png;base64,AAAA', uri: 'otpauth://x' })
+      await settle()
+      expect(screen.queryByText('ABCDEF')).toBeNull()
+    })
+
+    it('a confirmed code says nothing', async () => {
+      const request = pending<void>()
+      vi.mocked(confirm2FA).mockReturnValueOnce(request.promise)
+      renderAccount()
+      await userEvent.type(await startSetup(), '123456')
+      await userEvent.click(screen.getByRole('button', { name: 'Turn on 2FA' }))
+      signInAs('a2')
+      request.finish()
+      await settle()
+      expect(screen.queryByText('Two-factor sign-in is on.')).toBeNull()
+    })
   })
 
   it('keeps Turn on 2FA disabled until six digits are entered', async () => {
