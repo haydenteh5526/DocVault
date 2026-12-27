@@ -124,9 +124,12 @@ describe('ReminderCard states', () => {
     client.setQueryData(['document', DOC], bill(pending))
     show()
     expect(within(card()).getByText('Checking this reminder…')).toBeInTheDocument()
-    expect(within(card()).queryByText('Requires approval')).toBeNull()
     expect(within(card()).getByText('€123.47 (revision 1)')).toBeInTheDocument()
     expect(buttons()).toEqual(['Open bill'])
+    // Room is held for a waiting proposal, unseen and unread, so nothing moves under the pointer when it arrives.
+    for (const held of ['Requires approval', 'Approve and save', 'Cancel proposal', NOTHING_SENT]) {
+      expect(within(card()).getByText(held).closest('[aria-hidden="true"]')).toHaveClass('invisible')
+    }
     await act(async () => finish(bill(cancelled)))
     expect(await line('Proposal 1 was cancelled. No reminder was saved.')).toBeInTheDocument()
     expect(buttons()).toEqual(['Open bill'])

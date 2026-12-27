@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { formatBillDate } from '@/components/BillReview'
 import { DEFAULT_WHAT_HAPPENED, REASON, ReminderDetailsList, WHAT_HAPPENED } from '@/components/ReminderDetails'
 import { StatusTag } from '@/components/StatusTag'
 import { ApiError, approveReminder, cancelReminder, getDocument, type ReminderProposal } from '@/lib/api'
 import { reloadDocument } from '@/lib/billConfirm'
 import { storeReminderProposal } from '@/lib/billReminder'
+import { cn } from '@/lib/utils'
 
 type Decision = 'approve' | 'cancel'
 type View = 'deleted' | 'checking' | 'unreadable' | 'blocked' | ReminderProposal['status']
@@ -24,6 +25,7 @@ const TAGS = {
   cancelled: <StatusTag tone="neutral">Cancelled</StatusTag>,
   stale: <StatusTag tone="neutral">Out of date</StatusTag>,
 }
+const NOTHING_SENT = 'Nothing is sent to anyone. The reminder is saved in your account only.'
 const TARGET = 'min-h-11 lg:min-h-8 pointer-coarse:min-h-11'
 
 const isMissing = (error: unknown) => error instanceof ApiError && error.status === 404
@@ -175,7 +177,7 @@ export function ReminderCard({ documentId, title, proposal: made, onOpenDocument
 
   return (
     <section ref={card} aria-label="Reminder proposal" className="mt-2 space-y-3 rounded-lg border border-border bg-card p-3 text-sm">
-      {tag && <div>{tag}</div>}
+      {tag ? <div>{tag}</div> : view === 'checking' && <div aria-hidden className="invisible">{TAGS.pending}</div>}
       {showProblem && (
         <p role="alert" className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3">
           {view === 'blocked' ? `${problem.text} The latest version could not be loaded.` : problem.text}
@@ -183,9 +185,15 @@ export function ReminderCard({ documentId, title, proposal: made, onOpenDocument
       )}
       {view !== 'blocked' && <p ref={line} tabIndex={-1} className="font-medium">{lines[view]}</p>}
       {view !== 'deleted' && <ReminderDetailsList details={details} title={title} today={new Date().toLocaleDateString('en-CA')} />}
-      {view === 'pending' && <p className="text-muted-foreground">Nothing is sent to anyone. The reminder is saved in your account only.</p>}
+      {view === 'pending' && <p className="text-muted-foreground">{NOTHING_SENT}</p>}
+      {view === 'checking' && <p aria-hidden className="invisible">{NOTHING_SENT}</p>}
       {view !== 'deleted' && (
         <div className="flex flex-wrap gap-2">
+          {/* While checking, hold the room a waiting proposal needs. Without it the card grows under the message box, and
+              "Approve and save" appears where the owner was about to press "Open bill". */}
+          {view === 'checking' && ['Approve and save', 'Cancel proposal'].map(label => (
+            <span key={label} aria-hidden className={cn(buttonVariants({ size: 'sm' }), TARGET, 'invisible')}>{label}</span>
+          ))}
           {view === 'pending' && (
             <>
               <Button ref={approveButton} type="button" size="sm" className={TARGET} disabled={busy !== null} onClick={() => decide('approve')}>Approve and save</Button>
