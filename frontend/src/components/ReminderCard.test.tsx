@@ -113,7 +113,7 @@ describe('ReminderCard states', () => {
     expect(within(card()).getByText('€123.47 (revision 1)')).toBeInTheDocument()
     expect(within(card()).queryAllByText(NOTHING_SENT)).toHaveLength(proposals[0].status === 'pending' ? 1 : 0)
     // Loading a long chat must not read out every old card.
-    expect(within(card()).queryByRole('status')).toBeNull()
+    expect(within(card()).queryByRole('status')?.textContent ?? '').toBe('')
     expect(within(card()).queryByRole('alert')).toBeNull()
   })
 
@@ -227,7 +227,7 @@ describe('ReminderCard decisions', () => {
     const { user } = show()
     await line(WAITING)
     await user.dblClick(button('Approve and save'))
-    expect(button('Approve and save')).toBeDisabled()
+    expect(button('Saving…')).toBeDisabled()
     expect(button('Cancel proposal')).toBeDisabled()
     vi.mocked(getDocument).mockResolvedValue(bill(saved))
     await act(async () => finish(saved))
@@ -409,6 +409,68 @@ describe('ReminderCard decisions', () => {
     act(() => { client.setQueryData(['document', DOC], bill(pending)) })
     expect(within(card()).getByText(SAVED)).toBeInTheDocument()
     expect(buttons()).toEqual(['Open bill'])
+  })
+})
+
+describe('ReminderCard while a decision runs', () => {
+  it.each([
+    ['Approve and save', 'Saving…', 'Cancel proposal'],
+    ['Cancel proposal', 'Cancelling…', 'Approve and save'],
+  ])('%s says %s, once, and keeps its width', async (name, busy, other) => {
+    let fail!: (error: Error) => void
+    const held = new Promise<ReminderProposal>((_, reject) => { fail = reject })
+    vi.mocked(getDocument).mockResolvedValue(bill(pending))
+    vi.mocked(approveReminder).mockReturnValue(held)
+    vi.mocked(cancelReminder).mockReturnValue(held)
+    const { user } = show()
+    await line(WAITING)
+    // The region is there before its text, so the change is announced.
+    const status = within(card()).getByRole('status')
+    expect(status).toBeEmptyDOMElement()
+    await user.click(button(name))
+    expect(button(busy)).toBeDisabled()
+    // The usual label still takes its space, unseen and unread.
+    expect(within(button(busy)).getByText(name)).toHaveClass('invisible')
+    expect(within(button(busy)).getByText(name)).toHaveAttribute('aria-hidden', 'true')
+    expect(button(other)).toBeDisabled()
+    expect(status).toHaveTextContent(busy)
+    await act(async () => fail(down()))
+    expect(button(name)).toBeEnabled()
+    expect(status).toBeEmptyDOMElement()
+  })
+})
+
+describe('ReminderCard and a deleted bill', () => {
+  const gone = () => new ApiError(404, 'Not found')
+  const overviewReads = (spy: { mock: { calls: unknown[][] } }) => spy.mock.calls.filter(([f]) => (f as { queryKey: string[] }).queryKey[0] === 'overview').length
+
+  it('found by a read, refreshes the overview once for all its cards, renders and focuses', async () => {
+    vi.mocked(getDocument).mockRejectedValue(gone())
+    const invalidate = vi.spyOn(client, 'invalidateQueries')
+    const both = () => (
+      <QueryClientProvider client={client}>
+        {[pending, { ...pending, id: 'p2', proposal_number: 2 }].map(p => <ReminderCard key={p.id} documentId={DOC} title={TITLE} proposal={p} onOpenDocument={() => {}} />)}
+      </QueryClientProvider>
+    )
+    const view = render(both())
+    expect(await screen.findAllByText(DELETED)).toHaveLength(2)
+    view.rerender(both())
+    await focusWindow()
+    expect(overviewReads(invalidate)).toBe(1)
+  })
+
+  it.each(['Approve and save', 'Cancel proposal'])('found by %s, refreshes the overview once', async name => {
+    vi.mocked(getDocument).mockResolvedValue(bill(pending))
+    vi.mocked(approveReminder).mockRejectedValue(gone())
+    vi.mocked(cancelReminder).mockRejectedValue(gone())
+    const invalidate = vi.spyOn(client, 'invalidateQueries')
+    const { user } = show()
+    await line(WAITING)
+    expect(overviewReads(invalidate)).toBe(0)
+    await user.click(button(name))
+    await line(DELETED)
+    await focusWindow()
+    expect(overviewReads(invalidate)).toBe(1)
   })
 })
 
