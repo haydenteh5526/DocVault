@@ -70,6 +70,23 @@ describe('Recent chats', () => {
     expect((await screen.findByText('When is my bill due')).closest('li')).toHaveClass('list-enter')
   })
 
+  it("lists every chat without a document, whatever its title, and no document's own chat", async () => {
+    vi.mocked(listConversations).mockResolvedValue([
+      { ...chat('c1', '[urgent] when is it due?'), document_id: null },
+      { ...chat('c2', '[Bill] Chat'), document_id: null },
+      { ...chat('c3', '[Gas] Chat'), document_id: 'd1' },
+    ])
+    const user = userEvent.setup()
+    renderPage()
+    expect(await screen.findByRole('link', { name: '[urgent] when is it due?' })).toHaveAttribute('href', '/app/ask/c1')
+    expect(screen.getByRole('link', { name: '[Bill] Chat' })).toBeInTheDocument()
+    expect(screen.queryByText('[Gas] Chat')).toBeNull()
+    await openMenu(user, '[Bill] Chat')
+    await user.click(await screen.findByRole('menuitem', { name: 'Pin conversation' }))
+    await waitFor(() => expect(listConversations).toHaveBeenCalledTimes(2))
+    expect(screen.queryByText('[Gas] Chat')).toBeNull()
+  })
+
   it('pins a conversation', async () => {
     const user = userEvent.setup()
     renderPage()

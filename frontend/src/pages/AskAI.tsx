@@ -78,6 +78,8 @@ export default function AskAI() {
   const [activeConversationId, setActiveConversationId] = useState<string | null>(conversationId || null)
   const [chatMenuOpen, setChatMenuOpen] = useState(false)
   const [conversationTitle, setConversationTitle] = useState('')
+  // Set when a document's own chat is opened here, so no answer in it comes from another document.
+  const [conversationDocument, setConversationDocument] = useState<string | null>(null)
   const [isPinned, setIsPinned] = useState(false)
   const skipReloadRef = useRef(false)
   const chat = useChatScroll(messages, loading, liveFrom)
@@ -107,6 +109,7 @@ export default function AskAI() {
           setHistoryStatus('ready')
           setIsPinned(data.is_pinned)
           setConversationTitle(data.title || '')
+          setConversationDocument(data.document_id ?? null)
           setLiveFrom(data.messages.length)
           setThread(id)
           setMessages(
@@ -132,6 +135,7 @@ export default function AskAI() {
       setHistoryStatus('ready')
       // New chat — reset state
       setActiveConversationId(null)
+      setConversationDocument(null)
       setLiveFrom(0)
       setThread('new')
       setMessages([])
@@ -193,7 +197,7 @@ export default function AskAI() {
       // Fallback: try the standalone ask endpoint
       try {
         const history = messages.map(m => ({ role: m.role, content: m.content }))
-        const data = await askQuestion(question, undefined, history)
+        const data = await askQuestion(question, (!fresh && conversationDocument) || undefined, history)
         setMessages(prev => [...prev, { role: 'assistant', content: data.answer, sources: data.sources }])
       } catch {
         setMessages(prev => [...prev, { role: 'assistant', content: 'Sorry, something went wrong.' }])
@@ -248,6 +252,7 @@ export default function AskAI() {
     setThread('new')
     setMessages([])
     setConversationTitle('')
+    setConversationDocument(null)
     setIsPinned(false)
     if (conversationId) navigate('/app/ask', { replace: true })
   }

@@ -5,7 +5,7 @@ import { render, screen, cleanup, waitFor, within, act } from '@testing-library/
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Routes, Route, Link, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { createConversation, deleteConversation, getConversation, getDocument, getHousemates, getOverview, renameConversation, sendMessage, togglePinConversation, type ConversationDetail, type Document, type ReminderProposal } from '@/lib/api'
+import { askQuestion, createConversation, deleteConversation, getConversation, getDocument, getHousemates, getOverview, renameConversation, sendMessage, togglePinConversation, type ConversationDetail, type Document, type ReminderProposal } from '@/lib/api'
 import { overviewFixture } from '@/lib/overviewFixture'
 import { ToastProvider } from '@/components/Toast'
 import { AuthProvider } from '@/lib/auth'
@@ -13,7 +13,7 @@ import AskAI from './AskAI'
 
 vi.mock('@/lib/api', async importOriginal => {
   const actual = await importOriginal<typeof import('@/lib/api')>()
-  return { ...actual, getConversation: vi.fn(), createConversation: vi.fn(), sendMessage: vi.fn(), getDocument: vi.fn(), getHousemates: vi.fn(), deleteConversation: vi.fn(async () => undefined), togglePinConversation: vi.fn(async () => undefined), renameConversation: vi.fn(async () => undefined), getOverview: vi.fn(async () => overviewFixture()) }
+  return { ...actual, getConversation: vi.fn(), createConversation: vi.fn(), sendMessage: vi.fn(), askQuestion: vi.fn(), getDocument: vi.fn(), getHousemates: vi.fn(), deleteConversation: vi.fn(async () => undefined), togglePinConversation: vi.fn(async () => undefined), renameConversation: vi.fn(async () => undefined), getOverview: vi.fn(async () => overviewFixture()) }
 })
 
 // jsdom has no scrollIntoView, which the chat calls after every message.
@@ -81,6 +81,38 @@ describe('AskAI result cards', () => {
   })
 })
 
+describe('a chat reopened at its address', () => {
+  function open(id: string) {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AuthProvider><MemoryRouter initialEntries={[`/app/ask/${id}`]}>
+          <Routes><Route path="/app/ask/:conversationId" element={<AskAI />} /></Routes>
+        </MemoryRouter></AuthProvider>
+      </QueryClientProvider>,
+    )
+  }
+
+  it('offers Unpin for a chat that is already pinned', async () => {
+    vi.mocked(getConversation).mockResolvedValue({ ...conversation('a'), is_pinned: true })
+    open('a')
+    await screen.findByText('Here is a draft.')
+    await userEvent.click(screen.getByRole('button', { name: 'Conversation options' }))
+    expect(await screen.findByText('Unpin')).toBeInTheDocument()
+    expect(screen.queryByText('Pin conversation')).toBeNull()
+  })
+
+  it.each([['doc-1', 'doc-1'], [null, undefined]])('keeps the fallback answer to its document (%s)', async (documentId, scope) => {
+    vi.mocked(getConversation).mockResolvedValue({ ...conversation('a'), document_id: documentId })
+    vi.mocked(sendMessage).mockRejectedValue(new Error('offline'))
+    vi.mocked(askQuestion).mockResolvedValue({ answer: 'A plain answer.', sources: [] } as never)
+    open('a')
+    await screen.findByText('Here is a draft.')
+    await userEvent.type(screen.getByPlaceholderText('Message DocBot'), 'How much?{Enter}')
+    expect(await screen.findByText('A plain answer.')).toBeInTheDocument()
+    expect(askQuestion).toHaveBeenCalledWith('How much?', scope, expect.any(Array))
+  })
+})
+
 describe('AskAI page header (plan 0R-4, R13)', () => {
   it('links to Recent chats', async () => {
     vi.mocked(getConversation).mockImplementation(async id => conversation(id))
@@ -104,7 +136,7 @@ describe('a reminder proposal made on Ask (L-1)', () => {
     const user = userEvent.setup()
     const client = new QueryClient()
     const invalidate = vi.spyOn(client, 'invalidateQueries')
-    vi.mocked(createConversation).mockResolvedValue({ id: 'c9', title: '', is_pinned: false, created_at: '2026-11-20T10:00:00', updated_at: '2026-11-20T10:00:00' })
+    vi.mocked(createConversation).mockResolvedValue({ id: 'c9', title: '', document_id: null, is_pinned: false, created_at: '2026-11-20T10:00:00', updated_at: '2026-11-20T10:00:00' })
     vi.mocked(sendMessage).mockResolvedValue({
       user_message: {},
       assistant_message: {
@@ -164,7 +196,7 @@ describe('the reminder card in DocBot (chat approvals, PR 1)', () => {
     const user = userEvent.setup()
     const client = new QueryClient()
     client.setQueryData(['document', 'doc-1'], bill())
-    vi.mocked(createConversation).mockResolvedValue({ id: 'c9', title: '', is_pinned: false, created_at: '2026-11-20T10:00:00', updated_at: '2026-11-20T10:00:00' })
+    vi.mocked(createConversation).mockResolvedValue({ id: 'c9', title: '', document_id: null, is_pinned: false, created_at: '2026-11-20T10:00:00', updated_at: '2026-11-20T10:00:00' })
     vi.mocked(sendMessage).mockResolvedValue({ user_message: {}, assistant_message: reply } as never)
     let finish!: (doc: Document) => void
     vi.mocked(getDocument).mockReturnValue(new Promise(resolve => { finish = resolve }))
@@ -403,7 +435,7 @@ describe('a question handed over from the Overview', () => {
       seen.push({ search: location.search, state: location.state })
       return null
     }
-    vi.mocked(createConversation).mockResolvedValue({ id: 'c-new', title: '', is_pinned: false, created_at: '2026-11-20T10:00:00', updated_at: '2026-11-20T10:00:00' })
+    vi.mocked(createConversation).mockResolvedValue({ id: 'c-new', title: '', document_id: null, is_pinned: false, created_at: '2026-11-20T10:00:00', updated_at: '2026-11-20T10:00:00' })
     vi.mocked(sendMessage).mockResolvedValue({
       user_message: {},
       assistant_message: { id: 'm2', conversation_id: 'c-new', role: 'assistant', content: 'Your next bill is due on 20 November.', sources: null, action: null, created_at: '2026-11-20T10:00:01' },
@@ -455,7 +487,7 @@ describe("the session's thread at /app/ask (review M1, L5)", () => {
     const user = userEvent.setup()
     sessionStorage.setItem('docbot-thread:owner-a', 'saved-thread')
     vi.mocked(getConversation).mockImplementation(async id => conversation(id))
-    vi.mocked(createConversation).mockResolvedValue({ id: 'c-fresh', title: '', is_pinned: false, created_at: '2026-12-01T10:00:00', updated_at: '2026-12-01T10:00:00' })
+    vi.mocked(createConversation).mockResolvedValue({ id: 'c-fresh', title: '', document_id: null, is_pinned: false, created_at: '2026-12-01T10:00:00', updated_at: '2026-12-01T10:00:00' })
     vi.mocked(sendMessage).mockResolvedValue({
       user_message: {},
       assistant_message: { id: 'm9', conversation_id: 'c-fresh', role: 'assistant', content: 'A fresh answer.', sources: null, action: null, created_at: '2026-12-01T10:00:01' },
@@ -719,7 +751,7 @@ describe("DocBot's motion (plan PR 7, Revision 2)", () => {
   }
   function replyLater() {
     let answer: (value: unknown) => void = () => {}
-    vi.mocked(createConversation).mockResolvedValue({ id: 'c-new', title: '', is_pinned: false, created_at: '2026-12-01T10:00:00', updated_at: '2026-12-01T10:00:00' })
+    vi.mocked(createConversation).mockResolvedValue({ id: 'c-new', title: '', document_id: null, is_pinned: false, created_at: '2026-12-01T10:00:00', updated_at: '2026-12-01T10:00:00' })
     vi.mocked(sendMessage).mockImplementation(() => new Promise(resolve => { answer = resolve }) as never)
     return (content: string) => answer({ user_message: {}, assistant_message: { id: 'm1', conversation_id: 'c-new', role: 'assistant', content, sources: null, action: null, created_at: '2026-12-01T10:00:01' } })
   }

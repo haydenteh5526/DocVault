@@ -886,6 +886,8 @@ export async function restoreDocumentVersion(documentId: string, versionId: stri
 export interface Conversation {
   id: string
   title: string
+  /** The document whose own chat this is; null for a normal chat. */
+  document_id: string | null
   is_pinned: boolean
   created_at: string
   updated_at: string
@@ -951,8 +953,10 @@ export async function listConversations(): Promise<Conversation[]> {
   return res.json()
 }
 
-export async function createConversation(title?: string): Promise<Conversation> {
-  const res = await authorizedFetch(`${BASE}/conversations`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title }) })
+/** Starts a normal chat, or the document's own chat when a document is given. */
+export async function createConversation(documentId?: string): Promise<Conversation> {
+  const res = await authorizedFetch(`${BASE}/conversations`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ document_id: documentId ?? null }) })
+  if (!res.ok) throw await apiErrorFrom(res, 'Could not start a conversation')
   return res.json()
 }
 
@@ -980,5 +984,6 @@ export async function togglePinConversation(id: string, is_pinned: boolean): Pro
 
 export async function sendMessage(conversationId: string, question: string, documentId?: string): Promise<{ user_message: ConversationMessage; assistant_message: ConversationMessage }> {
   const res = await authorizedFetch(`${BASE}/conversations/${conversationId}/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question, document_id: documentId || null }) })
+  if (!res.ok) throw await apiErrorFrom(res, 'Could not send the message')
   return res.json()
 }

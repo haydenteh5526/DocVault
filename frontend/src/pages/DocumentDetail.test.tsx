@@ -28,6 +28,8 @@ import {
   type Document,
   type Housemate,
   type ReminderProposal,
+  askQuestion,
+  createConversation,
 } from '@/lib/api'
 import DocumentDetail from './DocumentDetail'
 
@@ -53,6 +55,7 @@ vi.mock('@/lib/api', async importOriginal => {
     getConversation: vi.fn(async () => ({ messages: [] })),
     createConversation: vi.fn(async () => ({ id: 'c1' })),
     sendMessage: vi.fn(),
+    askQuestion: vi.fn(),
   }
 })
 
@@ -967,7 +970,7 @@ describe("DocBot's cards in the Ask AI panel (chat approvals, PR 1)", () => {
   })
 
   it('shows the card after a reload', async () => {
-    vi.mocked(listConversations).mockResolvedValueOnce([{ id: 'c1', title: '[Bill x] Chat' }] as never)
+    vi.mocked(listConversations).mockResolvedValueOnce([{ id: 'c1', title: '[Bill x] Chat', document_id: 'x', updated_at: '2026-12-01T10:00:00' }] as never)
     vi.mocked(getConversation).mockResolvedValueOnce({ messages: [reply()] } as never)
     vi.mocked(getDocument).mockResolvedValue({ ...bill('x', '123.47'), reminder_proposals: [{ ...proposal, status: 'cancelled' }] })
     renderPage('/app/documents/x')
@@ -975,8 +978,8 @@ describe("DocBot's cards in the Ask AI panel (chat approvals, PR 1)", () => {
     expect(await within(await card()).findByText('Proposal 1 was cancelled. No reminder was saved.')).toBeInTheDocument()
   })
 
-  it("opens another bill's reminder when the shared chat holds one", async () => {
-    vi.mocked(listConversations).mockResolvedValueOnce([{ id: 'c1', title: '[Bill x] Chat' }] as never)
+  it("opens another bill's reminder if a card ever belongs to one", async () => {
+    vi.mocked(listConversations).mockResolvedValueOnce([{ id: 'c1', title: '[Bill x] Chat', document_id: 'x', updated_at: '2026-12-01T10:00:00' }] as never)
     vi.mocked(getConversation).mockResolvedValueOnce({ messages: [reply('y')] } as never)
     vi.mocked(getDocument).mockImplementation(async id => ({ ...bill(id, '123.47'), reminder_proposals: id === 'y' ? [{ ...proposal, document_id: 'y' }] : [] }))
     renderPage('/app/documents/x')
@@ -988,7 +991,7 @@ describe("DocBot's cards in the Ask AI panel (chat approvals, PR 1)", () => {
   })
 
   it('shows an old message that has no action as text only', async () => {
-    vi.mocked(listConversations).mockResolvedValueOnce([{ id: 'c1', title: '[Bill x] Chat' }] as never)
+    vi.mocked(listConversations).mockResolvedValueOnce([{ id: 'c1', title: '[Bill x] Chat', document_id: 'x', updated_at: '2026-12-01T10:00:00' }] as never)
     vi.mocked(getConversation).mockResolvedValueOnce({ messages: [{ role: 'user', content: 'Hello' }, { role: 'assistant', content: 'An old reply.' }] } as never)
     vi.mocked(getDocument).mockResolvedValue(bill('x', '123.47'))
     renderPage('/app/documents/x')
@@ -1003,7 +1006,7 @@ describe("DocBot's cards in the Ask AI panel (chat approvals, PR 1)", () => {
     try {
       Element.prototype.getBoundingClientRect = function () { return { top: this.hasAttribute('data-message') ? -500 : 0, bottom: 0, height: 0, left: 0, right: 0, width: 0 } as DOMRect }
       const scrolled = vi.mocked(Element.prototype.scrollIntoView)
-      vi.mocked(listConversations).mockResolvedValueOnce([{ id: 'c1', title: '[Bill x] Chat' }] as never)
+      vi.mocked(listConversations).mockResolvedValueOnce([{ id: 'c1', title: '[Bill x] Chat', document_id: 'x', updated_at: '2026-12-01T10:00:00' }] as never)
       vi.mocked(getConversation).mockResolvedValueOnce({ messages: [reply()] } as never)
       vi.mocked(getDocument).mockResolvedValue({ ...bill('x', '123.47'), reminder_proposals: [proposal] })
       vi.mocked(sendMessage).mockResolvedValue({ user_message: {}, assistant_message: { ...reply(), content: 'A new reply.' } } as never)
@@ -1019,5 +1022,136 @@ describe("DocBot's cards in the Ask AI panel (chat approvals, PR 1)", () => {
       Element.prototype.getBoundingClientRect = rect
       height.mockRestore()
     }
+  })
+})
+
+describe("a document's own chat", () => {
+  const scroll = Element.prototype.scrollIntoView
+  const url = window.location.href
+  beforeEach(() => {
+    Element.prototype.scrollIntoView = vi.fn()
+    // Two bills with one title, as in the hands-on test.
+    vi.mocked(getDocument).mockImplementation(async id => ({ ...bill(id, id === 'x' ? '45.00' : '80.10'), title: 'Bill' }))
+  })
+  afterEach(() => {
+    Element.prototype.scrollIntoView = scroll
+    window.history.replaceState({}, '', url)
+    for (const call of [listConversations, getConversation, createConversation, sendMessage, askQuestion]) vi.mocked(call).mockReset()
+    vi.mocked(listConversations).mockResolvedValue([])
+    vi.mocked(getConversation).mockResolvedValue({ messages: [] } as never)
+    vi.mocked(createConversation).mockResolvedValue({ id: 'c1' } as never)
+  })
+  const chat = (id: string, documentId: string | null, updated = '2026-12-01T10:00:00', title = '[Bill] Chat') =>
+    ({ id, title, document_id: documentId, is_pinned: false, created_at: updated, updated_at: updated })
+  const says = (content: string) => ({ user_message: {}, assistant_message: { role: 'assistant', content, action: null } }) as never
+  const askTab = () => userEvent.click(screen.getByRole('button', { name: 'Ask AI' }))
+  const box = () => screen.findByPlaceholderText('Ask a question about this document...')
+  const amount = (value: string) => screen.findAllByText(value, { exact: false })
+
+  it('opens the newest chat with its id, never one that only shares its title', async () => {
+    vi.mocked(listConversations).mockResolvedValue([
+      { ...chat('older', 'x', '2026-12-01T10:00:00'), is_pinned: true },
+      chat('other', 'y', '2026-12-09T10:00:00'),
+      chat('mixed', null, '2026-12-08T10:00:00'),
+      chat('newest', 'x', '2026-12-05T10:00:00', '[Its old title] Chat'),
+    ])
+    vi.mocked(getConversation).mockImplementation(async id => ({ messages: [{ role: 'assistant', content: `Chat ${id}` }] }) as never)
+    renderPage('/app/documents/x')
+    await screen.findByRole('heading', { level: 1, name: 'Bill' })
+    await askTab()
+    expect(await screen.findByText('Chat newest')).toBeInTheDocument()
+    expect(getConversation).toHaveBeenCalledTimes(1)
+  })
+
+  it('starts a chat with its id when only another document of the same title has one', async () => {
+    vi.mocked(listConversations).mockResolvedValue([chat('other', 'y')])
+    vi.mocked(createConversation).mockResolvedValue(chat('mine', 'x'))
+    vi.mocked(sendMessage).mockResolvedValue(says('It is €45.00.'))
+    renderPage('/app/documents/x')
+    await screen.findByRole('heading', { level: 1, name: 'Bill' })
+    await askTab()
+    await userEvent.type(await box(), 'How much?{Enter}')
+    expect(await screen.findByText('It is €45.00.')).toBeInTheDocument()
+    expect(createConversation).toHaveBeenCalledWith('x')
+    expect(sendMessage).toHaveBeenCalledWith('mine', 'How much?', 'x')
+    expect(getConversation).not.toHaveBeenCalled()
+  })
+
+  it('waits for the saved chat, so a quick question does not start a second one', async () => {
+    let list!: (chats: ReturnType<typeof chat>[]) => void
+    vi.mocked(listConversations).mockReturnValue(new Promise(resolve => { list = resolve }))
+    vi.mocked(getConversation).mockResolvedValue({ messages: [{ role: 'assistant', content: 'Earlier reply.' }] } as never)
+    vi.mocked(sendMessage).mockResolvedValue(says('New reply.'))
+    renderPage('/app/documents/x')
+    await screen.findByRole('heading', { level: 1, name: 'Bill' })
+    await askTab()
+    await userEvent.type(await box(), 'How much?{Enter}')
+    expect(sendMessage).not.toHaveBeenCalled()
+    list([chat('mine', 'x')])
+    const reply = await screen.findByText('New reply.')
+    expect(sendMessage).toHaveBeenCalledWith('mine', 'How much?', 'x')
+    expect(createConversation).not.toHaveBeenCalled()
+    const order = [screen.getByText('Earlier reply.'), screen.getByText('How much?'), reply]
+    expect(order[0].compareDocumentPosition(order[1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(order[1].compareDocumentPosition(order[2]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('never shows a late reply, or sends the next question, on another document', async () => {
+    vi.mocked(listConversations).mockResolvedValue([chat('chat-x', 'x'), chat('chat-y', 'y')])
+    let answer!: (reply: never) => void
+    vi.mocked(sendMessage).mockImplementation((id: string) =>
+      id === 'chat-x' ? new Promise(resolve => { answer = resolve }) : Promise.resolve(says('It is €80.10.')))
+    renderPage('/app/documents/y')
+    await amount('€80.10')
+    await userEvent.click(screen.getByRole('link', { name: 'go to x' }))
+    await amount('€45.00')
+    await askTab()
+    await userEvent.type(await box(), 'How much is x?{Enter}')
+    await waitFor(() => expect(sendMessage).toHaveBeenCalledWith('chat-x', 'How much is x?', 'x'))
+
+    // y is cached, so the page goes straight to it.
+    await userEvent.click(screen.getByRole('link', { name: 'go to y' }))
+    expect(screen.queryByText('How much is x?')).toBeNull()
+    expect(await box()).toBeEnabled()
+    await act(async () => { answer(says('It is €45.00.')) })
+    expect(screen.queryByText('It is €45.00.')).toBeNull()
+
+    await userEvent.type(await box(), 'How much is y?{Enter}')
+    expect(await screen.findByText('It is €80.10.')).toBeInTheDocument()
+    expect(sendMessage).toHaveBeenLastCalledWith('chat-y', 'How much is y?', 'y')
+  })
+
+  it('asks a clicked topic once, only about its own document', async () => {
+    vi.mocked(getDocument).mockImplementation(async id => ({
+      ...bill(id, '45.00'), title: 'Bill', raw_text: 'text',
+      summary: JSON.stringify({ overview: `About ${id}`, key_topics: [`Topic of ${id}`] }),
+    }))
+    vi.mocked(sendMessage).mockResolvedValue(says('About the topic.'))
+    renderPage('/app/documents/y')
+    await screen.findByText('Topic of y')
+    await userEvent.click(screen.getByRole('link', { name: 'go to x' }))
+    await userEvent.click(await screen.findByText('Topic of x'))
+    expect(await screen.findByText('About the topic.')).toBeInTheDocument()
+    // Long enough for a question asked again after a short delay to be sent.
+    const settle = async () => { await box(); await act(() => new Promise(resolve => setTimeout(resolve, 200))) }
+    await userEvent.click(screen.getByRole('link', { name: 'go to y' }))
+    await settle()
+    await userEvent.click(screen.getByRole('link', { name: 'go to x' }))
+    await settle()
+    await userEvent.click(screen.getByRole('button', { name: 'Summary' }))
+    await askTab()
+    await settle()
+    expect(vi.mocked(sendMessage).mock.calls).toEqual([['c1', 'Tell me about Topic of x in this document', 'x']])
+  })
+
+  it('answers from the document alone when the chat cannot be used', async () => {
+    vi.mocked(sendMessage).mockRejectedValue(new ApiError(409, 'This chat belongs to another document.', 'document_mismatch'))
+    vi.mocked(askQuestion).mockResolvedValue({ answer: 'From this bill.', sources: [] } as never)
+    renderPage('/app/documents/x')
+    await screen.findByRole('heading', { level: 1, name: 'Bill' })
+    await askTab()
+    await userEvent.type(await box(), 'How much?{Enter}')
+    expect(await screen.findByText('From this bill.')).toBeInTheDocument()
+    expect(askQuestion).toHaveBeenCalledWith('How much?', 'x')
   })
 })

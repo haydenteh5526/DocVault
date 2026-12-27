@@ -28,12 +28,12 @@ export default function SearchChats() {
 
   async function load() {
     const data = await listConversations()
-    setConversations(data.filter(c => !c.title.startsWith('[')))
+    setConversations(data.filter(c => !c.document_id))
   }
 
   useEffect(() => {
     listConversations().then(data => {
-      const chats = data.filter(c => !c.title.startsWith('['))
+      const chats = data.filter(c => !c.document_id)
       setConversations(chats)
       setFiltered(chats)
       setLoading(false)

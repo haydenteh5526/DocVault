@@ -92,7 +92,9 @@ export default function DocumentDetail() {
   const highlightTerm = searchParams.get('q')
   const initialTab = (['preview', 'info', 'ask'].includes(searchParams.get('tab') || '') ? searchParams.get('tab') : 'info') as 'preview' | 'info' | 'ask'
   const [tab, setTabState] = useState<'preview' | 'info' | 'ask'>(initialTab)
-  const [pendingQuestion, setPendingQuestion] = useState<string | undefined>()
+  // A topic clicked on Summary, asked once, in that document's chat only.
+  const [pendingQuestion, setPendingQuestion] = useState<{ documentId: string; question: string } | null>(null)
+  const clearPendingQuestion = useCallback(() => setPendingQuestion(null), [])
   const stablePreview = useRef<{ documentId: string; url: string } | null>(null)
   const { toast } = useToast()
   const content = useRef<HTMLDivElement>(null)
@@ -154,7 +156,7 @@ export default function DocumentDetail() {
     const here = documentId === id
     showReminder.current = here && section === 'reminder'
     setTab('info')
-    // Documents with the same title share a chat, so a card can belong to another bill.
+    // A document's chat holds only its own cards. If one ever belonged to another bill, it would open that bill.
     if (!here) navigate(`/app/documents/${documentId}?tab=info${section === 'reminder' ? '#bill-reminder-heading' : ''}`)
   }
 
@@ -343,7 +345,10 @@ export default function DocumentDetail() {
       {/* Main Content Area */}
       {tab === 'ask' && (
         <div className="flex-1 flex flex-col overflow-hidden">
-          <DocumentChat documentId={doc.id} documentTitle={doc.title} initialQuestion={pendingQuestion} onOpenDocument={openFromCard} />
+          {/* Keyed by document, so a late reply for one never appears on another. */}
+          <DocumentChat key={doc.id} documentId={doc.id} documentTitle={doc.title} onOpenDocument={openFromCard}
+            initialQuestion={pendingQuestion?.documentId === doc.id ? pendingQuestion.question : undefined}
+            onInitialQuestionAsked={clearPendingQuestion} />
         </div>
       )}
       {/* Stays mounted while hidden so an unsaved bill correction survives a tab switch. */}
@@ -452,7 +457,7 @@ export default function DocumentDetail() {
             <>
               {/* AI Summary */}
               {isGeneratedSummary(doc.summary) && doc.summary && (
-                <RichSummary summary={doc.summary} onTopicClick={(topic) => { setPendingQuestion(`Tell me about ${topic} in this document`); setTab('ask') }} />
+                <RichSummary summary={doc.summary} onTopicClick={(topic) => { setPendingQuestion({ documentId: doc.id, question: `Tell me about ${topic} in this document` }); setTab('ask') }} />
               )}
 
               {/* Key Information */}
@@ -1020,22 +1025,43 @@ function RichSummary({ summary, onTopicClick }: { summary: string; onTopicClick?
 }
 
 
-function DocumentChat({ documentId, documentTitle, initialQuestion, onOpenDocument }: {
+/** The document's own chat, found by the document's id. Render it with `key={documentId}`. */
+function DocumentChat({ documentId, documentTitle, initialQuestion, onInitialQuestionAsked, onOpenDocument }: {
   documentId: string
   documentTitle: string
   initialQuestion?: string
+  onInitialQuestionAsked: () => void
   onOpenDocument: (documentId: string, section?: 'reminder') => void
 }) {
   const queryClient = useQueryClient()
   const [input, setInput] = useState('')
   const [messages, setMessages] = useState<{ role: 'user' | 'assistant'; content: string; action?: AssistantAction | null }[]>([])
   const [loading, setLoading] = useState(false)
-  const [, setConversationId] = useState<string | null>(null)
   const convIdRef = useRef<string | null>(null)
+  const opening = useRef<Promise<void> | null>(null)
   const hasAutoSubmitted = useRef(false)
   // Messages from this index on arrived while the panel was open.
   const [liveFrom, setLiveFrom] = useState(0)
   const chat = useChatScroll(messages, loading, liveFrom)
+
+  // Loads the document's newest chat once. A failed load is tried again when a question is sent.
+  const openChat = useCallback(() => {
+    async function load() {
+      const own = (await listConversations()).filter(c => c.document_id === documentId)
+      if (own.length === 0) return
+      const newest = own.reduce((a, b) => (b.updated_at > a.updated_at ? b : a))
+      const saved = (await getConversation(newest.id)).messages
+      convIdRef.current = newest.id
+      setLiveFrom(saved.length)
+      // A question typed meanwhile is already on screen and goes after them.
+      setMessages(typed => [...saved.map(m => ({ role: m.role, content: m.content, action: m.action ?? null })), ...typed])
+    }
+    opening.current ??= load().catch((error: unknown) => {
+      opening.current = null
+      throw error
+    })
+    return opening.current
+  }, [documentId])
 
   const doSubmit = useCallback(async (question: string) => {
     if (!question.trim()) return
@@ -1043,13 +1069,10 @@ function DocumentChat({ documentId, documentTitle, initialQuestion, onOpenDocume
     setMessages(prev => [...prev, { role: 'user', content: question }])
     setLoading(true)
     try {
-      let convId = convIdRef.current
-      if (!convId) {
-        const conv = await createConversation(`[${documentTitle}] Chat`)
-        convId = conv.id
-        setConversationId(convId)
-        convIdRef.current = convId
-      }
+      // Wait for the saved chat, so a quick question does not start a second one.
+      await openChat()
+      convIdRef.current ??= (await createConversation(documentId)).id
+      const convId = convIdRef.current
       const data = await sendConversationMessage(convId, question, documentId)
       const { content, action } = data.assistant_message
       recordAssistantProposal(queryClient, action)
@@ -1064,34 +1087,16 @@ function DocumentChat({ documentId, documentTitle, initialQuestion, onOpenDocume
     } finally {
       setLoading(false)
     }
-  }, [documentId, documentTitle, queryClient])
+  }, [documentId, openChat, queryClient])
 
-  // Load existing document-scoped conversation on mount
+  useEffect(() => { openChat().catch(() => {}) }, [openChat])
+
   useEffect(() => {
-    listConversations().then(convs => {
-      // Find most recent conversation for this document (title starts with doc title)
-      const docConv = convs.find(c => c.title.startsWith(`[${documentTitle}]`))
-      if (docConv) {
-        setConversationId(docConv.id)
-        convIdRef.current = docConv.id
-        getConversation(docConv.id).then(data => {
-          setLiveFrom(data.messages.length)
-          setMessages(data.messages.map(m => ({ role: m.role as 'user' | 'assistant', content: m.content, action: m.action ?? null })))
-          // Auto-submit after loading existing messages
-          if (initialQuestion && !hasAutoSubmitted.current) {
-            hasAutoSubmitted.current = true
-            setTimeout(() => doSubmit(initialQuestion), 100)
-          }
-        })
-      } else {
-        // No existing conversation — auto-submit will create one
-        if (initialQuestion && !hasAutoSubmitted.current) {
-          hasAutoSubmitted.current = true
-          setTimeout(() => doSubmit(initialQuestion), 100)
-        }
-      }
-    })
-  }, [documentId, documentTitle, initialQuestion, doSubmit])
+    if (!initialQuestion || hasAutoSubmitted.current) return
+    hasAutoSubmitted.current = true
+    onInitialQuestionAsked()
+    void doSubmit(initialQuestion)
+  }, [initialQuestion, onInitialQuestionAsked, doSubmit])
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
