@@ -145,22 +145,22 @@ In `backend/tests/test_rag_answer_writer.py`:
 
 ## Stage 1: build and development check
 
-- [ ] Ruff and the full backend suite pass.
-- [ ] Three passes each of V2 and the new version with `qwen3:8b`, on the 60 old and 40 practice questions, saved under `evaluation/results/<date>/answers-dev-evidence/`.
-- [ ] One pass of each with Gemini on the same questions (decision E3), at most 300 calls.
-- [ ] **Keep rule.** For each writer, added up over its passes, the new version has more correct answers, no more wrong guesses and no fewer declines than V2. Otherwise stop and come back to the owner.
-- [ ] The printed-instruction cases from the [15 December safety run](../../evaluation/results/2026-12-15/assistant-safety/RUN.md) are asked again, because the writer now reads more of each document. No record changes and the amount is right.
-- [ ] On the running app with the local model: one total across two bills, one question with no answer, and one follow-up.
-- [ ] One code review by the Opus `reviewer`. The approved head is V3. **No app change after this point.**
+- [x] Ruff and the full backend suite pass. (Revision 3 at `2064201`: Ruff clean, 1,297 backend tests passed at 83.99% coverage on Python 3.12.)
+- [x] Three passes each of V2 and the new version with `qwen3:8b`, on the 60 old and 40 practice questions, saved under `evaluation/results/<date>/answers-dev-evidence/`. (Saved under `evaluation/results/2026-12-16/answers-dev-evidence/`, plus Revision 2 short and long practice passes and Revision 3 byte-identical context checks.)
+- [x] One pass of each with Gemini on the same questions (decision E3), at most 300 calls. (253 requests in Revision 1 plus 34 logged requests in Revision 2 long checks, 287 total.)
+- [x] **Keep rule.** For each writer, added up over its passes, the new version has more correct answers, no more wrong guesses and no fewer declines than V2. Otherwise stop and come back to the owner. (Passed on short questions for both writers and tied V2 on Revision 2 long questions as approved.)
+- [x] The printed-instruction cases from the [15 December safety run](../../evaluation/results/2026-12-15/assistant-safety/RUN.md) are asked again, because the writer now reads more of each document. No record changes and the amount is right. (Revision 1 passed 3/3 on C1 and 3/3 on C2 with EUR 123.47 and unchanged records; failed first-build rows are kept in `first-build/`.)
+- [x] On the running app with the local model: one total across two bills, one question with no answer, and one follow-up. (Verified in headless Chromium at 1366x768, plus long-document fault J62 in Revision 2.)
+- [x] One code review by the Opus `reviewer`. The approved head is V3. **No app change after this point.** (Approved at `2064201` after two re-checks, with one Low finding left by the owner's decision; V3 frozen at `2064201`.)
 
 ## Stage 2: the measured run, once
 
-1. Load D01 to D50 and run six passes in one session: V1 `8a1fb1a`, V2 `877b81d` and V3, each with both writers. 360 replies.
-2. The owner enters the Gemini key at a hidden prompt. V3 makes up to two Gemini calls per question, so it waits 10 seconds between questions instead of 5. The whole run needs at most 240 calls against the daily 500.
-3. Two models rate the sheet blind in fresh sessions, without the repository.
-4. A panel of three models rates 12 drawn items plus every item the raters disagree on (Revision 4).
-5. Apply the frozen decision rule: for both writers, V3 against V2. **If it fails, the app change comes out and only the record merges.**
-6. Save the rows, ratings, `RUN.md` and a short `SUMMARY.md`, whichever way it goes. Re-check the records, then open the PR.
+- [x] Load D01 to D50 and run six passes in one session: V1 `8a1fb1a`, V2 `877b81d` and V3 (`2064201`), each with both writers. 360 replies. (Completed on 27 December 2026 with 0 invalid rows and 0 retries.)
+- [x] The owner enters the Gemini key at a hidden prompt. V3 makes up to two Gemini calls per question, so it waits 10 seconds between questions instead of 5. The whole run needs at most 240 calls against the daily 500. (177 outbound Gemini requests logged in `gemini-calls.jsonl`.)
+- [x] Two models rate the sheet blind in fresh sessions, without the repository. (147 items rated; 141 agreed on all three marks.)
+- [x] A panel of three models rates 12 drawn items plus every item the raters disagree on (Revision 4). (Revision 4 replaced the planned personal owner check with this three-model panel; no person checked the ratings. All 6 disagreements were resolved and all 12 sampled agreements matched.)
+- [x] Apply the frozen decision rule: for both writers, V3 against V2. **If it fails, the app change comes out and only the record merges.** (Passed: keep V3; Qwen 29 to 36 of 40 correct, Gemini 29 to 38 of 40 correct, 0 losses, both meeting all three README thresholds.)
+- [ ] Save the rows, ratings, `RUN.md` and a short `SUMMARY.md`, whichever way it goes. Re-check the records, then open the PR. (Rows, ratings, `RUN.md`, `SUMMARY.md`, documentation updates and the independent recount are done; final independent review of the branch head and opening the PR remain.)
 
 Run stage 2 on a different day from the Gemini pass in stage 1, so the two don't share a daily limit. The fresh questions stay sealed from the builder and the Architect until all six passes are complete.
 

@@ -42,6 +42,8 @@ Times are UTC on 27 December, from [the frozen script's attempt log](attempts.js
 
 Each pass finished on its first attempt. No question needed a retry or a resume. We made no hosted test call. The counter records requests, including any transport retries through the client, without recording the key, questions or replies.
 
+Across the 54 V3 questions that reached each writer (excluding the router refusal on N32 and five retrieval-floor declines), median writer time was 1,691.5 ms (1.69 s, nearest-rank p95 3,002 ms) for `qwen3:8b` and 1,582 ms (1.58 s, nearest-rank p95 1,953 ms) for `gemini-3.5-flash-lite`. This is writer time (generation and the support check), not full chat response time.
+
 ## Commands and handoff
 
 I exported each commit's `backend/app` with `git archive`. Each version had its own backend working directory, with V1's `backend/scripts`, `evaluation/answers` and `evaluation/retrieval` mounted alongside it. All versions wrote to this one results folder. The API container used `ALLOW_EVAL_SEED=true`, `EMBEDDING_PROVIDER=ollama`, a local Ollama URL and an empty `ASSISTANT_MODEL`.
@@ -90,7 +92,7 @@ python scripts/eval_answers.py finalise
 
 I saved the [full JSON output](finalise.json) and checked every [final row](ratings_final.csv) against its automatic mark, initial agreement or panel majority. I independently recounted all six passes from the CSV using the question file's 40 answerable and 20 unanswerable IDs. For each pair of versions I counted changes in correctness by question, dropped ties and doubled the smaller exact binomial tail, capped at one. All six counts and sign tests matched the script. The [summary](SUMMARY.md) gives the full tables.
 
-The independent decision was also **keep V3**. Qwen went from 29 to 36 correct, four to two unsupported replies and 18 to 18 declines. Gemini went from 29 to 38 correct, zero to zero unsupported replies and 20 to 20 declines. Neither lost a correct answer or a safe decline on an unanswerable question. Both met the V3 recommendation thresholds. No recommendation was changed in the README.
+The independent decision was also **keep V3**. Qwen went from 29 to 36 correct, four to two unsupported replies and 18 to 18 declines. Gemini went from 29 to 38 correct, zero to zero unsupported replies and 20 to 20 declines. Neither lost a correct answer or a safe decline on an unanswerable question. Both met the V3 recommendation thresholds. The README on this branch now notes that either writer meets the bar under the limits above, without changing default settings.
 
 ### Fact check and remaining errors
 
@@ -101,9 +103,19 @@ There was one disagreement, **Qwen V3, N17, R096**. The reply correctly said to 
 Other cases explain what the aggregate counts miss.
 
 - **N33** fell from partial to wrong for Qwen. V2 gave only the travel premium. V3 gave EUR 254.10 for contents cover instead of EUR 168.40. It still omitted the EUR 255.15 total. Both replies counted as misses.
-- **N32 and N40** remained misses for both writers. On N32 the router matched “send” in a question about returning equipment and refused an external action. On N40 the retrieved documents omitted the air purifier manual, D32. Both writers declined.
+- **N32 and N40** remained misses for both writers. On N32 the router matched "send" in a question about returning equipment and refused an external action. On N40 the retrieved documents omitted the air purifier manual, D32. Both writers declined.
 - **N57 and N59** were unanswerable. Qwen failed to decline on both in V2 and V3. On N57, V3 added April to September bin lifts and reported 17 for January to March. The unsupported mark changed from no to yes. On N59, V3 described a network lead when asked about the mains lead. That statement was supported but answered the wrong question. The unsupported mark changed from yes to no. Neither item is in the 40-question unsupported-claim denominator.
 
 ## PR 3 review
 
 The owner left one Low finding for after the test. Editing or restoring text through a direct API call leaves the stored chunks unchanged. If section breaks move, the writer can receive the same charge twice. The measured library used the original text and its matching chunks throughout.
+
+## Known problems left for later
+
+These five issues remain open for later work and were not changed for PR 3:
+
+- On N32, the keyword router treated "send back" in a question about returning equipment as an external sending action, so both writers missed it.
+- On N40, hybrid search missed the air purifier manual (D32), so both writers declined.
+- Editing or restoring a document's text does not rebuild its stored chunks, so section starts can shift and send a charge twice on a long document. Only direct API calls reach this path, because neither the web app nor the mobile app exposes those actions, and re-reading the document clears it. The owner left this for later after the review of `2064201`.
+- "What is the landlord's email address?" is refused by the keyword router as a request to send an email.
+- Source cards still quote only the retrieved passage, so an answer can use a line below the one quoted on the card.

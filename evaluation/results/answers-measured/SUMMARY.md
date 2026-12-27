@@ -1,6 +1,6 @@
 # DocBot answer reliability, 27 December 2026
 
-**Keep V3 under the frozen decision rule.** On the same 40 answerable questions, Qwen gained seven correct answers over V2 and Gemini gained nine. Neither lost a correct answer. Both met the README thresholds on V3. This record leaves the README unchanged.
+**Keep V3 under the frozen decision rule.** On the same 40 answerable questions, Qwen gained seven correct answers over V2 and Gemini gained nine. Neither lost a correct answer. Both met the README thresholds on V3, so the README on this branch recommends either writer under the limits below.
 
 **No person checked the ratings.** After collection and the first two ratings, the owner chose a three-model panel to replace the personal check. [Revision 4](../../../specs/plans/2026-12-16-answer-reliability-3-evidence.md) recorded this departure from the [frozen protocol](../../answers/README.md) before scoring. The panel shared model families with both initial raters and the Gemini writer, so their errors may overlap.
 
@@ -34,7 +34,7 @@ The exact two-sided sign test drops ties. A tie means both versions were correct
 
 From V2 to V3, both writers gained N05, N07, N10, N16, N23, N25 and N34. Gemini also gained N17 and N33. Neither writer added an unsupported reply on an answerable question or lost a safe decline on an unanswerable one.
 
-One tie hid a regression. On N33, Qwen went from partial to wrong. It gave EUR 254.10 for contents insurance instead of EUR 168.40 and omitted the combined total. Qwen also added an unsupported claim on N57, an unanswerable question outside the 40 used to count unsupported replies. Both writers still missed N32 because the router read “send back” as a request to send a message. On N40, the search missed the air purifier manual and both declined.
+One tie hid a regression. On N33, Qwen went from partial to wrong. It gave EUR 254.10 for contents insurance instead of EUR 168.40 and omitted the combined total. Qwen also added an unsupported claim on N57, an unanswerable question outside the 40 used to count unsupported replies. Both writers still missed N32 because the router read "send back" as a request to send a message. On N40, the search missed the air purifier manual and both declined.
 
 This was one pass per combination on one laptop with 50 synthetic documents loaded as text. It does not test OCR or estimate reliability on real households' documents. One answer changes correctness by 2.5 percentage points. The tests compare versions within each writer. They do not establish which writer is better.
 
