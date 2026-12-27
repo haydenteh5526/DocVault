@@ -667,3 +667,48 @@ async def test_legacy_accounts_stay_apart_in_google_two_factor_and_resend(sent, 
         for spelling in secrets:
             await client.post("/api/v1/auth/resend-verification", json={"email": spelling})
             assert sent["verification"][-1][0] == spelling
+
+
+async def _delete_account(user_id):
+    transport = ASGITransport(app=app, raise_app_exceptions=False)
+    async with AsyncClient(transport=transport, base_url=BASE) as client:
+        return await client.delete("/api/v1/auth/account", headers={"Authorization": f"Bearer {create_access_token(user_id)}"})
+
+
+async def test_a_refused_account_delete_leaves_the_files_alone(monkeypatch, cleanup):
+    from sqlalchemy import event
+
+    from app.dependencies import engine
+    from app.services import storage_service
+
+    user_id, _ = await _make_user(verified=True)
+    cleanup.append(user_id)
+    removed = []
+    monkeypatch.setattr(storage_service, "delete_user_files", removed.append)
+
+    def refuse(conn, cursor, statement, *_):
+        if statement.startswith("DELETE FROM users"):
+            raise RuntimeError("database unavailable")
+
+    event.listen(engine.sync_engine, "before_cursor_execute", refuse)
+    try:
+        response = await _delete_account(user_id)
+    finally:
+        event.remove(engine.sync_engine, "before_cursor_execute", refuse)
+    assert response.status_code == 500
+    assert removed == []
+    assert (await _user(user_id)).id == user_id
+
+
+async def test_a_storage_failure_keeps_the_account(monkeypatch, cleanup):
+    from app.services import storage_service
+
+    user_id, _ = await _make_user(verified=True)
+    cleanup.append(user_id)
+
+    def fail(prefix):
+        raise ConnectionError("storage unavailable")
+
+    monkeypatch.setattr(storage_service, "delete_user_files", fail)
+    assert (await _delete_account(user_id)).status_code == 500
+    assert (await _user(user_id)).id == user_id

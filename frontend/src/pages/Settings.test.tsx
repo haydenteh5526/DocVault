@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import '@testing-library/jest-dom/vitest'
-import { render, screen, cleanup, waitFor, within } from '@testing-library/react'
+import { render, screen, cleanup, waitFor, within, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
@@ -135,6 +135,36 @@ describe('two-factor setup', () => {
     expect(await screen.findByText('Start two-factor setup first.')).toHaveAttribute('role', 'alert')
   })
 
+  it('puts Cancel where Delete account was, and ignores the rest of a double click', async () => {
+    renderAccount()
+    await userEvent.click(screen.getByText('Delete account'))
+    const cancel = screen.getByRole('button', { name: 'Cancel' })
+    const confirm = screen.getByRole('button', { name: 'Yes, delete everything' })
+    expect(cancel.compareDocumentPosition(confirm)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    fireEvent.click(cancel, { detail: 2 })
+    fireEvent.click(confirm, { detail: 2 })
+    expect(confirm).toBeInTheDocument()
+    expect(deleteAccount).not.toHaveBeenCalled()
+    fireEvent.click(cancel, { detail: 1 })
+    expect(screen.getByText('Delete account')).toBeVisible()
+  })
+
+  it('shows only the latest error of a two-factor change and a deletion', async () => {
+    vi.mocked(getProfile).mockResolvedValue({ ...owner, two_factor_enabled: true })
+    vi.mocked(disable2FA).mockRejectedValue(new Error('private'))
+    vi.mocked(deleteAccount).mockRejectedValue(new Error('private'))
+    renderAccount()
+    await userEvent.click(await screen.findByText('Disable 2FA'))
+    await screen.findByText(/Could not turn off/)
+    await userEvent.click(screen.getByText('Delete account'))
+    await userEvent.click(screen.getByText('Yes, delete everything'))
+    await screen.findByText(/Could not delete your account/)
+    expect(screen.queryByText(/Could not turn off/)).toBeNull()
+    await userEvent.click(screen.getByText('Disable 2FA'))
+    await screen.findByText(/Could not turn off/)
+    expect(screen.queryByText(/Could not delete your account/)).toBeNull()
+  })
+
   it('blocks repeat deletion and only logs out after success', async () => {
     let refuse!: () => void
     vi.mocked(deleteAccount).mockReturnValueOnce(new Promise((_, reject) => { refuse = () => reject(new Error('private')) }))
@@ -145,9 +175,11 @@ describe('two-factor setup', () => {
     expect(confirm).toBeDisabled()
     expect(screen.getByText('Cancel')).toBeDisabled()
     refuse()
-    expect(await screen.findByText('Could not delete your account. Try again.')).toHaveAttribute('role', 'alert')
+    expect(await screen.findByText('Could not delete your account. Some files may already be gone. Try again.')).toHaveAttribute('role', 'alert')
     expect(logout).not.toHaveBeenCalled()
-    await userEvent.click(confirm)
+    // A later, separate click. userEvent would count it as the second half of a double click.
+    fireEvent.click(confirm, { detail: 1 })
+    await waitFor(() => expect(logout).toHaveBeenCalled())
     expect(logout).toHaveBeenCalledOnce()
   })
 
@@ -448,7 +480,9 @@ describe('Settings on a phone (plan PR 7, Revision 7)', () => {
     expect(field).toHaveValue('N'.repeat(100))
     vi.mocked(updateProfile).mockRejectedValueOnce(new Error('private'))
     await userEvent.click(screen.getByText('Save'))
-    expect(await screen.findByText('Could not save your name. Try again.')).toHaveAttribute('role', 'alert')
+    const failed = await screen.findByText('Could not save your name. Try again.')
+    expect(failed).toHaveAttribute('role', 'alert')
+    expect(failed).toHaveClass('lg:text-right')
     expect(screen.getByText('Save')).toBeEnabled()
   })
 

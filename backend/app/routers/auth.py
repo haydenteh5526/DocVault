@@ -435,12 +435,15 @@ async def delete_account(
     result = await db.execute(select(User).where(User.id == user_id))
     user = result.scalar_one_or_none()
     if user:
-        # Database cascades cannot remove objects from object storage. Delete the
-        # entire user prefix first, including any orphaned upload objects.
+        # Database cascades cannot remove objects from object storage, so the whole user
+        # prefix goes too, including orphaned uploads. The row is deleted first but only
+        # committed once the files are gone: a refused delete then touches no file, and a
+        # storage failure keeps the account so the owner can try again.
         from app.services import storage_service
 
-        storage_service.delete_user_files(str(user_id))
         await db.delete(user)
+        await db.flush()
+        storage_service.delete_user_files(str(user_id))
         await db.commit()
 
 

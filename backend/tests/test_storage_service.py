@@ -136,6 +136,7 @@ class _S3:
 
     def delete_objects(self, **kwargs):
         self.deleted.append(kwargs)
+        return {}
 
 
 def test_delete_user_files_removes_entire_prefix(monkeypatch):
@@ -155,6 +156,15 @@ def test_delete_user_files_removes_entire_prefix(monkeypatch):
             "Quiet": True,
         },
     }]
+
+
+def test_delete_user_files_fails_when_storage_keeps_a_file(monkeypatch):
+    """S3 reports a file it could not remove inside a successful reply."""
+    s3 = _S3()
+    s3.delete_objects = lambda **kwargs: {"Errors": [{"Key": "users/user-123/a.pdf", "Code": "AccessDenied"}]}
+    monkeypatch.setattr(storage_service, "get_s3_client", lambda: s3)
+    with pytest.raises(RuntimeError, match="1 file"):
+        storage_service.delete_user_files("user-123")
 
 
 def test_delete_user_files_handles_empty_prefix(monkeypatch):

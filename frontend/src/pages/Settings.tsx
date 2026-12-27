@@ -169,7 +169,7 @@ function GeneralSettings() {
             </div>
           </div>
 
-          {name.failed && <p role="alert" className="text-sm text-destructive">{NAME_ERROR}</p>}
+          {name.failed && <p role="alert" className="text-sm text-destructive lg:text-right">{NAME_ERROR}</p>}
           <div className="flex items-center justify-between max-lg:flex-col max-lg:items-start max-lg:gap-1.5">
             <span className="text-sm text-muted-foreground">Email</span>
             <span className="text-sm break-all">{profile?.email || '—'}</span>
@@ -453,6 +453,7 @@ function AccountSettings() {
   async function handleSetup2FA() {
     setBusy(true)
     setFactorError('')
+    setDeleteError(false)
     try {
       const data = await setup2FA()
       setQr(data.qr_code)
@@ -469,6 +470,7 @@ function AccountSettings() {
   async function handleConfirm2FA() {
     setBusy(true)
     setCodeError('')
+    setDeleteError(false)
     try {
       await confirm2FA(code)
       await applyChange({ two_factor_enabled: true })
@@ -487,6 +489,7 @@ function AccountSettings() {
   async function handleDisable2FA() {
     setBusy(true)
     setFactorError('')
+    setDeleteError(false)
     try {
       await disable2FA()
       await applyChange({ two_factor_enabled: false })
@@ -501,6 +504,8 @@ function AccountSettings() {
   async function handleDeleteAccount() {
     setBusy(true)
     setDeleteError(false)
+    setFactorError('')
+    setCodeError('')
     try {
       await deleteAccount()
     } catch {
@@ -587,12 +592,13 @@ function AccountSettings() {
             <Trash2 size={14} className="mr-1.5" /> Delete account
           </Button>
         ) : (
+          // Cancel sits where Delete account was, and the rest of a double click there (detail 2 and up) does nothing.
           <div className="flex flex-wrap items-center gap-3">
-            <Button disabled={busy} className="max-lg:min-h-11 border-0 bg-destructive text-white hover:bg-destructive/90 dark:text-background" onClick={handleDeleteAccount}>Yes, delete everything</Button>
-            <Button disabled={busy} className="max-lg:min-h-11" variant="ghost" size="sm" onClick={() => { setConfirmDelete(false); setDeleteError(false) }}>Cancel</Button>
+            <Button disabled={busy} className="max-lg:min-h-11" variant="outline" size="sm" onClick={e => { if (e.detail < 2) { setConfirmDelete(false); setDeleteError(false) } }}>Cancel</Button>
+            <Button disabled={busy} size="sm" className="max-lg:min-h-11 border-0 bg-destructive text-white hover:bg-destructive/90 dark:text-background" onClick={e => { if (e.detail < 2) void handleDeleteAccount() }}>Yes, delete everything</Button>
           </div>
         )}
-        {deleteError && <p role="alert" className="mt-3 text-sm text-destructive">Could not delete your account. Try again.</p>}
+        {deleteError && <p role="alert" className="mt-3 text-sm text-destructive">Could not delete your account. Some files may already be gone. Try again.</p>}
       </section>
     </div>
   )

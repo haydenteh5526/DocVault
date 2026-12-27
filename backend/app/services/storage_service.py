@@ -73,7 +73,10 @@ def delete_user_files(user_id: str) -> int:
         objects = [{"Key": item["Key"]} for item in page.get("Contents", [])]
         if not objects:
             continue
-        s3.delete_objects(Bucket=settings.S3_BUCKET, Delete={"Objects": objects, "Quiet": True})
+        reply = s3.delete_objects(Bucket=settings.S3_BUCKET, Delete={"Objects": objects, "Quiet": True})
+        # A file S3 could not remove is reported inside a successful reply.
+        if failed := reply.get("Errors"):
+            raise RuntimeError(f"Storage kept {len(failed)} file(s) of a deleted account")
         deleted += len(objects)
     return deleted
 

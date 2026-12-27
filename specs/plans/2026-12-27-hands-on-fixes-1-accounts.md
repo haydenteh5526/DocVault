@@ -24,7 +24,9 @@ Turning it on or off checks the response. A failure to turn it off says "Could n
 
 ### 3. A failed account deletion looks like success (High)
 
-`deleteAccount` throws when the server refuses. Settings then keeps the owner signed in and says, in a `role="alert"`, "Could not delete your account. Try again." The server deletes files first, so some may already be gone. Buttons are disabled while it runs.
+`deleteAccount` throws when the server refuses. Settings then keeps the owner signed in and says, in a `role="alert"`, "Could not delete your account. Some files may already be gone. Try again." Buttons are disabled while it runs.
+
+After the design review the server also changed its order. It deletes the account row, then the files, and commits last, so a refused delete touches no file and a storage failure keeps the account. A storage failure part of the way through can still leave some files gone. Cancel now sits where "Delete account" was, and a double click there does nothing more.
 
 ### 4. A new display name doesn't show until a reload, and a long one breaks (Low)
 

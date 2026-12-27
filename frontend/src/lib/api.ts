@@ -826,7 +826,7 @@ export async function getOverview(): Promise<Overview> {
 // === Account ===
 export async function deleteAccount(): Promise<void> {
   const res = await authorizedFetch(`${BASE}/auth/account`, { method: 'DELETE' })
-  if (!res.ok) throw new Error('Could not delete your account. Try again.')
+  if (!res.ok) throw new Error('Could not delete your account. Some files may already be gone. Try again.')
 }
 
 // === Tags ===
