@@ -4,6 +4,7 @@ import '@testing-library/jest-dom/vitest'
 import { act, render, screen, cleanup, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
+import { AuthProvider } from '@/lib/auth'
 import Search from './Search'
 import { searchDocuments } from '@/lib/api'
 
@@ -13,7 +14,7 @@ vi.mock('@/lib/api', async importOriginal => {
 })
 
 const media = window.matchMedia
-afterEach(() => { cleanup(); window.matchMedia = media })
+afterEach(() => { cleanup(); localStorage.clear(); window.matchMedia = media })
 
 function width(phone: boolean) {
   window.matchMedia = vi.fn((query: string) => ({ matches: query.startsWith('not all and (min-width: 1024px)') ? phone : false, media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as unknown as typeof window.matchMedia
@@ -22,11 +23,11 @@ function width(phone: boolean) {
 describe('search placeholder (PR 7b design review round 2)', () => {
   it('is short enough on a phone to show whole at 16 px, and keeps the full wording on desktop', () => {
     width(true)
-    render(<MemoryRouter><Search /></MemoryRouter>)
+    render(<MemoryRouter><AuthProvider><Search /></AuthProvider></MemoryRouter>)
     expect(screen.getByPlaceholderText('Search or ask a question')).toBeInTheDocument()
     cleanup()
     width(false)
-    render(<MemoryRouter><Search /></MemoryRouter>)
+    render(<MemoryRouter><AuthProvider><Search /></AuthProvider></MemoryRouter>)
     expect(screen.getByPlaceholderText('Search by keyword, meaning, or ask a question...')).toBeInTheDocument()
   })
 })
@@ -34,11 +35,11 @@ describe('search placeholder (PR 7b design review round 2)', () => {
 describe('search focus on arrival (PR 7b design review round 3)', () => {
   it('focuses the field on desktop, but not on a phone, where it would open the keyboard', () => {
     width(true)
-    render(<MemoryRouter><Search /></MemoryRouter>)
+    render(<MemoryRouter><AuthProvider><Search /></AuthProvider></MemoryRouter>)
     expect(screen.getByRole('textbox')).not.toHaveFocus()
     cleanup()
     width(false)
-    render(<MemoryRouter><Search /></MemoryRouter>)
+    render(<MemoryRouter><AuthProvider><Search /></AuthProvider></MemoryRouter>)
     expect(screen.getByRole('textbox')).toHaveFocus()
   })
 })
@@ -47,16 +48,40 @@ describe('search results', () => {
   type Results = Awaited<ReturnType<typeof searchDocuments>>
   const found = (title: string): Results => ({ results: [{ document_id: title, document_title: title, chunk_text: 'text', similarity: 1 }] })
 
+  it('changes history with the account and discards a late response', async () => {
+    const token = (sub: string) => 'h.' + btoa(JSON.stringify({ sub })) + '.s'
+    localStorage.setItem('token', token('a'))
+    localStorage.setItem('docvault-recent-searches', '["shared"]')
+    localStorage.setItem('docvault-recent-searches:a', '["gas"]')
+    localStorage.setItem('docvault-recent-searches:b', '["water"]')
+    let finish!: (results: Results) => void
+    const answer = new Promise<Results>(resolve => { finish = resolve })
+    vi.mocked(searchDocuments).mockReset().mockReturnValue(answer)
+    render(<MemoryRouter><AuthProvider><Search /></AuthProvider></MemoryRouter>)
+    expect(screen.getByText('gas')).toBeVisible()
+    expect(screen.queryByText('shared')).toBeNull()
+    await userEvent.type(screen.getByRole('textbox'), 'phone')
+    await waitFor(() => expect(searchDocuments).toHaveBeenCalled())
+    localStorage.setItem('token', token('b'))
+    await act(async () => finish(found('Phone bill')))
+    act(() => { window.dispatchEvent(new StorageEvent('storage', { key: 'token', newValue: token('b') })) })
+    expect(screen.getByText('water')).toBeVisible()
+    expect(screen.queryByText('gas')).toBeNull()
+    expect(screen.queryByText('Phone bill')).toBeNull()
+    expect(localStorage.getItem('docvault-recent-searches:a')).toBe('["gas"]')
+    expect(localStorage.getItem('docvault-recent-searches:b')).toBe('["water"]')
+  })
+
   it('says so when nothing matches', async () => {
     vi.mocked(searchDocuments).mockResolvedValue({ results: [] })
-    render(<MemoryRouter><Search /></MemoryRouter>)
+    render(<MemoryRouter><AuthProvider><Search /></AuthProvider></MemoryRouter>)
     await userEvent.type(screen.getByRole('textbox'), 'xyzzy')
     expect(await screen.findByRole('heading', { name: 'No results found' })).toBeInTheDocument()
   })
 
   it('says that a search failed, and Try again runs it once more', async () => {
     vi.mocked(searchDocuments).mockReset().mockRejectedValueOnce(new Error('down')).mockResolvedValueOnce(found('Gas bill'))
-    render(<MemoryRouter><Search /></MemoryRouter>)
+    render(<MemoryRouter><AuthProvider><Search /></AuthProvider></MemoryRouter>)
     await userEvent.type(screen.getByRole('textbox'), 'gas')
     expect(await screen.findByRole('heading', { name: 'Search failed' })).toBeInTheDocument()
     expect(screen.queryByText('No results found')).toBeNull()
@@ -76,7 +101,7 @@ describe('search results', () => {
   it('ignores an older search that finishes after a newer one', async () => {
     const answers: Record<string, (results: Results) => void> = {}
     vi.mocked(searchDocuments).mockImplementation(q => new Promise(resolve => { answers[q] = resolve }))
-    render(<MemoryRouter><Search /></MemoryRouter>)
+    render(<MemoryRouter><AuthProvider><Search /></AuthProvider></MemoryRouter>)
     const field = screen.getByRole('textbox')
     await userEvent.type(field, 'gas')
     await waitFor(() => expect(answers.gas).toBeDefined())
@@ -91,7 +116,7 @@ describe('search results', () => {
 
   it('stops the spinner when the field is cleared during a search', async () => {
     vi.mocked(searchDocuments).mockImplementation(() => new Promise(() => {}))
-    const { container } = render(<MemoryRouter><Search /></MemoryRouter>)
+    const { container } = render(<MemoryRouter><AuthProvider><Search /></AuthProvider></MemoryRouter>)
     await userEvent.type(screen.getByRole('textbox'), 'gas')
     await waitFor(() => expect(container.querySelector('.animate-spin')).toBeInTheDocument())
     await userEvent.clear(screen.getByRole('textbox'))

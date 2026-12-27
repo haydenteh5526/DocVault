@@ -1,4 +1,5 @@
 import { createContext, useContext, useState, useEffect, useRef, type ReactNode } from 'react'
+import { clearRecentSearches, discardSharedSearches } from './recentSearches'
 import { queryClient } from './queryClient'
 
 /** The account id is the access token's `sub` claim. Returns null for a missing or malformed token. */
@@ -37,6 +38,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const tokenRef = useRef(token)
 
+  useEffect(discardSharedSearches, [])
+
   useEffect(() => {
     tokenRef.current = token
     if (token) localStorage.setItem('token', token)
@@ -73,6 +76,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   function logout() {
+    clearRecentSearches(accountIdFromToken(tokenRef.current))
     queryClient.clear()
     localStorage.removeItem('refresh_token')
     setToken(null)
