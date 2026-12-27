@@ -83,6 +83,8 @@ From the code and design reviews of `4f63d09`. The Architect checked the code fi
 
 Added while building: when storage doesn't answer at all, a bulk delete stops after that document and the ones not handled yet stay listed. An error about one file still lets the others go ahead. A file removal gives up after about 8 seconds when storage can't be reached, because the storage library's own limits kept the owner waiting almost two minutes for each file. A long title without spaces wraps on a phone. A chat message about a failed rename goes once the rename works.
 
+From the design re-check of `936ff17`: messages choose the top or the bottom once, for the first one, and keep it until none is left. A later message goes on the far side, and one that ends leaves its space while a later one offers Undo, so an Undo never moves. The folder menu at 820 px with a 100-character name stays as it is, by decision.
+
 Proof adds the longest names, the "No text found" filter and actions menu, the chat title limit, chat rename, and Overview and the bell at 820×1180 and 1920×1080. 390×844 and 320×700 are checked before the design re-check. Every browser run saves page errors, console errors and failed requests.
 
 ## Checks

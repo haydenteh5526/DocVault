@@ -256,6 +256,26 @@ describe('messages that make way for each other', () => {
     expect(shown()).toHaveLength(3)
   })
 
+  it('puts a later message on the far side, so the ones on screen stay put', () => {
+    // The oldest is nearest the edge the stack hangs from.
+    expect(index).toMatch(/\.toast-stack \{[^}]*bottom: var\(--toast-bottom, 24px\); display: flex; flex-direction: column-reverse;/)
+    expect(index).toMatch(/\.toast-stack\[data-place='top'\] \{[^}]*bottom: auto;[^}]*flex-direction: column;/)
+  })
+
+  it('keeps the place of a message that goes while a later one offers Undo', () => {
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(52)
+    open(false)
+    const spaces = () => [...document.querySelectorAll<HTMLElement>('.toast-stack > [aria-hidden]')].map(space => space.style.height)
+    for (const name of ['add', 'delete a', 'rename', 'clear']) press(name)
+    expect(shown()).toEqual(['Deleting a', 'Renamed'])
+    expect(spaces()).toEqual(['52px'])
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(shown()).toEqual(['Renamed'])
+    // Nothing on screen offers Undo now, so nothing needs to stay put.
+    expect(spaces()).toEqual([])
+    vi.restoreAllMocks()
+  })
+
   describe('and the control just used', () => {
     const box = (top: number, bottom: number) => ({ top, bottom, left: 16, right: 374, width: 358, height: bottom - top, x: 16, y: top, toJSON: () => '' })
     const stack = () => document.querySelector<HTMLElement>('.toast-stack')!
@@ -266,29 +286,42 @@ describe('messages that make way for each other', () => {
       })
     }
     afterEach(() => vi.restoreAllMocks())
-    const use = () => { fireEvent.pointerDown(screen.getByRole('button', { name: 'add' })); press('add') }
+    const pressAdd = () => { fireEvent.pointerDown(screen.getByRole('button', { name: 'add' })); press('add') }
 
     it.each([[690, 'top'], [748, 'top'], [300, 'bottom'], [90, 'bottom']])('on a phone, a control at %i px puts them at the %s', (at, where) => {
       open(true)
       place(at)
-      use()
+      pressAdd()
       expect(stack().dataset.place).toBe(where)
     })
 
-    it('go back to the bottom for a control higher up', () => {
-      open(true)
-      place(700)
-      use()
-      expect(stack().dataset.place).toBe('top')
-      place(300)
-      use()
-      expect(stack().dataset.place).toBe('bottom')
+    it.each([[300, 'bottom', 700], [700, 'top', 300]])('stay where the first one appeared until none is left (%i px, %s)', (first, where, later) => {
+      vi.useFakeTimers()
+      try {
+        open(true)
+        place(first)
+        fireEvent.pointerDown(screen.getByRole('button', { name: 'add' }))
+        press('delete a')
+        expect(stack().dataset.place).toBe(where)
+        // A second message, for a control that would have asked for the other side, comes and goes.
+        place(later)
+        pressAdd()
+        expect(stack().dataset.place).toBe(where)
+        act(() => { vi.advanceTimersByTime(4500) })
+        expect(shown()).toEqual(['Deleting a'])
+        expect(stack().dataset.place).toBe(where)
+        // Once all have gone, the next one chooses afresh.
+        act(() => { vi.advanceTimersByTime(2000) })
+        expect(shown()).toEqual([])
+        pressAdd()
+        expect(stack().dataset.place).toBe(where === 'top' ? 'bottom' : 'top')
+      } finally { vi.useRealTimers() }
     })
 
     it('stay in their corner on desktop', () => {
       open(false)
       place(700)
-      use()
+      pressAdd()
       expect(stack().dataset.place).toBe('bottom')
     })
   })

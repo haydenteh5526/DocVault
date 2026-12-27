@@ -1,6 +1,6 @@
 import { useState, useEffect, useLayoutEffect, useCallback, useRef, createContext, useContext, type ReactNode } from 'react'
 import { CheckCircle, AlertCircle, Info, X } from 'lucide-react'
-import { PHONE, usePhone } from '@/lib/useMediaQuery'
+import { PHONE } from '@/lib/useMediaQuery'
 import { useReducedMotion } from '@/lib/useReducedMotion'
 
 type ToastType = 'success' | 'error' | 'info'
@@ -10,6 +10,8 @@ interface Toast {
   message: string
   type: ToastType
   about: string
+  /** Its height, once it has gone while a later message offers Undo. Its space stays, so that Undo does not move. */
+  gone?: number
   action?: { label: string; onClick: () => void }
 }
 
@@ -86,42 +88,50 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const [politeText, announcePolitely] = useAnnouncement()
   const [assertiveText, announceAssertively] = useAnnouncement()
 
-  const phone = usePhone()
   const stack = useRef<HTMLDivElement>(null)
   const lastControl = useLastControl()
+  const empty = toasts.length === 0
 
-  // On a phone the messages sit just above the menu, where the control that caused one can be. They move to the top then.
+  // On a phone the messages sit just above the menu, where the control that caused one can be. They go to the top then.
+  // Chosen once, for the first message, and kept until none is left: an Undo must not move away from a finger.
   useLayoutEffect(() => {
     const element = stack.current
-    if (!element) return
+    if (!element || empty) return
     element.dataset.place = 'bottom'
-    const control = phone && toasts.length ? lastControl() : null
+    const control = window.matchMedia?.(PHONE).matches ? lastControl() : null
     if (!control || control === document.body) return
     const used = control.getBoundingClientRect()
     const below = overlap(element.getBoundingClientRect(), used)
     if (!below) return
     element.dataset.place = 'top'
     if (overlap(element.getBoundingClientRect(), used) >= below) element.dataset.place = 'bottom'
-  }, [toasts, phone, lastControl])
+  }, [empty, lastControl])
+
+  /** The list without some messages. One before an Undo leaves its space behind. */
+  const without = useCallback((list: Toast[], leaves: (t: Toast) => boolean) => {
+    const left = list.map(t => t.gone === undefined && leaves(t)
+      ? { ...t, gone: stack.current?.querySelector<HTMLElement>(`[data-toast="${t.id}"]`)?.offsetHeight ?? 0 } : t)
+    return left.filter((t, i) => t.gone === undefined || left.slice(i + 1).some(later => later.action && later.gone === undefined))
+  }, [])
 
   const removeToast = useCallback((id: string) => {
-    setToasts(prev => prev.filter(t => t.id !== id))
-  }, [])
+    setToasts(prev => without(prev, t => t.id === id))
+  }, [without])
 
   const addToast = useCallback((message: string, type: ToastType = 'success', { action, about = message, announce = true }: ToastOptions = {}) => {
     const id = Math.random().toString(36).slice(2)
     const limited = window.matchMedia?.(PHONE).matches
     setToasts(prev => {
-      const next = [...prev.filter(t => t.about !== about), { id, message, type, about, action }]
+      const next = [...without(prev, t => t.about === about), { id, message, type, about, action }]
       if (!limited) return next
-      const extra = next.filter(t => !t.action).slice(0, -PHONE_LIMIT)
-      return next.filter(t => !extra.includes(t))
+      const extra = next.filter(t => !t.action && t.gone === undefined).slice(0, -PHONE_LIMIT)
+      return without(next, t => extra.includes(t))
     })
     if (announce) (type === 'error' ? announceAssertively : announcePolitely)(message)
     return () => removeToast(id)
-  }, [removeToast, announcePolitely, announceAssertively])
+  }, [removeToast, without, announcePolitely, announceAssertively])
 
-  const clear = useCallback((about: string) => setToasts(prev => prev.some(t => t.about === about) ? prev.filter(t => t.about !== about) : prev), [])
+  const clear = useCallback((about: string) => setToasts(prev => prev.some(t => t.about === about) ? without(prev, t => t.about === about) : prev), [without])
 
   return (
     <ToastContext.Provider value={{ toast: addToast, clear }}>
@@ -131,9 +141,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <div role="alert" aria-live="assertive" className="sr-only">{assertiveText}</div>
       {/* Above the phone's bottom menu, or clear of DocBot's composer on desktop (index.css, plan PR 7 Revision 6). */}
       <div ref={stack} className="toast-stack">
-        {toasts.map(t => (
-          <ToastItem key={t.id} toast={t} onDismiss={removeToast} />
-        ))}
+        {toasts.map(t => t.gone === undefined
+          ? <ToastItem key={t.id} toast={t} onDismiss={removeToast} />
+          : <div key={t.id} aria-hidden="true" style={{ height: t.gone }} />)}
       </div>
     </ToastContext.Provider>
   )
@@ -153,7 +163,7 @@ function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: (id: string)
   }
 
   return (
-    <div className={'pointer-events-auto flex items-center gap-3 bg-background border border-border/60 shadow-lg rounded-xl px-4 py-3 lg:min-w-[280px] max-w-sm' + (still ? '' : ' toast-enter')}>
+    <div data-toast={toast.id} className={'pointer-events-auto flex items-center gap-3 bg-background border border-border/60 shadow-lg rounded-xl px-4 py-3 lg:min-w-[280px] max-w-sm' + (still ? '' : ' toast-enter')}>
       {icons[toast.type]}
       <p className="text-sm flex-1 wrap-anywhere">{toast.message}</p>
       {toast.action && (

@@ -246,7 +246,7 @@ On branch `fix/uploads-and-library` ([plan](plans/2026-12-27-hands-on-fixes-4-li
 - A star or a new name shows in the library and on the document page straight away. The page sends the state it shows, one request at a time. A tag or chat title that was not saved says so.
 - Deletes waiting for Undo are sent in one request when the page is closed, reloaded or left in the normal way.
 - Deleting several documents handles one at a time: its files, then its row. If storage fails for one, that one stays, the rest go, and the page says "Some documents couldn't be deleted. Try again." When storage can't be reached at all, it stops after about 8 seconds, however many were chosen, and the ones not handled yet stay.
-- A new message replaces the last one about the same thing. A phone shows at most two that offer no Undo, and moves them to the top when they would cover the control just used.
+- A new message replaces the last one about the same thing. A phone shows at most two that offer no Undo. They go to the top when the first would cover the control just used, and stay on that side until none is left. An Undo on screen does not move when another message comes or goes. On a document page with a one-line title, two messages at the top cover part of the star, Download and Share row for about 4 seconds.
 - Deleting a folder asks first. Two folders can't have the same name, ignoring case and outer spaces.
 - Titles and chat titles stop at 255 characters, folder names at 100 and tags at 50, in the fields and on the server. A long file name is shortened and keeps its extension.
 - A bill confirmation names the document it was made on. The server refuses it for any other with 409 `document_mismatch`.

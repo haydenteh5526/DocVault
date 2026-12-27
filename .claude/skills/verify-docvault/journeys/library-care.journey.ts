@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { chromium, type Locator, type Page } from '@playwright/test';
-import { account, api, deleteDocument, evidence, expect, goInApp, signIn, skipOnboarding, test, textImage, verificationContainer, waitProcessed } from './support';
+import { account, api, billLines, deleteDocument, evidence, expect, goInApp, signIn, skipOnboarding, test, textImage, verificationContainer, waitProcessed } from './support';
 
 type Doc = { id: string; title: string; is_favourite: boolean; processing_status: string; raw_text: string | null; bill_review: unknown };
 const phone = () => test.info().project.name === 'phone';
@@ -28,7 +28,7 @@ async function fits(page: Page, shot: (name: string) => Promise<void>, name: str
 async function clearOf(page: Page, control: Locator) {
   await page.waitForTimeout(500);
   const used = (await control.boundingBox())!;
-  const messages = page.locator('.toast-stack > *');
+  const messages = page.locator('.toast-stack > [data-toast]');
   let plain = 0;
   for (const message of await messages.all()) {
     if (!await message.getByRole('button', { name: 'Undo', exact: true }).count()) plain += 1;
@@ -693,5 +693,75 @@ test('a batch and a download end with the session they started in', async ({ pag
     for (const doc of await titles(token)) if (!before.has(doc.id) || doc.id === mine) {
       await page.request.delete(`/api/v1/documents/${doc.id}`, { headers: { Authorization: `Bearer ${token}` } });
     }
+  }
+});
+
+test('messages keep their place, and leave a control at the bottom of a phone clear', async ({ page }) => {
+  const proof = evidence(page, 'library-care');
+  const picture = await textImage(page, ['Paid in full']);
+  const names = ['Undo me', 'Star me'];
+  const ids: string[] = [];
+  ids.push(await store(page, names[0] + '.png', 'image/png', picture));
+  // A bill, because its panels push the tags far enough down to scroll them to the bottom.
+  ids.push(await store(page, names[1] + '.png', 'image/png', await textImage(page, billLines())));
+  const place = () => page.locator('.toast-stack').evaluate((stack: HTMLElement) => stack.dataset.place);
+  try {
+    for (const [i, id] of ids.entries()) {
+      await waitProcessed(page, id);
+      await api(page, `/api/v1/documents/${id}`, { method: 'PATCH', body: { title: names[i] } });
+    }
+    await page.goto('/app/documents');
+    await choose(page, names[0], 'Delete');
+    const undo = page.locator('.toast-stack > [data-toast]').filter({ hasText: 'Undo me' });
+    await expect(undo).toBeVisible();
+    await page.waitForTimeout(500); // its entrance
+    const button = undo.getByRole('button', { name: 'Undo', exact: true });
+    const where = await button.boundingBox();
+    await page.context().setOffline(true);
+    await choose(page, names[1], 'Star');
+    await expect(toast(page, 'Could not update favourites. Try again.')).toBeVisible();
+    await page.waitForTimeout(500);
+    expect(await button.boundingBox(), 'a second message does not move Undo').toEqual(where);
+    await proof.shot('undo-keeps-its-place');
+    await page.context().setOffline(false);
+    await button.click();
+    await expect(row(page, names[0])).toBeVisible();
+
+    if (!phone()) return;
+    const own = page.viewportSize()!;
+    for (const [width, height] of [[own.width, own.height], [320, 700]]) {
+      await page.setViewportSize({ width, height });
+      await page.goto(`/app/documents/${ids[1]}`);
+      await page.getByRole('button', { name: 'Add tag' }).click();
+      const field = page.getByPlaceholder('Tag name…');
+      await field.fill('Kitchen');
+      // Scroll the page's own pane until the field is just above the menu.
+      await field.evaluate(el => {
+        let pane = el.parentElement!;
+        while (!/auto|scroll/.test(getComputedStyle(pane).overflowY)) pane = pane.parentElement!;
+        pane.scrollTop += el.getBoundingClientRect().bottom - pane.getBoundingClientRect().bottom + 12;
+      });
+      await page.context().setOffline(true);
+      await field.press('Enter');
+      await expect(toast(page, 'Could not add the tag. Try again.')).toBeVisible();
+      await page.waitForTimeout(500);
+      const at = await field.boundingBox();
+      expect(await place(), `the field is at ${JSON.stringify(at)}`).toBe('top');
+      await clearOf(page, field);
+      await page.getByRole('button', { name: 'Share' }).click({ trial: true }).then(() => 'free', () => 'covered').then(share => proof.record(`one-message-share-${width}`, { share }));
+      await page.getByRole('button', { name: 'Share' }).dispatchEvent('click');
+      await expect(page.locator('.toast-stack > [data-toast]')).toHaveCount(2);
+      await page.waitForTimeout(500);
+      const boxes = async (name: string | RegExp) => (await page.getByRole('main').getByRole('button', { name }).first().boundingBox())!;
+      const messages = await page.locator('.toast-stack > [data-toast]').evaluateAll(all => all.map(el => { const r = el.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom)]; }));
+      const controls: Record<string, number[]> = {};
+      for (const name of ['Add to favourites', 'Download', 'Share', 'Delete document']) { const b = await boxes(name); controls[name] = [Math.round(b.y), Math.round(b.y + b.height)]; }
+      proof.record(`messages-at-the-top-${width}`, { messages, controls, field: await field.boundingBox() });
+      await proof.shot('messages-at-the-top' + (width === own.width ? '' : `-${width}x${height}`));
+      await page.context().setOffline(false);
+    }
+  } finally {
+    await page.context().setOffline(false);
+    for (const id of ids) await deleteDocument(page, id);
   }
 });
