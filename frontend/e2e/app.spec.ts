@@ -556,8 +556,8 @@ test.describe('Bill review and split', () => {
 
       await say("Remind me two days before it's due.");
       const proposal = page.getByRole('region', { name: 'Reminder proposal' });
-      await expect(proposal).toContainText('not saved when proposed', { timeout: 30_000 });
-      await expect(proposal).toContainText('Remind on 21 November 2026');
+      await expect(proposal).toContainText('not saved yet', { timeout: 30_000 });
+      await expect(proposal.getByText('21 November 2026', { exact: true })).toBeVisible();
 
       await say('Pay this bill for me.');
       await expect(page.getByText("I can't pay bills or move money.")).toBeVisible({ timeout: 30_000 });
@@ -567,8 +567,8 @@ test.describe('Bill review and split', () => {
       await expect(draft).toBeVisible({ timeout: 30_000 });
       await expect(draft.getByLabel('Draft to edit')).toHaveValue(/I have a question about the amount due/);
 
-      // Nothing was saved from the chat: approval happens in the bill's own panel.
-      await proposal.getByRole('button', { name: 'Open bill to see its status' }).click();
+      // Nothing is saved until the owner decides, here in the bill's own panel. The next test approves on the card.
+      await proposal.getByRole('button', { name: 'Open bill' }).click();
       const reminder = page.getByRole('region', { name: 'Reminder' });
       await expect(reminder.getByText('Approve this reminder', { exact: true })).toBeVisible({ timeout: 30_000 });
       await expect(reminder.getByRole('group', { name: 'History' })).toContainText('Proposed by DocBot');
@@ -586,6 +586,64 @@ test.describe('Bill review and split', () => {
       }
       if (documentId) await deleteDocument(page, documentId);
       await clearHousemates(page);
+    }
+  });
+
+  test('a reminder approved on its card in the chat is saved once and still says so after a reload', async ({ page }) => {
+    test.setTimeout(120_000);
+    const email = process.env.E2E_EMAIL;
+    const password = process.env.E2E_PASSWORD;
+    test.skip(!email || !password, 'CI seed credentials are required for this integration test');
+
+    const image = await billImage(page);
+    await signIn(page, email!, password!);
+    const stamp = Date.now();
+    let documentId: string | undefined;
+    let conversationId: string | null = null;
+    try {
+      documentId = await uploadBillImage(page, image, `playwright-card-${stamp}.png`);
+      const review = page.getByRole('region', { name: 'Bill review' });
+      await review.getByRole('button', { name: 'Review and confirm' }).click({ timeout: 30_000 });
+      await review.getByRole('button', { name: 'Check values' }).click();
+      await review.getByRole('button', { name: 'Confirm and save' }).click();
+      await expect(review).toContainText('Confirmed · revision 1');
+      const title = ((await page.getByRole('heading', { name: new RegExp(`playwright[- ]card[- ]${stamp}`, 'i') }).first().textContent()) ?? '').trim();
+
+      await goInApp(page, '/app/ask');
+      await page.getByPlaceholder('Message DocBot').fill(`Remind me two days before ${title} is due.`);
+      await page.getByRole('button', { name: 'Send message' }).click();
+      const card = page.getByRole('region', { name: 'Reminder proposal' });
+      await expect(card.getByText('Proposal 1 · not saved yet', { exact: true })).toBeVisible({ timeout: 30_000 });
+      await expect(card).toContainText(title);
+      conversationId = await page.evaluate(() => sessionStorage.getItem(Object.keys(sessionStorage).find(key => key.startsWith('docbot-thread:')) ?? ''));
+
+      await card.getByRole('button', { name: 'Approve and save' }).click();
+      const saved = card.getByText('Saved · reminder for 21 November 2026', { exact: true });
+      await expect(saved).toBeVisible();
+      await expect(card.getByRole('button', { name: 'Approve and save' })).toHaveCount(0);
+      await page.reload();
+      await expect(saved).toBeVisible({ timeout: 30_000 });
+      await expect(card.getByText('Requires approval')).toHaveCount(0);
+
+      await card.getByRole('button', { name: 'Open bill' }).click();
+      await expect(page).toHaveURL(new RegExp(`/app/documents/${documentId}\\?tab=info#bill-reminder-heading$`));
+      const reminder = page.getByRole('region', { name: 'Reminder', exact: true });
+      await expect(reminder.getByText('Saved · reminder for 21 November 2026', { exact: true })).toBeInViewport({ timeout: 30_000 });
+      await expect(reminder.getByRole('heading', { name: 'Reminder', exact: true })).toBeFocused();
+      const proposals = await page.evaluate(async id => {
+        const headers = { Authorization: `Bearer ${localStorage.getItem('token')}` };
+        return (await (await fetch(`/api/v1/documents/${id}`, { headers })).json()).reminder_proposals;
+      }, documentId);
+      expect(proposals).toHaveLength(1);
+      expect(proposals[0].reminder).not.toBeNull();
+      expect(proposals[0].history.map((h: { event: string }) => h.event)).toEqual(['proposed', 'approved', 'saved']);
+    } finally {
+      if (conversationId) {
+        await page.evaluate(async id => {
+          await fetch(`/api/v1/conversations/${id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } });
+        }, conversationId);
+      }
+      if (documentId) await deleteDocument(page, documentId);
     }
   });
 

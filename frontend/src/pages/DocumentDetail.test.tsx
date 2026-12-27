@@ -12,18 +12,22 @@ import {
   deleteDocument,
   ApiError,
   getCategories,
+  getConversation,
   getDocument,
   getHousemates,
+  listConversations,
   moveToCategory,
   previewBillSplit,
   removeHousemate,
   RETRY_FAILED_MESSAGE,
   retryDocumentProcessing,
   saveBillSplit,
+  sendMessage,
   type BillSplit,
   type BillSplitPreview,
   type Document,
   type Housemate,
+  type ReminderProposal,
 } from '@/lib/api'
 import DocumentDetail from './DocumentDetail'
 
@@ -47,6 +51,8 @@ vi.mock('@/lib/api', async importOriginal => {
     findSimilarDocuments: vi.fn(async () => []),
     listConversations: vi.fn(async () => []),
     getConversation: vi.fn(async () => ({ messages: [] })),
+    createConversation: vi.fn(async () => ({ id: 'c1' })),
+    sendMessage: vi.fn(),
   }
 })
 
@@ -915,5 +921,103 @@ describe('DocBot filing suggestion', () => {
     await user.click(await screen.findByRole('button', { name: 'File in bill' }))
     expect(await screen.findByText('Could not file this document. Try again.', { selector: 'p' })).toBeVisible()
     expect(screen.getByRole('button', { name: 'File in bill' })).toBeEnabled()
+  })
+})
+
+describe("DocBot's cards in the Ask AI panel (chat approvals, PR 1)", () => {
+  const proposal: ReminderProposal = {
+    id: 'p1', document_id: 'x', proposal_number: 1, action: 'bill_reminder', source: 'assistant', status: 'pending', inputs_changed: null,
+    details: { bill_revision: 1, amount_due: '123.47', due_date: '2026-11-23', billing_period_start: '2026-10-01', billing_period_end: '2026-10-31', days_before_due: 2, remind_on: '2026-11-21', split: null },
+    reminder: null, history: [], created_at: '2026-11-20T10:00:00', decided_at: null,
+  }
+  const reply = (documentId = 'x') => ({
+    role: 'assistant', content: "I've prepared a reminder.", sources: null,
+    action: { kind: 'reminder_proposal', meta: { selector: 'rules', model: null, fallback_reason: null }, document_id: documentId, document_title: `Bill ${documentId}`, proposal: { ...proposal, document_id: documentId } },
+  })
+  const scroll = Element.prototype.scrollIntoView
+  const url = window.location.href
+  beforeEach(() => { Element.prototype.scrollIntoView = vi.fn() })
+  afterEach(() => {
+    Element.prototype.scrollIntoView = scroll
+    window.history.replaceState({}, '', url)
+  })
+  const card = () => screen.findByRole('region', { name: 'Reminder proposal' })
+  const reminder = () => screen.getByRole('region', { name: 'Reminder' })
+
+  it('shows the card after a proposal, refreshes the bill and Overview, and opens the reminder on Summary', async () => {
+    const user = userEvent.setup()
+    vi.mocked(getDocument).mockResolvedValue(bill('x', '123.47'))
+    const client = renderPage('/app/documents/x')
+    await user.click(await screen.findByRole('button', { name: 'Ask AI' }))
+    vi.mocked(sendMessage).mockImplementation(async () => {
+      vi.mocked(getDocument).mockResolvedValue({ ...bill('x', '123.47'), reminder_proposals: [proposal] })
+      return { user_message: {}, assistant_message: reply() } as never
+    })
+    const invalidate = vi.spyOn(client, 'invalidateQueries')
+    await user.type(screen.getByPlaceholderText('Ask a question about this document...'), 'Remind me 2 days before{Enter}')
+    const region = await card()
+    expect(await within(region).findByRole('button', { name: 'Approve and save' })).toBeInTheDocument()
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['document', 'x'] })
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['overview'] })
+
+    await user.click(within(region).getByRole('button', { name: 'Open bill' }))
+    expect(within(reminder()).getByText('Approve this reminder')).toBeVisible()
+    expect(within(reminder()).getByRole('heading', { name: 'Reminder' })).toHaveFocus()
+    expect(screen.queryByRole('region', { name: 'Reminder proposal' })).toBeNull()
+  })
+
+  it('shows the card after a reload', async () => {
+    vi.mocked(listConversations).mockResolvedValueOnce([{ id: 'c1', title: '[Bill x] Chat' }] as never)
+    vi.mocked(getConversation).mockResolvedValueOnce({ messages: [reply()] } as never)
+    vi.mocked(getDocument).mockResolvedValue({ ...bill('x', '123.47'), reminder_proposals: [{ ...proposal, status: 'cancelled' }] })
+    renderPage('/app/documents/x')
+    await userEvent.click(await screen.findByRole('button', { name: 'Ask AI' }))
+    expect(await within(await card()).findByText('Proposal 1 was cancelled. No reminder was saved.')).toBeInTheDocument()
+  })
+
+  it("opens another bill's reminder when the shared chat holds one", async () => {
+    vi.mocked(listConversations).mockResolvedValueOnce([{ id: 'c1', title: '[Bill x] Chat' }] as never)
+    vi.mocked(getConversation).mockResolvedValueOnce({ messages: [reply('y')] } as never)
+    vi.mocked(getDocument).mockImplementation(async id => ({ ...bill(id, '123.47'), reminder_proposals: id === 'y' ? [{ ...proposal, document_id: 'y' }] : [] }))
+    renderPage('/app/documents/x')
+    await userEvent.click(await screen.findByRole('button', { name: 'Ask AI' }))
+    await userEvent.click(within(await card()).getByRole('button', { name: 'Open bill' }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Bill y' })).toBeInTheDocument()
+    await waitFor(() => expect(within(reminder()).getByRole('heading', { name: 'Reminder' })).toHaveFocus())
+    expect(within(reminder()).getByText('Approve this reminder')).toBeVisible()
+  })
+
+  it('shows an old message that has no action as text only', async () => {
+    vi.mocked(listConversations).mockResolvedValueOnce([{ id: 'c1', title: '[Bill x] Chat' }] as never)
+    vi.mocked(getConversation).mockResolvedValueOnce({ messages: [{ role: 'user', content: 'Hello' }, { role: 'assistant', content: 'An old reply.' }] } as never)
+    vi.mocked(getDocument).mockResolvedValue(bill('x', '123.47'))
+    renderPage('/app/documents/x')
+    await userEvent.click(await screen.findByRole('button', { name: 'Ask AI' }))
+    expect(await screen.findByText('An old reply.')).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Reminder proposal' })).toBeNull()
+  })
+
+  it('starts a new reply at its top when its card is taller than the panel; a restored chat opens at the end', async () => {
+    const rect = Element.prototype.getBoundingClientRect
+    const height = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(300)
+    try {
+      Element.prototype.getBoundingClientRect = function () { return { top: this.hasAttribute('data-message') ? -500 : 0, bottom: 0, height: 0, left: 0, right: 0, width: 0 } as DOMRect }
+      const scrolled = vi.mocked(Element.prototype.scrollIntoView)
+      vi.mocked(listConversations).mockResolvedValueOnce([{ id: 'c1', title: '[Bill x] Chat' }] as never)
+      vi.mocked(getConversation).mockResolvedValueOnce({ messages: [reply()] } as never)
+      vi.mocked(getDocument).mockResolvedValue({ ...bill('x', '123.47'), reminder_proposals: [proposal] })
+      vi.mocked(sendMessage).mockResolvedValue({ user_message: {}, assistant_message: { ...reply(), content: 'A new reply.' } } as never)
+      renderPage('/app/documents/x')
+      await userEvent.click(await screen.findByRole('button', { name: 'Ask AI' }))
+      await card()
+      expect(scrolled.mock.calls.slice(-1)[0]?.[0]).not.toMatchObject({ block: 'start' })
+      await userEvent.type(screen.getByPlaceholderText('Ask a question about this document...'), 'Remind me{Enter}')
+      const row = (await screen.findByText('A new reply.')).closest('[data-message]')
+      expect(scrolled.mock.contexts.slice(-1)[0]).toBe(row)
+      expect(scrolled.mock.calls.slice(-1)[0]?.[0]).toMatchObject({ block: 'start' })
+    } finally {
+      Element.prototype.getBoundingClientRect = rect
+      height.mockRestore()
+    }
   })
 })

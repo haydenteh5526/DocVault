@@ -222,6 +222,7 @@ describe('BillReminderPanel', () => {
     text('October electricity bill')
     text('€123.47 (revision 1)')
     text('23 November 2026')
+    text('1 October 2026 – 31 October 2026')
     text('21 November 2026')
     text('(2 days before the due date)')
     text('Split 1, total €123.47')

@@ -5,33 +5,15 @@ import {
   ApiError,
   type BillRevision,
   type BillSplit,
-  type ReminderDetails,
   type ReminderProposal,
   type ReminderProposalRequest,
 } from '@/lib/api'
 import { formatBillDate } from '@/components/BillReview'
+import { DEFAULT_WHAT_HAPPENED, REASON, ReminderDetailsList, WHAT_HAPPENED } from '@/components/ReminderDetails'
 import { proposedByText } from '@/lib/assistant'
 import { formatTimestamp } from '@/lib/dates'
 
 const MAX_DAYS = 60
-
-const WHAT_HAPPENED: Record<string, string> = {
-  revision_changed: 'The confirmed bill changed while you were setting the reminder.',
-  split_changed: 'The saved split changed while you were setting the reminder.',
-  proposal_changed: 'The proposals for this bill changed while you were setting the reminder.',
-  proposal_pending: 'A proposal is already waiting for your decision.',
-  no_confirmed_bill: 'This bill has no confirmed values.',
-  proposal_stale: 'The bill or its split changed after this was proposed.',
-  proposal_cancelled: 'This proposal was cancelled.',
-  details_mismatch: 'The proposal no longer matches what you reviewed.',
-  already_saved: 'This reminder was already saved.',
-}
-const DEFAULT_WHAT_HAPPENED = 'This reminder changed while you were reviewing it.'
-
-const REASON: Record<string, string> = {
-  revision_changed: 'The confirmed bill changed after it was proposed.',
-  split_changed: 'The saved split changed after it was proposed.',
-}
 
 type Action = 'propose' | 'approve' | 'cancel'
 
@@ -289,7 +271,7 @@ export function BillReminderPanel({
       <>
         <h4 ref={stepHeadingRef} tabIndex={-1} className="font-medium">Approve this reminder</h4>
         <p className="text-sm text-muted-foreground">{`Proposal ${current.proposal_number} · not saved yet`}</p>
-        <Details proposal={current} title={title} today={today} />
+        <ReminderDetailsList details={current.details} title={title} today={today} />
         <p className="text-sm">Nothing is sent to anyone. The reminder is saved in your account only.</p>
         <div className="flex gap-2">
           <Button size="sm" onClick={() => approve(current)} disabled={disabled}>Approve and save</Button>
@@ -376,7 +358,7 @@ function SavedLines({ proposal, title, today }: { proposal: ReminderProposal; ti
           {`${REASON[proposal.inputs_changed] ?? ''} This reminder still shows the values it was saved with.`.trim()}
         </p>
       )}
-      <Details proposal={proposal} title={title} today={today} />
+      <ReminderDetailsList details={proposal.details} title={title} today={today} />
     </>
   )
 }
@@ -392,53 +374,6 @@ function SavedBlock({
       <SavedLines proposal={proposal} title={title} today={today} />
       {stays && <p className="text-sm text-muted-foreground">It stays in place until you approve a different one.</p>}
     </div>
-  )
-}
-
-function daysWording(details: ReminderDetails) {
-  const days = details.days_before_due
-  if (days === 0) return '(on the due date)'
-  if (days === 1) return '(1 day before the due date)'
-  return `(${days} days before the due date)`
-}
-
-function Details({ proposal, title, today }: { proposal: ReminderProposal; title: string; today: string }) {
-  const { details } = proposal
-  return (
-    <dl className="grid grid-cols-1 gap-x-4 gap-y-1 text-sm sm:grid-cols-[auto_minmax(0,1fr)] [&>dd]:mb-2 [&>dd]:break-words [&>dd]:tabular-nums sm:[&>dd]:mb-0">
-      <dt className="text-muted-foreground">Bill</dt>
-      <dd>{title}</dd>
-      <dt className="text-muted-foreground">Amount due</dt>
-      <dd>{`€${details.amount_due} (revision ${details.bill_revision})`}</dd>
-      <dt className="text-muted-foreground">Due date</dt>
-      <dd>{formatBillDate(details.due_date)}</dd>
-      <dt className="text-muted-foreground">Remind on</dt>
-      <dd className="space-x-2">
-        <span>{formatBillDate(details.remind_on)}</span>
-        <span>{daysWording(details)}</span>
-        {details.remind_on < today && <span>This date has already passed.</span>}
-      </dd>
-      <dt className="text-muted-foreground">Split</dt>
-      <dd>
-        {details.split ? (
-          <>
-            <p>{`Split ${details.split.split_number}, total €${details.split.total}`}</p>
-            <ol className="list-decimal space-y-1 pl-6">
-              {details.split.shares.map(share => (
-                <li key={share.housemate_id}>
-                  <span className="inline-flex w-full max-w-xs justify-between gap-4">
-                    <span>{share.label}{share.days_home != null && `, ${share.days_home} days at home`}</span>
-                    <span className="font-semibold">{`€${share.amount}`}</span>
-                  </span>
-                </li>
-              ))}
-            </ol>
-          </>
-        ) : (
-          'No split is included.'
-        )}
-      </dd>
-    </dl>
   )
 }
 

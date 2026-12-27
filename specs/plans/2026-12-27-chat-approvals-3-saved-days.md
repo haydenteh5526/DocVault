@@ -1,0 +1,48 @@
+# Plan: use the saved reminder setting in the chat
+
+**Status:** approved by the owner on 27 December 2026, with D1 as recommended.
+**Issue:** [#35](https://github.com/haydenteh5526/DocVault/issues/35), acceptance check 3. PR 3 of 3, after [PR 2](2026-12-27-chat-approvals-2-steps.md) merges.
+**Branch:** `feature/chat-approvals-3-saved-days`, from `main` after PR 2.
+**Size:** about 30 lines of backend code and 80 of tests. No migration, route or frontend change.
+
+## Problem
+
+Settings lets the owner save how many days before a due date to be reminded. The daily check uses it. In the chat, "Remind me about the City electric bill" still asks "How many days before the due date should the reminder be?"
+
+## The rule
+
+In `run_selection`, for `propose_reminder` with a confirmed bill:
+
+1. A number in the message always wins.
+2. With no number and a saved setting, use `max(0, min(setting, days left))`. Days left is counted from today in Irish time, as `routines.py` does.
+3. If the bill is overdue, or no setting is saved, ask as today. A default is never used silently.
+
+Nothing is saved without approval, and the card shows the date before the owner decides.
+
+A new step, `used_setting`, says which happened:
+
+| Case | Text |
+| --- | --- |
+| Setting used as saved | "Used your setting: remind {d} days before the due date." ("1 day before", or "on the due date" for 0) |
+| Capped | "Your setting is {s} days before, but the bill is due sooner, so the reminder is for today." |
+
+## Tests, written first
+
+1. A saved setting fills the days, and the step says so. No saved setting still asks.
+2. A number in the message, or in the reply to the question, beats the setting.
+3. Due in 2 days with a setting of 3: the reminder is for today, with the capped text. Due today: 0 days.
+4. Overdue: it asks, and never sends a negative number (which would be a server error).
+5. The day changes at midnight in Ireland, not UTC.
+6. Another account's setting is never read.
+
+## Checks
+
+- [ ] The full backend suite passes, and the frozen selection test is unchanged, because the router doesn't change.
+- [ ] On the running app: save 2 days in Settings, ask for a reminder without a number, and see the card and the step.
+- [ ] Code review with `reviewer-deep`, because this is reminder approval.
+
+## Owner decisions
+
+| # | Decision | Recommendation |
+| --- | --- | --- |
+| D1 | Use the saved setting instead of asking | Yes. The November plan approved it, and the card shows the date before anything is saved |
