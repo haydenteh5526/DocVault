@@ -12,6 +12,13 @@
 - If the bill is confirmed again while DocBot is working, it says the bill changed. The days could have been counted from the old due date.
 - The web page needed an icon and a type for the new step.
 
+**Revision 2, 27 December 2026.** Asked for by the Architect before the reviews.
+
+- The setting never replaces a time the owner gave. "Tomorrow", "on Friday", "on 3 January" and "in an hour" now ask, as "90 days before" already did. The server doesn't work out dates.
+- A time that belongs to the bill doesn't count: "the January bill", "the bill due on Friday", a bill titled "Monday Gas". If a sentence can be read either way, DocBot asks.
+- The reader is in a new file, `backend/app/services/assistant/reminder_times.py`, so `rules.py` has no change in this PR. Its phrasings are listed in `test_assistant_saved_days.py`.
+- The question for an overdue bill stays as it is until its wording is decided.
+
 ## Problem
 
 Settings lets the owner save how many days before a due date to be reminded. The daily check uses it. In the chat, "Remind me about the City electric bill" still asks "How many days before the due date should the reminder be?"
