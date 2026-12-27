@@ -222,6 +222,7 @@ describe('BillReminderPanel', () => {
     text('October electricity bill')
     text('€123.47 (revision 1)')
     text('23 November 2026')
+    text('1 October 2026 – 31 October 2026')
     text('21 November 2026')
     text('(2 days before the due date)')
     text('Split 1, total €123.47')
@@ -236,6 +237,21 @@ describe('BillReminderPanel', () => {
     text('Propose a different reminder')
     expect(within(region()).queryByRole('button', { name: 'Approve and save' })).not.toBeInTheDocument()
     absent('Approve this reminder')
+  })
+
+  it.each([
+    ['Approve and save', 'Saving…', 'Cancel proposal'],
+    ['Cancel proposal', 'Cancelling…', 'Approve and save'],
+  ])('%s says %s while it runs, as the card in the chat does', async (name, busy, other) => {
+    const { region, click } = setup({ proposals: [pending], onApprove: vi.fn(() => new Promise<never>(() => {})), onCancel: vi.fn(() => new Promise<never>(() => {})) })
+    const status = within(region()).getByRole('status')
+    expect(status).toBeEmptyDOMElement()
+    await click(name)
+    const pressed = within(region()).getByRole('button', { name: busy })
+    expect(pressed).toBeDisabled()
+    expect(within(pressed).getByText(name)).toHaveClass('invisible')
+    expect(within(region()).getByRole('button', { name: other })).toBeDisabled()
+    expect(status).toHaveTextContent(busy)
   })
 
   it('words the reminder date for one day and for the due date', () => {
