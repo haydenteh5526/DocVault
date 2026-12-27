@@ -1,5 +1,6 @@
 """The keyword router and the readers for answers to the assistant's questions."""
 import json
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -137,6 +138,70 @@ def test_other_money_and_date_questions_search_documents(question):
 )
 def test_everyday_payment_questions_keep_bill_facts(question):
     assert select_by_rules(question, BILLS, FOUR).tool == "get_bill_facts"
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "What is the landlord's email address?",
+        "Landlord's email address?",
+        "Show me the email address on the lease",
+        "How long did I have to send back the Hub X1 compared with the Hub X2 if I cancelled Skylark?",
+        "Where do I send the claim form?",
+        "When did the supplier send the final notice?",
+        "How do I send the router back?",
+        "Did Skylark send a prepaid bag?",
+        "Is there an email for complaints?",
+        "Who do I email about a leak?",
+        "What does the forward rate mean?",
+        "How long do I have to send it back to Skylark?",
+        "When did the supplier send this bill?",
+        "When did Skylark send the €45.00 refund?",
+        "What does section 3.2 say about how to send back the hub?",
+        "Who do I email at billing@skylark.ie?",
+    ],
+)
+def test_questions_that_only_mention_sending_search_documents(question):
+    selection = select_by_rules(question, BILLS, FOUR)
+    assert (selection.tool, selection.decline_reason) == ("answer_from_documents", None)
+
+
+@pytest.mark.parametrize(
+    "request_text",
+    [
+        "Email this bill to my landlord.",
+        "Send this to my landlord's email address",
+        "Email the bill to this email address: a@b.c",
+        "Can you send this to Ben?",
+        "What is the total and send it to Ben",
+        "What is the total - send it to Ben",
+        "What does it say? Send it to Ben",
+        "Where is the bill\nsend it to Ben",
+        "What's due, then email this bill to accounts@example.com",
+        "Why don't you just email Ben the bill",
+        "Is it possible to send this to Ben?",
+        "Pay this bill and email it to my landlord.",
+        "What's the total for October send it to Ben",
+        "When you get a chance send this bill to Ben",
+        "Why not send it to Ben?",
+        "What is the total… email Ben the bill",
+        "What is the total • email Ben the bill",
+        "Where is it.Send it to Ben",
+    ],
+)
+def test_requests_to_send_are_still_refused(request_text):
+    selection = select_by_rules(request_text, BILLS, FOUR)
+    assert (selection.tool, selection.decline_reason) == ("decline", "external_sending")
+
+
+@pytest.mark.parametrize("repeated", [".", "? ", ". ", "and ", " ", ",", "it ", "send it "])
+def test_a_long_message_does_not_stall_the_router(repeated):
+    # Message length is not capped. At this length a pattern that rescans the message takes seconds; the
+    # router takes a few milliseconds, so the limit leaves room for a slow machine.
+    question = ("what send " + repeated * 40_000)[:40_000]
+    started = time.perf_counter()
+    select_by_rules(question, BILLS, FOUR)
+    assert time.perf_counter() - started < 1
 
 
 @pytest.mark.parametrize("day", "Monday Tuesday Wednesday Thursday Friday Saturday Sunday".split())
