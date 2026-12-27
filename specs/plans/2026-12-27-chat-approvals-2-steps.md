@@ -17,6 +17,15 @@
 - A step kind this version doesn't know gets a plain icon, so it can't break the page.
 - `ReminderCard.tsx` from PR 1 now holds the exact button width while it checks. It was 2 px short, so at 390 px the buttons wrapped after the chat had scrolled.
 
+**Revision 3, 27 December 2026.** Changes after the design review. The table below has the current text.
+
+- Plainer wording for how the request was read, the writer, the check, the question about days and a search inside one document.
+- The passed check says the same model did it and that it can still be wrong. This replaces the Revision 2 wording.
+- Read in order, some lines repeated or clashed, so four more changed. The selector's fallback began with the same words as the writer's failure. "The search found a keyword match" repeated "key words". "Stopped: the bill had no confirmed values" repeated the line above it. A model that found no answer was said to have written one.
+- `TraceStep` gains `check` (`passed`, `rejected`, `failed` or none, the default). A withheld answer gets a crossed clipboard and stronger text. Other checks get a plain clipboard, and `wrote` gets a pen.
+- The search step leaves out its links when the reply lists its sources.
+- A reply that only just fits keeps its top edge in view. The scroll used to run into the padding below it.
+
 ## Problem
 
 DocBot gives a result without saying what it did. The server knows whether it used a confirmed bill, how many passages it found and whether the answer passed its check, then throws that away.
@@ -29,17 +38,17 @@ Each step is written by the code that did the work, after it happened. No model 
 
 | Kind | Text |
 | --- | --- |
-| `understood` | "Read your request with the keyword rules." · "Read your request with the local model {model}." · "The local model didn't give a usable answer, so the keyword rules were used." · "Took your reply as the answer to the last question." |
+| `understood` | "Worked out what you asked by matching key words." · "Worked out what you asked with the local model {model}." · "The local model couldn't work out what you asked, so key words were matched instead." · "Took your reply as the answer to the last question." |
 | `read_bill` | "Read the confirmed {title}, revision {n}." · "Read {title}, which had no confirmed values." |
 | `calculated` | "Split €{total} between {k} people in whole cents." |
 | `proposed` | "Prepared reminder proposal {n} for your approval." |
 | `drafted` | "Wrote a draft for you to edit. Nothing was sent." · with quoted lines, "Wrote a draft with {k} lines quoted from {title}. Nothing was sent." |
-| `searched` | "Searched {all your documents / title}: {p} passages from {m} documents." · "Searched {…} and found no match." · "There was no searchable text." For keyword fallback, add "The search found a keyword match." |
-| `wrote` | "Wrote the answer with {model}." · "No answer model was set up, so I listed the passages." · "The local model didn't give a usable answer, so I listed the passages." |
-| `checked` | "Checked the answer against the text it was written from." · "The answer failed the document check, so it was withheld." · "The check gave no clear result, so I kept the answer." No step when the model itself said it couldn't find the answer, because no check runs then |
-| `asked` | "Asked {which bill you mean / who is sharing / how many days before / what to ask about}." |
+| `searched` | "Searched {all your documents / title}: {p} passages from {m} documents." · "Searched {…} and found no match." · in a document's own chat, "Searched this document: {p} passages." · "Searched this document and found no match." · "There was no searchable text." For keyword fallback, add "The search found words from your question." |
+| `wrote` | "Wrote an answer with {model}." · "Asked {model}, which found no answer in the text." · "No answer model was set up, so I listed the passages." · "The local model didn't give a usable answer, so I listed the passages." |
+| `checked` | "The same model checked the answer against the text. It can still be wrong." · "The documents didn't clearly support that answer, so DocBot didn't show it." · "The check gave no clear result, so I kept the answer." No step when the model itself said it couldn't find the answer, because no check runs then |
+| `asked` | "Asked {which bill you mean / who is sharing / how many days before the due date / what to ask about}." |
 | `refused` | "Refused: DocVault can't pay bills or move money." · "Refused: DocVault can't send anything outside your account." · "Refused: this isn't something DocVault can do." |
-| `stopped` | "Stopped: {the bill had no confirmed values / a proposal was already waiting / the bill changed / the housemate list changed / the saved split changed / the reminder proposal changed / no housemates were saved / only one housemate was saved / I couldn't use this document as a bill / I couldn't find a bill}." For an unknown conflict code, "Stopped: something changed while I was working." |
+| `stopped` | "Stopped: {you need to confirm the bill's values first / a proposal was already waiting / the bill changed / the housemate list changed / the saved split changed / the reminder proposal changed / no housemates were saved / only one housemate was saved / I couldn't use this document as a bill / I couldn't find a bill}." For an unknown conflict code, "Stopped: something changed while I was working." |
 
 "{m} document", "{p} passage" and "{k} line" are singular for one. A title is cut to 80 characters with "…", because a stored title can have 255 and a step has room for 200. A missing title reads "this document". The draft's topic is never in a step, because it comes from the question. Steps never hold the question, document text, a housemate's name or an error message. Titles and totals are already saved with the reply.
 

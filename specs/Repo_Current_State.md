@@ -197,13 +197,14 @@ Known limits:
 
 ## Steps behind each reply, issue #35, 27 December 2026
 
-On branch `feature/chat-approvals-2-steps` ([plan](plans/2026-12-27-chat-approvals-2-steps.md), Revision 2), not merged yet. Each new DocBot reply shows "How DocBot did this" with the steps the server recorded, in DocBot and in a document's Ask AI panel. The steps are the same after a reload. There is no migration, new route or change to prompts, search or answers.
+On branch `feature/chat-approvals-2-steps` ([plan](plans/2026-12-27-chat-approvals-2-steps.md), Revision 3), not merged yet. Each new DocBot reply shows "How DocBot did this" with the steps the server recorded, in DocBot and in a document's Ask AI panel. The steps are the same after a reload. There is no migration, new route or change to prompts, search or answers.
 
-At `20bfef1`, Ruff, the type check, lint, 974 frontend tests and the production build passed, as did 1,351 backend tests at 84% coverage on Python 3.12, in four parts with a database each. All 71 browser tests for the app, DocBot, the phone and accessibility passed on a disposable keyless stack, as did the `docbot-ask` journey on desktop and phone. The frozen selection test stayed at 80.0% with no unsafe row. The screenshots of written answers used a local stand-in for the answer model.
+At `20bfef1`, Ruff, the type check, lint, 974 frontend tests and the production build passed, as did 1,351 backend tests at 84% coverage on Python 3.12, in four parts with a database each. All 71 browser tests for the app, DocBot, the phone and accessibility passed on a disposable keyless stack, as did the `docbot-ask` journey on desktop and phone. The frozen selection test stayed at 80.0% with no unsafe row. After the design review, the wording, icons, search links and one scroll position changed. At `b91dbe6`, 976 frontend tests, the 436 backend assistant and answer tests, the 14 browser tests for reminders and DocBot and the journey passed. The full backend suite was not repeated. The screenshots of written answers used a local stand-in for the answer model.
 
 Known limits:
 
-- The search step lists every document it found, up to five. The writer may have read fewer when they are long, and the steps don't say which.
+- The search step counts every document it found. The writer may have read fewer when they are long, and the steps don't say which.
+- The check is a yes or no from the model that wrote the answer, so it can be wrong. The step says so.
 - A card's step describes the moment of the reply. "Prepared reminder proposal 1 for your approval" stays after approval, and the card above it shows the current state.
 - When a reopened chat's last reply doesn't fit, its steps are open but start below the visible area.
 - In the document panel at 320×700, the chat area is only about 100 to 150 px high under the page's header, so a reply needs scrolling with or without steps.
