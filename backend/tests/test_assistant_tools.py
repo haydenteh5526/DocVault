@@ -108,6 +108,9 @@ async def _split_saved(document_id, user_id):
 
 
 async def _run(user_id, scope_id=None, focus_id=None, question="q", **selection):
+    if selection.get("days_before_due") is not None and question == "q":
+        # The reminder tool reads the days from the message, not from the selection.
+        question = f"Remind me {selection['days_before_due']} days before"
     async with async_session() as db:
         bills = await owner_bills(db, user_id)
         return await run_selection(
