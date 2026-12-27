@@ -8,7 +8,7 @@ import type { TraceStep } from '@/lib/api'
 import { ASSISTANT_NAME } from '@/lib/assistant'
 import { AssistantTrace } from './AssistantTrace'
 
-vi.mock('@/lib/assistant', () => ({ ASSISTANT_NAME: 'Pip' }))
+vi.mock('@/lib/assistant', () => ({ ASSISTANT_NAME: 'Otto' }))
 
 afterEach(cleanup)
 
