@@ -1133,3 +1133,14 @@ async def test_a_rejected_number_is_forgotten_when_docbot_asks_for_days(bill, to
         card = await _say(client, owner_id, conversation, "River gas bill")
     assert card["action"]["kind"] == "reminder_proposal"
     assert (await _details(ids["River gas bill"]))[0] == 5
+
+
+async def test_a_long_title_fits_the_question(bill):
+    owner_id, _, document_id = bill
+    title = "A" * 255
+    await _rename(document_id, title)
+    async with _client() as client:
+        message = await _say(client, owner_id, await _confirmed_chat(client, owner_id, document_id), "Remind me tomorrow")
+    assert message["content"] == (
+        f"How many days before {title} is due should I remind you? It's due on 23 November 2026."
+    )

@@ -374,7 +374,9 @@ async def test_a_reminder_without_days_asks(bill):
     action = result.action
     assert action.kind == "question" and action.missing == "how_many_days"
     assert action.pending.tool == "propose_reminder"
-    assert result.content == "How many days before the due date should the reminder be?"
+    assert result.content == (
+        "How many days before Owner only is due should I remind you? It's due on 23 November 2026."
+    )
     assert await _count(ReminderProposal, document_id) == 0
 
 

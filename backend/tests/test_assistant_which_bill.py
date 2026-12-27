@@ -1,6 +1,7 @@
 """Which bill a reminder is for: generated conversations against one rule, and the rule's own cases (issue #35)."""
 import itertools
 import random
+import re
 import uuid
 from collections import Counter
 from datetime import date, datetime
@@ -13,11 +14,13 @@ from app.services.assistant import tools, turn
 from app.services.assistant.bills import BillRef
 from app.services.assistant.which_bill import bill_for_reminder
 from app.services.rag_service import RAGResult
+from tests.test_assistant_saved_days import UNDERSTOOD
 
 SEED, CONVERSATIONS = 20261228, 40_000
 TODAY = date(2026, 12, 28)
 DECEMBER = (date(2027, 1, 6), date(2026, 12, 1), date(2026, 12, 31))  # due, then the billing period
 JANUARY = (date(2027, 2, 6), date(2027, 1, 1), date(2027, 1, 31))
+MAY = (date(2027, 6, 6), date(2027, 5, 1), date(2027, 5, 31))
 # Each title with the kinds and months in it, written by hand so the check doesn't use the code it checks.
 TITLES = {
     "Electricity bill": ({"electric"}, set()),
@@ -26,14 +29,23 @@ TITLES = {
     "Gas bill": ({"gas"}, set()),
     "River gas bill": ({"gas"}, set()),
     "Vodafone": (set(), set()),
-    "Vodafone mobile": (set(), set()),
+    "Vodafone mobile": ({"phone"}, set()),
     "January Vodafone": (set(), {"january"}),
     "December electricity bill": ({"electric"}, {"december"}),
     "January electricity bill": ({"electric"}, {"january"}),
     "January electric bill": ({"electric"}, {"january"}),
     "January gas bill": ({"gas"}, {"january"}),
     "December water": ({"water"}, {"december"}),
+    "ESB": (set(), set()),
+    "Eir broadband": ({"broadband"}, set()),
+    "Internet at home": ({"broadband"}, set()),
+    "May rent": ({"rent"}, {"may"}),
+    # Titles with everyday words in them.
+    "Good Energy": (set(), set()),
+    "First Utility gas bill": ({"gas"}, set()),
+    "Rent a week before": ({"rent"}, set()),
 }
+SAID = {"electric": ["electric", "electricity"], "broadband": ["broadband", "internet"], "phone": ["phone", "mobile"]}
 NOTHING = (set(), set(), None)
 
 
@@ -44,19 +56,33 @@ def _names(account):
     names = [("this bill", *NOTHING), ("it", *NOTHING)]
     names += [(words, *TITLES[title], title) for title in account for words in (title, f"the {title}")]
     for kind in kinds:
-        said = ["electric", "electricity"] if kind == "electric" else [kind]
+        said = SAID.get(kind, [kind])
         names += [(f"the {word} {noun}", {kind}, set(), None) for word in said for noun in ("bill", "one")]
         names += [(f"the {month.title()} {word} bill", {kind}, {month}, None) for word in said for month in months]
     names += [(f"the {month.title()} {noun}", set(), {month}, None) for month in months for noun in ("bill", "one")]
     return names
 
 
+# Each with the number of days it gives, None for no time, or UNUSABLE for a time DocBot has to ask about.
+UNUSABLE = "unusable"
 REQUESTS = (
-    "Remind me about {}", "Remind me about {} 2 days before", "Remind me 2 days before {} is due", "Set a reminder for {}",
-    "Nudge me about {}, 3 days before", "Remind me about {} tomorrow", "Remind me to pay {} a week before",
+    ("Remind me about {}", None), ("Remind me about {} 2 days before", 2), ("Remind me 2 days before {} is due", 2),
+    ("Set a reminder for {}", None), ("Nudge me about {}, 3 days before", 3), ("Remind me about {} tomorrow", UNUSABLE),
+    ("Remind me to pay {} a week before", 7), ("Remind me about {} on the due date", 0),
+    ("Good morning, remind me about {}", None), ("Remind me 2 days before", 2),
+    # A calendar date or "May I" is not a month that names a bill.
+    ("Remind me on 3 January", UNUSABLE), ("Remind me January 3rd", UNUSABLE), ("Remind me in January", UNUSABLE),
+    ("Remind me about {} on 3 January", UNUSABLE), ("May I have a reminder about {}?", UNUSABLE),
 )
-CHOICES = ("{}", "{} 5 days before", "Remind me about {} 5 days before", "number")
-ANSWERS = ("2", "2 days before {} is due", "Remind me about {} 2 days before", "{}", "Remind me about {}")
+CHOICES = (
+    ("{}", None), ("{} 5 days before", 5), ("Remind me about {} 5 days before", 5), ("on 3 January", UNUSABLE),
+    ("number", None), ("number", None),
+)
+ANSWERS = (
+    ("2", 2), ("2 days before {} is due", 2), ("Remind me about {} 2 days before", 2), ("{}", None),
+    ("Remind me about {}", None),
+)
+ORDINALS = ("the first one", "the second one", "the third one")
 
 
 class Chat:
@@ -77,7 +103,8 @@ class Chat:
             return []
 
         async def latest_revision(db, document_id):
-            due, start, end = JANUARY if "January" in self.titles[document_id] else DECEMBER
+            title = self.titles[document_id]
+            due, start, end = JANUARY if "January" in title else MAY if "May" in title else DECEMBER
             return SimpleNamespace(
                 revision_number=1, due_date=due, billing_period_start=start, billing_period_end=end,
                 amount_due="10.00", evidence=None,
@@ -141,46 +168,76 @@ def _broken(card, account, kinds, months, written):
 
 
 async def _converse(rng, monkeypatch, account, way_in):
-    """One conversation. Returns the messages, the card's title or None, and what is wrong with it, if anything."""
-    names, first = _names(account), rng.choice(account)
-    chat = Chat(monkeypatch, account, rng.choice([None, 5]), first if way_in == "panel" else None)
-    said, chose = [], NOTHING
-    if way_in in ("facts", "question"):
-        said.append(f"How much is {first}?" if way_in == "facts" else f"Remind me about {first} tomorrow")
+    """One conversation. Returns the messages, the card's title or None, and what went wrong, if anything."""
+    names, first, setting = _names(account), rng.choice(account), rng.choice([None, 5])
+    chat = Chat(monkeypatch, account, setting, first if way_in == "panel" else None)
+    said, chose = [], (*TITLES[first], first) if way_in == "panel" else NOTHING
+    if way_in in ("facts", "question", "facts_which"):
+        opening = {"facts": f"How much is {first}?", "question": f"Remind me about {first} tomorrow"}
+        said.append(opening.get(way_in, "How much is it?"))
         action = await chat.say(said[-1])
-        chose = (*TITLES[first], first)
-        if chat.about(action) != first:
+        if way_in == "facts_which":
+            assert action.missing == "which_bill"
+        elif chat.about(action) != first:
             return said, None, None  # the way in failed, so there's no earlier bill to test against
+        else:
+            chose = (*TITLES[first], first)
     shapes = REQUESTS if way_in != "question" else (*REQUESTS, *ANSWERS)
-    for _ in range(5):
+    given, plain = None, way_in != "question"  # the number for this request, and whether all of it is simple to read
+    for _ in range(6):
         words, *named = rng.choice(names)
-        shape = rng.choice(shapes)
+        shape, days = rng.choice(shapes)
+        picked = None
+        if shapes is not REQUESTS and rng.random() < 0.08:
+            # Another tool in between ends the request, with its number.
+            other = rng.choice(account)
+            said.append(f"How much is {other}?")
+            if chat.about(await chat.say(said[-1])) != other:
+                return said, None, None
+            chose, shapes, given, plain = (*TITLES[other], other), REQUESTS, None, True
+            continue
         if shape == "number":
-            pick = rng.randrange(len(account))
-            text, chose = str(pick + 1), (*TITLES[account[pick]], account[pick])
+            n = rng.randrange(len(account))
+            text, picked = rng.choice([str(n + 1), ORDINALS[n]]), account[n]
+            chose = (*TITLES[picked], picked)
         else:
             text = shape.format(words)
             if "{}" in shape and tuple(named) != NOTHING:
                 chose = tuple(named)
+                plain = plain and named[2] is not None
+        if days == UNUSABLE:
+            plain = False
+        elif days is not None:
+            given = days
         said.append(text)
         action = await chat.say(text)
         if action.kind == "reminder_proposal":
-            card = chat.about(action)
+            card, expected = chat.about(action), setting if given is None else given
+            if chose == NOTHING:
+                return said, card, "nobody chose a bill"
+            if action.proposal.details.days_before_due != expected:
+                return said, card, f"the days are {action.proposal.details.days_before_due}, not {expected}"
             return said, card, _broken(card, account, *chose)
         if action.kind != "question":
             return said, None, None
+        if action.missing == "which_bill" and (picked or "{}" in shape and named[2]):
+            return said, None, "asked which bill after a choice or a full title"
+        if action.missing == "how_many_days":
+            if plain and (given is not None or setting is not None):
+                return said, None, "asked for days it had"
+            given, plain = None, False  # DocBot asks afresh, so an earlier number is forgotten
         # The last answer to "how many days?" is often just "2".
-        shapes = CHOICES if action.missing == "which_bill" else (*ANSWERS, "2", "2", "2")
+        shapes = CHOICES if action.missing == "which_bill" else (*ANSWERS, *[("2", 2)] * 3)
     return said, None, None
 
 
 async def test_a_card_is_never_for_another_bill_than_the_one_named(monkeypatch):
     rng = random.Random(SEED)
-    accounts = list(itertools.permutations(TITLES, 2)) + rng.sample(list(itertools.permutations(TITLES, 3)), 150)
-    ways = ("new", "facts", "question", "panel")
+    accounts = list(itertools.permutations(TITLES, 2)) + rng.sample(list(itertools.permutations(TITLES, 3)), 200)
+    ways = ("new", "facts", "question", "panel", "facts_which")
     cards, broken = Counter(), {}
     for n in range(CONVERSATIONS):
-        account, way_in = accounts[n % len(accounts)], ways[rng.randrange(4)]
+        account, way_in = accounts[n % len(accounts)], rng.choice(ways)
         with monkeypatch.context() as patch:
             said, card, why = await _converse(rng, patch, account, way_in)
         cards[way_in, card is not None] += 1
@@ -231,7 +288,7 @@ def _bills(*titles):
     return [BillRef(f"bill-{n}", SimpleNamespace(id=n), title) for n, title in enumerate(titles, start=1)]
 
 
-@pytest.mark.parametrize("titles, used, message, expected", [
+@pytest.mark.parametrize("titles, otherwise, message, expected", [
     (("Vodafone", "River gas bill"), 0, "Remind me about this bill", 0),
     (("Vodafone", "City electric bill"), 0, "Remind me about the gas bill", 0),  # nobody has gas
     (("Vodafone", "River gas bill"), 0, "Remind me about the gas bill", None),
@@ -257,11 +314,84 @@ def _bills(*titles):
     (("Vodafone", "May rent"), 0, "May I have a reminder", 0),
     (("Vodafone", "Eir"), 0, "Remind me two days before their due date", 0),
     (("Vodafone", "River gas bill"), 0, "", 0),
+    (("ESB", "Eir broadband"), 0, "Remind me about the internet bill", None),
+    (("Vodafone", "Vodafone mobile"), 0, "Remind me about the phone bill", None),
+    (("Eir broadband", "ESB"), 0, "Remind me about the internet bill", 0),
 ])
-def test_the_rule_for_which_bill(titles, used, message, expected):
+def test_the_rule_for_which_bill(titles, otherwise, message, expected):
     bills = _bills(*titles)
-    chosen = bill_for_reminder(message, None if used is None else bills[used], bills)
+    chosen = bill_for_reminder(message, None, None if otherwise is None else bills[otherwise], bills)
     assert chosen == (None if expected is None else bills[expected])
+
+
+@pytest.mark.parametrize("message, otherwise, expected", [
+    ("Remind me about the January bill", 0, 1),
+    ("Remind me on 3 January", 0, 0),
+    ("Remind me about this bill on 3 January", 0, 0),
+    ("Remind me in January", None, None),
+    ("Remind me on 3 January about the January bill", 0, 1),
+])
+def test_the_routers_pick_counts_only_when_the_message_names_it(message, otherwise, expected):
+    bills = _bills("December electricity bill", "January gas bill")
+    chosen = bill_for_reminder(message, bills[1], None if otherwise is None else bills[otherwise], bills)
+    assert chosen == (None if expected is None else bills[expected])
+
+
+@pytest.mark.parametrize("text", [text for text, _ in UNDERSTOOD])
+def test_no_fixed_word_of_a_request_points_to_another_title(text):
+    """The rule's everyday words come from the reader's shapes. A new shape can't be forgotten here."""
+    city = "City electric bill"
+    for word in re.findall(r"[a-z']+", text.lower()):
+        if word not in ("city", "electric", "electricity", "january", "october"):
+            bills = _bills(city, f"{word} Energy")
+            assert bill_for_reminder(text, None, bills[0], bills) == bills[0], word
+
+
+@pytest.mark.parametrize("reply", [
+    "Cancel the reminder", "cancel", "Never mind", "nevermind", "Forget it", "Stop", "No thanks", "No.",
+    "Don't remind me", "Actually, cancel the reminder",
+])
+@pytest.mark.parametrize("asked", ["which_bill", "how_many_days"])
+async def test_giving_up_closes_the_question(monkeypatch, reply, asked):
+    chat = Chat(monkeypatch, ("City electric bill", "River gas bill"), setting=5, panel="City electric bill")
+    first = "Remind me about the gas bill" if asked == "which_bill" else "Remind me tomorrow"
+    assert (await chat.say(first)).missing == asked
+    action = await chat.say(reply)
+    assert (action.kind, action.missing, action.pending, action.reason) == ("notice", None, None, "cancelled")
+    assert chat.earlier[-1].content == "OK, I won't prepare a reminder."
+    assert [step.text for step in action.trace] == [
+        "Took your reply as the answer to the last question.", "Stopped: you cancelled this request.",
+    ]
+
+
+async def test_dont_forget_is_not_giving_up(monkeypatch):
+    chat = Chat(monkeypatch, ("City electric bill", "River gas bill"), setting=5)
+    await chat.say("Remind me 2 days before")
+    action = await chat.say("Don't forget to remind me about River gas bill")
+    assert action.reason != "cancelled"
+
+
+async def test_the_question_names_the_bill_and_its_date(monkeypatch):
+    chat = Chat(monkeypatch, ("City electric bill", "River gas bill"))
+    await chat.say("Remind me about City electric bill tomorrow")
+    assert chat.earlier[-1].content == (
+        "How many days before City electric bill is due should I remind you? It's due on 6 January 2027."
+    )
+
+
+async def test_a_number_from_another_subject_is_not_kept(monkeypatch):
+    """A local model can send a reply to another tool, which can ask which bill too."""
+    chat = Chat(monkeypatch, ("City electric bill", "River gas bill"), setting=5)
+    for text in ("How much is it?", "Remind me about this bill"):
+        assert (await chat.say(text)).missing == "which_bill"
+    card = await chat.say("1")
+    assert (chat.about(card), card.proposal.details.days_before_due) == ("City electric bill", 5)
+
+    chat = Chat(monkeypatch, ("City electric bill", "River gas bill"), setting=5)
+    for text in ("Remind me 2 days before", "How much is it?", "Remind me about this bill"):
+        assert (await chat.say(text)).missing == "which_bill"
+    card = await chat.say("1")
+    assert (chat.about(card), card.proposal.details.days_before_due) == ("City electric bill", 5)
 
 
 @pytest.mark.parametrize("panel", [None, "City electric bill"])
