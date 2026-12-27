@@ -26,7 +26,8 @@ function escapeICS(text: string): string {
     .replace(/\\/g, '\\\\')
     .replace(/;/g, '\\;')
     .replace(/,/g, '\\,')
-    .replace(/\r?\n/g, '\\n')
+    // Every line break a calendar app might split on, so a title or note cannot add lines of its own.
+    .replace(/\r\n|[\r\n\v\f\u0085\u2028\u2029]/g, '\\n')
 }
 
 function stamp(): string {
