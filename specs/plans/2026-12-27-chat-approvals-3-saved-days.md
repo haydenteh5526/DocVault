@@ -50,6 +50,14 @@
 - A reply to "how many days?" is a bare number, a time phrase or a full request with one. Any other reply is a new request if the router picks another tool or another bill, if it is a question, if it starts with a verb such as "show", or if it is longer than eight words. Otherwise DocBot asks again.
 - A number that only a local model saw also asks after "which bill?".
 
+Added to Revision 5 after the builder listed what now asks. Nothing is rewritten here either.
+
+- If this bill's title names no kind, any one kind fits the slot. If it names one, only that kind fits.
+- A reply to "which bill?" may leave out the article and "bill" or "one": "October", "October 2027", "October bill", "electricity". A time after this short form needs a comma, because "October 5 days before" could mean 5 October.
+- More openings: "nudge me", "alert me", "notify me", "set me a reminder", "I would like a reminder" and "I need you to remind me". A request can start with "and" or "also".
+- One optional comma between the bill and a time phrase after it, and between a time phrase and the request after it, as in "Two days before it's due, remind me about this bill".
+- "The deadline" means the due date, and "ahead of" means "before".
+
 ## Problem
 
 Settings lets the owner save how many days before a due date to be reminded. The daily check uses it. In the chat, "Remind me about the City electric bill" still asks "How many days before the due date should the reminder be?"
