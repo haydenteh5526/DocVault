@@ -1,0 +1,42 @@
+# Plan: each document has its own chat, and dates need a real year
+
+**Status:** part of the owner's 27 December request to get the app ready to try.
+**Branch:** `fix/right-bill-and-date`, from `main`.
+**Size:** about 130 lines of app code and 220 of tests. One migration, no new route or dependency.
+**Source:** problems 1, 2 and part of 17 in the 27 December hands-on test. Its screenshots are in `evaluation/visual-proof/hands-on-2026-12-27/` in the main checkout (ignored by Git).
+
+## Problem
+
+**One bill shows another bill's amount (Critical).** The Ask AI panel finds a document's chat by its title. Two documents called "Bill" share one chat, so the €45.00 bill's page says "amount due €80.10" above "Answers are grounded in this document only". Renaming a document loses its chat.
+
+**A two-digit year hides a bill (High).** Typing 10 01 27 saves the year 0027. The check screen shows "10 January 27", which looks right. Overview then says nothing is due.
+
+## Fix 1: a chat belongs to a document by id
+
+- Migration `022_conversation_document`: `conversations.document_id`, nullable, a foreign key to `documents.id` with `ON DELETE CASCADE`, and an index on `(user_id, document_id)`.
+- **Filling old rows.** Only chats whose title starts with "[" are looked at. If every saved reply that names a document names the same one, and the chat's owner still has it, the chat gets that id. If no reply names a document and exactly one of the owner's documents has the title in the brackets, it gets that id. Anything else stays empty. A mixed chat is never given to either bill. Downgrade drops the column.
+- `POST /conversations` accepts `document_id` and gives a 404 for one that isn't the owner's. List and detail return `document_id`, and detail also returns `is_pinned`, so a pinned chat stops offering "Pin conversation".
+- `POST /conversations/{id}/messages` in a document's chat always uses that document. A different `document_id` in the request gives 409 `document_mismatch`, and nothing runs or is saved.
+- The panel opens the newest chat with this document's id, and creates one with it. A late reply for one document never appears on another after switching pages.
+- Recent chats lists every chat without a document. Mixed old chats therefore show there, so nothing the owner wrote is lost. A normal chat whose title starts with "[" no longer disappears.
+- Deleting a document deletes its chat. Today the chat stays in the database, hidden, with text from the deleted document.
+
+## Fix 2: a real year
+
+Due date and billing period must fall between 1 January 2000 and 31 December 2099. The page says "Enter a full year, for example 2027." and the server gives 422. Dates read from a document outside that range count as unread. Bills already saved with a bad year keep their values and can be corrected by confirming again.
+
+## Tests, written first
+
+1. Two documents with the same title have separate chats, in the API and in the page. A renamed document keeps its chat.
+2. Another account's document id gives 404 on create, and its chats never appear. A mismatched id gives 409, and no message or reminder is saved.
+3. The migration, on a real PostgreSQL database with rows for each case: one document named, several named, none named with one match, none named with two matches, a deleted document, another account's document, a broken saved reply, and a normal chat titled "[…". Upgrade, downgrade and upgrade again.
+4. Deleting a document deletes its chat and no other.
+5. Switching from one document to another while a reply is on its way.
+6. Years 0001, 0027, 1999, 2000, 2099, 2100 and 10000 in the page and the API, for all three dates.
+7. A pinned chat shows as pinned after a reload.
+
+## Checks
+
+- [ ] The tests fail first, then pass. The full backend and frontend suites pass, and the migration round trip passes.
+- [ ] Proof at 1366×768 of two same-named bills with their own answers, the year message and Recent chats, and the main state at 390×844, 820×1180 and 1920×1080.
+- [ ] Code review with `reviewer-deep`, because of the migration and ownership. Design review of the proof.
