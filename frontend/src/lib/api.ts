@@ -923,8 +923,18 @@ export interface AssistantBillFacts {
   evidence: BillReview | null
 }
 
+export interface TraceStep {
+  kind: 'understood' | 'read_bill' | 'calculated' | 'proposed' | 'drafted' | 'searched'
+    | 'wrote' | 'checked' | 'asked' | 'refused' | 'stopped'
+  text: string
+  documents: { id: string; title: string }[]
+  /** How a `checked` step ended. Steps saved before this was recorded have none. */
+  check?: 'passed' | 'rejected' | 'failed' | null
+}
+
 /** What the assistant did for a chat message. Mirrors `AssistantAction` in `backend/app/schemas/assistant.py`. */
 export interface AssistantAction {
+  trace?: TraceStep[]
   kind: 'answer' | 'bill_facts' | 'split_preview' | 'reminder_proposal' | 'enquiry_draft' | 'question' | 'notice' | 'declined'
   meta: { selector: 'model' | 'rules' | 'pending'; model: string | null; fallback_reason: string | null }
   document_id?: string | null

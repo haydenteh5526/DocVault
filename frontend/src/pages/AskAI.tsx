@@ -24,6 +24,7 @@ import { useReducedMotion } from '@/lib/useReducedMotion'
 import { ReplyMarkdown } from '@/components/ReplyMarkdown'
 import { Button } from '@/components/ui/button'
 import { AssistantActionCard } from '@/components/AssistantAction'
+import { AssistantTrace } from '@/components/AssistantTrace'
 import { recordAssistantProposal } from '@/lib/billReminder'
 import { useChatScroll } from '@/lib/useChatScroll'
 import { readWithWaiting, trackReply, type ChatMessage } from '@/lib/waitingReplies'
@@ -83,6 +84,7 @@ export default function AskAI() {
   useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
   const skipReloadRef = useRef(false)
   const chat = useChatScroll(messages, loading, liveFrom)
+  const latestReply = messages.map(m => m.role).lastIndexOf('assistant')
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const navigate = useNavigate()
   const goTo = useTransitionNavigate()
@@ -466,6 +468,8 @@ export default function AskAI() {
                   ))}
                 </div>
               )}
+              {/* Last, so what DocBot said, what needs a decision and where it came from are all read first. */}
+              <AssistantTrace trace={msg.action?.trace} latest={i === latestReply} sourcesShown={!!msg.sources?.length} />
             </div>
           </div>
         ))}
