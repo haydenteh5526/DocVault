@@ -187,6 +187,13 @@ async def list_documents(
     )
 
 
+def _spreadsheet_text(value: str | None) -> str:
+    """Text that a spreadsheet shows as text: a leading apostrophe stops it from being read as a formula."""
+    if not value:
+        return ""
+    return f"'{value}" if value[0] in "=+-@\t\r\n" else value
+
+
 @router.get("/export")
 async def export_documents(
     fmt: str = Query("json", alias="format", pattern="^(json|csv)$"),
@@ -220,7 +227,8 @@ async def export_documents(
         ])
         for d in docs:
             writer.writerow([
-                d.title, d.brand or "", d.model or "", d.document_type or "",
+                _spreadsheet_text(d.title), _spreadsheet_text(d.brand),
+                _spreadsheet_text(d.model), _spreadsheet_text(d.document_type),
                 d.file_size or "", d.page_count or "", d.processing_status or "",
                 d.is_favourite, d.created_at.isoformat() if d.created_at else "",
             ])
