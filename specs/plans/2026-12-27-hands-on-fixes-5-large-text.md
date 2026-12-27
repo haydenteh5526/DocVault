@@ -37,7 +37,7 @@ Base: `fix/search-box` at `4738593` (PR #92). Merge `main` once that lands. No m
 
 At 320 and 390 px with a 32 px browser font: no label overlaps, is cut off or runs off the screen, and the page never scrolls sideways. Let the bars grow with the text (heights in rem with today's pixel heights as the minimum) and keep `--phone-navbar-height` and `--phone-tabbar-height` true, since the page padding and toasts use them. If the four tab labels still can't fit, limit the tab label's size to what fits, because its icon and accessible name carry it too. No visible change at the default size.
 
-Revision 1 also covers wrapping on the 320 px bill page and Settings tabs at 200%. Keep these changes to a few classes. Check sign-in at 200% and report any clipping separately.
+Revision 1 also covers wrapping the Settings tabs. At 200% the scope is the app layout switch and bars. On small phones the bill page can hide the detail tabs, the DocBot message box can wrap one letter per line and sign-in clips on the right. These need separate work.
 
 ### 4. The bell
 

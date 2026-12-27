@@ -64,7 +64,7 @@ export default function Settings({ initialTab }: { initialTab?: Tab }) {
         {sections.map(([id, label]) => (
           <button key={id} type="button" role="tab" id={'settings-tab-' + id} aria-selected={tab === id} aria-controls="settings-panel"
             tabIndex={tab === id ? 0 : -1} onClick={() => setTab(id)}
-            className={`min-h-11 rounded-md text-sm font-medium transition-colors ${tab === id ? 'bg-background text-foreground shadow-sm ring-1 ring-border' : 'text-muted-foreground'}`}>
+            className={`min-h-11 min-w-0 wrap-anywhere rounded-md text-sm max-[20rem]:text-[.625rem] max-[13rem]:text-[.5625rem] max-[12rem]:text-[.46875rem] font-medium transition-colors ${tab === id ? 'bg-background text-foreground shadow-sm ring-1 ring-border' : 'text-muted-foreground'}`}>
             {label}
           </button>
         ))}

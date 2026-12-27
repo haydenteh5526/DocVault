@@ -33,7 +33,7 @@ describe('where toasts sit (plan PR 7, Revision 6)', () => {
   })
 
   it('can read the bottom menu height from outside the phone shell', () => {
-    expect(phone).toMatch(/:root:has\(\.phone\), \.phone \{\s*--phone-navbar-height:[^}]*--phone-tabbar-height: calc\(56px \+ env\(safe-area-inset-bottom\)\);/)
+    expect(phone).toMatch(/:root:has\(\.phone\), \.phone \{\s*--phone-navbar-height:[^}]*--phone-tabbar-height: calc\(max\(56px, 3\.5rem\) \+ env\(safe-area-inset-bottom\)\);/)
   })
 
   it('renders the stack with that class and no fixed minimum width at phone sizes', async () => {
