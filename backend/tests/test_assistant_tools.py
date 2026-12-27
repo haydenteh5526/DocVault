@@ -337,8 +337,8 @@ async def test_the_assistants_reminder_is_a_pending_proposal(bill):
     assert action.proposal.details.remind_on == date(2026, 11, 21)
     assert action.proposal.details.split.split_number == 1
     assert result.content == (
-        "I've prepared a reminder for 21 November 2026, 2 days before €123.47 is due on 23 November 2026. "
-        "It is not saved. Open the bill to approve or cancel it."
+        f"I've prepared a reminder for {action.document_title} on 21 November 2026, "
+        "2 days before €123.47 is due on 23 November 2026. Nothing is saved until you approve it."
     )
     assert await _count(ReminderProposal, document_id) == 1
     from app.models.base import Reminder
@@ -380,7 +380,7 @@ async def test_a_waiting_proposal_is_reported_not_duplicated(bill):
     assert result.action.trace[-1].text == "Stopped: a proposal was already waiting."
     assert result.content == (
         "A reminder proposal is already waiting for your decision on this bill. "
-        "Open the bill to approve or cancel it."
+        "Approve or cancel it in the bill's Reminder section."
     )
     assert await _count(ReminderProposal, document_id) == 1
 

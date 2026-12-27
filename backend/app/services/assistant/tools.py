@@ -39,7 +39,8 @@ ONE_HOUSEMATE = (
 )
 CHANGED = "The bill changed while I was preparing that. Ask again."
 PENDING = (
-    "A reminder proposal is already waiting for your decision on this bill. Open the bill to approve or cancel it."
+    "A reminder proposal is already waiting for your decision on this bill. "
+    "Approve or cancel it in the bill's Reminder section."
 )
 DECLINES = {
     "payment": (
@@ -391,9 +392,9 @@ async def run_selection(
         days = details.days_before_due
         when = "on the day" if days == 0 else f"{days} day{'' if days == 1 else 's'} before"
         content = (
-            f"I've prepared a reminder for {fmt_date(details.remind_on)}, {when} "
+            f"I've prepared a reminder for {title} on {fmt_date(details.remind_on)}, {when} "
             f"{_euro(details.amount_due)} is due on {fmt_date(details.due_date)}. "
-            "It is not saved. Open the bill to approve or cancel it."
+            "Nothing is saved until you approve it."
         )
         return reply(content, "reminder_proposal", bill, proposal=proposal)
 

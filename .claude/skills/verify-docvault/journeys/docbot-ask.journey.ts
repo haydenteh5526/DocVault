@@ -3,7 +3,7 @@ import { account, api, billLines, deleteDocument, evidence, expect, goInApp, sig
 
 type Proposal = { reminder: { id: string } | null };
 
-test('DocBot answers from a confirmed bill and its reminder card saves nothing until approved', async ({ page }) => {
+test('DocBot answers from a confirmed bill and its reminder card saves nothing until approved there', async ({ page }) => {
   const proof = evidence(page, 'docbot-ask');
   await skipOnboarding(page);
   const image = await textImage(page, billLines());
@@ -36,8 +36,8 @@ test('DocBot answers from a confirmed bill and its reminder card saves nothing u
 
     await say("Remind me two days before it's due.");
     const card = page.getByRole('region', { name: 'Reminder proposal' });
-    await expect(card).toContainText('not saved when proposed', { timeout: 30_000 });
-    await expect(card).toContainText('Remind on 21 November 2026');
+    await expect(card.getByText('Proposal 1 · not saved yet', { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(card.getByText('21 November 2026', { exact: true })).toBeVisible();
     await card.scrollIntoViewIfNeeded();
     await proof.shot('reminder-proposal-card');
     conversation = await page.evaluate(() => {
@@ -50,15 +50,20 @@ test('DocBot answers from a confirmed bill and its reminder card saves nothing u
     expect(proposed.body.reminder_proposals.length).toBeGreaterThan(0);
     expect(proposed.body.reminder_proposals.every(p => p.reminder === null)).toBe(true);
 
-    // Approval happens in the bill's own panel.
-    await card.getByRole('button', { name: 'Open bill to see its status' }).click();
-    const reminder = page.getByRole('region', { name: 'Reminder' });
-    await expect(reminder.getByText('Approve this reminder', { exact: true })).toBeVisible({ timeout: 30_000 });
+    // The owner approves on the card. It still says so after a reload, and the bill's own panel agrees.
+    await card.getByRole('button', { name: 'Approve and save' }).click();
+    const saved = card.getByText('Saved · reminder for 21 November 2026', { exact: true });
+    await expect(saved).toBeVisible();
+    await page.reload();
+    await expect(saved).toBeVisible({ timeout: 30_000 });
+    await expect(card.getByRole('button', { name: 'Approve and save' })).toHaveCount(0);
+    await card.scrollIntoViewIfNeeded();
+    await proof.shot('approved-on-card-after-reload');
+    await card.getByRole('button', { name: 'Open bill' }).click();
+    const reminder = page.getByRole('region', { name: 'Reminder', exact: true });
+    await expect(reminder.getByText('Saved · reminder for 21 November 2026', { exact: true })).toBeVisible({ timeout: 30_000 });
     await expect(reminder.getByRole('group', { name: 'History' })).toContainText('Proposed by DocBot');
-    await reminder.getByRole('button', { name: 'Approve and save' }).click();
-    await expect(reminder.getByText('Saved · reminder for 21 November 2026', { exact: true })).toBeVisible();
-    await reminder.scrollIntoViewIfNeeded();
-    await proof.shot('approved-in-bill-panel');
+    await proof.shot('saved-in-bill-panel');
     const approved = await api<{ reminder_proposals: Proposal[] }>(page, `/api/v1/documents/${id}`);
     proof.record('side-effects', {
       id, conversation,

@@ -59,18 +59,37 @@ The approve and cancel routes, `reminders.py` and their tests don't change.
 
 `ReminderCard` details:
 
-- It reads `['document', documentId]` with `refetchOnMount: 'always'`, `refetchOnWindowFocus: true` and no retry after a 404, because the shared defaults keep a bill for 30 seconds and would leave buttons on a proposal decided in another tab.
-- Both chat surfaces call `storeReminderProposal` before they show the reply. Otherwise a bill already in the cache wouldn't have the new proposal, and the card would report it missing.
+- It reads `['document', documentId]` with `refetchOnMount: 'always'` and no retry after a 404. It reads again on focus and on reconnecting only while the proposal is waiting, blocked, unreadable or still being checked. It uses `'always'` there because the shared defaults keep a bill for 30 seconds and would leave buttons on a proposal decided in another tab. Cards for one bill share one request.
+- The state on the card comes only from what the server sent since the card appeared (`useBillReads`). A local write to the cached bill, such as marking a favourite, changes nothing on it.
+- Both chat surfaces call `recordAssistantProposal` before they show the reply. Otherwise a bill already in the cache wouldn't have the new proposal.
+- `storeReminderProposal` first cancels any read of that bill already on its way, so an older read cannot put old proposals back. The chat and the bill's own panel both use it.
 - Only a 404 means "Bill deleted", from the read, from approve or from cancel. A bill that loads without the proposal is "Checking…" while a read is running and "Could not check this reminder." after it.
 - The details on the card and the details sent come from the same object, the proposal the server returned last. The copy saved with the message is shown only until the first read finishes, without buttons.
 - Approve calls `approveReminder(documentId, proposal.id, proposal.details)`. Cancel calls `cancelReminder(documentId, proposal.id)`.
 - A result returned by approve or cancel stays on the card even if the next read fails.
-- After either succeeds: `storeReminderProposal`, then invalidate `['document', documentId]` and `['overview']`.
-- On a 409: show `WHAT_HAPPENED[code]` and "No reminder was saved." or "Nothing was changed." in a `role="alert"`, then read the state again. If that read fails, the buttons go and "Load latest" takes their place, as in the bill's panel.
+- After either succeeds: `recordReminderProposal`, which stores the proposal and invalidates `['document', documentId]` and `['overview']`.
+- On a 409, read the state again. If the proposal turns out to be out of date, cancelled or saved, that state's own line is the only message. It has `role="alert"` and takes focus. If the proposal is still waiting, `WHAT_HAPPENED[code]` with "No reminder was saved." or "Nothing was changed." shows above the buttons. If the read fails, the buttons go and "Load latest" takes their place, with the same words and "The latest version could not be loaded."
 - On any other failure, use the panel's words: "Could not confirm that the reminder was saved. Try again: approving again cannot save it twice." and "Could not cancel the proposal. Try again."
 - After a decision, focus moves to the status line (`tabIndex={-1}`). After a failure it returns to the button. The status line is announced only after the owner's own decision, so loading a long chat doesn't read out every old card.
 - "Open bill" from DocBot opens `/app/documents/{id}?tab=info#bill-reminder-heading`. From the bill's own Ask AI panel it switches to Summary and focuses the reminder, because the page reads `?tab=` only once. Other cards keep their plain link.
 - Buttons wrap, and use `min-h-11 lg:min-h-8 pointer-coarse:min-h-11`, because `Button size="sm"` is 32 px on a wide touch screen. The card uses the existing tokens and adds no motion.
+
+## Changes made during the build and review
+
+After the first review on 27 December, the Architect approved explaining a refusal once and asked for the rest to be recorded here.
+
+- Messages about a failed decision sit just above the buttons, including "Load latest". At the top of a tall card they were out of view.
+- While the card is checking, it holds the space for the approval buttons, so "Approve and save" doesn't appear where "Open bill" was.
+- A refusal is explained once (see the 409 rule above). The first version showed an alert and a status line that said the same thing.
+- "This date has already passed." has its own line in the attention colour, on the card and in the bill's panel.
+- A new reply whose card doesn't fit starts at its top, in both chats (`useChatScroll`). Restored chats open at the end.
+- A 255-character title now wraps in the Activity rail and no longer squeezes the document page's breadcrumb.
+- While a decision runs, the pressed button says "Saving…" or "Cancelling…", on the card and in the bill's panel, and keeps its width.
+- When a card finds that its bill was deleted, it takes the bill out of the cached `['overview']` and reads it again, but only if the overview still lists it. An overview read already on its way is checked again when it lands. Nothing is remembered outside the cache, which signing out clears.
+- `e2e/app.spec.ts`: a third old string changed, because "Remind on 21 November 2026" is now a label and a value.
+- The `bill-workflow` journey expected an old reply for an account with no documents. The #84 routing on `main` had already changed it.
+- The tests were written first but committed with their code, because the pre-commit type check rejects a test for a file that doesn't exist.
+- The card alone is about 200 lines, so the PR is larger than the estimate above.
 
 ## Defects in today's screens
 
@@ -110,9 +129,9 @@ The captures are in `evaluation/visual-proof/plan-chat-approvals/` in the main c
 
 ## Checks
 
-- [ ] The tests above fail first, then pass. The full frontend and backend suites pass.
-- [ ] Every test in `backend/tests/test_reminders.py` passes unchanged.
-- [ ] Proof: every state at 1366×768 on both surfaces, and the waiting card with a split at 320×700, 390×844, 820×1180 and 1920×1080.
+- [x] The tests above fail first, then pass. The full frontend and backend suites pass.
+- [x] Every test in `backend/tests/test_reminders.py` passes unchanged.
+- [x] Proof: every state at 1366×768 on both surfaces, and the waiting card with a split at 320×700, 390×844, 820×1180 and 1920×1080.
 - [ ] Code review with `reviewer-deep`, because this is reminder approval. Design review of the proof.
 
 ## Left out
