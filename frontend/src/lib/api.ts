@@ -746,7 +746,7 @@ export type UpcomingKind = 'bill_due' | 'renewal' | 'contract_end' | 'warranty_e
 export type StatusTone = 'neutral' | 'attention' | 'danger'
 export type RecentOutcome =
   | 'processing' | 'failed' | 'due_date_flagged' | 'bill_confirmed'
-  | 'warranty_added' | 'renewal_found' | 'term_end_found' | 'ready'
+  | 'warranty_added' | 'renewal_found' | 'term_end_found' | 'no_text' | 'ready'
 
 export interface SourceLine {
   line: number

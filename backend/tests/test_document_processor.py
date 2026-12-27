@@ -80,6 +80,15 @@ def test_run_ocr_and_metadata_preprocesses_images(monkeypatch):
     assert calls == [(b"processed", "image/png")]
 
 
+def test_a_scan_with_only_spaces_counts_as_no_text(monkeypatch):
+    read = []
+    monkeypatch.setattr(document_processor.ocr_service, "extract_text", lambda value, mime: " \n\t \f ")
+    monkeypatch.setattr(document_processor.categorisation_service, "categorise_document", lambda text: read.append(text))
+
+    assert document_processor._run_ocr_and_metadata(b"%PDF", "application/pdf") == ("", None)
+    assert read == [""]
+
+
 def test_run_ocr_and_metadata_does_not_preprocess_pdf(monkeypatch):
     monkeypatch.setattr(
         document_processor.image_processing,

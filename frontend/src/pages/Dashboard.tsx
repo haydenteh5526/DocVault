@@ -7,7 +7,7 @@ import { replaceEqualDeep, useQuery, useQueryClient } from '@tanstack/react-quer
 import { accountIdFromToken, useAuth } from '@/lib/auth'
 import { refreshDocuments } from '@/lib/refreshDocuments'
 import { Trash2, FolderOpen, FolderPlus, Upload, Pencil, Star, Search } from 'lucide-react'
-import { DocumentStatus, statusLabel } from '@/components/DocumentStatus'
+import { DocumentStatus, hasNoText, NO_TEXT, statusLabel } from '@/components/DocumentStatus'
 import { DocumentRowMenu } from '@/components/DocumentRowMenu'
 import { FacetFilter } from '@/components/FacetFilter'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -160,7 +160,7 @@ export default function Dashboard() {
     docs.forEach(d => {
       const prev = prevStatusRef.current[d.id]
       if (prev && prev !== 'complete' && d.processing_status === 'complete') {
-        setAnnouncement(d.title + " is ready to review.")
+        setAnnouncement(d.title + (hasNoText(d) ? ': ' + NO_TEXT : " is ready to review."))
       }
       if (prev && prev !== 'failed' && d.processing_status === 'failed') {
         setAnnouncement(d.title + ": Could not read this file")
@@ -359,7 +359,7 @@ export default function Dashboard() {
     const type = typeFacetOf(d)
     if (type) typeCounts.set(type, (typeCounts.get(type) ?? 0) + 1)
   }
-  const statusOptions = ['Needs confirming', 'Reminder awaiting approval', 'Split out of date', 'Confirmed', 'Ready', 'Reading the text', 'Could not read this file']
+  const statusOptions = ['Needs confirming', 'Reminder awaiting approval', 'Split out of date', 'Confirmed', 'Ready', NO_TEXT, 'Reading the text', 'Could not read this file']
     .map(value => ({ value, label: value, count: statusCounts.get(value) ?? 0 }))
 
   const docsInFolder = useMemo(() => {

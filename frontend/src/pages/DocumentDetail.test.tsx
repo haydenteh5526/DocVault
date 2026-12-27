@@ -179,6 +179,30 @@ async function splitAndSave(user: ReturnType<typeof userEvent.setup>) {
   await click(user, 'Save split')
 }
 
+describe('a document with no readable text', () => {
+  const blank = { ...bill('x', '0'), title: 'Blank page', raw_text: null, document_type: null, confirmed_bill: null }
+  const message = "No text was found in this file. You can view and download it, but search and DocBot can't use it. If it is a scan, try a clearer one."
+
+  it.each([null, '', ' \n '])('says so, with nothing to try again (%j)', async raw_text => {
+    vi.mocked(getDocument).mockResolvedValue({ ...blank, raw_text })
+    renderPage('/app/documents/x')
+    expect(await screen.findByText(message)).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+    expect(screen.queryByText('Extracted Text')).toBeNull()
+  })
+
+  it.each([
+    ['with text', { raw_text: 'Readable' }],
+    ['still being read', { processing_status: 'processing' }],
+    ['that failed', { processing_status: 'failed' }],
+  ])('says nothing about a document %s', async (_, extra) => {
+    vi.mocked(getDocument).mockResolvedValue({ ...blank, ...extra })
+    renderPage('/app/documents/x')
+    await screen.findByRole('heading', { level: 1, name: 'Blank page' })
+    expect(screen.queryByText(message)).toBeNull()
+  })
+})
+
 describe('a failed read', () => {
   const failed = { ...bill('x', '0'), title: 'Blurry scan', raw_text: null, document_type: null, confirmed_bill: null, processing_status: 'failed' }
   const pending = { ...failed, processing_status: 'pending' }

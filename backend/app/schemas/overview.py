@@ -10,7 +10,7 @@ UpcomingKind = Literal["bill_due", "renewal", "contract_end", "warranty_end"]
 StatusTone = Literal["neutral", "attention", "danger"]
 RecentOutcome = Literal[
     "processing", "failed", "due_date_flagged", "bill_confirmed",
-    "warranty_added", "renewal_found", "term_end_found", "ready",
+    "warranty_added", "renewal_found", "term_end_found", "no_text", "ready",
 ]
 
 

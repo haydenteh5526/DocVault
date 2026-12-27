@@ -338,6 +338,22 @@ describe('an upload turning into a document in the list (R7)', () => {
     expect(row.className).not.toMatch(/animate-|row-ready|row-sweep/)
   })
 
+  it('says "No text found" for a file with nothing to read, in the row, the filter and the announcement', async () => {
+    localStorage.setItem('docvault-view', 'list')
+    vi.mocked(getDocuments).mockResolvedValueOnce({ documents: [doc({ processing_status: 'processing', raw_text: null })], total: 1 })
+    vi.mocked(getDocuments).mockResolvedValue({ documents: [doc({ raw_text: null })], total: 1 })
+    vi.mocked(getOverview).mockResolvedValue(ready({ statuses: { d1: statusFixture('No text found') } }))
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const { container } = clientRender(client)
+    await screen.findByText('Reading the text')
+    await client.invalidateQueries({ queryKey: ['documents'] })
+    expect(await within(await screen.findByRole('listitem')).findByText('No text found')).toBeVisible()
+    await waitFor(() => expect(container.querySelector('[aria-live="polite"]')).toHaveTextContent('October electricity bill: No text found'))
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Filter by status' }))
+    expect(screen.getByRole('menuitemcheckbox', { name: /No text found/ })).toBeVisible()
+  })
+
   it('shows "Could not read this file" for a failed upload', async () => {
     vi.mocked(getDocuments).mockResolvedValue({ documents: [doc({ processing_status: 'failed' })], total: 1 })
     renderDashboard()

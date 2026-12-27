@@ -33,6 +33,7 @@ const recent: Overview['recent'] = [
   { id: 'bb', title: 'October broadband bill', kind: 'Bill', processing_status: 'complete', created_at: new Date(Date.now() - 5 * 60_000).toISOString(), outcome: 'due_date_flagged', outcome_label: 'Due date flagged' },
   { id: 'scan', title: 'Blurry scan', kind: null, processing_status: 'processing', created_at: new Date(Date.now() - 60 * 60_000).toISOString(), outcome: 'processing', outcome_label: 'Reading' },
   { id: 'bad', title: 'Broken file', kind: 'Other', processing_status: 'failed', created_at: new Date(Date.now() - 2 * 60 * 60_000).toISOString(), outcome: 'failed', outcome_label: 'Could not read' },
+  { id: 'blank', title: 'Blank page', kind: null, processing_status: 'complete', created_at: new Date(Date.now() - 3 * 60 * 60_000).toISOString(), outcome: 'no_text', outcome_label: 'No text found' },
 ]
 
 let reducedMotion = false
@@ -138,6 +139,7 @@ describe('the bell', () => {
       'October broadband billBill · 5m agoReady',
       'Blurry scan1h agoReading the text',
       'Broken fileOther · 2h agoCould not read this file',
+      'Blank page3h agoNo text found',
     ])
 
     await userEvent.click(items[1])

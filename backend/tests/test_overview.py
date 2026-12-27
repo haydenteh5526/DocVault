@@ -152,6 +152,7 @@ async def test_processing_failed_and_manual_outcomes(owner):
     await _doc(owner, "Queued", None, None, status="pending")
     await _doc(owner, "Blurry photo", None, None, status="failed")
     await _doc(owner, "Washer manual", household_texts.WASHER_MANUAL, "Manual")
+    await _doc(owner, "Blank page", None, None)
 
     out = await _overview(owner)
 
@@ -161,6 +162,7 @@ async def test_processing_failed_and_manual_outcomes(owner):
         "Queued": ("processing", "Processing"),
         "Blurry photo": ("failed", "Could not read"),
         "Washer manual": ("ready", "Ready"),
+        "Blank page": ("no_text", "No text found"),
     }
     assert out.processing == 2
 
@@ -334,6 +336,35 @@ async def test_each_outcome_row(owner, setup, outcome, label):
     assert (recent.outcome, recent.outcome_label) == (outcome, label)
 
 
+@pytest.mark.parametrize("text", [None, "", "  \n\t \f "])
+@pytest.mark.parametrize("kind", [None, "Manual", "Bill"])
+async def test_a_document_with_no_readable_text_says_so(owner, text, kind):
+    blank = await _doc(owner, "Blank page", text, kind)
+    still_reading = await _doc(owner, "Still reading", text, kind, status="processing")
+    failed = await _doc(owner, "Failed", text, kind, status="failed")
+    warranty = await _doc(owner, "Card with a saved warranty", text, kind)
+    await _warranty(warranty, TODAY + timedelta(days=400))
+
+    out = await _overview(owner)
+
+    assert (out.statuses[blank].label, out.statuses[blank].tone) == ("No text found", "neutral")
+    assert out.statuses[still_reading].label == "Reading the text"
+    assert out.statuses[failed].label == "Could not read this file"
+    assert out.statuses[warranty].label == "No text found"
+    # It can't be acted on, so it is not something that needs the owner's yes.
+    assert [item.document_id for item in out.attention] == [failed]
+
+
+async def test_a_confirmed_bill_that_lost_its_text_stays_confirmed(owner):
+    bill = await _doc(owner, "October bill", None, "Bill")
+    await _revision(bill, household_texts.OCTOBER_BILL)
+
+    out = await _overview(owner)
+
+    assert out.statuses[bill].label == "Confirmed · revision 1"
+    assert out.recent[0].outcome == "bill_confirmed"
+
+
 async def test_a_manual_is_never_text_scanned(owner, monkeypatch):
     calls = []
     monkeypatch.setattr(overview_service, "extract_bill_review", lambda text: calls.append(text))
@@ -389,7 +420,7 @@ async def test_scope_150_manuals_and_3_bills(owner, monkeypatch):
 
     assert len(reviews) == 3
     assert len(key_dates) == 3
-    text_queries = [(sql, params) for sql, params in statements if "raw_text" in sql]
+    text_queries = [(sql, params) for sql, params in statements if sql.startswith("SELECT documents.id, documents.raw_text")]
     assert len(text_queries) == 1
     [(_, params)] = text_queries
     assert not manual_ids & {str(value) for value in params}

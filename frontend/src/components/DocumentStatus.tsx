@@ -1,6 +1,12 @@
 import type { Document, DocumentStatusInfo, StatusTone } from '@/lib/api'
 import { Badge } from './ui/badge'
 
+/** A document whose file was read and held no text. It can be viewed and downloaded, but not searched. */
+export const NO_TEXT = 'No text found'
+export function hasNoText(doc: Document): boolean {
+  return doc.processing_status === 'complete' && !doc.raw_text?.trim()
+}
+
 /**
  * A document's status as the overview gives it. Reading and failed come from the list itself,
  * so a new upload shows "Reading the text" before the overview refreshes.

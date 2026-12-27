@@ -14,6 +14,7 @@ import { getDocument, askQuestion, shareDocument, findSimilarDocuments, getTags,
 import { useToast } from '@/components/Toast'
 import { DocBotMark } from '@/components/DocBotMark'
 import { ReadFailed } from '@/components/ReadFailed'
+import { hasNoText } from '@/components/DocumentStatus'
 import { StatusLed } from '@/components/vault/StatusLed'
 import { BillReviewPanel } from '@/components/BillReview'
 import { BillSplitPanel } from '@/components/BillSplit'
@@ -322,6 +323,11 @@ export default function DocumentDetail() {
             <ReadFailed key={doc.id} doc={doc} failedAgain={retried}
               onAnnounce={setAnnouncement} onRetried={onRetried} />
           )}
+          {hasNoText(doc) && (
+            <p className="mt-5 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+              No text was found in this file. You can view and download it, but search and DocBot can't use it. If it is a scan, try a clearer one.
+            </p>
+          )}
           {isProcessing && (
             <div role="status" ref={readingBanner} tabIndex={-1} className="mt-5 rounded-xl border border-primary/20 bg-primary/[0.04] p-4 flex items-center gap-4">
               <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center shrink-0">
@@ -501,7 +507,7 @@ export default function DocumentDetail() {
               </Card>
 
               {/* Extracted Text (expandable) */}
-              {doc.raw_text && (
+              {doc.raw_text?.trim() && (
                 <Card className="border-border">
                   <CardContent className="p-6">
                     <details open={!!highlightTerm}>
@@ -518,7 +524,7 @@ export default function DocumentDetail() {
               )}
 
               {/* Related Documents */}
-              {doc.raw_text && (
+              {doc.raw_text?.trim() && (
                 <RelatedDocuments key={doc.id} documentId={doc.id} />
               )}
             </>

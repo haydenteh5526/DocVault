@@ -96,6 +96,8 @@ def _run_ocr_and_metadata(file_bytes: bytes, content_type: str) -> tuple[str, ob
         else file_bytes
     )
     raw_text = ocr_service.extract_text(processed, content_type)
+    if not raw_text.strip():
+        raw_text = ""  # only spaces is the same as no text
     metadata = categorisation_service.categorise_document(raw_text)
     return raw_text, metadata
 
