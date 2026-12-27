@@ -265,12 +265,12 @@ export default function DocumentDetail() {
               {/* Breadcrumbs */}
               <div className="flex items-center gap-1.5 text-xs text-muted-foreground mb-1 max-lg:hidden">
                 {fromOverview
-                  ? <button onClick={() => navigate('/app')} className="hover:text-foreground transition-colors">Overview</button>
-                  : <button onClick={() => navigate('/app/documents')} className="hover:text-foreground transition-colors">All Documents</button>}
+                  ? <button onClick={() => navigate('/app')} className="shrink-0 whitespace-nowrap hover:text-foreground transition-colors">Overview</button>
+                  : <button onClick={() => navigate('/app/documents')} className="shrink-0 whitespace-nowrap hover:text-foreground transition-colors">All Documents</button>}
                 <span>/</span>
                 {doc.document_type && <>
                   {kind
-                    ? <button onClick={() => navigate(`/app/documents?type=${kind}`)} className="hover:text-foreground transition-colors">{doc.document_type}</button>
+                    ? <button onClick={() => navigate(`/app/documents?type=${kind}`)} className="shrink-0 whitespace-nowrap hover:text-foreground transition-colors">{doc.document_type}</button>
                     : <span>{doc.document_type}</span>}
                   <span>/</span>
                 </>}
