@@ -1,10 +1,13 @@
 import re
 import secrets
+import unicodedata
 from datetime import datetime, timedelta, timezone
+from string import ascii_lowercase, ascii_uppercase
+from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
-from pydantic import BaseModel, EmailStr, Field, field_validator
-from sqlalchemy import func, select
+from pydantic import BaseModel, EmailStr, Field, WrapValidator, field_validator
+from sqlalchemy import collate, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -52,12 +55,38 @@ def check_password_rules(password: str) -> str:
     return password
 
 
+_A_TO_Z = str.maketrans(ascii_uppercase, ascii_lowercase)
+
+
+def fold_email(email: str) -> str:
+    """Lower only the letters A to Z. Addresses that differ in any other way are different accounts:
+    a full Unicode or locale-aware lower() turns lookalikes such as a dotted capital I into plain letters."""
+    return email.translate(_A_TO_Z)
+
+
+# The same rule in SQL. Migration 022 indexes exactly this expression.
+FOLDED_EMAIL = func.lower(collate(User.email, "C"))
+
+
+def _refuse_disguised_letters(value, check):
+    # EmailStr normalises the address, which rewrites a few characters (the Kelvin sign) as plain
+    # ones and would hand the request to someone else's account. Accents only change form.
+    if isinstance(value, str) and any(
+        not c.isascii() and unicodedata.normalize("NFC", c).isascii() for c in value.rpartition("@")[0]
+    ):
+        raise ValueError("This email address has a character that only looks like an ordinary letter. Type it again.")
+    return check(value)
+
+
+AccountEmail = Annotated[EmailStr, WrapValidator(_refuse_disguised_letters)]
+
+
 async def find_user_by_email(db: AsyncSession, email: str, lock: bool = False) -> User | None:
     # Old accounts can differ only in case. Pick a single owner before checking
     # credentials, even if another matching row has the supplied password.
     query = (
         select(User)
-        .where(func.lower(User.email) == func.lower(email))
+        .where(FOLDED_EMAIL == fold_email(email))
         .order_by((User.email == email).desc(), User.created_at, User.id)
         .limit(1)
     )
@@ -65,7 +94,7 @@ async def find_user_by_email(db: AsyncSession, email: str, lock: bool = False) -
 
 
 class RegisterRequest(BaseModel):
-    email: EmailStr
+    email: AccountEmail
     password: str
     display_name: str | None = Field(default=None, max_length=100)
 
@@ -76,13 +105,13 @@ class RegisterRequest(BaseModel):
 
 
 class LoginRequest(BaseModel):
-    email: EmailStr
+    email: AccountEmail
     password: str
     remember_me: bool = False
 
 
 class ForgotPasswordRequest(BaseModel):
-    email: EmailStr
+    email: AccountEmail
 
 
 class ResetPasswordRequest(BaseModel):
@@ -96,7 +125,7 @@ class ResetPasswordRequest(BaseModel):
 
 
 class ResendVerificationRequest(BaseModel):
-    email: EmailStr
+    email: AccountEmail
 
 
 class RefreshRequest(BaseModel):
@@ -125,7 +154,7 @@ async def register(request: Request, req: RegisterRequest, db: AsyncSession = De
     # Concurrent registrations can both pass the lookup. Lowercase inserts
     # let the existing unique constraint decide which one sends the link.
     statement = insert(User).values(
-        email=func.lower(req.email),
+        email=fold_email(req.email),
         hashed_password=hash_password(req.password),
         display_name=req.display_name,
         verification_token=token,
@@ -261,7 +290,7 @@ async def refresh(req: RefreshRequest, db: AsyncSession = Depends(get_db)):
 
 
 class Verify2FARequest(BaseModel):
-    email: EmailStr
+    email: AccountEmail
     password: str
     code: str
     remember_me: bool = False
@@ -536,7 +565,7 @@ async def oauth_google_callback(
     user = await find_user_by_email(db, email, lock=True)
     if not user:
         statement = insert(User).values(
-            email=func.lower(email),
+            email=fold_email(email),
             hashed_password=hash_password(secrets.token_urlsafe(32)),
             display_name=name,
             is_verified=True,

@@ -712,3 +712,76 @@ async def test_a_storage_failure_keeps_the_account(monkeypatch, cleanup):
     monkeypatch.setattr(storage_service, "delete_user_files", fail)
     assert (await _delete_account(user_id)).status_code == 500
     assert (await _user(user_id)).id == user_id
+
+
+# --- Lookalike addresses ----------------------------------------------------
+
+# (owner's spelling, lookalike): PostgreSQL's locale-aware lower() folds the first, second and fourth pairs together.
+LOOKALIKES = [
+    ("robin", "rob\u0130n"),  # dotted capital I
+    ("mark", "mar\u212a"),  # Kelvin sign
+    ("james", "jame\u017f"),  # long s
+    ("\uff52obin", "\uff32obin"),  # full-width letters
+    ("robin", "\uff52obin"),
+    ("robin", "robi\u0307n"),  # combining dot
+    ("jos\u00e9", "JOS\u00c9"),  # an accented capital is not A to Z either
+]
+
+
+@pytest.mark.parametrize("name,lookalike", LOOKALIKES)
+async def test_a_lookalike_address_never_reaches_the_other_account(name, lookalike, sent, monkeypatch, cleanup):
+    import httpx
+
+    tag = f"{uuid.uuid4()}@example.com"
+    owner = User(email=name + tag, hashed_password=hash_password(PASSWORD), is_verified=True)
+    async with async_session() as db:
+        db.add(owner)
+        await db.commit()
+    cleanup.append(owner.id)
+    async with _client() as client:
+        assert (await _login(client, lookalike + tag)).status_code in (401, 422)
+        code = {"email": lookalike + tag, "password": PASSWORD, "code": "000000"}
+        assert (await client.post("/api/v1/auth/login/2fa", json=code)).json()["detail"] != "Invalid 2FA code"
+        await client.post("/api/v1/auth/forgot-password", json={"email": lookalike + tag})
+        assert sent["reset"] == []
+
+        with monkeypatch.context() as patched:
+            patched.setattr(httpx, "AsyncClient", _FakeGoogle)
+            _FakeGoogle.email = lookalike + tag
+            res = await _google_sign_in(client)
+        token = res.headers["location"].split("access_token=")[1].split("&")[0]
+        other_id = uuid.UUID(jwt.decode(token, settings.JWT_SECRET, algorithms=["HS256"])["sub"])
+        cleanup.append(other_id)
+        assert other_id != owner.id
+        # Only A to Z are lowered in the stored address, so it cannot turn into the owner's.
+        assert (await _user(other_id)).email != owner.email
+
+        assert (await _login(client, name.upper() + tag if name.isascii() else name + tag)).status_code == 200
+
+
+async def test_registering_a_lookalike_keeps_its_own_address(sent, cleanup):
+    tag = f"{uuid.uuid4()}@example.com"
+    async with _client() as client:
+        res = await client.post("/api/v1/auth/register", json={"email": "Rob\u0130n" + tag, "password": PASSWORD})
+    assert res.status_code == 201
+    async with async_session() as db:
+        user = (await db.execute(select(User).where(User.email.endswith(tag)))).scalar_one()
+    cleanup.append(user.id)
+    assert user.email == "rob\u0130n" + tag
+    assert [to for to, _ in sent["verification"]] == [user.email]
+
+
+@pytest.mark.parametrize("route,extra", [
+    ("register", {"password": PASSWORD}),
+    ("login", {"password": PASSWORD}),
+    ("login/2fa", {"password": PASSWORD, "code": "000000"}),
+    ("forgot-password", {}),
+    ("resend-verification", {}),
+])
+async def test_a_letter_that_would_turn_into_a_plain_one_is_refused(route, extra, sent):
+    """The email check rewrites a Kelvin sign as K before any lookup, so it is stopped there."""
+    async with _client() as client:
+        res = await client.post(f"/api/v1/auth/{route}", json={"email": f"mar\u212a{uuid.uuid4()}@example.com", **extra})
+    assert res.status_code == 422
+    assert res.json()["detail"][0]["loc"] == ["body", "email"]
+    assert sent == {"verification": [], "reset": []}
