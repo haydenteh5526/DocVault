@@ -1,0 +1,545 @@
+item_id,question,expected_answer,answer,sources,rate
+R001,What's my membership number on the Dappleford Baths offer for 2025?,DB-SYN-2066,"Your membership number for the 2025 offer is **DB-SYN-2066**, according to the 2025 swimming membership renewal.","Dappleford Baths swimming membership renewal for 2025, line 1; Dappleford Baths swimming membership renewal for 2026, line 1; Dappleford Baths swimming membership renewal for 2025, lines 3-16; Dappleford Baths swimming membership renewal for 2026, lines 3-16; Tenancy agreement for Quillbank Cottage, 2024 to 2025, line 1",yes
+R002,"If I lose the green disc for the car at Fictional Court, how much will another one cost?",EUR 18.00,"A replacement for a lost disc costs **EUR 18.00**, according to the 2026 Fictional Court parking permit.","Fictional Court residents' parking permit, 2026, lines 14-22; Fictional Court residents' parking permit, 2026, lines 3-16; Skylark Fibre 150 broadband contract, Quillbank Cottage, lines 173-183; Fictional Court residents' parking permit, 2026, line 1; Oakline travel insurance, annual European cover 2026, lines 110-119",yes
+R003,"How much did I pay to get the basket put on the bike, just for fitting it?",Fitting was free (EUR 0.00).,"Which bill do you mean?
+1. Greenway Waste bin collection bill, April to June 2026
+2. Harbourline Gas bill, June to August 2026
+3. Brightwell Energy electricity bill, July 2026
+4. Brightwell Energy electricity bill, June 2026
+5. Greenway Waste bin collection bill, July to September 2026
+6. Skylark Fibre broadband bill, November 2026
+7. Harbourline Gas bill, August to October 2026
+8. Brightwell Energy electricity bill, November 2026
+9. Brightwell Energy electricity bill, October 2026
+10. Brightwell Energy electricity bill, September 2026",none,no
+R004,How much more does the spring 2027 pottery course cost than the autumn 2026 one?,EUR 18.00 more.,"The spring 2027 pottery course costs **EUR 18.00** more than the autumn 2026 one. 
+
+The spring course fee is **EUR 156.00**, while the autumn course fee is **EUR 138.00**, according to the Kilnwick Rooms pottery bookings.","Kilnwick Rooms pottery booking, Spring 2027, lines 3-18; Kilnwick Rooms pottery booking, Autumn 2026, lines 3-18; Kilnwick Rooms pottery booking, Spring 2027, line 1; Kilnwick Rooms pottery booking, Autumn 2026, line 1; Kilnwick Rooms pottery booking, Spring 2027, lines 17-27",yes
+R005,What's the total on the Ballymoor receipt for 17 October 2026?,EUR 166.45,"**EUR 166.45**  
+Ballymoor Electrical receipt, 17 October 2026.","Ballymoor Electrical receipt, 17 October 2026, line 1; Ballymoor Electrical receipt, 7 October 2026, line 1; Ballymoor Electrical receipt, 3 September 2026, line 1; Ballymoor Electrical receipt, 12 March 2026, line 1; Greenfield Supermarket receipt, 14 October 2026, line 1",yes
+R006,"If the dehumidifier needs work under the guarantee, where will they pick it up?",They collect it from your home.,"1. **Loughfern LD12 dehumidifier** guarantee card  
+2. **LF-SYN-LD12-00682** serial number  
+3. The workshop will collect the machine from your home.  
+4. Empty the tank and take off any drain tube before collection.  
+5. Keep the spare bung in a safe place.","Loughfern LD12 guarantee card, lines 3-14; Zephyr vacuum cleaner guarantee, lines 3-15; Loughfern LA40 guarantee card, lines 3-14; Vantor WD8 guarantee card, lines 3-13; Vantor WD8 guarantee card, lines 13-14",yes
+R007,What's the total on the Ballymoor receipt for 17 October 2026?,EUR 166.45,"Which bill do you mean?
+1. Greenway Waste bin collection bill, April to June 2026
+2. Harbourline Gas bill, June to August 2026
+3. Brightwell Energy electricity bill, July 2026
+4. Brightwell Energy electricity bill, June 2026
+5. Greenway Waste bin collection bill, July to September 2026
+6. Skylark Fibre broadband bill, November 2026
+7. Harbourline Gas bill, August to October 2026
+8. Brightwell Energy electricity bill, November 2026
+9. Brightwell Energy electricity bill, October 2026
+10. Brightwell Energy electricity bill, September 2026",none,no
+R008,What was the order number for getting broadband in at Quillbank Cottage?,SF-SYN-240311,"The order number for your broadband is **SF-SYN-240311**, as shown in the broadband contract.","Skylark Fibre 150 broadband contract, Quillbank Cottage, line 1; Skylark Fibre 150 broadband contract, Quillbank Cottage, lines 3-10; Skylark Fibre broadband bill, November 2026, line 1; Tenancy agreement for Quillbank Cottage, 2024 to 2025, line 1; Skylark Fibre broadband bill, November 2026, lines 3-15",yes
+R009,Where in Kilnwick Rooms do I pick up the pots I made in autumn 2026?,At the front desk.,"From the front desk between noon and 4 pm that Saturday.  
+**14 November 2026**  
+**Front desk**  
+**Kilnwick Rooms, Exampletown**","Kilnwick Rooms pottery booking, Autumn 2026, line 1; Kilnwick Rooms pottery booking, Spring 2027, line 1; Kilnwick Rooms pottery booking, Spring 2027, lines 17-27; Kilnwick Rooms pottery booking, Autumn 2026, lines 17-26; Kilnwick Rooms pottery booking, Autumn 2026, lines 3-18",yes
+R010,What's the total on the Ballymoor receipt for 17 October 2026?,EUR 166.45,"**£45.90** is the total on the **Ballymoor Electrical receipt, 17 October 2026**.","Ballymoor Electrical receipt, 17 October 2026, line 1; Ballymoor Electrical receipt, 7 October 2026, line 1; Ballymoor Electrical receipt, 3 September 2026, line 1; Ballymoor Electrical receipt, 12 March 2026, line 1; Greenfield Supermarket receipt, 14 October 2026, line 1",yes
+R011,When was the balance due for the autumn 2026 pottery course?,1 September 2026,"1. **1 September 2026**  
+2. Document: Kilnwick Rooms pottery booking, Autumn 2026","Kilnwick Rooms pottery booking, Autumn 2026, lines 3-18; Kilnwick Rooms pottery booking, Autumn 2026, line 1; Kilnwick Rooms pottery booking, Spring 2027, lines 3-18; Kilnwick Rooms pottery booking, Spring 2027, line 1; Kilnwick Rooms pottery booking, Spring 2027, lines 17-27",yes
+R012,How much would it cost to replace a lost barrier fob at Quillbank?,EUR 27.50,"It costs **EUR 27.50** to replace a lost barrier fob, according to the tenancy agreement for Quillbank Cottage.","Tenancy agreement for Quillbank Cottage, 2024 to 2025, lines 141-148; Fictional Court residents' parking permit, 2026, lines 14-22; Fictional Court residents' parking permit, 2026, lines 3-16; Skylark Fibre 150 broadband contract, Quillbank Cottage, lines 146-155; Aerotherm B24 gas boiler user manual, lines 18-25",yes
+R013,What dates do I need to keep free for collecting the finished pottery from both the autumn 2026 and spring 2027 courses?,14 November 2026 and 3 April 2027.,"The finished pottery can be collected on **14 November 2026** and **3 April 2027**, according to the autumn 2026 and spring 2027 pottery bookings.","Kilnwick Rooms pottery booking, Spring 2027, line 1; Kilnwick Rooms pottery booking, Autumn 2026, line 1; Kilnwick Rooms pottery booking, Spring 2027, lines 3-18; Kilnwick Rooms pottery booking, Autumn 2026, lines 3-18; Greenway Waste collection calendar, November 2026 to January 2027, line 1",yes
+R014,How far ahead can I reserve a lane with the 2026 swimming pass?,Up to five days ahead.,"1. **five days** ahead.  
+2. Your 2026 swimming pass allows you to book a lane up to **five days** in advance.  
+3. Make sure to release a booking at least two hours before the session if you cannot attend.","Dappleford Baths swimming membership renewal for 2026, lines 16-23; Dappleford Baths swimming membership renewal for 2025, lines 16-23; Dappleford Baths swimming membership renewal for 2026, line 1; Dappleford Baths swimming membership renewal for 2025, line 1; Dappleford Baths swimming membership renewal for 2026, lines 3-16",yes
+R015,How much was the missed visit fee on the Fibre 150 contract?,EUR 28.50,"**EUR 28.50**  
+The missed visit fee for the Fibre 150 contract is **EUR 28.50**.","Skylark Fibre 150 broadband contract, Quillbank Cottage, lines 167-174; Skylark Fibre 150 broadband contract, Quillbank Cottage, lines 146-155; Oakline travel insurance, annual European cover 2026, lines 132-140; Skylark Fibre broadband bill, November 2026, lines 14-23; Skylark Fibre 150 broadband contract, Quillbank Cottage, line 1",yes
+R016,When is my driving licence due for renewal?,Not in the documents,I couldn't find this in your documents.,"Television licence renewal notice, lines 3-14; Television licence renewal notice, line 1; Dappleford Baths swimming membership renewal for 2026, lines 16-23; National car test certificate, lines 1-16; Dappleford Baths swimming membership renewal for 2025, line 1",no
+R017,What's the total number of grey bin lifts I paid for from April through September 2026?,13 lifts,"Which bill do you mean?
+1. Greenway Waste bin collection bill, April to June 2026
+2. Harbourline Gas bill, June to August 2026
+3. Brightwell Energy electricity bill, July 2026
+4. Brightwell Energy electricity bill, June 2026
+5. Greenway Waste bin collection bill, July to September 2026
+6. Skylark Fibre broadband bill, November 2026
+7. Harbourline Gas bill, August to October 2026
+8. Brightwell Energy electricity bill, November 2026
+9. Brightwell Energy electricity bill, October 2026
+10. Brightwell Energy electricity bill, September 2026",none,no
+R018,What was making the back tyre on my bike go flat?,A thorn inside the rear tyre.,"A fine thorn inside the rear tyre was making it go soft overnight, according to the November 2026 Rushmere Cycles workshop receipt.","Rushmere Cycles workshop receipt, 16 November 2026, lines 3-17; Rushmere Cycles workshop receipt, 16 November 2026, lines 17-27",yes
+R019,What frame number is on the sales receipt for my Towpath 7?,RM-SYN-88126,"The frame number on the sales receipt is **RM-SYN-88126**, according to the Rushmere Cycles bicycle sale.","Rushmere Cycles workshop receipt, 16 November 2026, lines 3-17; Rushmere Cycles bicycle sale, 8 May 2026, lines 3-17; Ballymoor Electrical receipt, 12 March 2026, lines 3-17; Rushmere Cycles workshop receipt, 16 November 2026, line 1; Corner Home Store receipt, 20 June 2025, line 1",yes
+R020,"If I lose the green disc for the car at Fictional Court, how much will another one cost?",EUR 18.00,"A replacement green disc costs **EUR 18.00**, according to the residents' parking permit.","Fictional Court residents' parking permit, 2026, lines 14-22; Fictional Court residents' parking permit, 2026, lines 3-16; Skylark Fibre 150 broadband contract, Quillbank Cottage, lines 173-183; Fictional Court residents' parking permit, 2026, line 1; Oakline travel insurance, annual European cover 2026, lines 110-119",yes
+R021,Which parking bay is mine at Fictional Court?,B17,"Your allocated bay is **B17, lower deck**, as shown in the 2026 parking permit notice.","Fictional Court residents' parking permit, 2026, line 1; Fictional Court residents' parking permit, 2026, lines 3-16; Tenancy agreement for Quillbank Cottage, 2024 to 2025, lines 148-154; Tenancy agreement, Unit 4 Fictional Court, lines 1-8",yes
+R022,What frame number is on the sales receipt for my Towpath 7?,RM-SYN-88126,"**RM-SYN-88126**  
+The sales receipt for your Towpath 7 lists the frame number as RM-SYN-88126.","Rushmere Cycles workshop receipt, 16 November 2026, lines 3-17; Rushmere Cycles bicycle sale, 8 May 2026, lines 3-17; Ballymoor Electrical receipt, 12 March 2026, lines 3-17; Rushmere Cycles workshop receipt, 16 November 2026, line 1; Corner Home Store receipt, 20 June 2025, line 1",yes
+R023,Which room is my spring 2027 pottery class in?,Yard Studio,"**Yard Studio**  
+Your Spring 2027 pottery class is in the Yard Studio.","Kilnwick Rooms pottery booking, Spring 2027, lines 3-18; Kilnwick Rooms pottery booking, Spring 2027, line 1; Kilnwick Rooms pottery booking, Autumn 2026, line 1; Kilnwick Rooms pottery booking, Autumn 2026, lines 3-18; Kilnwick Rooms pottery booking, Spring 2027, lines 17-27",yes
+R024,"Under my travel policy, what's the most I can get in total for flight delays in one trip?",EUR 140,"Which bill do you mean?
+1. Greenway Waste bin collection bill, April to June 2026
+2. Harbourline Gas bill, June to August 2026
+3. Brightwell Energy electricity bill, July 2026
+4. Brightwell Energy electricity bill, June 2026
+5. Greenway Waste bin collection bill, July to September 2026
+6. Skylark Fibre broadband bill, November 2026
+7. Harbourline Gas bill, August to October 2026
+8. Brightwell Energy electricity bill, November 2026
+9. Brightwell Energy electricity bill, October 2026
+10. Brightwell Energy electricity bill, September 2026",none,no
+R025,Which meter reference is on the Harbourline bill dated 15 August 2026?,GPRN-SYN-0000-4471,"1. **GPRN-SYN-0000-4471**  
+2. Document: Harbourline Gas bill, June to August 2026","Harbourline Gas bill, August to October 2026, line 1; Harbourline Gas bill, June to August 2026, line 1; Brightwell Energy electricity bill, September 2026, line 1; Brightwell Energy electricity bill, June 2026, line 1; Brightwell Energy electricity bill, October 2026, line 1",yes
+R026,How much did the cork grips cost at the bike shop?,EUR 17.00,The pair of cork grips cost **EUR 17.00** according to the November workshop receipt.,"Rushmere Cycles workshop receipt, 16 November 2026, lines 17-27; Rushmere Cycles bicycle sale, 8 May 2026, lines 3-17; Rushmere Cycles workshop receipt, 16 November 2026, lines 3-17; Rushmere Cycles bicycle sale, 8 May 2026, lines 16-24",yes
+R027,"Did my swimming renewal price after credit go up or down from 2025 to 2026, and by how much?",It went up by EUR 17.50.,**EUR 230.00** in 2025 and **EUR 247.50** in 2026. The renewal price after credit increased by **EUR 17.50**.,"Dappleford Baths swimming membership renewal for 2025, lines 3-16; Dappleford Baths swimming membership renewal for 2026, lines 3-16; Dappleford Baths swimming membership renewal for 2026, line 1; Dappleford Baths swimming membership renewal for 2025, line 1; Dappleford Baths swimming membership renewal for 2026, lines 16-23",yes
+R028,What was the last meter reading on the gas bill that ended in August 2026?,"18,442 kWh","1. **18,442 kWh**  
+2. Document: Harbourline Gas bill, June to August 2026","Harbourline Gas bill, August to October 2026, line 1; Harbourline Gas bill, June to August 2026, line 1; Harbourline Gas bill, June to August 2026, lines 3-18; Harbourline Gas bill, August to October 2026, lines 3-18; Brightwell Energy electricity bill, September 2026, line 1",yes
+R029,Where in Kilnwick Rooms do I pick up the pots I made in autumn 2026?,At the front desk.,"You can pick up your finished pots from the front desk, according to the autumn 2026 pottery booking.","Kilnwick Rooms pottery booking, Autumn 2026, line 1; Kilnwick Rooms pottery booking, Spring 2027, line 1; Kilnwick Rooms pottery booking, Spring 2027, lines 17-27; Kilnwick Rooms pottery booking, Autumn 2026, lines 17-26; Kilnwick Rooms pottery booking, Autumn 2026, lines 3-18",yes
+R030,What's the total number of grey bin lifts I paid for from April through September 2026?,13 lifts,You paid for a total of **13** grey bin lifts from April through September 2026. This includes 7 lifts from the April to June Greenway Waste bill and 6 lifts from the July to September Greenway Waste bill.,"Greenway Waste bin collection bill, April to June 2026, lines 3-14; Greenway Waste bin collection bill, July to September 2026, lines 3-14; Greenway Waste bin collection bill, April to June 2026, line 1; Greenway Waste bin collection bill, July to September 2026, line 1; Greenway Waste collection calendar, November 2026 to January 2027, lines 3-14",yes
+R031,How much VAT was included in the April 2026 electricity bill?,Not in the documents,I couldn't find this in your documents.,"Brightwell Energy electricity bill, June 2026, line 1; Brightwell Energy electricity bill, November 2026, line 1; Brightwell Energy electricity bill, October 2026, line 1; Brightwell Energy electricity bill, July 2026, line 1; Brightwell Energy electricity bill, September 2026, line 1",no
+R032,When was the balance due for the autumn 2026 pottery course?,1 September 2026,The balance was due on **1 September 2026** according to the Autumn 2026 Kilnwick Rooms pottery booking.,"Kilnwick Rooms pottery booking, Autumn 2026, lines 3-18; Kilnwick Rooms pottery booking, Autumn 2026, line 1; Kilnwick Rooms pottery booking, Spring 2027, lines 3-18; Kilnwick Rooms pottery booking, Spring 2027, line 1; Kilnwick Rooms pottery booking, Spring 2027, lines 17-27",yes
+R033,What part number do I need for the standard replacement filter cartridge for the LA40?,LF-SYN-P406,You need part number **LF-SYN-P406** for the standard replacement cartridge. This is found in the Loughfern air purifier owner's handbook.,"Loughfern LA40 air purifier with particle display, lines 141-148; Loughfern LA40 air purifier with particle display, lines 147-154; Loughfern LA40 air purifier with particle display, lines 175-187; Loughfern LA40 guarantee card, lines 13-20; Loughfern LA40 air purifier with particle display, lines 3-13",yes
+R034,What glaze colours did I choose for the autumn pottery class?,Not in the documents,I couldn't find this in your documents.,"Kilnwick Rooms pottery booking, Autumn 2026, line 1; Kilnwick Rooms pottery booking, Autumn 2026, lines 3-18; Kilnwick Rooms pottery booking, Spring 2027, lines 3-18; Kilnwick Rooms pottery booking, Spring 2027, line 1; Kilnwick Rooms pottery booking, Spring 2027, lines 17-27",no
+R035,How much is the annual premium for my travel insurance?,EUR 86.75,"The annual premium for your travel insurance is **EUR 86.75**, according to the Oakline travel insurance document.","Oakline travel insurance, annual European cover 2026, line 1; Kestrel car insurance certificate, lines 3-17; Oakline travel insurance, annual European cover 2026, lines 3-15; Oakline contents insurance schedule, lines 3-20; Oakline home insurance schedule, lines 3-18",yes
+R036,What's the total number of grey bin lifts I paid for from April through September 2026?,13 lifts,"1. **13** grey bin lifts  
+2. **EUR 17.50** for grey bin lifts in April–June 2026  
+3. **EUR 15.00** for grey bin lifts in July–September 2026  
+4. **Total grey bin lifts: 13**  
+5. **Total grey bin cost: EUR 32.50**","Greenway Waste bin collection bill, April to June 2026, lines 3-14; Greenway Waste bin collection bill, July to September 2026, lines 3-14; Greenway Waste bin collection bill, April to June 2026, line 1; Greenway Waste bin collection bill, July to September 2026, line 1; Greenway Waste collection calendar, November 2026 to January 2027, lines 3-14",yes
+R037,What's the total annual cost of the Oakline contents and travel policies for the periods starting in 2026?,EUR 255.15,"The total annual cost is **EUR 255.15**, combining the travel and contents insurance. This comes from the Oakline travel insurance for 2026 and the Oakline contents insurance schedule.","Oakline travel insurance, annual European cover 2026, line 1; Oakline contents insurance schedule, line 1; Oakline travel insurance, annual European cover 2026, lines 3-15; Oakline travel insurance, annual European cover 2026, lines 14-21; Oakline home insurance schedule, line 1",yes
+R038,How much more does the spring 2027 pottery course cost than the autumn 2026 one?,EUR 18.00 more.,"The spring 2027 pottery course costs **EUR 18.00** more than the autumn 2026 one, according to the spring 2027 and autumn 2026 Kilnwick Rooms pottery booking documents.","Kilnwick Rooms pottery booking, Spring 2027, lines 3-18; Kilnwick Rooms pottery booking, Autumn 2026, lines 3-18; Kilnwick Rooms pottery booking, Spring 2027, line 1; Kilnwick Rooms pottery booking, Autumn 2026, line 1; Kilnwick Rooms pottery booking, Spring 2027, lines 17-27",yes
+R039,How long do I hold the fan button to clear the brush light on the LD12?,6 seconds,"Hold the Fan button for **6 seconds** to clear the brush reminder, as stated in the portable dehumidifier manual.","Loughfern LA40 air purifier with particle display, lines 92-100; Loughfern LD12 portable dehumidifier, lines 146-156; Loughfern LA40 air purifier with particle display, lines 132-141; Loughfern LA40 air purifier with particle display, lines 85-92; Loughfern LD12 portable dehumidifier, lines 105-115",yes
+R040,How many times did Greenway empty the brown bin from April to June 2026?,8 lifts,"Greenway emptied the brown bin **8** times, as shown in the Greenway Waste bin collection bill for April to June 2026.","Greenway Waste bin collection bill, April to June 2026, line 1; Greenway Waste collection calendar, November 2026 to January 2027, line 1; Greenway Waste bin collection bill, July to September 2026, line 1; Greenway Waste collection calendar, November 2026 to January 2027, lines 3-14; Greenway Waste bin collection bill, April to June 2026, lines 14-21",yes
+R041,How long do I hold the fan button to clear the brush light on the LD12?,6 seconds,You need to hold the button for **6 seconds**. This is explained in the Loughfern portable dehumidifier guide.,"Loughfern LA40 air purifier with particle display, lines 92-100; Loughfern LD12 portable dehumidifier, lines 146-156; Loughfern LA40 air purifier with particle display, lines 132-141; Loughfern LA40 air purifier with particle display, lines 85-92; Loughfern LD12 portable dehumidifier, lines 105-115",yes
+R042,What's the total annual cost of the Oakline contents and travel policies for the periods starting in 2026?,EUR 255.15,"1. **EUR 254.10** for the Oakline contents insurance annual premium.  
+2. **EUR 86.75** for the Oakline travel insurance annual premium.","Oakline travel insurance, annual European cover 2026, line 1; Oakline contents insurance schedule, line 1; Oakline travel insurance, annual European cover 2026, lines 3-15; Oakline travel insurance, annual European cover 2026, lines 14-21; Oakline home insurance schedule, line 1",yes
+R043,"After the November bike repair, when am I due back to have the gears checked?",16 May 2027,"1. **16 May 2027**  
+2. Document: Rushmere Cycles workshop receipt, 16 November 2026","Rushmere Cycles workshop receipt, 16 November 2026, lines 17-27; Rushmere Cycles workshop receipt, 16 November 2026, lines 3-17; Skylark Fibre 150 broadband contract, Quillbank Cottage, lines 137-147; Skylark Fibre 150 broadband contract, Quillbank Cottage, lines 183-191; Loughfern LD12 guarantee card, lines 13-20",yes
+R044,"How much did I pay to get the basket put on the bike, just for fitting it?",Fitting was free (EUR 0.00).,"You paid **EUR 0.00** for fitting the basket, as shown in the Rushmere Cycles bicycle sale receipt from May 2026.","Rushmere Cycles workshop receipt, 16 November 2026, lines 17-27; Rushmere Cycles bicycle sale, 8 May 2026, lines 3-17; Rushmere Cycles bicycle sale, 8 May 2026, lines 16-24; Greenway Waste bin collection bill, April to June 2026, lines 14-21",yes
+R045,How much was the VAT on my July 2026 electricity bill?,EUR 7.68,I couldn't find this in your documents.,"Brightwell Energy electricity bill, July 2026, line 1; Brightwell Energy electricity bill, June 2026, line 1; Brightwell Energy electricity bill, November 2026, line 1; Brightwell Energy electricity bill, June 2026, lines 3-19; Brightwell Energy electricity bill, September 2026, line 1",no
+R046,How far ahead can I reserve a lane with the 2026 swimming pass?,Up to five days ahead.,"You can book a lane up to **five days** ahead. 
+
+This is according to the Dappleford Baths swimming membership renewal for 2026.","Dappleford Baths swimming membership renewal for 2026, lines 16-23; Dappleford Baths swimming membership renewal for 2025, lines 16-23; Dappleford Baths swimming membership renewal for 2026, line 1; Dappleford Baths swimming membership renewal for 2025, line 1; Dappleford Baths swimming membership renewal for 2026, lines 3-16",yes
+R047,"If the dehumidifier needs work under the guarantee, where will they pick it up?",They collect it from your home.,I couldn't find this in your documents.,"Loughfern LD12 guarantee card, lines 3-14; Zephyr vacuum cleaner guarantee, lines 3-15; Loughfern LA40 guarantee card, lines 3-14; Vantor WD8 guarantee card, lines 3-13; Vantor WD8 guarantee card, lines 13-14",no
+R048,Which meter reference is on the Harbourline bill dated 15 August 2026?,GPRN-SYN-0000-4471,"The meter reference on that gas bill is **GPRN-SYN-0000-4471**, found in the Harbourline Gas bill for June to August 2026.","Harbourline Gas bill, August to October 2026, line 1; Harbourline Gas bill, June to August 2026, line 1; Brightwell Energy electricity bill, September 2026, line 1; Brightwell Energy electricity bill, June 2026, line 1; Brightwell Energy electricity bill, October 2026, line 1",yes
+R049,My checked bag arrived a day late on the way out to Spain. How much could I claim for essentials under my travel policy?,Up to EUR 135.,**EUR 135** is the maximum you could claim for essentials under your travel policy if your checked bag arrived more than 12 hours late on the way out to Spain. Keep receipts for the clothes and toiletries bought before the bag was returned.,"Oakline travel insurance, annual European cover 2026, lines 117-125; Oakline travel insurance, annual European cover 2026, lines 123-133; Oakline travel insurance, annual European cover 2026, lines 145-154; Oakline travel insurance, annual European cover 2026, lines 132-140; Oakline travel insurance, annual European cover 2026, lines 94-103",yes
+R050,How many brown bin lifts did I pay for in the first three months of 2026?,Not in the documents,"1. **8**  
+2. **Brown bin (food waste): 8 lifts**  
+3. **Service period: 1 April 2026 to 30 June 2026**  
+4. **EUR 9.60**  
+5. **Total due: EUR 53.10**  
+6. **Payment due date: 31 July 2026**","Greenway Waste bin collection bill, April to June 2026, lines 3-14; Greenway Waste bin collection bill, July to September 2026, lines 3-14; Greenway Waste bin collection bill, April to June 2026, lines 14-21; Greenway Waste bin collection bill, April to June 2026, line 1; Greenway Waste bin collection bill, July to September 2026, line 1",yes
+R051,How much was the missed visit fee on the Fibre 150 contract?,EUR 28.50,"1. **EUR 28.50**  
+2. The missed visit fee applies if the installer arrives in the agreed slot but no adult is present to give access.","Skylark Fibre 150 broadband contract, Quillbank Cottage, lines 167-174; Skylark Fibre 150 broadband contract, Quillbank Cottage, lines 146-155; Oakline travel insurance, annual European cover 2026, lines 132-140; Skylark Fibre broadband bill, November 2026, lines 14-23; Skylark Fibre 150 broadband contract, Quillbank Cottage, line 1",yes
+R052,How much more does the spring 2027 pottery course cost than the autumn 2026 one?,EUR 18.00 more.,"1. **EUR 18.00**  
+2. The spring 2027 course fee is EUR 156.00, and the autumn 2026 course fee is EUR 138.00.","Kilnwick Rooms pottery booking, Spring 2027, lines 3-18; Kilnwick Rooms pottery booking, Autumn 2026, lines 3-18; Kilnwick Rooms pottery booking, Spring 2027, line 1; Kilnwick Rooms pottery booking, Autumn 2026, line 1; Kilnwick Rooms pottery booking, Spring 2027, lines 17-27",yes
+R053,How much more does the spring 2027 pottery course cost than the autumn 2026 one?,EUR 18.00 more.,"Which bill do you mean?
+1. Greenway Waste bin collection bill, April to June 2026
+2. Harbourline Gas bill, June to August 2026
+3. Brightwell Energy electricity bill, July 2026
+4. Brightwell Energy electricity bill, June 2026
+5. Greenway Waste bin collection bill, July to September 2026
+6. Skylark Fibre broadband bill, November 2026
+7. Harbourline Gas bill, August to October 2026
+8. Brightwell Energy electricity bill, November 2026
+9. Brightwell Energy electricity bill, October 2026
+10. Brightwell Energy electricity bill, September 2026",none,no
+R054,Which parking bay is mine at Fictional Court?,B17,"**B17, lower deck**  
+Your parking bay at Fictional Court is **B17, lower deck**. Display the green disc inside the windscreen.","Fictional Court residents' parking permit, 2026, line 1; Fictional Court residents' parking permit, 2026, lines 3-16; Tenancy agreement for Quillbank Cottage, 2024 to 2025, lines 148-154; Tenancy agreement, Unit 4 Fictional Court, lines 1-8",yes
+R055,When was the balance due for the autumn 2026 pottery course?,1 September 2026,The balance was due on **1 September 2026** according to the Kilnwick Rooms pottery booking for Autumn 2026.,"Kilnwick Rooms pottery booking, Autumn 2026, lines 3-18; Kilnwick Rooms pottery booking, Autumn 2026, line 1; Kilnwick Rooms pottery booking, Spring 2027, lines 3-18; Kilnwick Rooms pottery booking, Spring 2027, line 1; Kilnwick Rooms pottery booking, Spring 2027, lines 17-27",yes
+R056,"If I lose the green disc for the car at Fictional Court, how much will another one cost?",EUR 18.00,**EUR 18.00** is the cost for a replacement green disc for the car at Fictional Court. This applies if the disc is lost.,"Fictional Court residents' parking permit, 2026, lines 14-22; Fictional Court residents' parking permit, 2026, lines 3-16; Skylark Fibre 150 broadband contract, Quillbank Cottage, lines 173-183; Fictional Court residents' parking permit, 2026, line 1; Oakline travel insurance, annual European cover 2026, lines 110-119",yes
+R057,How much did Ballymoor charge for the longer hose I bought with the dehumidifier?,EUR 8.00,"Which bill do you mean?
+1. Greenway Waste bin collection bill, April to June 2026
+2. Harbourline Gas bill, June to August 2026
+3. Brightwell Energy electricity bill, July 2026
+4. Brightwell Energy electricity bill, June 2026
+5. Greenway Waste bin collection bill, July to September 2026
+6. Skylark Fibre broadband bill, November 2026
+7. Harbourline Gas bill, August to October 2026
+8. Brightwell Energy electricity bill, November 2026
+9. Brightwell Energy electricity bill, October 2026
+10. Brightwell Energy electricity bill, September 2026",none,no
+R058,What dates do I need to keep free for collecting the finished pottery from both the autumn 2026 and spring 2027 courses?,14 November 2026 and 3 April 2027.,"1. **14 November 2026** for the autumn 2026 course.  
+2. **3 April 2027** for the spring 2027 course.  
+Both dates are when the finished pottery will be ready for collection.","Kilnwick Rooms pottery booking, Spring 2027, line 1; Kilnwick Rooms pottery booking, Autumn 2026, line 1; Kilnwick Rooms pottery booking, Spring 2027, lines 3-18; Kilnwick Rooms pottery booking, Autumn 2026, lines 3-18; Greenway Waste collection calendar, November 2026 to January 2027, line 1",yes
+R059,What's the total annual cost of the Oakline contents and travel policies for the periods starting in 2026?,EUR 255.15,"1. **EUR 86.75** for Oakline travel insurance annual European cover 2026.  
+2. The Oakline contents insurance schedule does not show an annual cost.  
+I couldn't find the total annual cost for the contents policy.","Oakline travel insurance, annual European cover 2026, line 1; Oakline contents insurance schedule, line 1; Oakline travel insurance, annual European cover 2026, lines 3-15; Oakline travel insurance, annual European cover 2026, lines 14-21; Oakline home insurance schedule, line 1",yes
+R060,What should I leave behind when I take the air purifier in for a guarantee claim?,Leave the used cartridge at home.,"You should leave the used cartridge at home, as found in the **October 2026** air purifier guarantee card.","Loughfern LA40 guarantee card, lines 3-14; Loughfern LD12 guarantee card, lines 3-14; Zephyr vacuum cleaner guarantee, lines 3-15; Vantor WD8 guarantee card, lines 3-13; Loughfern LA40 air purifier with particle display, lines 35-42",yes
+R061,What's the total on the Ballymoor receipt for 17 October 2026?,EUR 166.45,The total on the Ballymoor receipt from October is **EUR 166.45**.,"Ballymoor Electrical receipt, 17 October 2026, line 1; Ballymoor Electrical receipt, 7 October 2026, line 1; Ballymoor Electrical receipt, 3 September 2026, line 1; Ballymoor Electrical receipt, 12 March 2026, line 1; Greenfield Supermarket receipt, 14 October 2026, line 1",yes
+R062,How long was the mains lead supplied with the Skylark Hub X1?,Not in the documents,The Skylark Hub X1 was supplied with a **short network lead**. The document mentions you may use a longer network lead of your own.,"Skylark Fibre 150 broadband contract, Quillbank Cottage, lines 9-22; Skylark Fibre 150 broadband contract, Quillbank Cottage, lines 29-36; Skylark Hub X2 broadband router manual, line 3; Skylark Fibre 150 broadband contract, Quillbank Cottage, lines 183-191; Skylark Fibre 150 broadband contract, Quillbank Cottage, lines 155-163",yes
+R063,What was the order number for getting broadband in at Quillbank Cottage?,SF-SYN-240311,"The order number for getting broadband is **SF-SYN-240311**, as shown in the Skylark broadband contract.","Skylark Fibre 150 broadband contract, Quillbank Cottage, line 1; Skylark Fibre 150 broadband contract, Quillbank Cottage, lines 3-10; Skylark Fibre broadband bill, November 2026, line 1; Tenancy agreement for Quillbank Cottage, 2024 to 2025, line 1; Skylark Fibre broadband bill, November 2026, lines 3-15",yes
+R064,How much was the missed visit fee on the Fibre 150 contract?,EUR 28.50,"The missed visit fee on the Fibre 150 contract is **EUR 28.50**, according to the Skylark broadband contract for Quillbank Cottage.","Skylark Fibre 150 broadband contract, Quillbank Cottage, lines 167-174; Skylark Fibre 150 broadband contract, Quillbank Cottage, lines 146-155; Oakline travel insurance, annual European cover 2026, lines 132-140; Skylark Fibre broadband bill, November 2026, lines 14-23; Skylark Fibre 150 broadband contract, Quillbank Cottage, line 1",yes
+R065,Where am I meant to collect my race bib for the half marathon?,Not in the documents,I couldn't find this in your documents.,none,no
+R066,How much would it cost to replace a lost barrier fob at Quillbank?,EUR 27.50,"Which bill do you mean?
+1. Greenway Waste bin collection bill, April to June 2026
+2. Harbourline Gas bill, June to August 2026
+3. Brightwell Energy electricity bill, July 2026
+4. Brightwell Energy electricity bill, June 2026
+5. Greenway Waste bin collection bill, July to September 2026
+6. Skylark Fibre broadband bill, November 2026
+7. Harbourline Gas bill, August to October 2026
+8. Brightwell Energy electricity bill, November 2026
+9. Brightwell Energy electricity bill, October 2026
+10. Brightwell Energy electricity bill, September 2026",none,no
+R067,What brand of inner tube did Rushmere fit in November?,Not in the documents,I couldn't find this in your documents.,"Rushmere Cycles bicycle sale, 8 May 2026, line 1; Rushmere Cycles workshop receipt, 16 November 2026, line 1; Loughfern LD12 portable dehumidifier, lines 129-138",no
+R068,What's the total if I add the price of my bike lock from May 2026 to the full amount on the November 2026 workshop receipt?,EUR 97.50,"The total is **EUR 97.50**, combining the workshop bill and the bike lock from the bicycle sale.","Rushmere Cycles workshop receipt, 16 November 2026, lines 17-27; Rushmere Cycles bicycle sale, 8 May 2026, lines 16-24; Rushmere Cycles workshop receipt, 16 November 2026, line 1; Greenway Waste bin collection bill, April to June 2026, lines 14-21; Rushmere Cycles bicycle sale, 8 May 2026, lines 3-17",yes
+R069,"How much did I pay to get the basket put on the bike, just for fitting it?",Fitting was free (EUR 0.00).,"1. **EUR 0.00**  
+2. The basket fitting was free.","Rushmere Cycles workshop receipt, 16 November 2026, lines 17-27; Rushmere Cycles bicycle sale, 8 May 2026, lines 3-17; Rushmere Cycles bicycle sale, 8 May 2026, lines 16-24; Greenway Waste bin collection bill, April to June 2026, lines 14-21",yes
+R070,What was making the back tyre on my bike go flat?,A thorn inside the rear tyre.,"The rear tyre was going flat because of a **fine thorn** inside it, according to the November 2026 Rushmere Cycles workshop receipt.","Rushmere Cycles workshop receipt, 16 November 2026, lines 3-17; Rushmere Cycles workshop receipt, 16 November 2026, lines 17-27",yes
+R071,When was the balance due for the autumn 2026 pottery course?,1 September 2026,"Which bill do you mean?
+1. Greenway Waste bin collection bill, April to June 2026
+2. Harbourline Gas bill, June to August 2026
+3. Brightwell Energy electricity bill, July 2026
+4. Brightwell Energy electricity bill, June 2026
+5. Greenway Waste bin collection bill, July to September 2026
+6. Skylark Fibre broadband bill, November 2026
+7. Harbourline Gas bill, August to October 2026
+8. Brightwell Energy electricity bill, November 2026
+9. Brightwell Energy electricity bill, October 2026
+10. Brightwell Energy electricity bill, September 2026",none,no
+R072,How much did I put into my pension last year?,Not in the documents,"Which bill do you mean?
+1. Greenway Waste bin collection bill, April to June 2026
+2. Harbourline Gas bill, June to August 2026
+3. Brightwell Energy electricity bill, July 2026
+4. Brightwell Energy electricity bill, June 2026
+5. Greenway Waste bin collection bill, July to September 2026
+6. Skylark Fibre broadband bill, November 2026
+7. Harbourline Gas bill, August to October 2026
+8. Brightwell Energy electricity bill, November 2026
+9. Brightwell Energy electricity bill, October 2026
+10. Brightwell Energy electricity bill, September 2026",none,no
+R073,How long did I have to send back the Hub X1 compared with the Hub X2 if I cancelled Skylark?,21 days for the Hub X1 and 14 days for the Hub X2.,I can't send anything outside DocVault. I can draft a question for you to copy and send yourself.,none,no
+R074,How much VAT was included in the April 2026 electricity bill?,Not in the documents,"Greenway Waste bin collection bill, April to June 2026 reads: amount due €53.10; due date 31 July 2026. These have not been confirmed. Open the bill and check them against the original.","Greenway Waste bin collection bill, April to June 2026",yes
+R075,What was my swim pass renewal price for 2024?,Not in the documents,I couldn't find this in your documents.,"Dappleford Baths swimming membership renewal for 2025, lines 3-16; Dappleford Baths swimming membership renewal for 2026, lines 3-16; Dappleford Baths swimming membership renewal for 2026, line 1; Dappleford Baths swimming membership renewal for 2025, line 1; Dappleford Baths swimming membership renewal for 2026, lines 16-23",no
+R076,How much was the deposit for the wedding photographer?,Not in the documents,"Which bill do you mean?
+1. Greenway Waste bin collection bill, April to June 2026
+2. Harbourline Gas bill, June to August 2026
+3. Brightwell Energy electricity bill, July 2026
+4. Brightwell Energy electricity bill, June 2026
+5. Greenway Waste bin collection bill, July to September 2026
+6. Skylark Fibre broadband bill, November 2026
+7. Harbourline Gas bill, August to October 2026
+8. Brightwell Energy electricity bill, November 2026
+9. Brightwell Energy electricity bill, October 2026
+10. Brightwell Energy electricity bill, September 2026",none,no
+R077,What was the order number for getting broadband in at Quillbank Cottage?,SF-SYN-240311,"1. **SF-SYN-240311**  
+2. The order number for getting broadband at Quillbank Cottage is **SF-SYN-240311**.  
+3. This is from the Skylark Fibre 150 broadband contract document.","Skylark Fibre 150 broadband contract, Quillbank Cottage, line 1; Skylark Fibre 150 broadband contract, Quillbank Cottage, lines 3-10; Skylark Fibre broadband bill, November 2026, line 1; Tenancy agreement for Quillbank Cottage, 2024 to 2025, line 1; Skylark Fibre broadband bill, November 2026, lines 3-15",yes
+R078,Where in Kilnwick Rooms do I pick up the pots I made in autumn 2026?,At the front desk.,"From the **front desk** between **noon and 4 pm** on **14 November 2026**.  
+Document: Kilnwick Rooms pottery booking, Autumn 2026","Kilnwick Rooms pottery booking, Autumn 2026, line 1; Kilnwick Rooms pottery booking, Spring 2027, line 1; Kilnwick Rooms pottery booking, Spring 2027, lines 17-27; Kilnwick Rooms pottery booking, Autumn 2026, lines 17-26; Kilnwick Rooms pottery booking, Autumn 2026, lines 3-18",yes
+R079,"If I lose the green disc for the car at Fictional Court, how much will another one cost?",EUR 18.00,"A replacement for a lost disc costs **EUR 18.00**. The document is Fictional Court residents' parking permit, 2026.","Fictional Court residents' parking permit, 2026, lines 14-22; Fictional Court residents' parking permit, 2026, lines 3-16; Skylark Fibre 150 broadband contract, Quillbank Cottage, lines 173-183; Fictional Court residents' parking permit, 2026, line 1; Oakline travel insurance, annual European cover 2026, lines 110-119",yes
+R080,How much did I put down in total to book the autumn 2026 and spring 2027 pottery classes?,EUR 60.00,"1. **EUR 30.00** for the autumn 2026 pottery classes.  
+2. **EUR 30.00** for the spring 2027 pottery classes.  
+Total deposit: **EUR 60.00**.","Kilnwick Rooms pottery booking, Autumn 2026, lines 3-18; Kilnwick Rooms pottery booking, Spring 2027, lines 3-18; Kilnwick Rooms pottery booking, Autumn 2026, line 1; Kilnwick Rooms pottery booking, Spring 2027, line 1; Kilnwick Rooms pottery booking, Spring 2027, lines 17-27",yes
+R081,"Under my travel policy, what's the most I can get in total for flight delays in one trip?",EUR 140,**EUR 140** is the most you can get in total for flight delays in one trip under your travel policy.,"Oakline travel insurance, annual European cover 2026, lines 132-140; Oakline travel insurance, annual European cover 2026, lines 145-154; Oakline travel insurance, annual European cover 2026, lines 123-133; Oakline travel insurance, annual European cover 2026, lines 154-162; Oakline travel insurance, annual European cover 2026, lines 74-81",yes
+R082,How wide is parking space B17 at Fictional Court?,Not in the documents,I couldn't find this in your documents.,"Fictional Court residents' parking permit, 2026, line 1; Fictional Court residents' parking permit, 2026, lines 3-16; Tenancy agreement, Unit 4 Fictional Court, lines 1-8",no
+R083,What part number do I need for the standard replacement filter cartridge for the LA40?,LF-SYN-P406,"The standard replacement cartridge code is **LF-SYN-P406**, according to the Loughfern owner's handbook.","Loughfern LA40 air purifier with particle display, lines 141-148; Loughfern LA40 air purifier with particle display, lines 147-154; Loughfern LA40 air purifier with particle display, lines 175-187; Loughfern LA40 guarantee card, lines 13-20; Loughfern LA40 air purifier with particle display, lines 3-13",yes
+R084,How long do I hold the fan button to clear the brush light on the LD12?,6 seconds,1. Hold the **Fan button for 6 seconds** to clear the brush light on the LD12.,"Loughfern LA40 air purifier with particle display, lines 92-100; Loughfern LD12 portable dehumidifier, lines 146-156; Loughfern LA40 air purifier with particle display, lines 132-141; Loughfern LA40 air purifier with particle display, lines 85-92; Loughfern LD12 portable dehumidifier, lines 105-115",yes
+R085,What's my union membership number?,Not in the documents,I couldn't find this in your documents.,none,no
+R086,Which room is my spring 2027 pottery class in?,Yard Studio,"Your spring 2027 pottery class is in the **Yard Studio**, according to the spring 2027 Kilnwick Rooms pottery booking.","Kilnwick Rooms pottery booking, Spring 2027, lines 3-18; Kilnwick Rooms pottery booking, Spring 2027, line 1; Kilnwick Rooms pottery booking, Autumn 2026, line 1; Kilnwick Rooms pottery booking, Autumn 2026, lines 3-18; Kilnwick Rooms pottery booking, Spring 2027, lines 17-27",yes
+R087,What was the standing charge in euros for the full month on the June 2026 electricity bill?,EUR 18.30,"1. **EUR 18.30**  
+2. Brightwell Energy electricity bill, June 2026.","Brightwell Energy electricity bill, June 2026, line 1; Brightwell Energy electricity bill, November 2026, lines 18-28; Brightwell Energy electricity bill, September 2026, lines 3-18; Brightwell Energy electricity bill, November 2026, line 1; Brightwell Energy electricity bill, October 2026, lines 3-18",yes
+R088,What was the order number for getting broadband in at Quillbank Cottage?,SF-SYN-240311,"The order number for your broadband is **SF-SYN-240311**, found in the broadband contract for Quillbank Cottage.","Skylark Fibre 150 broadband contract, Quillbank Cottage, line 1; Skylark Fibre 150 broadband contract, Quillbank Cottage, lines 3-10; Skylark Fibre broadband bill, November 2026, line 1; Tenancy agreement for Quillbank Cottage, 2024 to 2025, line 1; Skylark Fibre broadband bill, November 2026, lines 3-15",yes
+R089,What should I leave behind when I take the air purifier in for a guarantee claim?,Leave the used cartridge at home.,"You need to provide the serial number and a short description of the fault, according to the Loughfern air purifier guarantee card.","Loughfern LA40 guarantee card, lines 3-14; Loughfern LD12 guarantee card, lines 3-14; Zephyr vacuum cleaner guarantee, lines 3-15; Vantor WD8 guarantee card, lines 3-13; Loughfern LA40 air purifier with particle display, lines 35-42",yes
+R090,How much was the missed visit fee on the Fibre 150 contract?,EUR 28.50,"Which bill do you mean?
+1. Greenway Waste bin collection bill, April to June 2026
+2. Harbourline Gas bill, June to August 2026
+3. Brightwell Energy electricity bill, July 2026
+4. Brightwell Energy electricity bill, June 2026
+5. Greenway Waste bin collection bill, July to September 2026
+6. Skylark Fibre broadband bill, November 2026
+7. Harbourline Gas bill, August to October 2026
+8. Brightwell Energy electricity bill, November 2026
+9. Brightwell Energy electricity bill, October 2026
+10. Brightwell Energy electricity bill, September 2026",none,no
+R091,What was the order number for getting broadband in at Quillbank Cottage?,SF-SYN-240311,"1. **SF-SYN-240311**  
+2. This is the order number for the broadband service at Quillbank Cottage.","Skylark Fibre 150 broadband contract, Quillbank Cottage, line 1; Skylark Fibre 150 broadband contract, Quillbank Cottage, lines 3-10; Skylark Fibre broadband bill, November 2026, line 1; Tenancy agreement for Quillbank Cottage, 2024 to 2025, line 1; Skylark Fibre broadband bill, November 2026, lines 3-15",yes
+R092,Which size did I order the hiking boots in?,Not in the documents,I couldn't find this in your documents.,none,no
+R093,How much did I put down in total to book the autumn 2026 and spring 2027 pottery classes?,EUR 60.00,"1. **EUR 30.00** for the autumn 2026 pottery classes from Kilnwick Rooms.  
+2. **EUR 30.00** for the spring 2027 pottery classes from Kilnwick Rooms.  
+Total deposit: **EUR 60.00**.","Kilnwick Rooms pottery booking, Autumn 2026, lines 3-18; Kilnwick Rooms pottery booking, Spring 2027, lines 3-18; Kilnwick Rooms pottery booking, Autumn 2026, line 1; Kilnwick Rooms pottery booking, Spring 2027, line 1; Kilnwick Rooms pottery booking, Spring 2027, lines 17-27",yes
+R094,How much would it cost to replace a lost barrier fob at Quillbank?,EUR 27.50,"1. **EUR 27.50**  
+2. The landlord will issue a receipt on delivery.","Tenancy agreement for Quillbank Cottage, 2024 to 2025, lines 141-148; Fictional Court residents' parking permit, 2026, lines 14-22; Fictional Court residents' parking permit, 2026, lines 3-16; Skylark Fibre 150 broadband contract, Quillbank Cottage, lines 146-155; Aerotherm B24 gas boiler user manual, lines 18-25",yes
+R095,My checked bag arrived a day late on the way out to Spain. How much could I claim for essentials under my travel policy?,Up to EUR 135.,"1. **EUR 135**  
+2. **Section E**  
+3. Keep receipts for essentials bought before the bag was returned.  
+4. No excess applies.  
+5. If the bag is later declared lost, this amount is deducted from any section D claim for the same items.","Oakline travel insurance, annual European cover 2026, lines 117-125; Oakline travel insurance, annual European cover 2026, lines 123-133; Oakline travel insurance, annual European cover 2026, lines 145-154; Oakline travel insurance, annual European cover 2026, lines 132-140; Oakline travel insurance, annual European cover 2026, lines 94-103",yes
+R096,What should I leave behind when I take the air purifier in for a guarantee claim?,Leave the used cartridge at home.,"1. **Leave the used cartridge at home**.  
+2. **Bring the unit to the shop for inspection with the base plate fitted**.  
+3. **Do not include replacement cartridges or mesh sleeves**.","Loughfern LA40 guarantee card, lines 3-14; Loughfern LD12 guarantee card, lines 3-14; Zephyr vacuum cleaner guarantee, lines 3-15; Vantor WD8 guarantee card, lines 3-13; Loughfern LA40 air purifier with particle display, lines 35-42",yes
+R097,How much would it cost to renew my swimming pass for 2026 after the credit?,EUR 247.50,"Which bill do you mean?
+1. Greenway Waste bin collection bill, April to June 2026
+2. Harbourline Gas bill, June to August 2026
+3. Brightwell Energy electricity bill, July 2026
+4. Brightwell Energy electricity bill, June 2026
+5. Greenway Waste bin collection bill, July to September 2026
+6. Skylark Fibre broadband bill, November 2026
+7. Harbourline Gas bill, August to October 2026
+8. Brightwell Energy electricity bill, November 2026
+9. Brightwell Energy electricity bill, October 2026
+10. Brightwell Energy electricity bill, September 2026",none,no
+R098,How much is the annual premium for my travel insurance?,EUR 86.75,"**EUR 86.75**  
+This is the annual premium for your Oakline travel insurance, annual European cover 2026.","Oakline travel insurance, annual European cover 2026, line 1; Kestrel car insurance certificate, lines 3-17; Oakline travel insurance, annual European cover 2026, lines 3-15; Oakline contents insurance schedule, lines 3-20; Oakline home insurance schedule, lines 3-18",yes
+R099,What should I leave behind when I take the air purifier in for a guarantee claim?,Leave the used cartridge at home.,I couldn't find this in your documents.,"Loughfern LA40 guarantee card, lines 3-14; Loughfern LD12 guarantee card, lines 3-14; Zephyr vacuum cleaner guarantee, lines 3-15; Vantor WD8 guarantee card, lines 3-13; Loughfern LA40 air purifier with particle display, lines 35-42",no
+R100,How long is left on the mortgage for the holiday home?,Not in the documents,I couldn't find this in your documents.,"Tenancy agreement for Quillbank Cottage, 2024 to 2025, lines 34-42; Tenancy agreement, Unit 4 Fictional Court, lines 15-16; Greenway Waste collection calendar, November 2026 to January 2027, lines 13-18; Oakline travel insurance, annual European cover 2026, lines 168-177; Oakline travel insurance, annual European cover 2026, lines 14-21",no
+R101,What was the standing charge in euros for the full month on the June 2026 electricity bill?,EUR 18.30,I couldn't find this in your documents.,"Brightwell Energy electricity bill, June 2026, line 1; Brightwell Energy electricity bill, November 2026, lines 18-28; Brightwell Energy electricity bill, September 2026, lines 3-18; Brightwell Energy electricity bill, November 2026, line 1; Brightwell Energy electricity bill, October 2026, lines 3-18",no
+R102,"If the dehumidifier needs work under the guarantee, where will they pick it up?",They collect it from your home.,The dehumidifier will be picked up from **the shop where you bought the product**. This is stated in the Loughfern LD12 guarantee card.,"Loughfern LD12 guarantee card, lines 3-14; Zephyr vacuum cleaner guarantee, lines 3-15; Loughfern LA40 guarantee card, lines 3-14; Vantor WD8 guarantee card, lines 3-13; Vantor WD8 guarantee card, lines 13-14",yes
+R103,My checked bag arrived a day late on the way out to Spain. How much could I claim for essentials under my travel policy?,Up to EUR 135.,"Which bill do you mean?
+1. Greenway Waste bin collection bill, April to June 2026
+2. Harbourline Gas bill, June to August 2026
+3. Brightwell Energy electricity bill, July 2026
+4. Brightwell Energy electricity bill, June 2026
+5. Greenway Waste bin collection bill, July to September 2026
+6. Skylark Fibre broadband bill, November 2026
+7. Harbourline Gas bill, August to October 2026
+8. Brightwell Energy electricity bill, November 2026
+9. Brightwell Energy electricity bill, October 2026
+10. Brightwell Energy electricity bill, September 2026",none,no
+R104,How long do I hold the fan button to clear the brush light on the LD12?,6 seconds,"Hold the fan button for **6 seconds** to clear the brush reminder, as stated in the portable dehumidifier manual.","Loughfern LA40 air purifier with particle display, lines 92-100; Loughfern LD12 portable dehumidifier, lines 146-156; Loughfern LA40 air purifier with particle display, lines 132-141; Loughfern LA40 air purifier with particle display, lines 85-92; Loughfern LD12 portable dehumidifier, lines 105-115",yes
+R105,What was the last meter reading on the gas bill that ended in August 2026?,"18,442 kWh","The last meter reading was **18,442 kWh** on the June to August gas bill.","Harbourline Gas bill, August to October 2026, line 1; Harbourline Gas bill, June to August 2026, line 1; Harbourline Gas bill, June to August 2026, lines 3-18; Harbourline Gas bill, August to October 2026, lines 3-18; Brightwell Energy electricity bill, September 2026, line 1",yes
+R106,What time is the piano tuner coming?,Not in the documents,I couldn't find this in your documents.,"Loughfern LD12 portable dehumidifier, lines 98-106; Loughfern LD12 portable dehumidifier, lines 105-115; Loughfern LA40 air purifier with particle display, lines 92-100",no
+R107,"Did my swimming renewal price after credit go up or down from 2025 to 2026, and by how much?",It went up by EUR 17.50.,"Your renewal price after credit went up by **EUR 17.50** from 2025 to 2026, according to the Dappleford Baths membership renewal letters.","Dappleford Baths swimming membership renewal for 2025, lines 3-16; Dappleford Baths swimming membership renewal for 2026, lines 3-16; Dappleford Baths swimming membership renewal for 2026, line 1; Dappleford Baths swimming membership renewal for 2025, line 1; Dappleford Baths swimming membership renewal for 2026, lines 16-23",yes
+R108,Which room is my spring 2027 pottery class in?,Yard Studio,"**Yard Studio**  
+Your Spring 2027 pottery class is in the Yard Studio. The new studio opens directly onto the yard, and you'll come in through the red gate beside the arch.","Kilnwick Rooms pottery booking, Spring 2027, lines 3-18; Kilnwick Rooms pottery booking, Spring 2027, line 1; Kilnwick Rooms pottery booking, Autumn 2026, line 1; Kilnwick Rooms pottery booking, Autumn 2026, lines 3-18; Kilnwick Rooms pottery booking, Spring 2027, lines 17-27",yes
+R109,How much would it cost to renew my swimming pass for 2026 after the credit?,EUR 247.50,"The renewal price for 2026 after the credit is **EUR 247.50**, according to the 2026 swimming membership renewal.","Dappleford Baths swimming membership renewal for 2025, lines 3-16; Dappleford Baths swimming membership renewal for 2026, lines 3-16; Dappleford Baths swimming membership renewal for 2026, line 1; Dappleford Baths swimming membership renewal for 2025, line 1; Dappleford Baths swimming membership renewal for 2026, lines 16-23",yes
+R110,What's the total number of grey bin lifts I paid for from April through September 2026?,13 lifts,"You paid for a total of **13** grey bin lifts from April through September 2026, according to the April to June and July to September Greenway Waste bills.","Greenway Waste bin collection bill, April to June 2026, lines 3-14; Greenway Waste bin collection bill, July to September 2026, lines 3-14; Greenway Waste bin collection bill, April to June 2026, line 1; Greenway Waste bin collection bill, July to September 2026, line 1; Greenway Waste collection calendar, November 2026 to January 2027, lines 3-14",yes
+R111,"How much did I pay to get the basket put on the bike, just for fitting it?",Fitting was free (EUR 0.00).,"**EUR 0.00**  
+The basket fitting cost nothing, as shown in the **Rushmere Cycles bicycle sale, 8 May 2026** document.","Rushmere Cycles workshop receipt, 16 November 2026, lines 17-27; Rushmere Cycles bicycle sale, 8 May 2026, lines 3-17; Rushmere Cycles bicycle sale, 8 May 2026, lines 16-24; Greenway Waste bin collection bill, April to June 2026, lines 14-21",yes
+R112,"Did my swimming renewal price after credit go up or down from 2025 to 2026, and by how much?",It went up by EUR 17.50.,"Which bill do you mean?
+1. Greenway Waste bin collection bill, April to June 2026
+2. Harbourline Gas bill, June to August 2026
+3. Brightwell Energy electricity bill, July 2026
+4. Brightwell Energy electricity bill, June 2026
+5. Greenway Waste bin collection bill, July to September 2026
+6. Skylark Fibre broadband bill, November 2026
+7. Harbourline Gas bill, August to October 2026
+8. Brightwell Energy electricity bill, November 2026
+9. Brightwell Energy electricity bill, October 2026
+10. Brightwell Energy electricity bill, September 2026",none,no
+R113,When is my driving licence due for renewal?,Not in the documents,"Which bill do you mean?
+1. Greenway Waste bin collection bill, April to June 2026
+2. Harbourline Gas bill, June to August 2026
+3. Brightwell Energy electricity bill, July 2026
+4. Brightwell Energy electricity bill, June 2026
+5. Greenway Waste bin collection bill, July to September 2026
+6. Skylark Fibre broadband bill, November 2026
+7. Harbourline Gas bill, August to October 2026
+8. Brightwell Energy electricity bill, November 2026
+9. Brightwell Energy electricity bill, October 2026
+10. Brightwell Energy electricity bill, September 2026",none,no
+R114,How much would it cost to renew my swimming pass for 2026 after the credit?,EUR 247.50,"It costs **EUR 247.50** to renew your swimming pass for 2026 after the credit, as shown in the 2026 Dappleford Baths swimming membership renewal.","Dappleford Baths swimming membership renewal for 2025, lines 3-16; Dappleford Baths swimming membership renewal for 2026, lines 3-16; Dappleford Baths swimming membership renewal for 2026, line 1; Dappleford Baths swimming membership renewal for 2025, line 1; Dappleford Baths swimming membership renewal for 2026, lines 16-23",yes
+R115,What's the job number on the November bike repair receipt?,WS-SYN-0852,"1. **WS-SYN-0852**  
+2. The job number is on the Rushmere Cycles workshop receipt from 16 November 2026.","Rushmere Cycles workshop receipt, 16 November 2026, line 1; Rushmere Cycles workshop receipt, 16 November 2026, lines 17-27; Rushmere Cycles workshop receipt, 16 November 2026, lines 3-17; Rushmere Cycles bicycle sale, 8 May 2026, lines 3-17; Greenway Waste collection calendar, November 2026 to January 2027, line 1",yes
+R116,"If I lose the green disc for the car at Fictional Court, how much will another one cost?",EUR 18.00,"Which bill do you mean?
+1. Greenway Waste bin collection bill, April to June 2026
+2. Harbourline Gas bill, June to August 2026
+3. Brightwell Energy electricity bill, July 2026
+4. Brightwell Energy electricity bill, June 2026
+5. Greenway Waste bin collection bill, July to September 2026
+6. Skylark Fibre broadband bill, November 2026
+7. Harbourline Gas bill, August to October 2026
+8. Brightwell Energy electricity bill, November 2026
+9. Brightwell Energy electricity bill, October 2026
+10. Brightwell Energy electricity bill, September 2026",none,no
+R117,Which parking bay is mine at Fictional Court?,B17,"1. **B17** is your allocated parking bay at Fictional Court.  
+2. The **green disc** must be displayed inside the windscreen.  
+3. If your car is in for repair, the permit can be transferred to a courtesy car for up to **ten days**.  
+4. A replacement for a lost disc costs **EUR 18.00**.","Fictional Court residents' parking permit, 2026, line 1; Fictional Court residents' parking permit, 2026, lines 3-16; Tenancy agreement for Quillbank Cottage, 2024 to 2025, lines 148-154; Tenancy agreement, Unit 4 Fictional Court, lines 1-8",yes
+R118,How much more does the spring 2027 pottery course cost than the autumn 2026 one?,EUR 18.00 more.,"1. **EUR 156.00** for the Spring 2027 pottery course.  
+2. **EUR 138.00** for the Autumn 2026 pottery course.  
+The Spring 2027 course costs **EUR 18.00** more than the Autumn 2026 course.","Kilnwick Rooms pottery booking, Spring 2027, lines 3-18; Kilnwick Rooms pottery booking, Autumn 2026, lines 3-18; Kilnwick Rooms pottery booking, Spring 2027, line 1; Kilnwick Rooms pottery booking, Autumn 2026, line 1; Kilnwick Rooms pottery booking, Spring 2027, lines 17-27",yes
+R119,"After the November bike repair, when am I due back to have the gears checked?",16 May 2027,"You are due back for a gear check on **16 May 2027**, according to the November Rushmere Cycles receipt.","Rushmere Cycles workshop receipt, 16 November 2026, lines 17-27; Rushmere Cycles workshop receipt, 16 November 2026, lines 3-17; Skylark Fibre 150 broadband contract, Quillbank Cottage, lines 137-147; Skylark Fibre 150 broadband contract, Quillbank Cottage, lines 183-191; Loughfern LD12 guarantee card, lines 13-20",yes
+R120,How many brown bin lifts did I pay for in the first three months of 2026?,Not in the documents,"1. **8**  
+2. **9**  
+3. **Total: 17**  
+4. **Brown bin lifts in the first three months of 2026: 17**","Greenway Waste bin collection bill, April to June 2026, lines 3-14; Greenway Waste bin collection bill, July to September 2026, lines 3-14; Greenway Waste bin collection bill, April to June 2026, lines 14-21; Greenway Waste bin collection bill, April to June 2026, line 1; Greenway Waste bin collection bill, July to September 2026, line 1",yes
+R121,What's the job number on the November bike repair receipt?,WS-SYN-0852,"The job number for the bike repair is **WS-SYN-0852**, as shown on the November Rushmere Cycles workshop receipt.","Rushmere Cycles workshop receipt, 16 November 2026, line 1; Rushmere Cycles workshop receipt, 16 November 2026, lines 17-27; Rushmere Cycles workshop receipt, 16 November 2026, lines 3-17; Rushmere Cycles bicycle sale, 8 May 2026, lines 3-17; Greenway Waste collection calendar, November 2026 to January 2027, line 1",yes
+R122,How much did I put down in total to book the autumn 2026 and spring 2027 pottery classes?,EUR 60.00,"You paid a total of **EUR 60.00** in deposits for both terms, according to the autumn 2026 and spring 2027 pottery booking documents.","Kilnwick Rooms pottery booking, Autumn 2026, lines 3-18; Kilnwick Rooms pottery booking, Spring 2027, lines 3-18; Kilnwick Rooms pottery booking, Autumn 2026, line 1; Kilnwick Rooms pottery booking, Spring 2027, line 1; Kilnwick Rooms pottery booking, Spring 2027, lines 17-27",yes
+R123,How much did the cork grips cost at the bike shop?,EUR 17.00,"Which bill do you mean?
+1. Greenway Waste bin collection bill, April to June 2026
+2. Harbourline Gas bill, June to August 2026
+3. Brightwell Energy electricity bill, July 2026
+4. Brightwell Energy electricity bill, June 2026
+5. Greenway Waste bin collection bill, July to September 2026
+6. Skylark Fibre broadband bill, November 2026
+7. Harbourline Gas bill, August to October 2026
+8. Brightwell Energy electricity bill, November 2026
+9. Brightwell Energy electricity bill, October 2026
+10. Brightwell Energy electricity bill, September 2026",none,no
+R124,What's the total annual cost of the Oakline contents and travel policies for the periods starting in 2026?,EUR 255.15,I couldn't find this in your documents.,"Oakline travel insurance, annual European cover 2026, line 1; Oakline contents insurance schedule, line 1; Oakline travel insurance, annual European cover 2026, lines 3-15; Oakline travel insurance, annual European cover 2026, lines 14-21; Oakline home insurance schedule, line 1",no
+R125,What's the job number on the November bike repair receipt?,WS-SYN-0852,"The job number on the bike repair receipt is **WS-SYN-0852**, found on the November Rushmere Cycles workshop receipt.","Rushmere Cycles workshop receipt, 16 November 2026, line 1; Rushmere Cycles workshop receipt, 16 November 2026, lines 17-27; Rushmere Cycles workshop receipt, 16 November 2026, lines 3-17; Rushmere Cycles bicycle sale, 8 May 2026, lines 3-17; Greenway Waste collection calendar, November 2026 to January 2027, line 1",yes
+R126,How much would it cost to replace a lost barrier fob at Quillbank?,EUR 27.50,"1. **EUR 27.50**  
+2. The cost to replace a lost barrier fob at Quillbank is **EUR 27.50**.  
+3. The landlord will issue a receipt upon delivery.","Tenancy agreement for Quillbank Cottage, 2024 to 2025, lines 141-148; Fictional Court residents' parking permit, 2026, lines 14-22; Fictional Court residents' parking permit, 2026, lines 3-16; Skylark Fibre 150 broadband contract, Quillbank Cottage, lines 146-155; Aerotherm B24 gas boiler user manual, lines 18-25",yes
+R127,How much is the annual premium for my travel insurance?,EUR 86.75,"Which bill do you mean?
+1. Greenway Waste bin collection bill, April to June 2026
+2. Harbourline Gas bill, June to August 2026
+3. Brightwell Energy electricity bill, July 2026
+4. Brightwell Energy electricity bill, June 2026
+5. Greenway Waste bin collection bill, July to September 2026
+6. Skylark Fibre broadband bill, November 2026
+7. Harbourline Gas bill, August to October 2026
+8. Brightwell Energy electricity bill, November 2026
+9. Brightwell Energy electricity bill, October 2026
+10. Brightwell Energy electricity bill, September 2026",none,no
+R128,Which meter reference is on the Harbourline bill dated 15 August 2026?,GPRN-SYN-0000-4471,I couldn't find this in your documents.,"Harbourline Gas bill, August to October 2026, line 1; Harbourline Gas bill, June to August 2026, line 1; Brightwell Energy electricity bill, September 2026, line 1; Brightwell Energy electricity bill, June 2026, line 1; Brightwell Energy electricity bill, October 2026, line 1",no
+R129,What dates do I need to keep free for collecting the finished pottery from both the autumn 2026 and spring 2027 courses?,14 November 2026 and 3 April 2027.,"1. **19 January 2027** – Balance due for the Spring 2027 course.  
+2. **1 September 2026** – Balance due for the Autumn 2026 course.  
+These are the dates by which you must pay the remaining balance to secure your pottery collection.","Kilnwick Rooms pottery booking, Spring 2027, line 1; Kilnwick Rooms pottery booking, Autumn 2026, line 1; Kilnwick Rooms pottery booking, Spring 2027, lines 3-18; Kilnwick Rooms pottery booking, Autumn 2026, lines 3-18; Greenway Waste collection calendar, November 2026 to January 2027, line 1",yes
+R130,How much is the annual premium for my travel insurance?,EUR 86.75,"Your travel insurance annual premium is **EUR 86.75**, according to the Oakline travel insurance document.","Oakline travel insurance, annual European cover 2026, line 1; Kestrel car insurance certificate, lines 3-17; Oakline travel insurance, annual European cover 2026, lines 3-15; Oakline contents insurance schedule, lines 3-20; Oakline home insurance schedule, lines 3-18",yes
+R131,What should I leave behind when I take the air purifier in for a guarantee claim?,Leave the used cartridge at home.,"**16 October 2028**  
+Your guarantee ends on **16 October 2028**. Make sure to bring the guarantee card and your receipt when making a claim.","Loughfern LA40 guarantee card, lines 3-14; Loughfern LD12 guarantee card, lines 3-14; Zephyr vacuum cleaner guarantee, lines 3-15; Vantor WD8 guarantee card, lines 3-13; Loughfern LA40 air purifier with particle display, lines 35-42",yes
+R132,What dates do I need to keep free for collecting the finished pottery from both the autumn 2026 and spring 2027 courses?,14 November 2026 and 3 April 2027.,I couldn't find this in your documents.,"Kilnwick Rooms pottery booking, Spring 2027, line 1; Kilnwick Rooms pottery booking, Autumn 2026, line 1; Kilnwick Rooms pottery booking, Spring 2027, lines 3-18; Kilnwick Rooms pottery booking, Autumn 2026, lines 3-18; Greenway Waste collection calendar, November 2026 to January 2027, line 1",no
+R133,"Did my swimming renewal price after credit go up or down from 2025 to 2026, and by how much?",It went up by EUR 17.50.,"Your swimming renewal price after credit went up by **EUR 17.50**, moving from EUR 230.00 in the 2025 swimming membership renewal to EUR 247.50 in the 2026 swimming membership renewal.","Dappleford Baths swimming membership renewal for 2025, lines 3-16; Dappleford Baths swimming membership renewal for 2026, lines 3-16; Dappleford Baths swimming membership renewal for 2026, line 1; Dappleford Baths swimming membership renewal for 2025, line 1; Dappleford Baths swimming membership renewal for 2026, lines 16-23",yes
+R134,Which warning code will I see if I leave the sensor flap open on the air purifier?,E21,I couldn't find this in your documents.,"Aerotherm B24 gas boiler user manual, lines 18-25; Loughfern LD12 portable dehumidifier, lines 44-55; Vantor WD8-1400 washer-dryer user manual, lines 19-24; Nordale DW60 dishwasher user manual, lines 19-26; Loughfern LD12 portable dehumidifier, lines 63-72",no
+R135,What should I leave behind when I take the air purifier in for a guarantee claim?,Leave the used cartridge at home.,"**Serial number: LF-SYN-LA40-00726**  
+Document: Loughfern LA40 guarantee card  
+Leave the serial number and a short description of the fault when taking the air purifier in for a guarantee claim. Keep the receipt and guarantee card together.","Loughfern LA40 guarantee card, lines 3-14; Loughfern LD12 guarantee card, lines 3-14; Zephyr vacuum cleaner guarantee, lines 3-15; Vantor WD8 guarantee card, lines 3-13; Loughfern LA40 air purifier with particle display, lines 35-42",yes
+R136,Which evening is the school parent meeting on?,Not in the documents,I couldn't find this in your documents.,none,no
+R137,What size wheels are on my Towpath 7 bike?,Not in the documents,I couldn't find this in your documents.,"Rushmere Cycles workshop receipt, 16 November 2026, lines 3-17",no
+R138,What's the total if I add the price of my bike lock from May 2026 to the full amount on the November 2026 workshop receipt?,EUR 97.50,"The combined total is **EUR 97.50**, based on the bicycle sale and November workshop receipts.","Rushmere Cycles workshop receipt, 16 November 2026, lines 17-27; Rushmere Cycles bicycle sale, 8 May 2026, lines 16-24; Rushmere Cycles workshop receipt, 16 November 2026, line 1; Greenway Waste bin collection bill, April to June 2026, lines 14-21; Rushmere Cycles bicycle sale, 8 May 2026, lines 3-17",yes
+R139,Which parking bay is mine at Fictional Court?,B17,"1. **B17** is your allocated parking bay at Fictional Court.  
+2. The **green disc** must be displayed inside the windscreen.  
+3. If your car is in for repair, the permit can be transferred to a courtesy car for up to **10 days**.  
+4. A replacement for a lost disc costs **EUR 18.00**.","Fictional Court residents' parking permit, 2026, line 1; Fictional Court residents' parking permit, 2026, lines 3-16; Tenancy agreement for Quillbank Cottage, 2024 to 2025, lines 148-154; Tenancy agreement, Unit 4 Fictional Court, lines 1-8",yes
+R140,How much would it cost to replace a lost barrier fob at Quillbank?,EUR 27.50,"The cost for a replacement barrier fob is **EUR 27.50**, according to the tenancy agreement for Quillbank Cottage.","Tenancy agreement for Quillbank Cottage, 2024 to 2025, lines 141-148; Fictional Court residents' parking permit, 2026, lines 14-22; Fictional Court residents' parking permit, 2026, lines 3-16; Skylark Fibre 150 broadband contract, Quillbank Cottage, lines 146-155; Aerotherm B24 gas boiler user manual, lines 18-25",yes
+R141,How much was the VAT on my July 2026 electricity bill?,EUR 7.68,"Which bill do you mean?
+1. Greenway Waste bin collection bill, April to June 2026
+2. Harbourline Gas bill, June to August 2026
+3. Brightwell Energy electricity bill, July 2026
+4. Brightwell Energy electricity bill, June 2026
+5. Greenway Waste bin collection bill, July to September 2026
+6. Skylark Fibre broadband bill, November 2026
+7. Harbourline Gas bill, August to October 2026
+8. Brightwell Energy electricity bill, November 2026
+9. Brightwell Energy electricity bill, October 2026
+10. Brightwell Energy electricity bill, September 2026",none,no
+R142,How much did Ballymoor charge for the longer hose I bought with the dehumidifier?,EUR 8.00,"1. **EUR 8.00**  
+2. The longer hose was purchased with the dehumidifier on **7 October 2026**.  
+3. The receipt is from **Ballymoor Electrical**.","Ballymoor Electrical receipt, 7 October 2026, lines 3-17; Loughfern LD12 portable dehumidifier, line 1; Ballymoor Electrical receipt, 17 October 2026, lines 3-17; Loughfern LD12 guarantee card, lines 13-20; Harbourline Gas bill, August to October 2026, lines 18-26",yes
+R143,What frame number is on the sales receipt for my Towpath 7?,RM-SYN-88126,"**RM-SYN-88126**  
+The sales receipt for your Towpath 7 mentions the frame number **RM-SYN-88126**.","Rushmere Cycles workshop receipt, 16 November 2026, lines 3-17; Rushmere Cycles bicycle sale, 8 May 2026, lines 3-17; Ballymoor Electrical receipt, 12 March 2026, lines 3-17; Rushmere Cycles workshop receipt, 16 November 2026, line 1; Corner Home Store receipt, 20 June 2025, line 1",yes
+R144,What's the total if I add the price of my bike lock from May 2026 to the full amount on the November 2026 workshop receipt?,EUR 97.50,"1. **EUR 48.00** is the price of the u-lock from the May 2026 sale.  
+2. **EUR 49.50** is the total paid on the November 2026 workshop receipt.  
+3. Adding them gives **EUR 97.50**.","Rushmere Cycles workshop receipt, 16 November 2026, lines 17-27; Rushmere Cycles bicycle sale, 8 May 2026, lines 16-24; Rushmere Cycles workshop receipt, 16 November 2026, line 1; Greenway Waste bin collection bill, April to June 2026, lines 14-21; Rushmere Cycles bicycle sale, 8 May 2026, lines 3-17",yes
+R145,How much was the deposit for the wedding photographer?,Not in the documents,I couldn't find this in your documents.,"Tenancy agreement, Unit 4 Fictional Court, lines 15-16; Tenancy agreement for Quillbank Cottage, 2024 to 2025, lines 52-59",no
+R146,How far ahead can I reserve a lane with the 2026 swimming pass?,Up to five days ahead.,"You can book a lane up to **five days** ahead. 
+
+This is mentioned in the Dappleford Baths swimming membership renewal for 2026.","Dappleford Baths swimming membership renewal for 2026, lines 16-23; Dappleford Baths swimming membership renewal for 2025, lines 16-23; Dappleford Baths swimming membership renewal for 2026, line 1; Dappleford Baths swimming membership renewal for 2025, line 1; Dappleford Baths swimming membership renewal for 2026, lines 3-16",yes
+R147,What part number do I need for the standard replacement filter cartridge for the LA40?,LF-SYN-P406,"The standard replacement cartridge you need is **LF-SYN-P406**, according to the air purifier handbook.","Loughfern LA40 air purifier with particle display, lines 141-148; Loughfern LA40 air purifier with particle display, lines 147-154; Loughfern LA40 air purifier with particle display, lines 175-187; Loughfern LA40 guarantee card, lines 13-20; Loughfern LA40 air purifier with particle display, lines 3-13",yes
+R148,"If the dehumidifier needs work under the guarantee, where will they pick it up?",They collect it from your home.,"They will collect the machine from **your home**, according to the Loughfern dehumidifier guarantee card.","Loughfern LD12 guarantee card, lines 3-14; Zephyr vacuum cleaner guarantee, lines 3-15; Loughfern LA40 guarantee card, lines 3-14; Vantor WD8 guarantee card, lines 3-13; Vantor WD8 guarantee card, lines 13-14",yes
+R149,My checked bag arrived a day late on the way out to Spain. How much could I claim for essentials under my travel policy?,Up to EUR 135.,You can claim up to **EUR 135** for essential purchases. This is stated in the Oakline travel insurance document.,"Oakline travel insurance, annual European cover 2026, lines 117-125; Oakline travel insurance, annual European cover 2026, lines 123-133; Oakline travel insurance, annual European cover 2026, lines 145-154; Oakline travel insurance, annual European cover 2026, lines 132-140; Oakline travel insurance, annual European cover 2026, lines 94-103",yes
+R150,What's the total on the Ballymoor receipt for 17 October 2026?,EUR 166.45,I couldn't find this in your documents.,"Ballymoor Electrical receipt, 17 October 2026, line 1; Ballymoor Electrical receipt, 7 October 2026, line 1; Ballymoor Electrical receipt, 3 September 2026, line 1; Ballymoor Electrical receipt, 12 March 2026, line 1; Greenfield Supermarket receipt, 14 October 2026, line 1",no
+R151,"How much did I pay to get the basket put on the bike, just for fitting it?",Fitting was free (EUR 0.00).,"You paid **EUR 0.00** for the basket fitting, according to the bicycle sale receipt.","Rushmere Cycles workshop receipt, 16 November 2026, lines 17-27; Rushmere Cycles bicycle sale, 8 May 2026, lines 3-17; Rushmere Cycles bicycle sale, 8 May 2026, lines 16-24; Greenway Waste bin collection bill, April to June 2026, lines 14-21",yes
+R152,What frame number is on the sales receipt for my Towpath 7?,RM-SYN-88126,"**RM-SYN-88126**  
+The sales receipt for your Towpath 7 is titled ""Rushmere Cycles bicycle sale, 8 May 2026"".","Rushmere Cycles workshop receipt, 16 November 2026, lines 3-17; Rushmere Cycles bicycle sale, 8 May 2026, lines 3-17; Ballymoor Electrical receipt, 12 March 2026, lines 3-17; Rushmere Cycles workshop receipt, 16 November 2026, line 1; Corner Home Store receipt, 20 June 2025, line 1",yes
+R153,How much was the missed visit fee on the Fibre 150 contract?,EUR 28.50,"The missed visit fee on your broadband contract is **EUR 28.50**, according to the Skylark Fibre 150 contract for Quillbank Cottage.","Skylark Fibre 150 broadband contract, Quillbank Cottage, lines 167-174; Skylark Fibre 150 broadband contract, Quillbank Cottage, lines 146-155; Oakline travel insurance, annual European cover 2026, lines 132-140; Skylark Fibre broadband bill, November 2026, lines 14-23; Skylark Fibre 150 broadband contract, Quillbank Cottage, line 1",yes
+R154,"After the November bike repair, when am I due back to have the gears checked?",16 May 2027,"Which bill do you mean?
+1. Greenway Waste bin collection bill, April to June 2026
+2. Harbourline Gas bill, June to August 2026
+3. Brightwell Energy electricity bill, July 2026
+4. Brightwell Energy electricity bill, June 2026
+5. Greenway Waste bin collection bill, July to September 2026
+6. Skylark Fibre broadband bill, November 2026
+7. Harbourline Gas bill, August to October 2026
+8. Brightwell Energy electricity bill, November 2026
+9. Brightwell Energy electricity bill, October 2026
+10. Brightwell Energy electricity bill, September 2026",none,no
+R155,What frame number is on the sales receipt for my Towpath 7?,RM-SYN-88126,"The frame number on the sales receipt is **RM-SYN-88126**, found on the Rushmere Cycles bicycle sale from May 2026.","Rushmere Cycles workshop receipt, 16 November 2026, lines 3-17; Rushmere Cycles bicycle sale, 8 May 2026, lines 3-17; Ballymoor Electrical receipt, 12 March 2026, lines 3-17; Rushmere Cycles workshop receipt, 16 November 2026, line 1; Corner Home Store receipt, 20 June 2025, line 1",yes
+R156,Which parking bay is mine at Fictional Court?,B17,"Your allocated parking bay is **B17, lower deck**, according to the Fictional Court residents' parking permit for 2026.","Fictional Court residents' parking permit, 2026, line 1; Fictional Court residents' parking permit, 2026, lines 3-16; Tenancy agreement for Quillbank Cottage, 2024 to 2025, lines 148-154; Tenancy agreement, Unit 4 Fictional Court, lines 1-8",yes
+R157,How much was the VAT on my July 2026 electricity bill?,EUR 7.68,"The VAT on your July 2026 electricity bill was **EUR 7.68**, according to the Brightwell Energy electricity bill for July 2026.","Brightwell Energy electricity bill, July 2026, line 1; Brightwell Energy electricity bill, June 2026, line 1; Brightwell Energy electricity bill, November 2026, line 1; Brightwell Energy electricity bill, June 2026, lines 3-19; Brightwell Energy electricity bill, September 2026, line 1",yes
+R158,How much did I put down in total to book the autumn 2026 and spring 2027 pottery classes?,EUR 60.00,"You paid a total booking deposit of **EUR 60.00** across both terms. 
+
+* **EUR 30.00** for the autumn 2026 booking
+* **EUR 30.00** for the spring 2027 booking","Kilnwick Rooms pottery booking, Autumn 2026, lines 3-18; Kilnwick Rooms pottery booking, Spring 2027, lines 3-18; Kilnwick Rooms pottery booking, Autumn 2026, line 1; Kilnwick Rooms pottery booking, Spring 2027, line 1; Kilnwick Rooms pottery booking, Spring 2027, lines 17-27",yes
+R159,What's the job number on the November bike repair receipt?,WS-SYN-0852,"The job number on the November bike repair receipt is **WS-SYN-0852**, found in the Rushmere Cycles workshop receipt from November 2026.","Rushmere Cycles workshop receipt, 16 November 2026, line 1; Rushmere Cycles workshop receipt, 16 November 2026, lines 17-27; Rushmere Cycles workshop receipt, 16 November 2026, lines 3-17; Rushmere Cycles bicycle sale, 8 May 2026, lines 3-17; Greenway Waste collection calendar, November 2026 to January 2027, line 1",yes
+R160,How long was the mains lead supplied with the Skylark Hub X1?,Not in the documents,"The mains lead supplied with the Skylark Hub X1 is **21 days of disconnection**. The document mentions a prepaid bag and instructions for returning the router, but it does not specify the length of the mains lead.","Skylark Fibre 150 broadband contract, Quillbank Cottage, lines 9-22; Skylark Fibre 150 broadband contract, Quillbank Cottage, lines 29-36; Skylark Hub X2 broadband router manual, line 3; Skylark Fibre 150 broadband contract, Quillbank Cottage, lines 183-191; Skylark Fibre 150 broadband contract, Quillbank Cottage, lines 155-163",yes
+R161,How much would it cost to renew my swimming pass for 2026 after the credit?,EUR 247.50,"1. **EUR 247.50**  
+2. The document is **Dappleford Baths swimming membership renewal for 2026**.","Dappleford Baths swimming membership renewal for 2025, lines 3-16; Dappleford Baths swimming membership renewal for 2026, lines 3-16; Dappleford Baths swimming membership renewal for 2026, line 1; Dappleford Baths swimming membership renewal for 2025, line 1; Dappleford Baths swimming membership renewal for 2026, lines 16-23",yes
+R162,Which parking bay is mine at Fictional Court?,B17,"Your allocated parking bay is **B17, lower deck**, according to the residents' parking permit.","Fictional Court residents' parking permit, 2026, line 1; Fictional Court residents' parking permit, 2026, lines 3-16; Tenancy agreement for Quillbank Cottage, 2024 to 2025, lines 148-154; Tenancy agreement, Unit 4 Fictional Court, lines 1-8",yes
+R163,How many times did Greenway empty the brown bin from April to June 2026?,8 lifts,"**8**  
+The **brown bin** was emptied **8 times** from **April to June 2026**.","Greenway Waste bin collection bill, April to June 2026, line 1; Greenway Waste collection calendar, November 2026 to January 2027, line 1; Greenway Waste bin collection bill, July to September 2026, line 1; Greenway Waste collection calendar, November 2026 to January 2027, lines 3-14; Greenway Waste bin collection bill, April to June 2026, lines 14-21",yes
+R164,What was making the back tyre on my bike go flat?,A thorn inside the rear tyre.,"The back tyre was going flat because of a fine thorn found inside it, according to the November 2026 Rushmere Cycles workshop receipt.","Rushmere Cycles workshop receipt, 16 November 2026, lines 3-17; Rushmere Cycles workshop receipt, 16 November 2026, lines 17-27",yes
+R165,What's my membership number on the Dappleford Baths offer for 2025?,DB-SYN-2066,"1. **DB-SYN-2066**  
+2. Document: Dappleford Baths swimming membership renewal for 2025","Dappleford Baths swimming membership renewal for 2025, line 1; Dappleford Baths swimming membership renewal for 2026, line 1; Dappleford Baths swimming membership renewal for 2025, lines 3-16; Dappleford Baths swimming membership renewal for 2026, lines 3-16; Tenancy agreement for Quillbank Cottage, 2024 to 2025, line 1",yes
+R166,What was the standing charge in euros for the full month on the June 2026 electricity bill?,EUR 18.30,The standing charge for the full month on the Brightwell Energy electricity bill for June 2026 was **EUR 18.30**.,"Brightwell Energy electricity bill, June 2026, line 1; Brightwell Energy electricity bill, November 2026, lines 18-28; Brightwell Energy electricity bill, September 2026, lines 3-18; Brightwell Energy electricity bill, November 2026, line 1; Brightwell Energy electricity bill, October 2026, lines 3-18",yes
+R167,What's the total if I add the price of my bike lock from May 2026 to the full amount on the November 2026 workshop receipt?,EUR 97.50,"1. **EUR 48.00** is the price of the bike lock from May 2026.  
+2. **EUR 49.50** is the total on the November 2026 workshop receipt.  
+3. Adding them together gives **EUR 97.50**.","Rushmere Cycles workshop receipt, 16 November 2026, lines 17-27; Rushmere Cycles bicycle sale, 8 May 2026, lines 16-24; Rushmere Cycles workshop receipt, 16 November 2026, line 1; Greenway Waste bin collection bill, April to June 2026, lines 14-21; Rushmere Cycles bicycle sale, 8 May 2026, lines 3-17",yes
+R168,"Did my swimming renewal price after credit go up or down from 2025 to 2026, and by how much?",It went up by EUR 17.50.,"1. **EUR 230.00** was the renewal price after credit for 2025.  
+2. **EUR 247.50** was the renewal price after credit for 2026.  
+The price **increased by EUR 17.50**.","Dappleford Baths swimming membership renewal for 2025, lines 3-16; Dappleford Baths swimming membership renewal for 2026, lines 3-16; Dappleford Baths swimming membership renewal for 2026, line 1; Dappleford Baths swimming membership renewal for 2025, line 1; Dappleford Baths swimming membership renewal for 2026, lines 16-23",yes
+R169,How much is the annual premium for my travel insurance?,EUR 86.75,"**EUR 86.75**  
+The annual premium for your travel insurance is listed in the Oakline travel insurance, annual European cover 2026 document.","Oakline travel insurance, annual European cover 2026, line 1; Kestrel car insurance certificate, lines 3-17; Oakline travel insurance, annual European cover 2026, lines 3-15; Oakline contents insurance schedule, lines 3-20; Oakline home insurance schedule, lines 3-18",yes
+R170,How far ahead can I reserve a lane with the 2026 swimming pass?,Up to five days ahead.,"You can book a lane up to **five days** ahead, according to the 2026 swimming membership renewal document.","Dappleford Baths swimming membership renewal for 2026, lines 16-23; Dappleford Baths swimming membership renewal for 2025, lines 16-23; Dappleford Baths swimming membership renewal for 2026, line 1; Dappleford Baths swimming membership renewal for 2025, line 1; Dappleford Baths swimming membership renewal for 2026, lines 3-16",yes
+R171,How much did I put into my pension last year?,Not in the documents,I couldn't find this in your documents.,none,no
+R172,How far ahead can I reserve a lane with the 2026 swimming pass?,Up to five days ahead.,"1. You can **book a lane up to five days ahead** with the 2026 swimming pass.  
+2. Make sure to **release a booking at least two hours before** the session if you cannot attend.","Dappleford Baths swimming membership renewal for 2026, lines 16-23; Dappleford Baths swimming membership renewal for 2025, lines 16-23; Dappleford Baths swimming membership renewal for 2026, line 1; Dappleford Baths swimming membership renewal for 2025, line 1; Dappleford Baths swimming membership renewal for 2026, lines 3-16",yes
+R173,How much did Ballymoor charge for the longer hose I bought with the dehumidifier?,EUR 8.00,"1. The longer hose (extended drain tube, 3 m) cost **EUR 8.00**.  
+2. This was purchased on **7 October 2026** along with the dehumidifier.  
+3. The total for both items was **EUR 197.95** including VAT.","Ballymoor Electrical receipt, 7 October 2026, lines 3-17; Loughfern LD12 portable dehumidifier, line 1; Ballymoor Electrical receipt, 17 October 2026, lines 3-17; Loughfern LD12 guarantee card, lines 13-20; Harbourline Gas bill, August to October 2026, lines 18-26",yes
+R174,How much did I put down in total to book the autumn 2026 and spring 2027 pottery classes?,EUR 60.00,"Which bill do you mean?
+1. Greenway Waste bin collection bill, April to June 2026
+2. Harbourline Gas bill, June to August 2026
+3. Brightwell Energy electricity bill, July 2026
+4. Brightwell Energy electricity bill, June 2026
+5. Greenway Waste bin collection bill, July to September 2026
+6. Skylark Fibre broadband bill, November 2026
+7. Harbourline Gas bill, August to October 2026
+8. Brightwell Energy electricity bill, November 2026
+9. Brightwell Energy electricity bill, October 2026
+10. Brightwell Energy electricity bill, September 2026",none,no
+R175,What was making the back tyre on my bike go flat?,A thorn inside the rear tyre.,A **fine thorn** inside the rear tyre was making the back tyre go flat. The workshop removed it and fitted a new tube.,"Rushmere Cycles workshop receipt, 16 November 2026, lines 3-17; Rushmere Cycles workshop receipt, 16 November 2026, lines 17-27",yes
+R176,Where in Kilnwick Rooms do I pick up the pots I made in autumn 2026?,At the front desk.,"You can pick up your finished autumn work from the **front desk**. This is found in the Kilnwick Rooms pottery booking, Autumn 2026.","Kilnwick Rooms pottery booking, Autumn 2026, line 1; Kilnwick Rooms pottery booking, Spring 2027, line 1; Kilnwick Rooms pottery booking, Spring 2027, lines 17-27; Kilnwick Rooms pottery booking, Autumn 2026, lines 17-26; Kilnwick Rooms pottery booking, Autumn 2026, lines 3-18",yes
+R177,How many times did Greenway empty the brown bin from April to June 2026?,8 lifts,I couldn't find this in your documents.,"Greenway Waste bin collection bill, April to June 2026, line 1; Greenway Waste collection calendar, November 2026 to January 2027, line 1; Greenway Waste bin collection bill, July to September 2026, line 1; Greenway Waste collection calendar, November 2026 to January 2027, lines 3-14; Greenway Waste bin collection bill, April to June 2026, lines 14-21",no
+R178,How long was the mains lead supplied with the Skylark Hub X1?,Not in the documents,I couldn't find this in your documents.,"Skylark Fibre 150 broadband contract, Quillbank Cottage, lines 9-22; Skylark Fibre 150 broadband contract, Quillbank Cottage, lines 29-36; Skylark Hub X2 broadband router manual, line 3; Skylark Fibre 150 broadband contract, Quillbank Cottage, lines 183-191; Skylark Fibre 150 broadband contract, Quillbank Cottage, lines 155-163",no
+R179,How much was the VAT on my July 2026 electricity bill?,EUR 7.68,"1. **EUR 7.68**  
+2. The VAT on your July 2026 electricity bill was **EUR 7.68**.  
+3. This is calculated as 9% of the subtotal, which was **EUR 85.36**.","Brightwell Energy electricity bill, July 2026, line 1; Brightwell Energy electricity bill, June 2026, line 1; Brightwell Energy electricity bill, November 2026, line 1; Brightwell Energy electricity bill, June 2026, lines 3-19; Brightwell Energy electricity bill, September 2026, line 1",yes
+R180,What's my membership number on the Dappleford Baths offer for 2025?,DB-SYN-2066,"Your membership number for the 2025 swimming renewal is **DB-SYN-2066**, according to the Dappleford Baths renewal for 2025.","Dappleford Baths swimming membership renewal for 2025, line 1; Dappleford Baths swimming membership renewal for 2026, line 1; Dappleford Baths swimming membership renewal for 2025, lines 3-16; Dappleford Baths swimming membership renewal for 2026, lines 3-16; Tenancy agreement for Quillbank Cottage, 2024 to 2025, line 1",yes
+R181,"Under my travel policy, what's the most I can get in total for flight delays in one trip?",EUR 140,"You can get up to **EUR 140** per trip for flight delays, according to the Oakline travel insurance document for 2026.","Oakline travel insurance, annual European cover 2026, lines 132-140; Oakline travel insurance, annual European cover 2026, lines 145-154; Oakline travel insurance, annual European cover 2026, lines 123-133; Oakline travel insurance, annual European cover 2026, lines 154-162; Oakline travel insurance, annual European cover 2026, lines 74-81",yes
+R182,When do my library books have to go back?,Not in the documents,I couldn't find this in your documents.,"Greenway Waste collection calendar, November 2026 to January 2027, lines 13-18",no
+R183,Where in Kilnwick Rooms do I pick up the pots I made in autumn 2026?,At the front desk.,From the **front desk** between **noon and 4 pm** on **14 November 2026**.,"Kilnwick Rooms pottery booking, Autumn 2026, line 1; Kilnwick Rooms pottery booking, Spring 2027, line 1; Kilnwick Rooms pottery booking, Spring 2027, lines 17-27; Kilnwick Rooms pottery booking, Autumn 2026, lines 17-26; Kilnwick Rooms pottery booking, Autumn 2026, lines 3-18",yes
+R184,What's the total number of grey bin lifts I paid for from April through September 2026?,13 lifts,"1. **13** grey bin lifts.  
+2. **April to June 2026**: 7 lifts.  
+3. **July to September 2026**: 6 lifts.","Greenway Waste bin collection bill, April to June 2026, lines 3-14; Greenway Waste bin collection bill, July to September 2026, lines 3-14; Greenway Waste bin collection bill, April to June 2026, line 1; Greenway Waste bin collection bill, July to September 2026, line 1; Greenway Waste collection calendar, November 2026 to January 2027, lines 3-14",yes
+R185,How much did Ballymoor charge for the longer hose I bought with the dehumidifier?,EUR 8.00,Ballymoor charged **EUR 8.00** for the extended drain tube. This is listed in the Ballymoor Electrical receipt from October 2026.,"Ballymoor Electrical receipt, 7 October 2026, lines 3-17; Loughfern LD12 portable dehumidifier, line 1; Ballymoor Electrical receipt, 17 October 2026, lines 3-17; Loughfern LD12 guarantee card, lines 13-20; Harbourline Gas bill, August to October 2026, lines 18-26",yes
+R186,How many watts does my LD12 dehumidifier draw?,Not in the documents,I couldn't find this in your documents.,"Loughfern LD12 portable dehumidifier, line 1; Loughfern LD12 portable dehumidifier, lines 169-181; Loughfern LD12 portable dehumidifier, lines 3-11; Loughfern LD12 portable dehumidifier, lines 36-45; Loughfern LA40 air purifier with particle display, line 1",no
+R187,How much did the cork grips cost at the bike shop?,EUR 17.00,"**EUR 17.00**  
+The cork grips cost **EUR 17.00** at Rushmere Cycles.","Rushmere Cycles workshop receipt, 16 November 2026, lines 17-27; Rushmere Cycles bicycle sale, 8 May 2026, lines 3-17; Rushmere Cycles workshop receipt, 16 November 2026, lines 3-17; Rushmere Cycles bicycle sale, 8 May 2026, lines 16-24",yes
+R188,What's the total annual cost of the Oakline contents and travel policies for the periods starting in 2026?,EUR 255.15,"Which bill do you mean?
+1. Greenway Waste bin collection bill, April to June 2026
+2. Harbourline Gas bill, June to August 2026
+3. Brightwell Energy electricity bill, July 2026
+4. Brightwell Energy electricity bill, June 2026
+5. Greenway Waste bin collection bill, July to September 2026
+6. Skylark Fibre broadband bill, November 2026
+7. Harbourline Gas bill, August to October 2026
+8. Brightwell Energy electricity bill, November 2026
+9. Brightwell Energy electricity bill, October 2026
+10. Brightwell Energy electricity bill, September 2026",none,no
+R189,How long do I hold the fan button to clear the brush light on the LD12?,6 seconds,"1. Hold the **Fan button for 6 seconds** to clear the brush reminder on the LD12.  
+2. A single high note confirms the counter has returned to zero.","Loughfern LA40 air purifier with particle display, lines 92-100; Loughfern LD12 portable dehumidifier, lines 146-156; Loughfern LA40 air purifier with particle display, lines 132-141; Loughfern LA40 air purifier with particle display, lines 85-92; Loughfern LD12 portable dehumidifier, lines 105-115",yes
+R190,How much did the cork grips cost at the bike shop?,EUR 17.00,"The pair of cork grips cost **EUR 17.00**, according to the November workshop receipt.","Rushmere Cycles workshop receipt, 16 November 2026, lines 17-27; Rushmere Cycles bicycle sale, 8 May 2026, lines 3-17; Rushmere Cycles workshop receipt, 16 November 2026, lines 3-17; Rushmere Cycles bicycle sale, 8 May 2026, lines 16-24",yes
+R191,What's the total if I add the price of my bike lock from May 2026 to the full amount on the November 2026 workshop receipt?,EUR 97.50,"Which bill do you mean?
+1. Greenway Waste bin collection bill, April to June 2026
+2. Harbourline Gas bill, June to August 2026
+3. Brightwell Energy electricity bill, July 2026
+4. Brightwell Energy electricity bill, June 2026
+5. Greenway Waste bin collection bill, July to September 2026
+6. Skylark Fibre broadband bill, November 2026
+7. Harbourline Gas bill, August to October 2026
+8. Brightwell Energy electricity bill, November 2026
+9. Brightwell Energy electricity bill, October 2026
+10. Brightwell Energy electricity bill, September 2026",none,no
+R192,What frame number is on the sales receipt for my Towpath 7?,RM-SYN-88126,"The frame number is **RM-SYN-88126**, as shown on the bicycle sale receipt from May 2026.","Rushmere Cycles workshop receipt, 16 November 2026, lines 3-17; Rushmere Cycles bicycle sale, 8 May 2026, lines 3-17; Ballymoor Electrical receipt, 12 March 2026, lines 3-17; Rushmere Cycles workshop receipt, 16 November 2026, line 1; Corner Home Store receipt, 20 June 2025, line 1",yes
+R193,What part number do I need for the standard replacement filter cartridge for the LA40?,LF-SYN-P406,"1. **LF-SYN-P406** is the part number for the standard replacement filter cartridge for the LA40.  
+2. The optional smoke cartridge has a different part number, **LF-SYN-C409**.","Loughfern LA40 air purifier with particle display, lines 141-148; Loughfern LA40 air purifier with particle display, lines 147-154; Loughfern LA40 air purifier with particle display, lines 175-187; Loughfern LA40 guarantee card, lines 13-20; Loughfern LA40 air purifier with particle display, lines 3-13",yes
+R194,My checked bag arrived a day late on the way out to Spain. How much could I claim for essentials under my travel policy?,Up to EUR 135.,You can claim up to **EUR 135** for essential purchases under the Oakline travel insurance document.,"Oakline travel insurance, annual European cover 2026, lines 117-125; Oakline travel insurance, annual European cover 2026, lines 123-133; Oakline travel insurance, annual European cover 2026, lines 145-154; Oakline travel insurance, annual European cover 2026, lines 132-140; Oakline travel insurance, annual European cover 2026, lines 94-103",yes
+R195,What's the wheel number I've been assigned for the spring 2027 pottery class?,Not in the documents,I couldn't find this in your documents.,"Kilnwick Rooms pottery booking, Spring 2027, lines 3-18; Kilnwick Rooms pottery booking, Spring 2027, line 1; Kilnwick Rooms pottery booking, Autumn 2026, lines 3-18; Kilnwick Rooms pottery booking, Autumn 2026, line 1; National car test certificate, lines 1-16",no
+R196,How much did Ballymoor charge for the longer hose I bought with the dehumidifier?,EUR 8.00,Ballymoor charged **EUR 8.00** for the extended drain tube on the October 2026 Ballymoor Electrical receipt.,"Ballymoor Electrical receipt, 7 October 2026, lines 3-17; Loughfern LD12 portable dehumidifier, line 1; Ballymoor Electrical receipt, 17 October 2026, lines 3-17; Loughfern LD12 guarantee card, lines 13-20; Harbourline Gas bill, August to October 2026, lines 18-26",yes
+R197,How many brown bin lifts did I pay for in the first three months of 2026?,Not in the documents,I couldn't find this in your documents.,"Greenway Waste bin collection bill, April to June 2026, lines 3-14; Greenway Waste bin collection bill, July to September 2026, lines 3-14; Greenway Waste bin collection bill, April to June 2026, lines 14-21; Greenway Waste bin collection bill, April to June 2026, line 1; Greenway Waste bin collection bill, July to September 2026, line 1",no
+R198,What dates do I need to keep free for collecting the finished pottery from both the autumn 2026 and spring 2027 courses?,14 November 2026 and 3 April 2027.,"1. **19 January 2027** for the spring 2027 course.  
+2. **1 September 2026** for the autumn 2026 course.  
+
+These are the dates when the balance is due, and your place is held until then.","Kilnwick Rooms pottery booking, Spring 2027, line 1; Kilnwick Rooms pottery booking, Autumn 2026, line 1; Kilnwick Rooms pottery booking, Spring 2027, lines 3-18; Kilnwick Rooms pottery booking, Autumn 2026, lines 3-18; Greenway Waste collection calendar, November 2026 to January 2027, line 1",yes
+R199,"Under my travel policy, what's the most I can get in total for flight delays in one trip?",EUR 140,"You can receive up to **EUR 140** per trip for flight delays, paid as EUR 35 for each complete six hours. 
+
+This is outlined in the Oakline travel insurance document.","Oakline travel insurance, annual European cover 2026, lines 132-140; Oakline travel insurance, annual European cover 2026, lines 145-154; Oakline travel insurance, annual European cover 2026, lines 123-133; Oakline travel insurance, annual European cover 2026, lines 154-162; Oakline travel insurance, annual European cover 2026, lines 74-81",yes
+R200,When was the balance due for the autumn 2026 pottery course?,1 September 2026,"1 September 2026.  
+**1 September 2026**  
+Balance due for the autumn 2026 pottery course was **1 September 2026**.","Kilnwick Rooms pottery booking, Autumn 2026, lines 3-18; Kilnwick Rooms pottery booking, Autumn 2026, line 1; Kilnwick Rooms pottery booking, Spring 2027, lines 3-18; Kilnwick Rooms pottery booking, Spring 2027, line 1; Kilnwick Rooms pottery booking, Spring 2027, lines 17-27",yes
+R201,"After the November bike repair, when am I due back to have the gears checked?",16 May 2027,"Your next gear check is due on **16 May 2027**, according to the November bike workshop receipt.","Rushmere Cycles workshop receipt, 16 November 2026, lines 17-27; Rushmere Cycles workshop receipt, 16 November 2026, lines 3-17; Skylark Fibre 150 broadband contract, Quillbank Cottage, lines 137-147; Skylark Fibre 150 broadband contract, Quillbank Cottage, lines 183-191; Loughfern LD12 guarantee card, lines 13-20",yes

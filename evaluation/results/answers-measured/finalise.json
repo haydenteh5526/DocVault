@@ -1,0 +1,82 @@
+{
+  "results": {
+    "ollama": {
+      "v1": {
+        "correct": 12,
+        "unsupported": 3,
+        "declined": 14
+      },
+      "v2": {
+        "correct": 29,
+        "unsupported": 4,
+        "declined": 18
+      },
+      "v3": {
+        "correct": 36,
+        "unsupported": 2,
+        "declined": 18
+      },
+      "v1-v2": {
+        "wins": 17,
+        "ties": 23,
+        "losses": 0,
+        "p": 1.52587890625e-05
+      },
+      "v2-v3": {
+        "wins": 7,
+        "ties": 33,
+        "losses": 0,
+        "p": 0.015625
+      },
+      "v1-v3": {
+        "wins": 24,
+        "ties": 16,
+        "losses": 0,
+        "p": 1.1920928955078125e-07
+      }
+    },
+    "gemini": {
+      "v1": {
+        "correct": 12,
+        "unsupported": 0,
+        "declined": 16
+      },
+      "v2": {
+        "correct": 29,
+        "unsupported": 0,
+        "declined": 20
+      },
+      "v3": {
+        "correct": 38,
+        "unsupported": 0,
+        "declined": 20
+      },
+      "v1-v2": {
+        "wins": 17,
+        "ties": 23,
+        "losses": 0,
+        "p": 1.52587890625e-05
+      },
+      "v2-v3": {
+        "wins": 9,
+        "ties": 31,
+        "losses": 0,
+        "p": 0.00390625
+      },
+      "v1-v3": {
+        "wins": 26,
+        "ties": 14,
+        "losses": 0,
+        "p": 2.9802322387695312e-08
+      }
+    }
+  },
+  "decision": {
+    "keep": true,
+    "shipped": "v3",
+    "recommend": [
+      "ollama",
+      "gemini"
+    ]
+  }
+}
