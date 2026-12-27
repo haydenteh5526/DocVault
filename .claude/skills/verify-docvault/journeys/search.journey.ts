@@ -26,6 +26,12 @@ async function openOverview(page: Page) {
   await expect(page.getByRole('region', { name: 'Recent activity' }).getByRole('link').first()).toBeVisible();
 }
 
+/** Switch theme and load a page afresh in it. */
+async function openIn(page: Page, theme: 'dark' | 'light', url: string) {
+  await page.evaluate(value => localStorage.setItem('theme', value), theme);
+  await page.goto(url);
+}
+
 test('A planted file is shown as text, Enter opens it, nonsense finds nothing, and suggestions follow the documents', async ({ page }) => {
   const proof = evidence(page, 'search');
   const small = page.viewportSize()!.width < 1024;
@@ -116,6 +122,10 @@ test('A planted file is shown as text, Enter opens it, nonsense finds nothing, a
       await offered.first().click();
       await expect(page.getByPlaceholder('Message DocBot')).toHaveValue(suggestions[0].question);
       await proof.shot('docbot-suggestion-fills-the-box');
+      await openIn(page, 'light', '/app/ask');
+      await expect(offered).toHaveText(suggestions.map(s => s.label));
+      await proof.shot('light-docbot-suggestions');
+      await openIn(page, 'dark', '/app');
       await openOverview(page);
     }
 
@@ -132,6 +142,11 @@ test('A planted file is shown as text, Enter opens it, nonsense finds nothing, a
       await expect(card.getByRole('button', { name: /approve/i })).toBeInViewport({ ratio: 1 });
       await proof.shot('suggested-reminder-buttons');
     }
+    await openIn(page, 'light', '/app/ask');
+    await card.getByRole('button').last().scrollIntoViewIfNeeded();
+    await page.waitForTimeout(400);
+    await expect(card.getByRole('button', { name: /approve/i })).toBeInViewport({ ratio: 1 });
+    await proof.shot('light-suggested-reminder-buttons');
     const after = (await api<Suggestions>(page, '/api/v1/overview')).body.suggestions;
     proof.record('suggestions-with-a-reminder-waiting', after);
     expect(after.map(s => s.question)).toEqual([`When is ${BILL} due?`, 'What does my insurance cover?']);
@@ -158,10 +173,9 @@ test('The quick search box says what it is doing and marks the selected row, in 
     for (const name of ['Kettle manual', 'Kettle receipt', 'Kettle warranty']) {
       ids.push(await create(page, [name, 'Fernhill kettle, model K2'], `verify-states-${ids.length}-${Date.now()}.png`, { title: name, document_type: 'Manual' }));
     }
-    for (const theme of ['dark', 'light']) {
-      await page.evaluate(value => localStorage.setItem('theme', value), theme);
+    for (const theme of ['dark', 'light'] as const) {
       network = 'normal';
-      await page.goto('/app');
+      await openIn(page, theme, '/app');
       await expect(page.getByRole('region', { name: 'Recent activity' }).getByRole('link').first()).toBeVisible();
       if (small) await page.getByRole('button', { name: 'Search commands' }).click();
       else await page.keyboard.press('Control+k');
@@ -169,6 +183,12 @@ test('The quick search box says what it is doing and marks the selected row, in 
       const field = box.getByRole('combobox');
       const status = box.getByRole('status');
       await page.waitForTimeout(400); // the phone sheet's entrance
+
+      await field.fill('s');
+      await expect(status).toHaveText('Type at least two characters to search your documents');
+      expect(await box.getByRole('option').count()).toBeGreaterThan(0);
+      await page.waitForTimeout(200);
+      await proof.shot(`${theme}-one-character-beside-commands`);
 
       await field.fill('kettle');
       await expect(box.getByRole('option', { name: /Kettle/ })).toHaveCount(3);
