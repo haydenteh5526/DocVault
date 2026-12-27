@@ -381,8 +381,17 @@ UNDERSTOOD = _table([
         Also remind me to pay the electric bill
         Remind me before the deadline
         Remind me about this bill, before it's due
+        Set up a reminder for this bill
+        Can you set up a reminder for City electric bill?
+        Reminder for this bill
+        Remind me of this bill
+        Remind me before due date
         Remind me before it's due."""),
     (2, """
+        Remind me 2 days in advance
+        Remind me 2 days before due date
+        Remind me about this bill 2 days in advance
+        Set up a reminder for this bill 2 days before
         Two days before it's due, remind me about the electric bill
         2 days before, remind me to pay this bill
         Two days before the deadline remind me about this bill
@@ -420,6 +429,9 @@ UNDERSTOOD = _table([
     (21, "Remind me 3 weeks before the electric bill is due"),
     (0, """
         Remind me on the due date
+        Remind me on the day
+        Remind me on the day it's due
+        Remind me about this bill on the day it's due
         On the due date, remind me about this bill
         Remind me about the electric bill on the due date
         Remind me 0 days before"""),
@@ -684,6 +696,8 @@ def test_what_docbot_understands(text, expected):
     ("Remind me about St. John's (gas), no. 2", "St. John's (gas), no. 2", SETTING),
     # A title made only of times or numbers needs "bill" after it.
     ("Remind me about the Tomorrow bill", "Tomorrow", SETTING),
+    ("Remind me about the Monday bill", "Monday bill", SETTING),
+    ("Remind me about the 10 January bill 2 days before", "10 January bill", 2),
     ("Remind me about Tomorrow", "Tomorrow", ASKS),
     ("Set a reminder for tomorrow", "Tomorrow", ASKS),
     ("Set a reminder for 10 January", "10 January", ASKS),
@@ -724,7 +738,9 @@ def test_a_title_is_the_bill_only_in_its_slot(text, title, expected):
     ("3 weeks before City electric bill is due", 21), ("two days before the electric bill is due", 2), ("2 days early please", 2),
     ("2 days before the deadline", 2), ("2 days ahead of the deadline", 2), ("nudge me 2 days before", 2),
     ("make it 5 days before", ASKS), ("before it's due", ASKS), ("Remind me about it", ASKS), ("3 weeks before the gas bill is due", ASKS),
-    ("61", ASKS), ("-2", ASKS), ("2.5", ASKS), ("2 3", ASKS), ("2 days", ASKS), ("2 days after", ASKS),
+    ("61", ASKS), ("-2", ASKS), ("2.5", ASKS), ("2 3", ASKS), ("2 days after", ASKS), ("a", ASKS), ("70 days", ASKS),
+    ("2 days", 2), ("3 days", 3), ("a week", 7), ("a day please", 1), ("two weeks", 14), ("2 please", 2), ("2, thanks.", 2),
+    ("on the day", 0), ("on the day it's due", 0), ("on the day before", ASKS), ("in a week", ASKS), ("2 days in advance", 2),
     ("in two days", ASKS), ("tomorrow", ASKS), ("the day before it's due", ASKS), ("the electric bill", ASKS),
 ])
 def test_an_answer_to_how_many_days_is_a_bare_number_or_an_exact_phrase(reply, expected):
@@ -742,6 +758,8 @@ def test_an_answer_to_how_many_days_is_a_bare_number_or_an_exact_phrase(reply, e
     ("October 5", ASKS), ("October 2027", ASKS), ("2026", ASKS), ("gas", ASKS), ("October gas", ASKS), ("bill", ASKS),
     ("October November", ASKS), ("October, January", ASKS), ("October tomorrow", ASKS), ("in October", ASKS),
     ("The October one, remind me about January", ASKS), ("October, remind me 2 days before", ASKS),
+    ("Remind me about the October electricity bill 5 days before", 5), ("Remind me about the October one", SETTING),
+    ("Remind me about the gas bill 5 days before", ASKS),
     ("October and remind me 2 days before", ASKS), ("and October", ASKS), ("October,", ASKS),
     ("the October one 90 days before", ASKS), ("the October one, actually tomorrow", ASKS), ("make it 5 days before", ASKS),
     ("October 5 days before", ASKS), ("November", ASKS), ("the November one", ASKS), ("the gas one", ASKS),
@@ -939,7 +957,6 @@ async def _asked_how_many_days(client, owner_id, document_id, first, second, abo
 @pytest.mark.parametrize("swapped", [False, True])
 @pytest.mark.parametrize("about, other, reply, kind", [
     (DECEMBER, JANUARY, "Remind me about the January electricity bill 2 days before", "reminder_proposal"),
-    (DECEMBER, JANUARY, "Remind me about the January bill 2 days before", "reminder_proposal"),
     # Without "remind me", the router searches the bill that the new message names.
     (DECEMBER, JANUARY, "2 days before the January electricity bill is due", "answer"),
     (DECEMBER, JANUARY, "January electricity bill", "answer"),
@@ -1058,8 +1075,8 @@ async def test_the_owners_choice_of_bill_is_not_questioned_again(bill, today, re
     # The chosen bill has the kind itself.
     (CITY, RIVER, "Remind me about the electricity bill 2 days before", "reminder_proposal"),
     (RIVER, CITY, "Remind me about the River gas bill 2 days before", "reminder_proposal"),
-    # Two kinds: one of them is this bill's, or only another bill has one.
-    (CITY, RIVER, "Remind me about the electric bill and the gas bill", "how_many_days"),
+    # Two kinds: it asks when another bill has one that this bill doesn't.
+    (CITY, RIVER, "Remind me about the electric bill and the gas bill", "which_bill"),
     (VODAFONE, RIVER, "Remind me about the water bill and the gas bill", "which_bill"),
     (VODAFONE, CITY, "Remind me about the water bill and the gas bill", "how_many_days"),
 ])
@@ -1091,3 +1108,28 @@ async def test_ordinary_requests_do_not_start_asking_which_bill(bill, today):
             await db.rollback()
             bills = await owner_bills(db, owner_id)
             city = next(b for b in bills if b.title == CITY[0])
+
+
+async def test_an_answer_that_names_another_bill_by_its_month_asks_which_bill(bill, today):
+    owner_id, _, document_id = bill
+    today(date(2026, 12, 28))
+    async with _client() as client:
+        ids, conversation = await _asked_how_many_days(client, owner_id, document_id, DECEMBER, JANUARY, DECEMBER)
+        _asks_which_bill(await _say(client, owner_id, conversation, "Remind me about the January bill 2 days before"))
+        await _say(client, owner_id, conversation, "January electricity bill")
+    assert (await _details(ids[JANUARY[0]]))[0] == 2
+    assert await _count(ReminderProposal, ids[DECEMBER[0]]) == 0
+
+
+async def test_a_rejected_number_is_forgotten_when_docbot_asks_for_days(bill, today):
+    owner_id, _, document_id = bill
+    today(date(2026, 12, 28))
+    await _save_days(owner_id, 5)
+    async with _client() as client:
+        ids, conversation = await _confirmed_pair(client, owner_id, document_id, CITY, RIVER)
+        asked = await _say(client, owner_id, conversation, "Remind me about the City electric bill in 2 days")
+        assert asked["action"]["missing"] == "how_many_days" and asked["action"]["pending"]["days_before_due"] is None
+        _asks_which_bill(await _say(client, owner_id, conversation, "Remind me about the gas bill"))
+        card = await _say(client, owner_id, conversation, "River gas bill")
+    assert card["action"]["kind"] == "reminder_proposal"
+    assert (await _details(ids["River gas bill"]))[0] == 5
