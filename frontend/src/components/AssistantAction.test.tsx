@@ -214,6 +214,11 @@ describe('AssistantActionCard', () => {
     expect(screen.queryByText('Copied')).not.toBeInTheDocument()
   })
 
+  it('offers no bill from a notice about a document that is not one', () => {
+    render(<AssistantActionCard action={action({ kind: 'notice', reason: 'not_a_bill' })} onOpenDocument={vi.fn()} />)
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+
   it('offers the bill from a notice that names one', async () => {
     const onOpenDocument = vi.fn()
     const { container, rerender } = render(

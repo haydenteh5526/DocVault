@@ -212,7 +212,27 @@ Known limits:
 
 - A card reads its bill when it appears and, until its proposal is settled, when the window gets focus. A saved card therefore shows a later change to the bill only after it is opened again. A decision made elsewhere while both windows stay in view shows only after one of those, and the server refuses an approval that no longer applies.
 - The Overview list and the Activity rail still link to the bill and have no approve button.
-- Two documents with the same title still share one Ask AI chat. Each card names its own bill and approves only that one.
+
+## Each document's own chat and full years, 27 December 2026
+
+On branch `fix/right-bill-and-date` ([plan](plans/2026-12-27-hands-on-fixes-2-right-bill.md)), not merged yet. Two bills called "Bill" used to share one Ask AI chat, so one could show the other's amount. A document's chat is now found by the document's id, answers only from that document, survives a rename and is deleted with the document. A late reply never appears on another document. Recent chats lists every chat without a document, and a pinned chat still says so after a reload. A bill date outside 2000 to 2099 is refused by the page and the server.
+
+After the first design review, each form message sits under its own field and moves focus there, an old "[Bill] Chat" is shown as "Bill chat", every panel on the document page starts fresh for each document, and DocBot at `/app/ask` also keeps a late reply in the chat it was asked in.
+
+Verification: at `9743f26`, Ruff and 1,376 backend tests passed at 84% coverage on Python 3.12, in three parts with a database each. The migration test upgrades, downgrades and upgrades again on its own PostgreSQL database with 30 kinds of old chat. The type check, lint, 961 frontend tests, the production build and the mobile type check and doctor passed. On a disposable keyless stack the browser suite gave 100 passed, three recording scripts skipped and one flaky: a phone test hit a Windows socket error while the laptop was short of memory, then passed on retry and three more times. The last reminder card fixes were merged in afterwards, at `2e9a279`: the type check, lint, build and all 968 frontend tests passed again, and the browser suite was not repeated. The `document-chat`, `docbot-ask` and `bill-workflow` journeys passed on desktop and phone.
+
+At `6f55694`, after those fixes: the type check, lint, build and 1,001 frontend tests passed, the browser suite gave 101 passed and three recording scripts skipped with no retries, and the `document-chat` journey passed on desktop and phone. The backend and the mobile app had not changed since the runs above.
+
+After the first code review, a document has one chat, enforced by the database, and work in progress stops when the account changes in this tab or another. At `7198e21`: Ruff and 1,390 backend tests passed in four parts with a database each, the migration round trip passed, and so did the type check, lint, build and 1,032 frontend tests. The 69 browser tests for the app, DocBot, the phone and the Overview passed before a one-word layout fix, and the three about chats passed again after it, as did the `document-chat` journey on desktop and phone. On 20,000 chats and 50,000 messages, migration 023 took about 1.3 seconds. Writes waited for that long and reads for about 0.3 seconds.
+
+After the re-check, work belongs to a session and not to an account, a document's questions queue outside the page, and migration 023 takes its locks before it reads. At `84c0801`, with the accounts and search changes merged in: Ruff and 1,505 backend tests passed at 84% coverage, the migration round trip passed, and so did the type check, lint, build and 1,375 frontend tests, and the `document-chat` journey on desktop and phone. The browser suite gave 100 passed, three recording scripts skipped, one flaky and one failed. The failed one, the password reset, hit the limit of 10 sign-ins a minute and passed twice alone. The flaky one opened a blank sign-in page because Windows had run out of network buffers, and passed three times alone. On the same 20,000 chats the migration now takes about 2.3 seconds, and chats wait for all of it. A real PostgreSQL test runs messages, renames and deletions against it.
+
+Known limits:
+
+- An old shared chat stays without a document and is listed in Recent chats as "Bill chat". The owner can read, rename or delete it there.
+- When one account signs out and another signs in, the Search page still lists the first account's recent searches on that browser, and the mobile app does not yet stop a question that is in progress. A message already on screen at a sign-out stays until it fades.
+- When DocBot cannot use a chat it answers without saving, as before. If the owner has moved to another chat by then, that answer is not shown.
+- The server cannot tell which bill a confirmation was made from when two bills have the same unread fields. The page no longer sends one from the wrong bill, but a page loaded before this change still could.
 
 ## Account fixes from the hands-on test, 27 December 2026
 

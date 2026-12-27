@@ -356,7 +356,7 @@ function AskScreen() {
   // Load most recent conversation on mount
   useEffect(() => {
     listConversations().then(convs => {
-      const recent = convs.filter((c: any) => !c.title.startsWith('[')).sort((a: any, b: any) => b.updated_at.localeCompare(a.updated_at))[0];
+      const recent = convs.filter((c: any) => !c.document_id).sort((a: any, b: any) => b.updated_at.localeCompare(a.updated_at))[0];
       if (recent) {
         setConversationId(recent.id);
         getConversation(recent.id).then(data => {

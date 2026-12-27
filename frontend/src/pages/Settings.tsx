@@ -22,6 +22,7 @@ import { MAX_NAME_LENGTH, NAME_ERROR, useAccountProfile, useNameField } from '@/
 import { storeHousemates } from '@/lib/billSplit'
 import { useHousemates } from '@/lib/housemates'
 import { householdPreferencesKey, useHouseholdPreferences } from '@/lib/householdPreferences'
+import { usePageSession } from '@/lib/session'
 import { useToast } from '@/components/Toast'
 import { useTheme } from '@/lib/theme'
 import { usePhone } from '@/lib/useMediaQuery'
@@ -116,14 +117,17 @@ function GeneralSettings() {
   const { mode, setPreference } = useTheme()
   const name = useNameField()
   const profile = name.profile
+  const session = usePageSession()
   const [exporting, setExporting] = useState<'json' | 'csv' | null>(null)
 
   async function handleExport(format: 'json' | 'csv') {
     setExporting(format)
     try {
       await exportDocuments(format)
+      if (!session.isCurrent()) return
       toast(`Exported your documents as ${format.toUpperCase()}`, 'success')
     } catch {
+      if (!session.isCurrent()) return
       toast('Export failed. Please try again.', 'error')
     } finally {
       setExporting(null)
