@@ -1,3 +1,4 @@
+import { parseTimestamp } from '@/lib/dates'
 import { useState, useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { Search, MessageSquare, MoreHorizontal } from 'lucide-react'
@@ -64,7 +65,7 @@ export default function SearchChats() {
   }
 
   function formatDate(dateStr: string): string {
-    const date = new Date(dateStr.endsWith('Z') || dateStr.includes('+') ? dateStr : dateStr + 'Z')
+    const date = parseTimestamp(dateStr)
     const now = new Date()
     const diffDays = Math.floor((now.getTime() - date.getTime()) / (1000 * 60 * 60 * 24))
 

@@ -1,3 +1,4 @@
+import { parseTimestamp } from '@/lib/dates'
 import { useOverview } from '@/lib/useOverview'
 import { needYourYes } from '@/lib/attention'
 import { useTransitionNavigate } from '@/lib/useTransitionNavigate'
@@ -375,7 +376,7 @@ export default function Dashboard() {
       let cmp = 0
       switch (sortKey) {
         case 'name': cmp = a.title.localeCompare(b.title); break
-        case 'date': cmp = new Date(a.created_at).getTime() - new Date(b.created_at).getTime(); break
+        case 'date': cmp = parseTimestamp(a.created_at).getTime() - parseTimestamp(b.created_at).getTime(); break
         case 'size': cmp = (a.file_size || 0) - (b.file_size || 0); break
         case 'type': cmp = (a.document_type || '').localeCompare(b.document_type || ''); break
       }
@@ -460,7 +461,7 @@ export default function Dashboard() {
   }
 
   const retryButton = (doc: Document) => doc.processing_status === 'failed' && <button className="text-sm underline pointer-coarse:min-h-11" onClick={() => void retryProcessing(doc.id)}>Try again</button>
-  const dateOf = (doc: Document) => new Date(doc.created_at).toLocaleDateString('en-IE',{day:'numeric',month:'short',year:'numeric'})
+  const dateOf = (doc: Document) => parseTimestamp(doc.created_at).toLocaleDateString('en-IE',{day:'numeric',month:'short',year:'numeric'})
   const rowDrag = (doc: Document) => ({ draggable: true, onDragStart: () => handleDragStart(doc.id), onDragEnd: () => {setDragDocId(null);setDragOverFolder(null)} })
 
   // The rows fade up once, on this visit's first load (plan PR 7, Revision 2).

@@ -1,3 +1,4 @@
+import { parseTimestamp } from '@/lib/dates'
 import { useId, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
@@ -177,7 +178,7 @@ function GeneralSettings() {
 
           <div className="flex items-center justify-between max-lg:flex-col max-lg:items-start max-lg:gap-1.5">
             <span className="text-sm text-muted-foreground">Joined</span>
-            <span className="text-sm">{profile ? new Date(profile.created_at).toLocaleDateString('en-IE', { month: 'long', year: 'numeric' }) : '—'}</span>
+            <span className="text-sm">{profile ? parseTimestamp(profile.created_at).toLocaleDateString('en-IE', { month: 'long', year: 'numeric' }) : '—'}</span>
           </div>
         </div>
       </section>

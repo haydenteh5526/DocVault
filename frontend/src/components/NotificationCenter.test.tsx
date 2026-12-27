@@ -223,3 +223,30 @@ describe('the bell badge pop (plan PR 7, Revision 2 motion)', () => {
     expect(after).not.toHaveClass('bell-badge-pop')
   })
 })
+
+it.each([['Asia/Singapore', 1366], ['Europe/Dublin', 390]] as const)('shows an upload a minute ago in %s', async (zone, width) => {
+  vi.stubEnv('TZ', zone)
+  try {
+    mediaAt(width)
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-07-01T12:01:00Z'))
+    vi.mocked(getOverview).mockResolvedValue(overviewFixture({ recent: [{ ...recent[0], created_at: '2026-07-01T12:00:00' }] }))
+    renderBell()
+    await userEvent.click(screen.getByRole('button', { name: /^Notifications/ }))
+    expect(await screen.findByText(/1m ago/)).toBeVisible()
+  } finally {
+    vi.unstubAllEnvs()
+  }
+})
+
+it('closes the desktop panel on Escape and returns focus to the bell', async () => {
+  vi.mocked(getOverview).mockResolvedValue(overviewFixture({ attention: [gas] }))
+  renderBell()
+  const user = userEvent.setup()
+  const bell = await screen.findByRole('button', { name: /Notifications,/ })
+  await user.click(bell)
+  await user.tab()
+  expect(bell).not.toHaveFocus()
+  await user.keyboard('{Escape}')
+  expect(bell).toHaveAttribute('aria-expanded', 'false')
+  expect(bell).toHaveFocus()
+})

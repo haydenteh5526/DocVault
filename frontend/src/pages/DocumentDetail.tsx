@@ -1,3 +1,4 @@
+import { parseTimestamp } from '@/lib/dates'
 import { useCallback, useEffect, useLayoutEffect, useState, useRef } from 'react'
 import { kindOf } from '@/lib/kinds'
 import { ASSISTANT_NAME } from '@/lib/assistant'
@@ -286,7 +287,7 @@ export default function DocumentDetail() {
                 {doc.document_type && <Badge variant="outline">{doc.document_type}</Badge>}
                 {doc.category_id && <Badge variant="outline" className="bg-primary/[0.03] text-primary border-primary/20 group-has-[[data-filing]]/hero:hidden">Categorised</Badge>}
                 <span className="text-xs text-muted-foreground font-medium pl-1">
-                  {formatFileSize(doc.file_size)} • Uploaded {new Date(doc.created_at).toLocaleDateString()}
+                  {formatFileSize(doc.file_size)} • Uploaded {parseTimestamp(doc.created_at).toLocaleDateString()}
                 </span>
               </div>
             </div>
