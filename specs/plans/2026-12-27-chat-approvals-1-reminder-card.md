@@ -110,9 +110,9 @@ The captures are in `evaluation/visual-proof/plan-chat-approvals/` in the main c
 
 ## Checks
 
-- [ ] The tests above fail first, then pass. The full frontend and backend suites pass.
-- [ ] Every test in `backend/tests/test_reminders.py` passes unchanged.
-- [ ] Proof: every state at 1366×768 on both surfaces, and the waiting card with a split at 320×700, 390×844, 820×1180 and 1920×1080.
+- [x] The tests above fail first, then pass. The full frontend and backend suites pass.
+- [x] Every test in `backend/tests/test_reminders.py` passes unchanged.
+- [x] Proof: every state at 1366×768 on both surfaces, and the waiting card with a split at 320×700, 390×844, 820×1180 and 1920×1080.
 - [ ] Code review with `reviewer-deep`, because this is reminder approval. Design review of the proof.
 
 ## Left out
