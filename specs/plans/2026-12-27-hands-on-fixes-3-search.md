@@ -53,9 +53,17 @@ A title over 40 characters is shortened on the button, and the full title is sen
 
 ## Checks
 
-- [ ] The tests fail first, then pass. The full backend and frontend suites pass.
-- [ ] Proof: a planted HTML document in the quick search box, Enter opening a document, "No results found", and the suggestions with and without bills, at 1366×768. The main states at 390×844, 820×1180 and 1920×1080.
+- [x] The tests fail first, then pass. The full backend and frontend suites pass.
+- [x] Proof: a planted HTML document in the quick search box, Enter opening a document, "No results found", and the suggestions with and without bills, at 1366×768. The main states at 390×844, 820×1180 and 1920×1080.
 - [ ] Code review with `reviewer-deep`, because of the security fix. Design review of the proof.
+
+## Changes while building
+
+- DocBot's replies no longer load pictures. A picture's address could carry document text to another site.
+- The quick search box says "Searching…" while it waits, and says so when a search fails. With the theme switch filtered, the list can now be empty at those times.
+- An older search no longer replaces newer results on the Search page either.
+- When the next bill shares its title with another, the next bill that can be told apart is suggested instead. A title the keyword router would misread, such as "Split system bill", is not suggested.
+- The server builds the suggestions and sends them with the overview, because only it knows about saved reminders and every bill's title.
 
 ## Left out
 

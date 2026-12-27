@@ -3,8 +3,14 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { render, screen, cleanup, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import type { AssistantAction, ReminderProposal } from '@/lib/api'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { getDocument, type AssistantAction, type Document, type ReminderProposal } from '@/lib/api'
 import { AssistantActionCard } from './AssistantAction'
+
+vi.mock('@/lib/api', async importOriginal => {
+  const actual = await importOriginal<typeof import('@/lib/api')>()
+  return { ...actual, getDocument: vi.fn() }
+})
 
 afterEach(cleanup)
 
@@ -133,22 +139,23 @@ describe('AssistantActionCard', () => {
     expect(onOpenDocument).toHaveBeenCalledWith(DOC)
   })
 
-  it('shows the proposal as it was when proposed and where to see its status', () => {
-    const { rerender } = render(
-      <AssistantActionCard action={action({ kind: 'reminder_proposal', proposal: proposal(true) })} onOpenDocument={vi.fn()} />,
+  it('shows a reminder proposal as a card that reads its state from the server', async () => {
+    const onOpenDocument = vi.fn()
+    vi.mocked(getDocument).mockResolvedValue({ id: DOC, title: 'October electricity bill', reminder_proposals: [proposal(true)] } as Document)
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AssistantActionCard action={action({ kind: 'reminder_proposal', proposal: proposal(true) })} onOpenDocument={onOpenDocument} />
+      </QueryClientProvider>,
     )
     const region = screen.getByRole('region', { name: 'Reminder proposal' })
-    const tag = within(region).getByText('Requires approval')
-    const line = within(region).getByText('Proposal 1 · not saved when proposed')
-    expect(tag.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(within(region).getByText('Remind on 21 November 2026')).toBeInTheDocument()
-    expect(within(region).getByText('€123.47 due 23 November 2026 (revision 1)')).toBeInTheDocument()
-    expect(within(region).getByText('Split 1, total €123.47')).toBeInTheDocument()
-    expect(within(region).getByRole('button', { name: 'Open bill to see its status' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /approve and save|^approve$/i })).not.toBeInTheDocument()
-
-    rerender(<AssistantActionCard action={action({ kind: 'reminder_proposal', proposal: proposal(false) })} onOpenDocument={vi.fn()} />)
-    expect(screen.getByText('No split is included.')).toBeInTheDocument()
+    expect(await within(region).findByText('Proposal 1 · not saved yet')).toBeInTheDocument()
+    expect(getDocument).toHaveBeenCalledWith(DOC)
+    expect(within(region).getByText('October electricity bill')).toBeInTheDocument()
+    expect(within(region).getByRole('button', { name: 'Approve and save' })).toBeInTheDocument()
+    expect(within(region).queryByText(/not saved when proposed/)).not.toBeInTheDocument()
+    // The reminder card asks for the bill's Reminder section; the other cards ask for the bill.
+    await userEvent.setup().click(within(region).getByRole('button', { name: 'Open bill' }))
+    expect(onOpenDocument).toHaveBeenCalledWith(DOC, 'reminder')
   })
 
   it('the enquiry draft can be edited and copied', async () => {

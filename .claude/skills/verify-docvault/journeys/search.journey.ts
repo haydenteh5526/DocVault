@@ -111,7 +111,9 @@ test('A planted file is shown as text, Enter opens it, nonsense finds nothing, a
 
     await offered.nth(1).click();
     await expect(page).toHaveURL(/\/app\/ask$/);
-    await expect(page.getByText('Reminder proposed')).toBeVisible({ timeout: 30_000 });
+    const card = page.getByRole('region', { name: 'Reminder proposal' });
+    await expect(card).toContainText(BILL, { timeout: 30_000 });
+    await expect(card.getByRole('button', { name: /approve/i })).toBeVisible();
     conversationId = await page.evaluate(() => sessionStorage.getItem(Object.keys(sessionStorage).find(k => k.startsWith('docbot-thread:')) ?? ''));
     await proof.shot('suggested-reminder-reaches-its-bill');
     const after = (await api<Suggestions>(page, '/api/v1/overview')).body.suggestions;
