@@ -8,7 +8,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AuthProvider } from '@/lib/auth'
 import { ToastProvider } from '@/components/Toast'
 import {
+  addTagToDocument,
   createCategory,
+  createTag,
+  removeTagFromDocument,
   deleteDocument,
   ApiError,
   getCategories,
@@ -52,6 +55,9 @@ vi.mock('@/lib/api', async importOriginal => {
     createCategory: vi.fn(),
     moveToCategory: vi.fn(async () => undefined),
     getTags: vi.fn(async () => []),
+    createTag: vi.fn(async (name: string) => ({ id: 't-' + name, name, color: null })),
+    addTagToDocument: vi.fn(async () => undefined),
+    removeTagFromDocument: vi.fn(async () => undefined),
     findSimilarDocuments: vi.fn(async () => []),
     listConversations: vi.fn(async () => []),
     getConversation: vi.fn(async () => ({ messages: [] })),
@@ -200,6 +206,37 @@ describe('a document with no readable text', () => {
     renderPage('/app/documents/x')
     await screen.findByRole('heading', { level: 1, name: 'Blank page' })
     expect(screen.queryByText(message)).toBeNull()
+  })
+})
+
+describe('tags', () => {
+  const tagged = { ...bill('x', '0'), tags: [{ id: 't1', name: 'Gas', color: null }] }
+  const field = () => screen.getByPlaceholderText('Tag name…')
+
+  it('takes 50 characters, and keeps what was typed when a tag cannot be saved', async () => {
+    vi.mocked(getDocument).mockResolvedValue(tagged)
+    vi.mocked(createTag).mockRejectedValueOnce(new Error('offline'))
+    vi.mocked(addTagToDocument).mockRejectedValueOnce(new Error('offline'))
+    renderPage('/app/documents/x')
+    await userEvent.click(await screen.findByRole('button', { name: 'Add tag' }))
+    expect(field()).toHaveAttribute('maxlength', '50')
+    await userEvent.type(field(), 'Rent{Enter}')
+    expect(await screen.findByText('Could not add the tag. Try again.', { selector: 'p' })).toBeVisible()
+    await userEvent.type(field(), '{Enter}')
+    await waitFor(() => expect(screen.getAllByText('Could not add the tag. Try again.', { selector: 'p' })).toHaveLength(2))
+    expect(field()).toHaveValue('Rent')
+    expect(screen.queryByRole('button', { name: 'Remove Rent' })).toBeNull()
+    await userEvent.type(field(), '{Enter}')
+    expect(await screen.findByRole('button', { name: 'Remove Rent' })).toBeVisible()
+  })
+
+  it('keeps a tag that could not be removed', async () => {
+    vi.mocked(getDocument).mockResolvedValue(tagged)
+    vi.mocked(removeTagFromDocument).mockRejectedValueOnce(new Error('offline'))
+    renderPage('/app/documents/x')
+    await userEvent.click(await screen.findByRole('button', { name: 'Remove Gas' }))
+    expect(await screen.findByText('Could not remove the tag. Try again.', { selector: 'p' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Remove Gas' })).toBeVisible()
   })
 })
 

@@ -97,6 +97,7 @@ describe('Rename with a text field instead of window.prompt (plan PR 7, Revision
     const dialog = screen.getByRole('dialog', { name: 'Rename conversation' })
     const field = within(dialog).getByRole('textbox', { name: 'Conversation title' })
     expect(field).toHaveValue('Bills')
+    expect(field).toHaveAttribute('maxlength', '255')
     await user.clear(field)
     expect(within(dialog).getByRole('button', { name: 'Save' })).toBeDisabled()
     await user.type(field, '  Bills this month  {Enter}')

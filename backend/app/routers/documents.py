@@ -22,6 +22,7 @@ from app.schemas.document import (
     DocumentUpdate,
     FavouriteIn,
 )
+from app.schemas.names import DocumentTitle, title_from_file_name
 from app.schemas.reminder import ReminderApproval, ReminderProposalOut, ReminderProposalRequest
 from app.services import (
     document_processor,
@@ -112,7 +113,7 @@ async def _process_inline(doc: Document, db: AsyncSession) -> None:
 @router.post("", response_model=DocumentOut, status_code=201)
 async def upload_document(
     file: UploadFile,
-    title: str | None = Form(None),
+    title: DocumentTitle | None = Form(None),
     db: AsyncSession = Depends(get_db),
     user_id: uuid.UUID = Depends(get_current_user_id),
 ):
@@ -135,7 +136,7 @@ async def upload_document(
     # embeddings) runs in the background worker — or inline if no queue is available.
     doc = Document(
         user_id=user_id,
-        title=title or file.filename or "Untitled",
+        title=title or title_from_file_name(file.filename or "Untitled"),
         s3_key_original=s3_key,
         file_size=len(file_bytes),
         processing_status="pending",

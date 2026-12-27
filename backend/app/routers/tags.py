@@ -8,12 +8,13 @@ from sqlalchemy.orm import selectinload
 
 from app.dependencies import get_current_user_id, get_db
 from app.models.base import Document, Tag
+from app.schemas.names import TagName
 
 router = APIRouter()
 
 
 class TagCreate(BaseModel):
-    name: str
+    name: TagName
     color: str | None = None
 
 

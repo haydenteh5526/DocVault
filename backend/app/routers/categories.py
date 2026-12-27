@@ -7,20 +7,20 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.dependencies import get_current_user_id, get_db
 from app.models.base import Category, User
+from app.schemas.names import FolderName
 
 router = APIRouter()
 
 
 class CategoryCreate(BaseModel):
-    name: str
+    name: FolderName
 
     @field_validator("name")
     @classmethod
     def name_is_not_blank(cls, value: str) -> str:
-        stripped = value.strip()
-        if not stripped:
+        if not value:
             raise ValueError("Folder name cannot be blank.")
-        return stripped
+        return value
 
 
 def _name_key(name: str) -> str:

@@ -101,6 +101,7 @@ describe('Recent chats', () => {
     await user.click(await screen.findByRole('menuitem', { name: 'Rename' }))
     const field = await screen.findByRole('textbox', { name: 'Conversation title' })
     expect(field).toHaveValue('Bill chat')
+    expect(field).toHaveAttribute('maxlength', '255')
     expect(renameConversation).not.toHaveBeenCalled()
   })
 

@@ -20,6 +20,7 @@ import { ApiError, RETRY_FAILED_MESSAGE, retryDocumentProcessing, getDocuments, 
 import { kindOf } from '@/lib/kinds'
 import { useConfirm } from '@/components/ConfirmDialog'
 import { useToast } from '@/components/Toast'
+import { FOLDER_NAME_MAX, TITLE_MAX } from '@/lib/nameLimits'
 const AnalyticsWidgets = lazy(() => import('@/components/AnalyticsWidgets').then(({ AnalyticsWidgets }) => ({ default: AnalyticsWidgets })))
 import { DocumentPreviewModal } from '@/components/DocumentPreviewModal'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -489,7 +490,7 @@ export default function Dashboard() {
 
   function titleBlock(doc: Document, stacked: boolean) {
     return <div className="min-w-0 flex-1">
-      {renamingDoc === doc.id ? <form onSubmit={e => {e.preventDefault();void handleRenameDoc(doc.id)}}><Input id={'rename-' + doc.id} aria-label="Document title" autoFocus value={renameValue} onChange={e => setRenameValue(e.target.value)} onKeyDown={e => {if(e.key === 'Escape')setRenamingDoc(null)}}/></form> :
+      {renamingDoc === doc.id ? <form onSubmit={e => {e.preventDefault();void handleRenameDoc(doc.id)}}><Input id={'rename-' + doc.id} aria-label="Document title" maxLength={TITLE_MAX} autoFocus value={renameValue} onChange={e => setRenameValue(e.target.value)} onKeyDown={e => {if(e.key === 'Escape')setRenamingDoc(null)}}/></form> :
         <Link to={'/app/documents/' + doc.id} className={'font-medium hover:underline ' + (stacked ? 'flex min-h-11 min-w-0 items-center' : 'block content-center text-[15px] max-lg:min-h-11 pointer-coarse:min-h-11')} title={doc.title} onClick={e => {if (viewMode === 'grid' && e.detail > 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
           e.preventDefault()
           clearTimeout(titleClick.current)
@@ -549,7 +550,7 @@ export default function Dashboard() {
           <div className={panel + ' p-2'}>
             <button className="block w-full rounded-md px-2 py-2 text-left text-sm hover:bg-accent" onClick={() => setSearchParams({})} onDragOver={e => e.preventDefault()} onDrop={() => void handleDropOnFolder('__root__')}>All Documents</button>
             {categories.map(cat => <div key={cat.id} className={'flex items-center gap-1 rounded-md px-2 py-1 ' + (cat.id === dragOverFolder ? 'bg-accent' : '')} onDragOver={e => handleDragOverFolder(e,cat.id)} onDragLeave={() => setDragOverFolder(null)} onDrop={() => void handleDropOnFolder(cat.id)}>
-              {editingFolder === cat.id ? <form onSubmit={e => { e.preventDefault(); void handleRenameFolder(cat.id) }}><Input aria-label="Folder name" autoFocus value={editFolderName} onChange={e => setEditFolderName(e.target.value)}/></form> : <>
+              {editingFolder === cat.id ? <form onSubmit={e => { e.preventDefault(); void handleRenameFolder(cat.id) }}><Input aria-label="Folder name" maxLength={FOLDER_NAME_MAX} autoFocus value={editFolderName} onChange={e => setEditFolderName(e.target.value)}/></form> : <>
                 <button className="flex min-w-0 flex-1 items-center gap-2 text-left text-sm [overflow-wrap:anywhere]" onClick={() => setSearchParams({folder:cat.id})}><FolderOpen size={15}/>{cat.name}</button>
                 <button aria-label={'Rename folder ' + cat.name} onClick={() => { setEditingFolder(cat.id); setEditFolderName(cat.name) }}><Pencil size={14}/></button>
                 <button aria-label={'Delete folder ' + cat.name} onClick={e => void handleDeleteFolder(e,cat)}><Trash2 size={14}/></button>
@@ -572,7 +573,7 @@ export default function Dashboard() {
       {visibleSelection.size > 0 && <div className="flex flex-wrap items-center gap-2 max-lg:basis-full pointer-coarse:[&_button]:min-h-11"><span className="whitespace-nowrap text-sm">{visibleSelection.size} selected</span><Button size="sm" variant="destructive" disabled={deleting} onClick={handleBulkDelete}>Delete selected</Button><Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>Clear selection</Button></div>}
     </div>
     {creatingFolder && <form className="my-3 flex flex-wrap gap-2" onSubmit={e => {e.preventDefault(); void handleCreateFolder()}}>
-      <Input aria-label="Folder name" placeholder="Folder name..." value={newFolderName} onChange={e => setNewFolderName(e.target.value)} autoFocus/>
+      <Input aria-label="Folder name" maxLength={FOLDER_NAME_MAX} placeholder="Folder name..." value={newFolderName} onChange={e => setNewFolderName(e.target.value)} autoFocus/>
       <Button disabled={!newFolderName.trim()}>Create</Button><Button type="button" variant="ghost" onClick={() => setCreatingFolder(false)}>Cancel</Button>
     </form>}
     {loading && <div role="status" className="divide-y border-y">

@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input'
 import { Card, CardContent } from '@/components/ui/card'
 import { getDocument, askQuestion, shareDocument, findSimilarDocuments, getTags, createTag, addTagToDocument, removeTagFromDocument, deleteDocument, listConversations, createConversation, getConversation, sendMessage as sendConversationMessage, getCategories, createCategory, moveToCategory, type AssistantAction, type Document, type Tag, type SimilarDocument } from '@/lib/api'
 import { useToast } from '@/components/Toast'
+import { TAG_NAME_MAX } from '@/lib/nameLimits'
 import { DocBotMark } from '@/components/DocBotMark'
 import { ReadFailed } from '@/components/ReadFailed'
 import { hasNoText } from '@/components/DocumentStatus'
@@ -724,27 +725,43 @@ function TagEditor({ doc, onChange }: { doc: Document; onChange: (d: Document) =
   const [input, setInput] = useState('')
   const [adding, setAdding] = useState(false)
   const docTags = doc.tags || []
+  const { toast } = useToast()
+  const ADD_FAILED = 'Could not add the tag. Try again.'
 
   useEffect(() => { getTags().then(setAllTags) }, [])
 
   async function attach(tag: Tag) {
-    await addTagToDocument(doc.id, tag.id)
-    onChange({ ...doc, tags: [...docTags, tag] })
+    try {
+      await addTagToDocument(doc.id, tag.id)
+      onChange({ ...doc, tags: [...docTags, tag] })
+    } catch {
+      toast(ADD_FAILED, 'error')
+    }
   }
 
   async function detach(tag: Tag) {
-    await removeTagFromDocument(doc.id, tag.id)
-    onChange({ ...doc, tags: docTags.filter(t => t.id !== tag.id) })
+    try {
+      await removeTagFromDocument(doc.id, tag.id)
+      onChange({ ...doc, tags: docTags.filter(t => t.id !== tag.id) })
+    } catch {
+      toast('Could not remove the tag. Try again.', 'error')
+    }
   }
 
   async function createAndAttach() {
     const name = input.trim()
     if (!name) return
-    const tag = await createTag(name)
-    setAllTags(prev => (prev.some(t => t.id === tag.id) ? prev : [...prev, tag]))
-    if (!docTags.some(t => t.id === tag.id)) {
-      await addTagToDocument(doc.id, tag.id)
-      onChange({ ...doc, tags: [...docTags, tag] })
+    try {
+      const tag = await createTag(name)
+      setAllTags(prev => (prev.some(t => t.id === tag.id) ? prev : [...prev, tag]))
+      if (!docTags.some(t => t.id === tag.id)) {
+        await addTagToDocument(doc.id, tag.id)
+        onChange({ ...doc, tags: [...docTags, tag] })
+      }
+    } catch {
+      // What was typed stays, so it can be sent again.
+      toast(ADD_FAILED, 'error')
+      return
     }
     setInput('')
     setAdding(false)
@@ -772,6 +789,7 @@ function TagEditor({ doc, onChange }: { doc: Document; onChange: (d: Document) =
             onKeyDown={e => { if (e.key === 'Enter') createAndAttach(); if (e.key === 'Escape') { setAdding(false); setInput('') } }}
             onBlur={() => { if (!input.trim()) setAdding(false) }}
             placeholder="Tag name…"
+            maxLength={TAG_NAME_MAX}
             className="h-7 w-32 text-xs"
           />
         ) : (

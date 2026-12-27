@@ -7,6 +7,7 @@ import { useConfirm } from '@/components/ConfirmDialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useEntrance } from '@/lib/useEntrance'
 import { useToast } from '@/components/Toast'
+import { CHAT_TITLE_MAX } from '@/lib/nameLimits'
 import { Button } from '@/components/ui/button'
 import { usePhone } from '@/lib/useMediaQuery'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -131,6 +132,7 @@ export default function SearchChats() {
                           id={'rename-' + conv.id}
                           className="w-full rounded-md border border-input bg-background px-2 py-1 text-sm"
                           aria-label="Conversation title"
+                          maxLength={CHAT_TITLE_MAX}
                           autoFocus
                           value={name}
                           onChange={e => setName(e.target.value)}

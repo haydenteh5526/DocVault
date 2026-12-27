@@ -2,6 +2,7 @@ import { useCallback, useRef, useState, type ReactNode, type SyntheticEvent } fr
 import { Dialog, DialogContent, DialogOverlay, DialogPortal, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { CHAT_TITLE_MAX } from '@/lib/nameLimits'
 import { usePhone } from '@/lib/useMediaQuery'
 import { ActionSheet } from './phone/ActionSheet'
 import { Sheet } from './phone/Sheet'
@@ -56,7 +57,7 @@ export function useConfirm(): [(message: string, confirmLabel?: string) => Promi
   return [confirm, element, dismiss]
 }
 
-type TextAsk = { title: string; label: string; value: string; submitLabel?: string }
+type TextAsk = { title: string; label: string; value: string; submitLabel?: string; maxLength?: number }
 
 /**
  * The app's own text question, in place of window.prompt (plan PR 7, Revision 5): a dialog on desktop, a sheet that
@@ -85,9 +86,9 @@ export function useTextPrompt(): [(ask: TextAsk) => Promise<string | null>, Reac
     else resolve(value)
   }
   const submit = (e: SyntheticEvent) => { e.preventDefault(); if (text.trim()) reply(text.trim()) }
-  const { title, label, submitLabel = 'Save' } = shown.current
+  const { title, label, submitLabel = 'Save', maxLength = CHAT_TITLE_MAX } = shown.current
   const form = <form onSubmit={submit}>
-    <Input aria-label={label} value={text} onChange={e => setText(e.target.value)} autoComplete="off"/>
+    <Input aria-label={label} maxLength={maxLength} value={text} onChange={e => setText(e.target.value)} autoComplete="off"/>
     <div className="mt-4 flex justify-end gap-2">
       <Button type="button" variant="ghost" onClick={() => reply(null)}>Cancel</Button>
       <Button type="submit" disabled={!text.trim()}>{submitLabel}</Button>

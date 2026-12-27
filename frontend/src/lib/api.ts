@@ -874,6 +874,7 @@ export async function getTags(): Promise<Tag[]> {
 
 export async function createTag(name: string, color?: string): Promise<Tag> {
   const res = await authorizedFetch(`${BASE}/tags`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, color }) })
+  if (!res.ok) throw await apiErrorFrom(res, 'Could not create the tag.')
   return res.json()
 }
 
@@ -882,11 +883,13 @@ export async function deleteTag(tagId: string): Promise<void> {
 }
 
 export async function addTagToDocument(documentId: string, tagId: string): Promise<void> {
-  await authorizedFetch(`${BASE}/tags/documents/${documentId}/tags/${tagId}`, { method: 'PUT' })
+  const res = await authorizedFetch(`${BASE}/tags/documents/${documentId}/tags/${tagId}`, { method: 'PUT' })
+  if (!res.ok) throw await apiErrorFrom(res, 'Could not add the tag.')
 }
 
 export async function removeTagFromDocument(documentId: string, tagId: string): Promise<void> {
-  await authorizedFetch(`${BASE}/tags/documents/${documentId}/tags/${tagId}`, { method: 'DELETE' })
+  const res = await authorizedFetch(`${BASE}/tags/documents/${documentId}/tags/${tagId}`, { method: 'DELETE' })
+  if (!res.ok) throw await apiErrorFrom(res, 'Could not remove the tag.')
 }
 
 // === Version history ===
@@ -1014,6 +1017,7 @@ export async function deleteConversation(id: string): Promise<void> {
 
 export async function renameConversation(id: string, title: string): Promise<Conversation> {
   const res = await authorizedFetch(`${BASE}/conversations/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title }) })
+  if (!res.ok) throw await apiErrorFrom(res, 'Could not rename the conversation')
   return res.json()
 }
 

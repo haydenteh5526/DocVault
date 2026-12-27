@@ -5,6 +5,7 @@ from typing import Annotated
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.schemas.bill_split import BillSplitOut
+from app.schemas.names import DocumentTitle
 from app.schemas.reminder import ReminderProposalOut
 
 # A bill's dates. "27" typed as a year is the year 27, which looks right on the page and hides the bill.
@@ -44,7 +45,7 @@ class DocumentOut(BaseModel):
 
 
 class DocumentUpdate(BaseModel):
-    title: str | None = None
+    title: DocumentTitle | None = None
     brand: str | None = None
     model: str | None = None
     document_type: str | None = None
@@ -56,10 +57,9 @@ class DocumentUpdate(BaseModel):
     def title_is_not_blank(cls, value: str | None) -> str | None:
         if value is None:
             return None
-        stripped = value.strip()
-        if not stripped:
+        if not value:
             raise ValueError("Title cannot be blank.")
-        return stripped
+        return value
 
 
 class FavouriteIn(BaseModel):

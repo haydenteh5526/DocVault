@@ -9,6 +9,7 @@ from sqlalchemy import select
 from app.dependencies import async_session
 from app.main import app
 from app.models.base import Category, Document
+from app.services import storage_service, task_queue
 from app.services.auth_service import create_access_token
 from tests.accounts import create_users_and_document, delete_users
 
@@ -120,3 +121,53 @@ async def test_deleting_a_folder_keeps_its_documents(accounts):
         assert (await owner.delete(f"/categories/{folder['id']}")).status_code == 204
         assert await _folders(owner) == []
     assert (await _document(document_id)).category_id is None
+
+
+@pytest.mark.parametrize("letter", ["a", "\U0001f525"])
+@pytest.mark.parametrize(
+    ("what", "limit"), [("title", 255), ("new folder", 100), ("folder", 100), ("tag", 50), ("new chat", 255), ("chat", 255)],
+)
+async def test_a_name_is_saved_at_its_limit_and_refused_one_over(accounts, what, limit, letter):
+    owner_id, _, document_id = accounts
+    async with _client(owner_id) as owner:
+        folder = (await owner.post("/categories", json={"name": "Folder"})).json()
+        chat = (await owner.post("/conversations", json={})).json()
+        method, url, field = {
+            "title": ("PATCH", f"/documents/{document_id}", "title"),
+            "new folder": ("POST", "/categories", "name"),
+            "folder": ("PATCH", f"/categories/{folder['id']}", "name"),
+            "tag": ("POST", "/tags", "name"),
+            "new chat": ("POST", "/conversations", "title"),
+            "chat": ("PATCH", f"/conversations/{chat['id']}", "title"),
+        }[what]
+        over = await owner.request(method, url, json={field: letter * (limit + 1)})
+        # Spaces around a name are not kept, so they do not count.
+        fits = await owner.request(method, url, json={field: f" {letter * limit} "})
+    assert over.status_code == 422
+    assert over.json()["detail"][0]["msg"] == f"Value error, Use {limit} characters or fewer."
+    assert (fits.status_code, fits.json()[field]) == (201 if method == "POST" else 200, letter * limit)
+
+
+@pytest.mark.parametrize(
+    ("filename", "title"),
+    [
+        ("a" * 251 + ".pdf", "a" * 251 + ".pdf"),
+        ("a" * 252 + ".pdf", "a" * 251 + ".pdf"),
+        ("a" * 400 + ".PDF", "a" * 251 + ".PDF"),
+        # What follows the last dot is not always an extension.
+        ("a. " + "b" * 400, "a. " + "b" * 252),
+    ],
+    ids=["fits", "one over", "far over", "no extension"],
+)
+async def test_a_long_file_name_is_shortened_and_keeps_its_extension(monkeypatch, accounts, filename, title):
+    async def _queued(document_id: str) -> bool:
+        return True
+
+    monkeypatch.setattr(task_queue, "enqueue_document_processing", _queued)
+    monkeypatch.setattr(storage_service, "upload_file", lambda *args: "users/test/upload.pdf")
+    file = {"file": (filename, b"%PDF-1.4 synthetic", "application/pdf")}
+    async with _client(accounts[0]) as owner:
+        response = await owner.post("/documents", files=file)
+        named = await owner.post("/documents", files=file, data={"title": "t" * 256})
+    assert (response.status_code, response.json()["title"]) == (201, title)
+    assert named.status_code == 422

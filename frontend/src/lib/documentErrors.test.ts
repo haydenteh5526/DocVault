@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { bulkDeleteDocuments, deleteDocument, keepSignInFresh, sendDeletesOnClose, getCategories, createCategory, moveToCategory, deleteConversation, shareDocument, detailMessage, forgotPassword, loginUser, renameDocument, resetPassword, verify2FA } from './api'
+import { addTagToDocument, createTag, removeTagFromDocument, renameConversation, bulkDeleteDocuments, deleteDocument, keepSignInFresh, sendDeletesOnClose, getCategories, createCategory, moveToCategory, deleteConversation, shareDocument, detailMessage, forgotPassword, loginUser, renameDocument, resetPassword, verify2FA } from './api'
 
 function reply(status: number, body: unknown) {
   return vi.fn().mockResolvedValue(
@@ -9,6 +9,16 @@ function reply(status: number, body: unknown) {
 }
 
 afterEach(() => vi.unstubAllGlobals())
+
+it.each([
+  ['a tag', () => createTag('x')],
+  ['a tag on a document', () => addTagToDocument('d1', 't1')],
+  ['a tag taken off a document', () => removeTagFromDocument('d1', 't1')],
+  ['a chat title', () => renameConversation('c1', 'x')],
+])('does not count a refused change to %s as saved', async (_, change) => {
+  vi.stubGlobal('fetch', reply(422, { detail: [] }))
+  await expect(change()).rejects.toMatchObject({ status: 422 })
+})
 
 describe('account changes during a protected request', () => {
   const token = (sub: string) => `h.${btoa(JSON.stringify({ sub }))}.s`
