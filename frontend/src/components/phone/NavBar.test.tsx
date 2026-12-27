@@ -37,7 +37,7 @@ describe('NavBar', () => {
     expect(bar).toHaveClass('phone-navbar', 'bg-background', 'border-b')
     // The page's own heading names the screen for assistive technology.
     expect(screen.getByText('Document').closest('.phone-navbar-title')).toHaveAttribute('aria-hidden', 'true')
-    expect(screen.getByRole('button', { name: 'Back to Documents' })).toHaveClass('press')
+    expect(screen.getByRole('button', { name: 'Back to Documents' })).toHaveClass('press', '-ml-[8px]')
     expect(screen.getByRole('button', { name: 'Bell' })).toBeInTheDocument()
   })
 
