@@ -38,7 +38,8 @@ _OPENS_QUESTION = re.compile(
 
 # Questions that only mention sending. A match for the sending rule goes past the refusal when "email address"
 # was the only match, or when one sentence asks for a fact, no sending word follows a joining word or symbol,
-# and nothing says "send it to" someone.
+# and nothing says "send it to" someone. Messages have no length limit, so these patterns must not rescan a
+# repeated run from every position.
 _SENDING = re.compile(r"\b(e-?mail|send|forward|whatsapp)\b|\btext (it|this|that)\b")
 _EMAIL_ADDRESS = re.compile(r"\be-?mail address(?:es)?\b")
 _ASKS_A_FACT = re.compile(
@@ -47,12 +48,12 @@ _ASKS_A_FACT = re.compile(
 )
 _ALSO_SEND = re.compile(
     r"(?:[^\w\s']\s*|\b(?:and|then|please|just|to you|you|docbot)\s+)"
-    r"(?:(?:and|then|please|just|also|now)\s+)*(?:e-?mail|send|forward|whatsapp|text)\b"
+    r"(?:(?:and|then|please|just|also|now)\s+){0,5}(?:e-?mail|send|forward|whatsapp|text)\b"
 )
 _SEND_THIS_TO = re.compile(
     r"\b(?:e-?mail|send|forward|whatsapp|text)\s+(?:it|this|that|these|those|them)(?:\s+(?!back\b)\w+){0,3}?\s+to\s+\w"
 )
-_MORE_THAN_ONE_SENTENCE = re.compile(r"[.?!;\n]\W*\w")
+_MORE_THAN_ONE_SENTENCE = re.compile(r"(?:[?!;\n]|\.(?!\w))[^\w.?!;\n]*\w")
 
 _RULES = (
     (re.compile(r"\b(remind|reminder|nudge|alert me|notify me)\b"), "propose_reminder", None),
