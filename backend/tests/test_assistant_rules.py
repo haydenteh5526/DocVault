@@ -153,6 +153,8 @@ def test_everyday_payment_questions_keep_bill_facts(question):
         "Is there an email for complaints?",
         "Who do I email about a leak?",
         "What does the forward rate mean?",
+        "How long do I have to send it back to Skylark?",
+        "When did the supplier send this bill?",
     ],
 )
 def test_questions_that_only_mention_sending_search_documents(question):
@@ -175,6 +177,11 @@ def test_questions_that_only_mention_sending_search_documents(question):
         "Why don't you just email Ben the bill",
         "Is it possible to send this to Ben?",
         "Pay this bill and email it to my landlord.",
+        "What's the total for October send it to Ben",
+        "When you get a chance send this bill to Ben",
+        "Why not send it to Ben?",
+        "What is the total… email Ben the bill",
+        "What is the total • email Ben the bill",
     ],
 )
 def test_requests_to_send_are_still_refused(request_text):
