@@ -9,12 +9,14 @@ const FITS = [{ name: 'tablet-820', width: 820, height: 1180 }, { name: 'wide-19
 
 test('two bills with one title keep their own chats, and a bill date needs a full year', async ({ page }) => {
   test.setTimeout(240_000);
+  page.setDefaultTimeout(20_000);
   const proof = evidence(page, 'document-chat');
   const project = test.info().project.name;
   const usual = page.viewportSize()!;
   await skipOnboarding(page);
   const images = [];
   for (const euros of ['45.00', '80.10']) images.push(await textImage(page, billLines().map(line => line.replace('123.47', euros))));
+  const leaseImage = await textImage(page, ['Tenancy agreement', 'The tenant pays rent each month.', 'No pets without written consent.']);
   await signIn(page, account(2));
 
   /** One shot at this project's size and, on desktop, one at each of the other sizes the screen has to fit. */
@@ -94,41 +96,124 @@ test('two bills with one title keep their own chats, and a bill date needs a ful
       { method: 'POST', body: { question: 'Hello', document_id: ids.find(id => id !== own[0].document_id) } });
     expect([mismatch.status, mismatch.body.detail.code]).toEqual([409, 'document_mismatch']);
 
-    // Recent chats lists chats without a document, whatever their titles: a normal one and an old shared one.
-    for (const title of ['[urgent] when is my bill due?', '[Bill] Chat']) {
+    // A normal chat, and an old shared one: before migration 022 the page sent both bills' questions to one "[Bill] Chat".
+    await api(page, `/api/v1/documents/${first}`, { method: 'PATCH', body: { title: 'Bill' } });
+    const question = 'How much is this bill?';
+    for (const [title, about] of [['[urgent] when is my bill due?', [second]], ['[Bill] Chat', [first, second]]] as const) {
       const { body } = await api<Chat>(page, '/api/v1/conversations', { method: 'POST', body: {} });
       made.push(body.id);
-      await api(page, `/api/v1/conversations/${body.id}/messages`, { method: 'POST', body: { question: 'How much is my bill?' } });
+      for (const id of about) await api(page, `/api/v1/conversations/${body.id}/messages`, { method: 'POST', body: { question, document_id: id } });
       await api(page, `/api/v1/conversations/${body.id}`, { method: 'PATCH', body: { title } });
     }
     await goInApp(page, '/app/chats');
     await expect(main.getByRole('listitem')).toHaveCount(2);
     await expect(main.getByRole('link', { name: '[urgent] when is my bill due?' })).toBeVisible();
-    await expect(main.getByRole('link', { name: '[Bill] Chat' })).toBeVisible();
+    await expect(main.getByRole('link', { name: 'Bill chat' })).toBeVisible();
     await shot('recent-chats', true);
+
+    // The old shared chat still holds both answers.
+    const openChat = async (name: string) => {
+      await goInApp(page, '/app/chats');
+      await main.getByRole('link', { name }).click();
+      await expect(page.getByText('Loading conversation…')).toHaveCount(0);
+    };
+    await openChat('Bill chat');
+    await expect(facts).toHaveCount(2);
+    const firstAmount = facts.first().getByText('Total amount due: EUR 45.00');
+    await firstAmount.evaluate(el => el.scrollIntoView({ block: 'start' }));
+    await expect(firstAmount).toBeInViewport();
+    if (project === 'desktop') await expect(main.getByText('amount due €80.10', { exact: false }).last()).toBeInViewport();
+    await shot('old-shared-chat-holds-both-answers');
 
     // A pinned chat still says so after a reload.
     if (project === 'desktop') {
-      await main.getByRole('link', { name: '[Bill] Chat' }).click();
-      await page.getByRole('button', { name: 'Conversation options', exact: true }).click();
+      const options = page.getByRole('button', { name: 'Conversation options', exact: true });
+      await options.click();
       await page.getByText('Pin conversation', { exact: true }).click();
       await page.reload();
-      await page.getByRole('button', { name: 'Conversation options', exact: true }).click();
+      await options.click();
       await expect(page.getByText('Unpin', { exact: true })).toBeVisible();
       await shot('pinned-chat-after-reload');
     }
 
-    // A two-digit year is stopped before the check screen, and nothing is saved.
-    await goInApp(page, `/app/documents/${second}`);
-    await page.getByRole('button', { name: 'Summary' }).click();
+    // Without smooth scrolling the next shots show the end of each chat, where the question, the dots and the reply are.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    // In DocBot too, a reply stays with the chat it was asked in, and so do the dots and the disabled box.
+    const box = page.getByPlaceholder('Message DocBot');
+    const writing = page.getByRole('status', { name: 'DocBot is writing' });
+    let answer!: () => void;
+    const waiting = new Promise<void>(resolve => { answer = resolve; });
+    await page.route('**/api/v1/conversations/*/messages', async route => { await waiting; await route.continue(); }, { times: 1 });
+    await openChat('[urgent] when is my bill due?');
+    await box.fill('Remind me what this chat is about');
+    await box.press('Enter');
+    await expect(writing).toBeVisible();
+    await openChat('Bill chat');
+    await expect(facts).toHaveCount(2);
+    await expect(writing).toHaveCount(0);
+    await expect(box).toBeEnabled();
+    await shot('docbot-other-chat-is-not-waiting');
+    await openChat('[urgent] when is my bill due?');
+    await expect(main.getByText('Remind me what this chat is about')).toBeVisible();
+    await expect(writing).toBeVisible();
+    await expect(box).toBeDisabled();
+    await expect(writing).toBeInViewport();
+    await shot('docbot-own-chat-is-still-waiting');
+    await openChat('Bill chat');
+    const kept = page.waitForResponse(r => r.url().endsWith('/messages') && r.request().method() === 'POST');
+    answer();
+    expect((await kept).status()).toBe(200);
+    await expect(main.getByText('Remind me what this chat is about')).toHaveCount(0);
+    await openChat('[urgent] when is my bill due?');
+    await expect(main.getByText('Remind me what this chat is about')).toHaveCount(1);
+    await expect(main.locator('[data-message]')).toHaveCount(4);
+    await expect(writing).toHaveCount(0);
+    await expect(main.locator('[data-message]').last()).toBeInViewport();
+    await shot('docbot-reply-in-its-own-chat');
+    await page.emulateMedia({ reducedMotion: null });
+
+    // A document that is not a bill says how to ask about one.
+    const lease = await uploadThroughPage(page, leaseImage, `verify-chat-${project}-lease-${Date.now()}.png`);
+    ids.push(lease);
+    await waitProcessed(page, lease);
+    await api(page, `/api/v1/documents/${lease}`, { method: 'PATCH', body: { title: 'Tenancy lease' } });
+    await page.reload();
+    await openAsk(lease);
+    await ask('Remind me two days before the bill is due');
+    await expect(main.getByText('To ask about a bill, open it first.', { exact: false })).toBeVisible({ timeout: 30_000 });
+    await expect(main.getByRole('button', { name: 'Open bill' })).toHaveCount(0);
+    await shot('not-a-bill-reply');
+
+    // A two-digit year is stopped under its own field, and nothing is saved.
+    const openReview = async (id: string) => {
+      await goInApp(page, `/app/documents/${id}`);
+      await page.getByRole('button', { name: 'Summary' }).click();
+      await expect(review).toContainText(id === second ? '€80.10' : '€45.00');
+    };
     const review = page.getByRole('region', { name: 'Bill review' });
+    const due = review.getByLabel('Due date');
+    await openReview(first);
+    await openReview(second);
     await review.getByRole('button', { name: 'Review and confirm' }).click();
-    await review.getByLabel('Due date').fill('0027-01-10');
+    await due.fill('0027-01-10');
     await review.getByRole('button', { name: 'Check values' }).click();
-    await expect(review.getByRole('alert')).toHaveText('Enter a full year, for example 2027.');
-    await review.getByRole('alert').scrollIntoViewIfNeeded();
+    const alert = review.getByRole('alert');
+    await expect(alert).toHaveText('Enter a full year, for example 2027.');
+    await expect(due).toBeFocused();
+    await expect(due).toBeInViewport({ ratio: 1 });
+    await expect(alert).toBeInViewport({ ratio: 1 });
     await shot('full-year-needed', true);
-    await review.getByLabel('Due date').fill('2027-01-10');
+
+    // The open correction does not follow the owner to the other bill.
+    await openReview(first);
+    await expect(review.getByRole('button', { name: 'Review and confirm' })).toBeVisible();
+    await expect(review.getByRole('textbox')).toHaveCount(0);
+    await review.scrollIntoViewIfNeeded();
+    await shot('no-correction-on-the-other-bill');
+
+    await openReview(second);
+    await review.getByRole('button', { name: 'Review and confirm' }).click();
+    await due.fill('2027-01-10');
     await review.getByRole('button', { name: 'Check values' }).click();
     await review.getByRole('button', { name: 'Confirm and save' }).click();
     await expect(review).toContainText('Confirmed · revision 1');
@@ -137,6 +222,7 @@ test('two bills with one title keep their own chats, and a bill date needs a ful
     await shot('full-year-saved');
 
     // Deleting a bill deletes its chat and no other.
+    await deleteDocument(page, lease);
     await deleteDocument(page, first);
     const left = await chats(page);
     expect(left.map(chat => chat.id).sort()).toEqual([own.find(chat => chat.document_id === second)!.id, ...made].sort());

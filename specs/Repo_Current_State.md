@@ -198,13 +198,18 @@ Known limits:
 
 On branch `fix/right-bill-and-date` ([plan](plans/2026-12-27-hands-on-fixes-2-right-bill.md)), not merged yet and not reviewed yet. It starts from the reminder card branch above. Two bills called "Bill" used to share one Ask AI chat, so one could show the other's amount. A document's chat is now found by the document's id, answers only from that document, survives a rename and is deleted with the document. A late reply never appears on another document. Recent chats lists every chat without a document, and a pinned chat still says so after a reload. A bill date outside 2000 to 2099 is refused by the page and the server.
 
+After the first design review, each form message sits under its own field and moves focus there, an old "[Bill] Chat" is shown as "Bill chat", every panel on the document page starts fresh for each document, and DocBot at `/app/ask` also keeps a late reply in the chat it was asked in.
+
 Verification: at `9743f26`, Ruff and 1,376 backend tests passed at 84% coverage on Python 3.12, in three parts with a database each. The migration test upgrades, downgrades and upgrades again on its own PostgreSQL database with 30 kinds of old chat. The type check, lint, 961 frontend tests, the production build and the mobile type check and doctor passed. On a disposable keyless stack the browser suite gave 100 passed, three recording scripts skipped and one flaky: a phone test hit a Windows socket error while the laptop was short of memory, then passed on retry and three more times. The last reminder card fixes were merged in afterwards, at `2e9a279`: the type check, lint, build and all 968 frontend tests passed again, and the browser suite was not repeated. The `document-chat`, `docbot-ask` and `bill-workflow` journeys passed on desktop and phone.
+
+At `6f55694`, after those fixes: the type check, lint, build and 1,001 frontend tests passed, the browser suite gave 101 passed and three recording scripts skipped with no retries, and the `document-chat` journey passed on desktop and phone. The backend and the mobile app had not changed since the runs above.
 
 Known limits:
 
-- An old shared chat stays without a document and is listed in Recent chats as "[Bill] Chat". The owner can read, rename or delete it there.
+- An old shared chat stays without a document and is listed in Recent chats as "Bill chat". The owner can read, rename or delete it there.
 - If the owner leaves a document while its reply is being written and comes straight back, the reply appears only when the chat is opened again after it is saved.
-- In DocBot at `/app/ask`, a reply that arrives after switching to another normal chat still appears in the wrong one until a reload. That was so before this change.
+- When DocBot cannot use a chat it answers without saving, as before. If the owner has moved to another chat by then, that answer is not shown.
+- The server cannot tell which bill a confirmation was made from when two bills have the same unread fields. The page no longer sends one from the wrong bill, but a page loaded before this change still could.
 
 ## Remaining evidence and limits
 

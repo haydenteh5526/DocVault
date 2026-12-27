@@ -41,6 +41,17 @@ Due date and billing period must fall between 1 January 2000 and 31 December 209
 - In a document's chat, naming another bill no longer switches to it. The reply on a document that is not a bill now ends "To ask about a bill, open it first."
 - A topic clicked on a summary is asked once, and only in that document's chat.
 
+## Revision 1, 27 December 2026
+
+From the builder's report and the design review of `b507a64`.
+
+- **Panels start fresh for each document.** An open bill correction could follow the owner to another bill, and the server could accept it when both bills had the same unread fields. The bill form, tags, Share, related documents and the PDF page are now keyed by document, and an open delete question closes when another document opens.
+- **DocBot keeps a late reply in its own chat.** The dots and the disabled box follow the chat too. A reply still being written is shown again when its chat is reopened, and a question whose chat was deleted is dropped.
+- **A form message sits under the field it is about**, is linked to it and moves focus there. The wording is unchanged.
+- **Recent chats shows an old "[Bill] Chat" as "Bill chat".** Only the display changes. Search and rename use the shown text.
+- A bill request on a document that is not a bill no longer offers an "Open bill" button, which opened that same document.
+- **Server, not changed.** The confirmation says nothing about which document it was made from, so the server cannot tell two identical reviews apart. Closing that needs a required `document_id` in `BillConfirmation`, compared with the document in the address, and a 409 `document_mismatch`.
+
 ## Checks
 
 - [ ] The tests fail first, then pass. The full backend and frontend suites pass, and the migration round trip passes.
