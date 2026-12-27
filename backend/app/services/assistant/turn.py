@@ -15,6 +15,7 @@ from app.services.assistant.rules import (
     _OPENS_QUESTION,
     _fold,
     fill_pending,
+    read_bill,
     read_list_number,
     select_by_rules,
 )
@@ -43,14 +44,16 @@ async def _answers_how_many_days(
     """Whether a reply to "How many days before the due date?" answers it, or tries to. If not, it's a new request."""
     if asked_about is None:
         return False
+    # Compare the bills before any number is read: a month can fit both bills. A bare "2" is days here, not bill 2.
+    named = read_bill(reply, bills) if read_list_number(reply) is None else None
+    if named not in (None, asked_about.ref):
+        return False
     revision = await latest_revision(db, asked_about.document.id)
     dates = (revision.due_date, revision.billing_period_start, revision.billing_period_end) if revision else None
     if read_answer(reply, asked_about.title, dates) != ASK:
         return True
     routed, folded = select_by_rules(reply, bills, housemates), _fold(reply).strip()
     if routed.tool not in ("propose_reminder", "answer_from_documents"):
-        return False
-    if routed.tool == "propose_reminder" and routed.document_ref not in (None, asked_about.ref):
         return False
     is_request = _ASKS.search(folded) or _OPENS_QUESTION.search(folded) or _NEW_REQUEST.match(folded)
     return not is_request and len(folded.split()) <= 8
