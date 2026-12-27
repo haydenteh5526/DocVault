@@ -640,8 +640,13 @@ export async function bulkDeleteDocuments(documentIds: string[]): Promise<void> 
   if (!res.ok) throw await apiErrorFrom(res, 'Could not delete the documents. Try again.')
 }
 
-export async function toggleFavourite(id: string): Promise<{ is_favourite: boolean }> {
-  const res = await authorizedFetch(`${BASE}/documents/${id}/favourite`, { method: 'POST' })
+export async function setFavourite(id: string, isFavourite: boolean): Promise<{ is_favourite: boolean }> {
+  const res = await authorizedFetch(`${BASE}/documents/${id}/favourite`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ is_favourite: isFavourite }),
+  })
+  if (!res.ok) throw await apiErrorFrom(res, 'Could not update favourites')
   return res.json()
 }
 

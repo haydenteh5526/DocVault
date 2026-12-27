@@ -5,6 +5,7 @@ import { lazy, Suspense, useEffect, useState, useMemo, useRef } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { replaceEqualDeep, useQuery, useQueryClient } from '@tanstack/react-query'
 import { accountIdFromToken, useAuth } from '@/lib/auth'
+import { changeFavourite, FAVOURITE_FAILED, patchDocument, refreshDocument } from '@/lib/documentCache'
 import { refreshDocuments } from '@/lib/refreshDocuments'
 import { Trash2, FolderOpen, FolderPlus, Upload, Pencil, Star, Search } from 'lucide-react'
 import { DocumentStatus, hasNoText, NO_TEXT, statusLabel } from '@/components/DocumentStatus'
@@ -14,7 +15,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { ApiError, RETRY_FAILED_MESSAGE, retryDocumentProcessing, getDocuments, searchDocuments, deleteDocument, bulkDeleteDocuments, getCategories, createCategory, renameCategory, deleteCategory, moveToCategory, toggleFavourite, renameDocument, KINDS, type Document } from '@/lib/api'
+import { ApiError, RETRY_FAILED_MESSAGE, retryDocumentProcessing, getDocuments, searchDocuments, deleteDocument, bulkDeleteDocuments, getCategories, createCategory, renameCategory, deleteCategory, moveToCategory, renameDocument, KINDS, type Document } from '@/lib/api'
 import { kindOf } from '@/lib/kinds'
 import { useConfirm } from '@/components/ConfirmDialog'
 import { useToast } from '@/components/Toast'
@@ -289,8 +290,8 @@ export default function Dashboard() {
     try {
       await renameDocument(docId, name)
       void refreshWarranties()
-      void refreshOverview()
-      setDocs(docs => docs.map(d => d.id === docId ? { ...d, title: name } : d))
+      patchDocument(queryClient, docId, { title: name })
+      refreshDocument(queryClient, docId)
       setRenamingDoc(null)
       toast('Document renamed')
     } catch (err) {
@@ -299,10 +300,12 @@ export default function Dashboard() {
     }
   }
 
-  async function handleToggleFavourite(docId: string) {
-    const result = await toggleFavourite(docId)
-    setDocs(docs => docs.map(d => d.id === docId ? { ...d, is_favourite: result.is_favourite } : d))
-    void refreshOverview()
+  async function handleToggleFavourite(doc: Document) {
+    try {
+      await changeFavourite(queryClient, doc.id, !doc.is_favourite)
+    } catch {
+      toast(FAVOURITE_FAILED, 'error')
+    }
   }
 
   function handleDragOverFolder(e: React.DragEvent, folderId: string) {
@@ -443,7 +446,7 @@ export default function Dashboard() {
     return <DocumentRowMenu doc={doc}
       onPreview={() => setPreviewDoc(doc)}
       onRename={() => { setRenamingDoc(doc.id); setRenameValue(doc.title) }}
-      onToggleFavourite={() => void handleToggleFavourite(doc.id)}
+      onToggleFavourite={() => void handleToggleFavourite(doc)}
       onDelete={() => void handleDelete(doc.id)} />
   }
 

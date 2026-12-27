@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent } from '@/components/ui/card'
-import { getDocument, askQuestion, shareDocument, findSimilarDocuments, getTags, createTag, addTagToDocument, removeTagFromDocument, deleteDocument, toggleFavourite, listConversations, createConversation, getConversation, sendMessage as sendConversationMessage, getCategories, createCategory, moveToCategory, type AssistantAction, type Document, type Tag, type SimilarDocument } from '@/lib/api'
+import { getDocument, askQuestion, shareDocument, findSimilarDocuments, getTags, createTag, addTagToDocument, removeTagFromDocument, deleteDocument, listConversations, createConversation, getConversation, sendMessage as sendConversationMessage, getCategories, createCategory, moveToCategory, type AssistantAction, type Document, type Tag, type SimilarDocument } from '@/lib/api'
 import { useToast } from '@/components/Toast'
 import { DocBotMark } from '@/components/DocBotMark'
 import { ReadFailed } from '@/components/ReadFailed'
@@ -27,6 +27,7 @@ import { useChatScroll } from '@/lib/useChatScroll'
 import { AssistantActionCard } from '@/components/AssistantAction'
 import { refreshBillData, storeHousemates, storeSavedSplit } from '@/lib/billSplit'
 import { accountIdFromToken, useAuth } from '@/lib/auth'
+import { changeFavourite, FAVOURITE_FAILED } from '@/lib/documentCache'
 import { refreshDocuments } from '@/lib/refreshDocuments'
 import { isGeneratedSummary } from '@/lib/summary'
 import { useHousemates } from '@/lib/housemates'
@@ -263,13 +264,11 @@ export default function DocumentDetail() {
 
   async function handleToggleFavourite() {
     if (!doc) return
-    const nextState = !doc.is_favourite
-    setDoc({ ...doc, is_favourite: nextState })
     try {
-      await toggleFavourite(doc.id)
-      toast(nextState ? 'Added to favourites' : 'Removed from favourites', 'success')
+      const saved = await changeFavourite(queryClient, doc.id, !doc.is_favourite)
+      if (saved !== null) toast(saved ? 'Added to favourites' : 'Removed from favourites', 'success')
     } catch {
-      setDoc({ ...doc, is_favourite: !nextState }) // revert on error
+      toast(FAVOURITE_FAILED, 'error')
     }
   }
 

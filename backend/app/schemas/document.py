@@ -62,6 +62,10 @@ class DocumentUpdate(BaseModel):
         return stripped
 
 
+class FavouriteIn(BaseModel):
+    is_favourite: bool
+
+
 class BillSourceLine(BaseModel):
     line: int
     text: str

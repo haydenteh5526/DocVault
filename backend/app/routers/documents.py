@@ -20,6 +20,7 @@ from app.schemas.document import (
     DocumentList,
     DocumentOut,
     DocumentUpdate,
+    FavouriteIn,
 )
 from app.schemas.reminder import ReminderApproval, ReminderProposalOut, ReminderProposalRequest
 from app.services import (
@@ -552,9 +553,10 @@ async def share_document(document_id: uuid.UUID, expires_hours: int = 24, db: As
 
 
 @router.post("/{document_id}/favourite")
-async def toggle_favourite(document_id: uuid.UUID, db: AsyncSession = Depends(get_db), user_id: uuid.UUID = Depends(get_current_user_id)):
+async def set_favourite(document_id: uuid.UUID, wanted: FavouriteIn | None = None, db: AsyncSession = Depends(get_db), user_id: uuid.UUID = Depends(get_current_user_id)):
+    """Set the star to the state sent. Without one it switches, for clients from before the state was sent."""
     doc = await _get_doc_or_404(document_id, user_id, db)
-    doc.is_favourite = not doc.is_favourite
+    doc.is_favourite = wanted.is_favourite if wanted else not doc.is_favourite
     await db.commit()
     return {"is_favourite": doc.is_favourite}
 
