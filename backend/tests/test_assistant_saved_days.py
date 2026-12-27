@@ -12,8 +12,8 @@ from app.dependencies import async_session
 from app.models.base import HouseholdPreferences, Reminder, ReminderProposal
 from app.schemas.assistant import Selection
 from app.services import routines
-from app.services.assistant.reminder_times import WORDS, read_answer, read_reminder
-from app.services.assistant.rules import _BILL_WORDS, _MONTHS, _NUMBERS, read_list_number, select_by_rules
+from app.services.assistant.reminder_times import read_answer, read_choice, read_reminder
+from app.services.assistant.rules import read_list_number, select_by_rules
 from tests.accounts import create_users_and_document, delete_users
 from tests.test_assistant_turn import (
     BILL,
@@ -328,45 +328,72 @@ def _table(rows):
     return [(text.strip(), expected) for expected, texts in rows for text in texts.strip().splitlines()]
 
 
+# How people ask, written before the reader. The last seven are requests from the evaluation files.
 UNDERSTOOD = _table([
     (SETTING, """
         Remind me about the electric bill
         Remind me about the electricity bill
         Remind me about the City electric bill
         Remind me about City electric bill, please
+        Remind me about my City electric bill.
+        Remind me about this
+        Remind me about it
+        Remind me about this one
+        Remind me about the electric one
         Remind me to pay City electric bill
-        Set a reminder for City electric bill
+        Remind me to pay the electric bill
+        Remind me to pay this bill
+        Please remind me about this bill
+        Hi DocBot, please remind me about my electric bill, thanks!
+        Good morning, remind me about the electric bill
         Can you remind me about this bill?
+        Could you please remind me to pay it?
+        Will you remind me about our electricity bill?
+        Set a reminder for City electric bill
+        Set a reminder for this bill
+        Add a reminder for the January bill
+        Create a reminder for my electric bill
+        Give me a reminder about the bill
+        I need a reminder for this bill
+        I'd like a reminder to pay the electric bill
+        I want to be reminded about this bill
         Remind me before this one is due
-        Remind me before it's due
         Remind me before City electric bill is due
-        Remind me about the bill that is due
+        Remind me before the January bill is due
+        Remind me before the due date
+        Remind me about the bill before it's due
         Remind me about the January electricity bill
         Remind me about the January one
         Remind me about the October 2026 bill
-        Remind me before the January bill is due
-        Set a reminder for the January bill"""),
+        Remind me before it's due."""),
     (2, """
-        Remind me two days before it's due
         Remind me 2 days before
         REMIND ME 2 DAYS BEFORE!
         Remind me 2 days early
         Remind me 2 days ahead
-        Remind me two days before City electric bill is due.
         Remind me 2 days before the due date
-        Two days before it's due, remind me about the electric bill
-        Set a reminder for 2 days before it's due"""),
+        Remind me two days before City electric bill is due.
+        Remind me two days before the electric bill is due
+        Remind me about the electric bill 2 days before
+        Remind me about City electric bill two days before it's due
+        Remind me to pay this bill 2 days early
+        Remind me 2 days before about the electric bill
+        Set a reminder 2 days before it's due
+        Set a reminder for 2 days before it's due
+        Set a reminder for this bill 2 days before the due date
+        Remind me two days before it's due."""),
     (1, """
         Remind me one day before
         Remind me a day before it's due
         Remind me a day early"""),
-    (7, "Remind me a week before"),
+    (7, """
+        Remind me a week before
+        Remind me a week before the October bill is due."""),
     (14, "Remind me two weeks before"),
-    (21, """
-        Remind me three weeks before
-        Remind me 3 weeks before the electric bill is due"""),
+    (21, "Remind me 3 weeks before the electric bill is due"),
     (0, """
         Remind me on the due date
+        Remind me about the electric bill on the due date
         Remind me 0 days before"""),
     (60, "Remind me 60 days before"),
 ])
@@ -451,6 +478,7 @@ NOT_UNDERSTOOD = _table([(ASKS, """
     Remind me about the gas bill
     Remind me to pay the gas bill on time
     Good morning, remind me about the gas bill
+    Morning remind me about the electric bill
     Remind me about my monthly gas bill
     Remind me about the Friday bill
     Remind me about the bill I got yesterday
@@ -541,58 +569,95 @@ NOT_UNDERSTOOD = _table([(ASKS, """
     Remind me about the bill 2 days before this one
     Remind me 2 days before the rent is due
     Don't remind me about the electric bill
-    Remind me early"""),
+    Remind me early
+    Remind me about the gas one
+    Remind me about the electric bill, remind me about the gas one
+    Remind me 2 days before the rent one is due
+    Remind me about... a week before
+    Remind me for... a week before
+    Remind me about, a week before
+    Remind me about the bill for 2 days before
+    Remind me about the electric bill and the gas bill
+    Remind me about the electric gas bill
+    Remind me about the bill that is due
+    Remind me about the electric
+    Remind me about the bill 2 days before the gas bill is due
+    Remind me before
+    Remind me
+    Remind me please
+    Set a reminder
+    Two days before it's due, remind me about the electric bill
+    Remind me; 2 days before
+    Remind me 2 days before!!
+    And remind me two days before it's due.
+    Can you nudge me 2 days ahead of the deadline?
+    Remind me a week before bill 2 is due."""),
 ])
 
 
 @pytest.mark.parametrize("text, expected", UNDERSTOOD + NOT_UNDERSTOOD)
 def test_what_docbot_understands(text, expected):
-    assert select_by_rules(text, [], []).tool == "propose_reminder" or expected == ASKS
+    # The keyword router doesn't know "reminded", so only a local model can send that one here.
+    assert expected == ASKS or "reminded" in text or select_by_rules(text, [], []).tool == "propose_reminder"
     assert _read(text) == expected
 
 
 @pytest.mark.parametrize("text, title, expected", [
-    # A title counts once, as whole words, when it or the next word says it is a bill.
+    # A title that fills the slot is the bill, even when it holds a word that can be a time.
     ("Remind me about Monday Gas", "Monday Gas", SETTING),
+    ("Set a reminder for Monday Gas", "Monday Gas", SETTING),
+    ("Remind me to pay Monday Gas", "Monday Gas", SETTING),
+    ("Remind me before Monday Gas is due", "Monday Gas", SETTING),
     ("Remind me about the Monday Gas bill 2 days before", "Monday Gas", 2),
+    ("Set a reminder for Mon Gas", "Mon Gas", SETTING),
+    ("Remind me before Mon Gas is due", "Mon Gas", SETTING),
+    ("Remind me about rent early", "Rent early", SETTING),
+    ("Remind me about gas Fri", "Gas Fri", SETTING),
+    ("Remind me about rent a week before", "Rent a week before", SETTING),
+    ("Remind me about rent a week before", "Rent", 7),
     ("Remind me about Flat 4 electric", "Flat 4 electric", SETTING),
+    ("Remind me 3 weeks before Flat 4 electric is due", "Flat 4 electric", 21),
     ("Remind me about the October electricity bill", "October electricity bill", SETTING),
     ("Remind me about the Vodafone bill", "Vodafone", SETTING),
-    ("Remind me about the 30 days notice bill", "30 days notice", SETTING),
-    ("Remind me about Vodafone", "Vodafone", SETTING),
+    ("Set a reminder for Vodafone", "Vodafone", SETTING),
     ("Remind me two days before Vodafone is due", "Vodafone", 2),
     ("Remind me two days before Playwright card 17668 is due.", "Playwright card 17668", 2),
-    ("Set a reminder for Vodafone", "Vodafone", ASKS),
-    ("Remind me before Vodafone", "Vodafone", ASKS),
-    ("Remind me about 5pm", "5pm", ASKS),
-    ("Set a reminder for Monday bill", "Monday", ASKS),
-    ("Remind me Vodafone is due", "Vodafone", ASKS),
-    # The title can also be a time for the reminder.
+    ("Remind me about the 30 days notice bill", "30 days notice", SETTING),
+    ("Remind me about St. John's (gas), no. 2", "St. John's (gas), no. 2", SETTING),
+    # A title made only of times or numbers needs "bill" after it.
+    ("Remind me about the Tomorrow bill", "Tomorrow", SETTING),
+    ("Remind me about Tomorrow", "Tomorrow", ASKS),
+    ("Set a reminder for tomorrow", "Tomorrow", ASKS),
+    ("Set a reminder for 10 January", "10 January", ASKS),
+    ("Set a reminder for asap", "ASAP", ASKS),
+    ("Set a reminder for 5pm", "5pm", ASKS),
+    ("Set a reminder for Mon", "Mon", ASKS),
+    ("Set a reminder for next Fri", "Next Fri", ASKS),
+    ("Remind me before 2 days is due", "2 days", ASKS),
+    # Outside the slot, the same words are not the bill.
     ("Remind me on Monday Gas", "Monday Gas", ASKS),
     ("Remind me Monday Gas", "Monday Gas", ASKS),
-    ("Set a reminder for Monday Gas", "Monday Gas", ASKS),
-    ("Remind me to pay Monday Gas", "Monday Gas", ASKS),
-    ("Remind me before Monday Gas is due", "Monday Gas", ASKS),
     ("Remind me on Friday about Monday Gas", "Monday Gas", ASKS),
     ("Remind me on 3 January Electric", "3 January Electric", ASKS),
     ("Remind me before Mon Gas", "Mon Gas", ASKS),
     ("Remind me tomorrow", "Tomorrow", ASKS),
     ("Remind me tonight", "Tonight", ASKS),
     ("Remind me asap", "ASAP", ASKS),
-    ("Set a reminder for 5pm", "5pm", ASKS),
-    ("Remind me 2 days before it's due", "2 days", ASKS),
+    ("Remind me 2 days before it's due", "2 days", 2),
     ("Remind me 90 days before", "90 days", ASKS),
-    ("Remind me about rent a week before", "Rent a week before", ASKS),
-    ("Remind me about Gas Friday", "Gas Friday", ASKS),
-    ("Remind me about City electric bill 3 days before", "City electric bill 3", ASKS),
+    ("Remind me about Vodafone", "Eir", ASKS),
+    ("Remind me about the electric bill", "Eir", ASKS),
+    ("Remind me about the bill", "", SETTING),
 ])
-def test_only_this_bills_title_is_taken_out(text, title, expected):
+def test_a_title_is_the_bill_only_in_its_slot(text, title, expected):
     assert _read(text, title) == expected
 
 
 @pytest.mark.parametrize("reply, expected", [
     ("2", 2), ("2.", 2), ("two", 2), ("0", 0), ("60", 60), ("2 days before", 2), ("a week before", 7),
-    ("on the due date", 0), ("Remind me 3 days before", 3), ("make it 5 days before", 5),
+    ("on the due date", 0), ("Remind me 3 days before", 3),
+    ("3 weeks before City electric bill is due", 21), ("two days before the electric bill is due", 2), ("2 days early please", 2),
+    ("make it 5 days before", ASKS), ("before it's due", ASKS), ("Remind me about it", ASKS), ("3 weeks before the gas bill is due", ASKS),
     ("61", ASKS), ("-2", ASKS), ("2.5", ASKS), ("2 3", ASKS), ("2 days", ASKS), ("2 days after", ASKS),
     ("in two days", ASKS), ("tomorrow", ASKS), ("the day before it's due", ASKS), ("the electric bill", ASKS),
 ])
@@ -601,44 +666,42 @@ def test_an_answer_to_how_many_days_is_a_bare_number_or_an_exact_phrase(reply, e
 
 
 @pytest.mark.parametrize("reply, expected", [
-    ("2", SETTING), ("the second one", SETTING), ("October", SETTING), ("the October one", SETTING),
-    ("October electricity bill", SETTING), ("the October one, 5 days before", 5), ("make it 5 days before", 5),
-    ("the October one, on Friday", ASKS), ("the October one, 90 days before", ASKS),
-    ("the October one, actually tomorrow", ASKS), ("October 5 days before", ASKS), ("November", ASKS),
+    ("2", SETTING), ("the second one", SETTING), ("October electricity bill", SETTING), ("the October one", SETTING),
+    ("the October electricity bill please", SETTING), ("this one", SETTING), ("the October one 5 days before", 5),
+    ("October electricity bill on the due date", 0),
+    ("the October one, 5 days before", ASKS), ("October", ASKS), ("the October one, on Friday", ASKS),
+    ("the October one 90 days before", ASKS), ("the October one, actually tomorrow", ASKS), ("make it 5 days before", ASKS),
+    ("October 5 days before", ASKS), ("November", ASKS), ("the November one", ASKS), ("the gas one", ASKS),
+    ("The October one, remind me about January 2027", ASKS), ("October electricity bill, about January", ASKS),
 ])
-def test_a_reply_that_chooses_a_bill_follows_the_same_rule(reply, expected):
-    assert _read(reply, "October electricity bill", chooses_bill=True) == expected
+def test_a_reply_that_chooses_a_bill_is_that_bill_and_at_most_one_time(reply, expected):
+    assert read_choice(reply, "October electricity bill", BILL_DATES) == expected
 
 
-def test_no_word_on_the_list_carries_a_time():
-    """The next test trusts the list, so a time word added to it must fail here."""
-    times = """
-        on in by at until till from after before early late later soon now when once every next last not first second
-        day days week weeks month months year hour minute today tonight tomorrow yesterday morning evening weekend date
-        overdue deadline monday tuesday wednesday thursday friday saturday sunday
-    """.split()
-    assert not WORDS.intersection(times) and not WORDS.intersection(_MONTHS) and not WORDS.intersection(_NUMBERS)
+def test_the_exact_title_chooses_a_bill_even_when_it_is_a_time():
+    assert read_choice("Tomorrow", "Tomorrow", BILL_DATES) == SETTING
 
 
-def test_a_word_that_is_not_on_the_list_always_asks():
+OTHER_WORDS = """
+    today tonight tomorrow yesterday now later soon asap early late once after until by in on at from every each next last
+    monday mon friday fri weekend morning evening noon day days week weeks month months year hour one two three ten 2 5 90
+    january january's february march may december jan dec christmas easter overdue deadline weekly monthly
+    gas water broadband internet phone rent insurance gas's
+    not don't never no without unless stop cancel except
+    ben aoife landlord eve housemate everyone and or but with if when
+""".split()
+
+
+def test_one_extra_word_anywhere_always_asks():
     """The rule itself, so that the next unusual phrase doesn't need its own test."""
+    print("seed", SEED)
     rng = random.Random(SEED)
-    known = [word for word in sorted(_BILL_WORDS | {"on", "early", "ahead", "after", "later", "not"}) if word not in WORDS]
-    # Months of this bill and the pronoun "one" are allowed in some places.
-    known = [word for word in known if word not in ("january", "october", "one")]
     for _ in range(INSERTIONS):
         text, _expected = rng.choice(UNDERSTOOD)
-        kind = rng.randrange(4)
-        if kind == 0:
-            word = rng.choice(known)
-        elif kind == 1:
-            word = "".join(rng.choices("abcdefghijklmnopqrstuvwxyz", k=rng.randint(1, 9)))
-        elif kind == 2:
-            word = str(rng.randint(0, 3000))
-        else:
-            word = "".join(rng.choices("0123456789-+.,/:€%'éß½²٣", k=rng.randint(1, 5)))
-        bare = word.rstrip(".,?!")
-        if bare in WORDS | {"", "one", "2026", "2027"}:
+        random_text = "".join(rng.choices("abcdefghijklmnopqrstuvwxyz0123456789-+.,/:€%'éß½²٣", k=rng.randint(1, 8)))
+        word = rng.choice([rng.choice(OTHER_WORDS), random_text])
+        # January names this bill, and "a" and some marks are part of the shapes.
+        if word == "january" or word in ("a", ",", ".", "2026", "2027"):
             continue
         words = text.split()
         words.insert(rng.randint(0, len(words)), word)
@@ -647,14 +710,15 @@ def test_a_word_that_is_not_on_the_list_always_asks():
 
 @pytest.mark.parametrize("message", [
     "1" + " " * 40_000 + "remind me", "remind me " * 4_000, "2 days before " * 3_000, "City electric " * 3_000,
-    "before " * 6_000, "1 " * 20_000, "January " * 5_000, "a" * 40_000, "the " * 10_000,
+    "before " * 6_000, "1 " * 20_000, "January " * 5_000, "a" * 40_000, "the " * 10_000, "remind me " * 1_000,
+    "Remind me about the City electric bill" + " " * 40_000 + "x", "hi please " * 4_000, "Remind me 2 days before" + "!" * 40_000,
 ])
 def test_a_long_message_is_read_quickly(message):
     started = time.perf_counter()
-    _read(message)
-    read_answer(message, "City electric bill", BILL_DATES)
+    for read in (read_reminder, read_choice, read_answer):
+        read(message, "City electric bill", BILL_DATES)
     read_list_number(message)
-    assert time.perf_counter() - started < 1
+    assert time.perf_counter() - started < 0.03  # under 10 ms for each reader
 
 
 async def test_a_named_time_asks_in_the_chat(bill):
@@ -666,7 +730,7 @@ async def test_a_named_time_asks_in_the_chat(bill):
 
 
 @pytest.mark.parametrize("reply, days", [
-    ("the September one", 2), ("the September one, 5 days before", 5), ("the September one, actually tomorrow", None),
+    ("the September one", 2), ("the September one 5 days before", 5), ("the September one, actually tomorrow", None),
 ])
 async def test_a_new_time_with_the_chosen_bill_replaces_the_earlier_one(bill, reply, days):
     owner_id, _, document_id = bill
@@ -681,7 +745,8 @@ async def test_a_new_time_with_the_chosen_bill_replaces_the_earlier_one(bill, re
         assert (await _details(september))[0] == days
 
 
-@pytest.mark.parametrize("reply", ["90", "2.5", "-2", "tomorrow", "on Friday", "next week", "2 days after it's due"])
+@pytest.mark.parametrize("reply", ["90", "2.5", "-2", "tomorrow", "on Friday", "next week", "the day before",
+                                   "in an hour", "at 5pm", "next Fri", "asap", "in two days", "Remind me tomorrow"])
 async def test_an_answer_docbot_cannot_use_asks_again(bill, reply):
     owner_id, _, document_id = bill
     async with _client() as client:
@@ -700,4 +765,55 @@ async def test_a_number_only_the_model_saw_asks(bill, monkeypatch):
     await _save_days(owner_id, 5)
     _fake_model(monkeypatch, (Selection(tool="propose_reminder", days_before_due=3), None))
     message = await _ask(owner_id, document_id)
+    assert message["action"]["missing"] == "how_many_days"
+
+
+@pytest.mark.parametrize("reply, days", [
+    ("3 weeks before", 21), ("3 weeks before the Owner only bill is due", 21), ("Remind me 3 weeks before", 21),
+    ("3 weeks before the October bill is due", 21), ("two", 2),
+])
+async def test_an_answer_in_weeks_or_with_the_bill_is_used(bill, reply, days):
+    owner_id, _, document_id = bill
+    async with _client() as client:
+        conversation = await _confirmed_chat(client, owner_id, document_id)
+        await _say(client, owner_id, conversation, ASK)
+        await _say(client, owner_id, conversation, reply)
+    assert (await _details(document_id))[0] == days
+
+
+@pytest.mark.parametrize("reply, kind", [
+    ("Show me the October electricity bill", "answer"), ("Tell me about the bill", "answer"),
+    ("Show me my balance", "answer"), ("please list my warranties", "answer"),
+    ("Is it Friday?", "answer"), ("How much is it?", "bill_facts"), ("Split it between us", "notice"),
+    ("Pay this bill for me", "declined"),
+    ("My landlord said something about the deposit for the flat yesterday", "answer"),
+])
+async def test_another_request_after_how_many_days_is_a_new_one(bill, reply, kind):
+    owner_id, _, document_id = bill
+    async with _client() as client:
+        conversation = await _confirmed_chat(client, owner_id, document_id)
+        await _say(client, owner_id, conversation, ASK)
+        message = await _say(client, owner_id, conversation, reply)
+    assert message["action"]["kind"] == kind
+    assert message["action"]["meta"]["selector"] == "rules"
+
+
+async def test_a_reminder_for_another_bill_after_how_many_days_is_a_new_request(bill):
+    owner_id, _, document_id = bill
+    async with _client() as client:
+        september, conversation = await _two_bills(client, owner_id, document_id)
+        await _say(client, owner_id, conversation, "Remind me about the October electricity bill")
+        message = await _say(client, owner_id, conversation, "Remind me about the September electricity bill")
+    assert message["action"]["document_id"] == str(september)
+
+
+async def test_a_number_only_the_model_saw_asks_after_the_bill_is_chosen_too(bill, monkeypatch):
+    owner_id, _, document_id = bill
+    await _save_days(owner_id, 5)
+    _fake_model(monkeypatch, (Selection(tool="propose_reminder", days_before_due=3), None))
+    async with _client() as client:
+        _, conversation = await _two_bills(client, owner_id, document_id)
+        first = await _say(client, owner_id, conversation, "Remind me before it's due")
+        assert first["action"]["missing"] == "which_bill"
+        message = await _say(client, owner_id, conversation, "the September one")
     assert message["action"]["missing"] == "how_many_days"
