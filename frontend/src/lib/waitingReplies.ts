@@ -16,15 +16,24 @@ export interface WaitingReply {
 }
 
 /**
- * The replies still being written, by chat. The server saves a question together with its reply, so until then only this
+ * The replies still being written, by chat, or by document for a document's own chat (`documentKey`). The server saves a question together with its reply, so until then only this
  * knows about them. It outlives the page: the owner can leave a chat for Recent chats and open it again.
  */
 const waiting = new Map<string, WaitingReply>()
 
-export const waitingReply = (chatId: string) => waiting.get(chatId)
+export const documentKey = (documentId: string) => `document:${documentId}`
 
-export function trackReply(chatId: string, question: string, reply: Promise<ChatMessage | null>): void {
+export function trackReply(key: string, question: string, reply: Promise<ChatMessage | null>): void {
   const entry = { question, reply }
-  waiting.set(chatId, entry)
-  void reply.finally(() => { if (waiting.get(chatId) === entry) waiting.delete(chatId) })
+  waiting.set(key, entry)
+  void reply.finally(() => { if (waiting.get(key) === entry) waiting.delete(key) })
+}
+
+/** Reads a chat's saved messages, with the reply still being written to it, if there is one. */
+export async function readWithWaiting<T>(key: string, read: () => Promise<T>): Promise<{ data: T; waiting?: WaitingReply }> {
+  const before = waiting.get(key)
+  let data = await read()
+  // That reply finished meanwhile, so what was just read may not have it.
+  if (before && waiting.get(key) !== before) data = await read()
+  return { data, waiting: waiting.get(key) }
 }

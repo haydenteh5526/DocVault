@@ -326,6 +326,43 @@ describe('a reply that arrives after the owner has left its chat', () => {
     expect(deleteConversation).not.toHaveBeenCalled()
   })
 
+  it.each([['/app/ask', 'the remembered chat'], ['/app/ask/gone', 'the chat in the address']])('opens an empty page that works when %s no longer exists', async path => {
+    sessionStorage.setItem(key, 'gone')
+    open(path)
+    expect(await screen.findByText('Ask anything about your documents')).toBeInTheDocument()
+    expect(screen.queryByText('Loading conversation…')).toBeNull()
+    expect(sessionStorage.getItem(key)).toBeNull()
+    await ask('A new start')
+    await waitFor(() => expect(sendMessage).toHaveBeenCalledWith('new', 'A new start'))
+    await finish.new()
+    expect(await screen.findByText('Reply to A new start')).toBeInTheDocument()
+  })
+
+  it('closes an open rename question when another chat is opened, and renames nothing', async () => {
+    open('/app/ask/a')
+    await screen.findByText('Earlier in A.')
+    await userEvent.click(screen.getByRole('button', { name: 'Conversation options' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Rename' }))
+    await userEvent.type(await screen.findByLabelText('Conversation title'), ' for A')
+    fireEvent.click(screen.getByText('Open B'))
+    await screen.findByText('Earlier in B.')
+    expect(screen.queryByRole('dialog', { name: 'Rename conversation' })).toBeNull()
+    expect(renameConversation).not.toHaveBeenCalled()
+  })
+
+  it('sends one question once, to one new chat, however fast it is sent again', async () => {
+    open('/app/ask')
+    await waitFor(() => expect(box()).toBeEnabled())
+    fireEvent.change(box(), { target: { value: 'Only once' } })
+    act(() => { for (let n = 0; n < 3; n++) fireEvent.keyDown(box(), { key: 'Enter' }) })
+    await waitFor(() => expect(finish.new).toBeDefined())
+    await finish.new()
+    expect(await screen.findByText('Reply to Only once')).toBeInTheDocument()
+    once('Only once')
+    expect(createConversation).toHaveBeenCalledTimes(1)
+    expect(sendMessage).toHaveBeenCalledTimes(1)
+  })
+
   it('leaves a fallback answer out of the other chat too', async () => {
     let answer!: (value: never) => void
     vi.mocked(askQuestion).mockImplementation(() => new Promise(resolve => { answer = resolve }))

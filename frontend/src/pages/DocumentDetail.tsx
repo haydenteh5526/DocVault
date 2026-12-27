@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent } from '@/components/ui/card'
-import { getDocument, askQuestion, shareDocument, findSimilarDocuments, getTags, createTag, addTagToDocument, removeTagFromDocument, deleteDocument, toggleFavourite, listConversations, createConversation, getConversation, sendMessage as sendConversationMessage, getCategories, createCategory, moveToCategory, type AssistantAction, type Document, type Tag, type SimilarDocument } from '@/lib/api'
+import { getDocument, askQuestion, shareDocument, findSimilarDocuments, getTags, createTag, addTagToDocument, removeTagFromDocument, deleteDocument, toggleFavourite, listConversations, createConversation, getConversation, sendMessage as sendConversationMessage, getCategories, createCategory, moveToCategory, type Document, type Tag, type SimilarDocument } from '@/lib/api'
 import { useToast } from '@/components/Toast'
 import { DocBotMark } from '@/components/DocBotMark'
 import { ReadFailed } from '@/components/ReadFailed'
@@ -22,6 +22,7 @@ import { ApiError, addHousemate, removeHousemate, previewBillSplit, saveBillSpli
 import { confirmBillAndRefresh, reloadDocument } from '@/lib/billConfirm'
 import { recordAssistantProposal, storeReminderProposal } from '@/lib/billReminder'
 import { useChatScroll } from '@/lib/useChatScroll'
+import { documentKey, readWithWaiting, trackReply, type ChatMessage } from '@/lib/waitingReplies'
 import { AssistantActionCard } from '@/components/AssistantAction'
 import { refreshBillData, storeHousemates, storeSavedSplit } from '@/lib/billSplit'
 import { accountIdFromToken, useAuth } from '@/lib/auth'
@@ -1039,8 +1040,13 @@ function DocumentChat({ documentId, documentTitle, initialQuestion, onInitialQue
 }) {
   const queryClient = useQueryClient()
   const [input, setInput] = useState('')
-  const [messages, setMessages] = useState<{ role: 'user' | 'assistant'; content: string; action?: AssistantAction | null }[]>([])
-  const [loading, setLoading] = useState(false)
+  const [messages, setMessages] = useState<ChatMessage[]>([])
+  const [sending, setSending] = useState(false)
+  // A question asked before the owner left this tab or document, whose reply is still being written.
+  const [earlier, setEarlier] = useState(false)
+  const loading = sending || earlier
+  // Known at once, before the box is drawn disabled, so a second Enter sends nothing.
+  const busy = useRef(false)
   const convIdRef = useRef<string | null>(null)
   const opening = useRef<Promise<void> | null>(null)
   const hasAutoSubmitted = useRef(false)
@@ -1048,17 +1054,26 @@ function DocumentChat({ documentId, documentTitle, initialQuestion, onInitialQue
   const [liveFrom, setLiveFrom] = useState(0)
   const chat = useChatScroll(messages, loading, liveFrom)
 
-  // Loads the document's newest chat once. A failed load is tried again when a question is sent.
+  // Loads the document's chat once, and waits for a reply still being written to it. A failed load is tried again when
+  // a question is sent.
   const openChat = useCallback(() => {
     async function load() {
-      const own = (await listConversations()).filter(c => c.document_id === documentId)
-      if (own.length === 0) return
-      const newest = own.reduce((a, b) => (b.updated_at > a.updated_at ? b : a))
-      const saved = (await getConversation(newest.id)).messages
-      convIdRef.current = newest.id
-      setLiveFrom(saved.length)
+      const { data, waiting } = await readWithWaiting(documentKey(documentId), async () => {
+        const own = (await listConversations()).find(c => c.document_id === documentId)
+        return own ? { id: own.id, messages: (await getConversation(own.id)).messages } : null
+      })
+      convIdRef.current = data?.id ?? null
+      const saved: ChatMessage[] = (data?.messages ?? []).map(m => ({ id: m.id, role: m.role, content: m.content, action: m.action ?? null }))
+      const asked: ChatMessage[] = waiting ? [...saved, { role: 'user', content: waiting.question }] : saved
+      setLiveFrom(asked.length)
       // A question typed meanwhile is already on screen and goes after them.
-      setMessages(typed => [...saved.map(m => ({ role: m.role, content: m.content, action: m.action ?? null })), ...typed])
+      setMessages(typed => [...asked, ...typed])
+      if (!waiting) return
+      setEarlier(true)
+      const reply = await waiting.reply
+      const alreadyRead = !reply || (reply.id !== undefined && saved.some(m => m.id === reply.id))
+      setMessages(shown => [...(alreadyRead ? saved : [...asked, reply]), ...shown.slice(asked.length)])
+      setEarlier(false)
     }
     opening.current ??= load().catch((error: unknown) => {
       opening.current = null
@@ -1068,29 +1083,45 @@ function DocumentChat({ documentId, documentTitle, initialQuestion, onInitialQue
   }, [documentId])
 
   const doSubmit = useCallback(async (question: string) => {
-    if (!question.trim()) return
+    if (!question.trim() || busy.current) return
+    busy.current = true
     setInput('')
     setMessages(prev => [...prev, { role: 'user', content: question }])
-    setLoading(true)
-    try {
-      // Wait for the saved chat, so a quick question does not start a second one.
-      await openChat()
-      convIdRef.current ??= (await createConversation(documentId)).id
-      const convId = convIdRef.current
-      const data = await sendConversationMessage(convId, question, documentId)
-      const { content, action } = data.assistant_message
-      recordAssistantProposal(queryClient, action)
-      setMessages(prev => [...prev, { role: 'assistant', content, action }])
-    } catch {
+    setSending(true)
+
+    // The standalone ask endpoint, when the chat cannot be used. Its answer is not saved.
+    async function fallback(): Promise<ChatMessage> {
       try {
-        const data = await askQuestion(question, documentId)
-        setMessages(prev => [...prev, { role: 'assistant', content: data.answer }])
+        return { role: 'assistant', content: (await askQuestion(question, documentId)).answer }
       } catch {
-        setMessages(prev => [...prev, { role: 'assistant', content: 'Sorry, something went wrong.' }])
+        return { role: 'assistant', content: 'Sorry, something went wrong.' }
       }
-    } finally {
-      setLoading(false)
     }
+    async function answer(): Promise<ChatMessage> {
+      try {
+        // The server returns the document's chat if it has one by now.
+        convIdRef.current ??= (await createConversation(documentId)).id
+        const { assistant_message: m } = await sendConversationMessage(convIdRef.current, question, documentId)
+        recordAssistantProposal(queryClient, m.action)
+        return { id: m.id, role: 'assistant', content: m.content, action: m.action }
+      } catch {
+        return fallback()
+      }
+    }
+
+    let reply: ChatMessage
+    try {
+      // Wait for the saved chat, so a quick question goes after what is already in it.
+      await openChat()
+      const written = answer()
+      trackReply(documentKey(documentId), question, written)
+      reply = await written
+    } catch {
+      reply = await fallback()
+    }
+    setMessages(prev => [...prev, reply])
+    setSending(false)
+    busy.current = false
   }, [documentId, openChat, queryClient])
 
   useEffect(() => { openChat().catch(() => {}) }, [openChat])

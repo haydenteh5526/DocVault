@@ -25,7 +25,7 @@ import { Button } from '@/components/ui/button'
 import { AssistantActionCard } from '@/components/AssistantAction'
 import { recordAssistantProposal } from '@/lib/billReminder'
 import { useChatScroll } from '@/lib/useChatScroll'
-import { trackReply, waitingReply, type ChatMessage } from '@/lib/waitingReplies'
+import { readWithWaiting, trackReply, type ChatMessage } from '@/lib/waitingReplies'
 import { ApiError, askQuestion, getConversation, createConversation, sendMessage as sendConversationMessage, deleteConversation, renameConversation, togglePinConversation } from '@/lib/api'
 
 
@@ -77,7 +77,8 @@ export default function AskAI() {
   const [conversationDocument, setConversationDocument] = useState<string | null>(null)
   const [isPinned, setIsPinned] = useState(false)
   // The chat on screen. Opening another one replaces this object, so whatever finishes later can tell that it moved on.
-  const view = useRef<{ id: string | null }>({ id: null })
+  // `busy` while a question is being answered in it, which is known at once, before the box is drawn disabled.
+  const view = useRef<{ id: string | null; busy?: boolean }>({ id: null })
   const mounted = useRef(true)
   useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
   const skipReloadRef = useRef(false)
@@ -112,11 +113,8 @@ export default function AskAI() {
         return
       }
       setHistoryStatus('loading')
-      const before = waitingReply(id)
-      getConversation(id)
-        // A reply that finished meanwhile may be missing from what was just read.
-        .then(data => before && waitingReply(id) !== before ? getConversation(id) : data)
-        .then(async data => {
+      readWithWaiting(id, () => getConversation(id))
+        .then(async ({ data, waiting }) => {
           if (!showing()) return
           // The thread on screen is the one the DocBot menu reopens (review L5).
           if (homeKey) sessionStorage.setItem(homeKey, id)
@@ -130,13 +128,14 @@ export default function AskAI() {
             id: m.id, role: m.role, content: m.content, sources: m.sources || undefined, action: m.action ?? null,
           }))
           setMessages(saved)
-          const waiting = waitingReply(id)
           if (!waiting) return
           // Its reply is still being written: show the question and the dots again until it arrives.
           const asked: ChatMessage[] = [...saved, { role: 'user', content: waiting.question }]
           setMessages(asked)
           setLoading(true)
+          mine.busy = true
           const reply = await waiting.reply
+          mine.busy = false
           if (!showing()) return
           const alreadyRead = !reply || (reply.id !== undefined && saved.some(m => m.id === reply.id))
           setMessages(alreadyRead ? saved : [...asked, reply])
@@ -181,6 +180,8 @@ export default function AskAI() {
 
   async function send(question: string, fresh = false) {
     const mine = view.current
+    if (mine.busy) return
+    mine.busy = true
     const showing = () => mounted.current && view.current === mine
     const lastThread = homeKey && sessionStorage.getItem(homeKey)
     let convId = fresh ? null : activeConversationId
@@ -236,6 +237,7 @@ export default function AskAI() {
     } catch (error) {
       reply = await fallback(error)
     }
+    mine.busy = false
     // Another chat is on screen now. This one shows its reply when it is opened again.
     if (!showing()) return
     if (reply) setMessages(prev => [...prev, reply])

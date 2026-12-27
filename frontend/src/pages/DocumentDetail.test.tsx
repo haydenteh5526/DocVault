@@ -1051,18 +1051,17 @@ describe("a document's own chat", () => {
   const box = () => screen.findByPlaceholderText('Ask a question about this document...')
   const amount = (value: string) => screen.findAllByText(value, { exact: false })
 
-  it('opens the newest chat with its id, never one that only shares its title', async () => {
+  it('opens the chat with its id, whatever its title, never one that only shares its title', async () => {
     vi.mocked(listConversations).mockResolvedValue([
-      { ...chat('older', 'x', '2026-12-01T10:00:00'), is_pinned: true },
       chat('other', 'y', '2026-12-09T10:00:00'),
       chat('mixed', null, '2026-12-08T10:00:00'),
-      chat('newest', 'x', '2026-12-05T10:00:00', '[Its old title] Chat'),
+      chat('mine', 'x', '2026-12-05T10:00:00', '[Its old title] Chat'),
     ])
     vi.mocked(getConversation).mockImplementation(async id => ({ messages: [{ role: 'assistant', content: `Chat ${id}` }] }) as never)
     renderPage('/app/documents/x')
     await screen.findByRole('heading', { level: 1, name: 'Bill' })
     await askTab()
-    expect(await screen.findByText('Chat newest')).toBeInTheDocument()
+    expect(await screen.findByText('Chat mine')).toBeInTheDocument()
     expect(getConversation).toHaveBeenCalledTimes(1)
   })
 
@@ -1145,6 +1144,80 @@ describe("a document's own chat", () => {
     await askTab()
     await settle()
     expect(vi.mocked(sendMessage).mock.calls).toEqual([['c1', 'Tell me about Topic of x in this document', 'x']])
+  })
+
+  it('sends one question once, however fast it is sent again', async () => {
+    vi.mocked(sendMessage).mockResolvedValue(says('It is €45.00.'))
+    renderPage('/app/documents/x')
+    await screen.findByRole('heading', { level: 1, name: 'Bill' })
+    await askTab()
+    fireEvent.change(await box(), { target: { value: 'How much?' } })
+    const form = (await box()).closest('form')!
+    act(() => { for (let n = 0; n < 3; n++) fireEvent.submit(form) })
+    expect(await screen.findByText('It is €45.00.')).toBeInTheDocument()
+    expect(screen.getAllByText('How much?')).toHaveLength(1)
+    expect(createConversation).toHaveBeenCalledTimes(1)
+    expect(sendMessage).toHaveBeenCalledTimes(1)
+  })
+
+  describe('while a reply is being written', () => {
+    const order = (...texts: string[]) => {
+      const shown = [...document.querySelectorAll('[data-message]')].map(row => row.textContent)
+      expect(shown).toEqual(texts)
+    }
+    const summary = () => userEvent.click(screen.getByRole('button', { name: 'Summary' }))
+    const dots = () => screen.queryByRole('status', { name: 'DocBot is writing' })
+    let answers: ((content: string) => Promise<void>)[]
+    beforeEach(() => {
+      answers = []
+      vi.mocked(sendMessage).mockImplementation(() => new Promise(resolve => {
+        answers.push(content => act(async () => { resolve(says(content)) }))
+      }))
+      vi.mocked(getDocument).mockImplementation(async id => ({
+        ...bill(id, '45.00'), title: 'Bill', raw_text: 'text', summary: JSON.stringify({ overview: 'About', key_topics: [`Topic of ${id}`] }),
+      }))
+    })
+
+    it('shows the question and the dots again when the owner comes straight back', async () => {
+      renderPage('/app/documents/y')
+      await screen.findByText('Topic of y')
+      await userEvent.click(screen.getByRole('link', { name: 'go to x' }))
+      await screen.findByText('Topic of x')
+      await askTab()
+      await userEvent.type(await box(), 'How much?{Enter}')
+      await waitFor(() => expect(answers).toHaveLength(1))
+      await userEvent.click(screen.getByRole('link', { name: 'go to y' }))
+      expect(screen.queryByText('How much?')).toBeNull()
+      expect(dots()).toBeNull()
+      await userEvent.click(screen.getByRole('link', { name: 'go to x' }))
+      expect(await screen.findByText('How much?')).toBeInTheDocument()
+      expect(dots()).toBeInTheDocument()
+      expect(await box()).toBeDisabled()
+      await answers[0]('It is €45.00.')
+      order('How much?', 'It is €45.00.')
+      expect(dots()).toBeNull()
+      expect(await box()).toBeEnabled()
+    })
+
+    it('asks a topic clicked meanwhile after it, in the same new chat', async () => {
+      let create!: () => void
+      vi.mocked(createConversation).mockResolvedValue(chat('mine', 'x'))
+      vi.mocked(createConversation).mockImplementationOnce(() => new Promise(resolve => { create = () => resolve(chat('mine', 'x')) }))
+      renderPage('/app/documents/x')
+      await screen.findByText('Topic of x')
+      await askTab()
+      await userEvent.type(await box(), 'How much?{Enter}')
+      await waitFor(() => expect(create).toBeDefined())
+      await summary()
+      await userEvent.click(await screen.findByText('Topic of x'))
+      await act(async () => { create() })
+      await waitFor(() => expect(answers).toHaveLength(1))
+      await answers[0]('It is €45.00.')
+      await waitFor(() => expect(answers).toHaveLength(2))
+      await answers[1]('About the topic.')
+      order('How much?', 'It is €45.00.', 'Tell me about Topic of x in this document', 'About the topic.')
+      expect(vi.mocked(sendMessage).mock.calls.map(call => call[0])).toEqual(['mine', 'mine'])
+    })
   })
 
   it('answers from the document alone when the chat cannot be used', async () => {
