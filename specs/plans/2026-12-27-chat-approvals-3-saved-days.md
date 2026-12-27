@@ -19,6 +19,12 @@
 - The reader is in a new file, `backend/app/services/assistant/reminder_times.py`, so `rules.py` has no change in this PR. Its phrasings are listed in `test_assistant_saved_days.py`.
 - The question for an overdue bill stays as it is until its wording is decided.
 
+**Revision 3, 27 December 2026.** Asked for by the Architect before the reviews. It replaces rule 3 and test 4 below for an overdue bill.
+
+- For an overdue bill, DocBot no longer asks. It says "{title} was due on {date}, so the date for a reminder before it has already passed." with "Open bill", and proposes nothing, with or without a number in the message. The same reply follows if the bill became overdue while DocBot's question was waiting. The step is "Stopped: this bill is overdue." A bill due today isn't overdue. The bill's Reminder panel doesn't change.
+- A number that counts from today isn't a number of days before the due date. "Remind me in two days" asks. "The bill due in a week" uses the setting. "2 days before", "a week before" and a bare "2" work as before. The reminder tool does this, so the router and its selections don't change.
+- The browser tests that ask for a reminder in the chat now use a due date counted from today, because their fixed date is overdue.
+
 ## Problem
 
 Settings lets the owner save how many days before a due date to be reminded. The daily check uses it. In the chat, "Remind me about the City electric bill" still asks "How many days before the due date should the reminder be?"
