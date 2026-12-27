@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach, beforeEach, onTestFinished } from 'vitest'
 import '@testing-library/jest-dom/vitest'
-import { render, screen, cleanup, waitFor, within, act } from '@testing-library/react'
+import { StrictMode } from 'react'
+import { render, screen, cleanup, fireEvent, waitFor, within, act } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Routes, Route, Link, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { askQuestion, createConversation, deleteConversation, getConversation, getDocument, getHousemates, getOverview, renameConversation, sendMessage, togglePinConversation, type ConversationDetail, type Document, type ReminderProposal } from '@/lib/api'
+import { ApiError, askQuestion, createConversation, deleteConversation, getConversation, getDocument, getHousemates, getOverview, renameConversation, sendMessage, togglePinConversation, type ConversationDetail, type Document, type ReminderProposal } from '@/lib/api'
 import { overviewFixture } from '@/lib/overviewFixture'
 import { ToastProvider } from '@/components/Toast'
 import { AuthProvider } from '@/lib/auth'
@@ -110,6 +111,235 @@ describe('a chat reopened at its address', () => {
     await userEvent.type(screen.getByPlaceholderText('Message DocBot'), 'How much?{Enter}')
     expect(await screen.findByText('A plain answer.')).toBeInTheDocument()
     expect(askQuestion).toHaveBeenCalledWith('How much?', scope, expect.any(Array))
+  })
+})
+
+describe('a reply that arrives after the owner has left its chat', () => {
+  type Saved = { id: string; role: string; content: string; sources: null; action: null }
+  const token = 'h.' + btoa(JSON.stringify({ sub: 'owner-a' })) + '.s'
+  const key = 'docbot-thread:owner-a'
+  let chats: Record<string, Saved[]>
+  let finish: Record<string, (outcome?: Error) => Promise<void>>
+  const message = (id: string, role: string, content: string): Saved => ({ id, role, content, sources: null, action: null })
+
+  beforeEach(() => {
+    localStorage.setItem('token', token)
+    chats = { a: [message('a1', 'assistant', 'Earlier in A.')], b: [message('b1', 'assistant', 'Earlier in B.')] }
+    finish = {}
+    // A server that saves the question and the reply together, when the reply is finished.
+    vi.mocked(getConversation).mockImplementation(async id => {
+      if (!chats[id]) throw new ApiError(404, 'Conversation not found')
+      return { id, title: `Chat ${id}`, document_id: null, is_pinned: false, messages: [...chats[id]] } as never
+    })
+    vi.mocked(createConversation).mockImplementation(async () => { chats.new = []; return { id: 'new' } as never })
+    vi.mocked(deleteConversation).mockImplementation(async id => { delete chats[id] })
+    vi.mocked(sendMessage).mockImplementation((id, question) => new Promise((resolve, reject) => {
+      finish[id] = async outcome => {
+        await act(async () => {
+          if (outcome) return reject(outcome)
+          if (!chats[id]) return reject(new ApiError(404, 'Conversation not found'))
+          const reply = message(`${id}-reply`, 'assistant', `Reply to ${question}`)
+          chats[id].push(message(`${id}-question`, 'user', question), reply)
+          resolve({ user_message: chats[id][chats[id].length - 2], assistant_message: reply } as never)
+        })
+      }
+    }))
+  })
+  afterEach(() => {
+    localStorage.removeItem('token')
+    sessionStorage.removeItem(key)
+    vi.mocked(deleteConversation).mockReset().mockResolvedValue(undefined)
+    vi.mocked(askQuestion).mockReset()
+  })
+
+  function Ask() {
+    return <>
+      <Link to="/app/ask/a">Open A</Link><Link to="/app/ask/b">Open B</Link><Link to="/app/chats">Leave</Link>
+      <Link to="/app/ask" state={{ question: 'From the Overview' }}>Hand over</Link>
+      <Routes>
+        <Route path="/app/ask" element={<AskAI />} />
+        <Route path="/app/ask/:conversationId" element={<AskAI />} />
+        <Route path="/app/chats" element={<p>Recent chats page</p>} />
+      </Routes>
+    </>
+  }
+  const open = (path: string) => render(
+    <StrictMode><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <ToastProvider><AuthProvider><MemoryRouter initialEntries={[path]}><Ask /></MemoryRouter></AuthProvider></ToastProvider>
+    </QueryClientProvider></StrictMode>)
+  const to = (name: string) => userEvent.click(screen.getByRole('link', { name }))
+  const box = () => screen.getByPlaceholderText('Message DocBot')
+  const dots = () => screen.queryByRole('status', { name: 'DocBot is writing' })
+  const ask = async (text: string) => { await waitFor(() => expect(box()).toBeEnabled()); await userEvent.type(box(), `${text}{Enter}`) }
+  const once = (text: string) => expect(screen.getAllByText(text)).toHaveLength(1)
+
+  it.each([['straight', []], ['through Recent chats', ['Leave']]])('stays out of the other chat and is in its own when opened again (%s)', async (_, way) => {
+    open('/app/ask/a')
+    await screen.findByText('Earlier in A.')
+    await ask('Question for A')
+    await waitFor(() => expect(finish.a).toBeDefined())
+    expect(dots()).toBeInTheDocument()
+    expect(box()).toBeDisabled()
+
+    for (const step of way) await to(step)
+    await to('Open B')
+    await screen.findByText('Earlier in B.')
+    expect(screen.queryByText('Question for A')).toBeNull()
+    expect(dots()).toBeNull()
+    expect(box()).toBeEnabled()
+
+    await finish.a()
+    expect(screen.queryByText('Reply to Question for A')).toBeNull()
+    for (const step of way) await to(step)
+    await to('Open A')
+    expect(await screen.findByText('Reply to Question for A')).toBeInTheDocument()
+    once('Question for A')
+    expect(dots()).toBeNull()
+    expect(askQuestion).not.toHaveBeenCalled()
+  })
+
+  it.each([['straight', []], ['through Recent chats', ['Leave']]])('still shows the question and the dots when the owner comes back early (%s)', async (_, way) => {
+    open('/app/ask/a')
+    await screen.findByText('Earlier in A.')
+    await ask('Question for A')
+    await waitFor(() => expect(finish.a).toBeDefined())
+    for (const step of way) await to(step)
+    await to('Open B')
+    await screen.findByText('Earlier in B.')
+    for (const step of way) await to(step)
+    await to('Open A')
+    expect(await screen.findByText('Question for A')).toBeInTheDocument()
+    expect(dots()).toBeInTheDocument()
+    expect(box()).toBeDisabled()
+    await finish.a()
+    expect(await screen.findByText('Reply to Question for A')).toBeInTheDocument()
+    once('Question for A')
+    once('Reply to Question for A')
+    expect(dots()).toBeNull()
+    expect(box()).toBeEnabled()
+  })
+
+  it('is shown once when it is saved while its chat is being opened', async () => {
+    open('/app/ask/a')
+    await screen.findByText('Earlier in A.')
+    await ask('Question for A')
+    await waitFor(() => expect(finish.a).toBeDefined())
+    await to('Open B')
+    await screen.findByText('Earlier in B.')
+    // The history is read before the reply is saved, and arrives after it.
+    let deliver!: () => void
+    const early = { id: 'a', title: 'Chat a', document_id: null, is_pinned: false, messages: [...chats.a] }
+    vi.mocked(getConversation).mockImplementationOnce(() => new Promise(resolve => { deliver = () => resolve(early as never) }))
+    await to('Open A')
+    await finish.a()
+    await act(async () => { deliver() })
+    expect(await screen.findByText('Reply to Question for A')).toBeInTheDocument()
+    once('Question for A')
+    once('Reply to Question for A')
+  })
+
+  it('keeps two running replies apart, each with its own dots', async () => {
+    open('/app/ask/a')
+    await screen.findByText('Earlier in A.')
+    await ask('Question for A')
+    await waitFor(() => expect(finish.a).toBeDefined())
+    await to('Open B')
+    await screen.findByText('Earlier in B.')
+    await ask('Question for B')
+    await waitFor(() => expect(finish.b).toBeDefined())
+    await finish.a()
+    expect(dots()).toBeInTheDocument()
+    expect(box()).toBeDisabled()
+    expect(screen.queryByText('Reply to Question for A')).toBeNull()
+    await finish.b()
+    expect(await screen.findByText('Reply to Question for B')).toBeInTheDocument()
+    expect(dots()).toBeNull()
+  })
+
+  it('stays in its chat when a new chat is started meanwhile', async () => {
+    open('/app/ask/a')
+    await screen.findByText('Earlier in A.')
+    await ask('Question for A')
+    await waitFor(() => expect(finish.a).toBeDefined())
+    await to('Leave')
+    await to('Hand over')
+    expect(await screen.findByText('From the Overview')).toBeInTheDocument()
+    await waitFor(() => expect(finish.new).toBeDefined())
+    await finish.a()
+    expect(screen.queryByText('Reply to Question for A')).toBeNull()
+    expect(dots()).toBeInTheDocument()
+    await finish.new()
+    expect(await screen.findByText('Reply to From the Overview')).toBeInTheDocument()
+    expect(createConversation).toHaveBeenCalledTimes(1)
+    expect(sessionStorage.getItem(key)).toBe('new')
+  })
+
+  it('does not take the page back when a new chat gets its id after the owner has opened another', async () => {
+    let create!: () => void
+    vi.mocked(createConversation).mockImplementation(() => new Promise(resolve => { create = () => { chats.new = []; resolve({ id: 'new' } as never) } }))
+    open('/app/ask')
+    await ask('First question')
+    await waitFor(() => expect(create).toBeDefined())
+    await to('Open B')
+    await screen.findByText('Earlier in B.')
+    await act(async () => { create() })
+    await waitFor(() => expect(sendMessage).toHaveBeenCalledWith('new', 'First question'))
+    await finish.new()
+    expect(screen.getByText('Earlier in B.')).toBeInTheDocument()
+    expect(screen.queryByText(/First question/)).toBeNull()
+    expect(sessionStorage.getItem(key)).toBe('b')
+    await ask('Question for B')
+    await waitFor(() => expect(sendMessage).toHaveBeenLastCalledWith('b', 'Question for B'))
+    await finish.b()
+  })
+
+  it('goes with its chat when that chat is deleted, and the empty page can be used at once', async () => {
+    open('/app/ask/a')
+    await screen.findByText('Earlier in A.')
+    await ask('Question for A')
+    await waitFor(() => expect(finish.a).toBeDefined())
+    await userEvent.click(screen.getByRole('button', { name: 'Conversation options' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    await userEvent.click(within(await confirmBox()).getByRole('button', { name: 'Delete' }))
+    expect(await screen.findByText('Ask anything about your documents')).toBeInTheDocument()
+    expect(dots()).toBeNull()
+    expect(box()).toBeEnabled()
+    await finish.a()
+    expect(screen.getByText('Ask anything about your documents')).toBeInTheDocument()
+    // The question went with the chat, so it is not answered another way.
+    expect(askQuestion).not.toHaveBeenCalled()
+    await ask('A new start')
+    await waitFor(() => expect(sendMessage).toHaveBeenLastCalledWith('new', 'A new start'))
+    await finish.new()
+    expect(await screen.findByText('Reply to A new start')).toBeInTheDocument()
+  })
+
+  it('closes an open delete question when another chat is opened', async () => {
+    open('/app/ask/a')
+    await screen.findByText('Earlier in A.')
+    await userEvent.click(screen.getByRole('button', { name: 'Conversation options' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    await confirmBox()
+    fireEvent.click(screen.getByText('Open B'))
+    await screen.findByText('Earlier in B.')
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(deleteConversation).not.toHaveBeenCalled()
+  })
+
+  it('leaves a fallback answer out of the other chat too', async () => {
+    let answer!: (value: never) => void
+    vi.mocked(askQuestion).mockImplementation(() => new Promise(resolve => { answer = resolve }))
+    open('/app/ask/a')
+    await screen.findByText('Earlier in A.')
+    await ask('Question for A')
+    await waitFor(() => expect(finish.a).toBeDefined())
+    await finish.a(new Error('offline'))
+    await waitFor(() => expect(answer).toBeDefined())
+    await to('Open B')
+    await screen.findByText('Earlier in B.')
+    await act(async () => { answer({ answer: 'A plain answer.', sources: [] } as never) })
+    expect(screen.queryByText('A plain answer.')).toBeNull()
+    expect(box()).toBeEnabled()
   })
 })
 

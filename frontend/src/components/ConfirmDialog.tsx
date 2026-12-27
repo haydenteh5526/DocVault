@@ -13,8 +13,9 @@ const panel = 'fixed inset-x-4 top-[20%] z-[110] mx-auto max-w-sm rounded-2xl bo
 /**
  * The app's own yes-or-no question, in place of window.confirm (plan PR 7, Revision 5): a small dialog on desktop,
  * an action sheet with a destructive choice and Cancel on a phone. `confirm` answers true only for that choice.
+ * `dismiss` closes an open question and answers false, for when what it asks about is no longer on screen.
  */
-export function useConfirm(): [(message: string, confirmLabel?: string) => Promise<boolean>, ReactNode] {
+export function useConfirm(): [(message: string, confirmLabel?: string) => Promise<boolean>, ReactNode, () => void] {
   const phone = usePhone()
   const [ask, setAsk] = useState<{ message: string; label: string } | null>(null)
   // The last question stays on screen while the sheet slides away.
@@ -32,6 +33,11 @@ export function useConfirm(): [(message: string, confirmLabel?: string) => Promi
     setAsk(null)
     resolve?.(yes)
   }
+  const dismiss = useCallback(() => {
+    answer.current?.(false)
+    answer.current = null
+    setAsk(null)
+  }, [])
   const { message, label } = shown.current
   const element = phone
     ? <ActionSheet open={ask !== null} onClose={() => setAsk(null)} title={message} warning
@@ -47,7 +53,7 @@ export function useConfirm(): [(message: string, confirmLabel?: string) => Promi
           </DialogContent>
         </DialogPortal>
       </Dialog>
-  return [confirm, element]
+  return [confirm, element, dismiss]
 }
 
 type TextAsk = { title: string; label: string; value: string; submitLabel?: string }
