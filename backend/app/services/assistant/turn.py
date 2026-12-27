@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.models.base import ConversationMessage
-from app.schemas.assistant import Selection, SelectorMeta, TraceStep, TurnResult, trace_label
+from app.schemas.assistant import AssistantAction, Selection, SelectorMeta, TraceStep, TurnResult, trace_label
 from app.services.assistant.bills import BillRef, owner_bills
 from app.services.assistant.model import SelectorInput, select_by_model
 from app.services.assistant.reminder_times import ASK, read_answer
@@ -34,8 +34,25 @@ def _document_id(action: dict | None) -> uuid.UUID | None:
 
 _NEW_REQUEST = re.compile(
     r"(?:please )?(?:show|tell|find|list|open|search|compare|split|explain|give|get|read|check|look|summari[sz]e|draft"
-    r"|cancel|stop|forget|never mind)\b"
+    r")\b"
 )
+
+
+_GIVES_UP = re.compile(
+    r"(?:(?:actually|please|ok|okay|no|oh)\b,? )*(?:cancel|stop|forget|never ?mind|no thanks|no thank you"
+    r"|(?:don't|do not)(?! forget| let))\b|(?:no|nope)[.!]?$"
+)
+
+
+def _closed() -> TurnResult:
+    """The reply when the owner gives up on a reminder DocBot was asking about."""
+    trace = [
+        TraceStep(kind="understood", text="Took your reply as the answer to the last question."),
+        TraceStep(kind="stopped", text="Stopped: you cancelled this request."),
+    ]
+    meta = SelectorMeta(selector="pending", model=None, fallback_reason=None)
+    action = AssistantAction(kind="notice", meta=meta, trace=trace, reason="cancelled")
+    return TurnResult(content="OK, I won't prepare a reminder.", action=action)
 
 
 async def _answers_how_many_days(
@@ -45,7 +62,7 @@ async def _answers_how_many_days(
     if asked_about is None:
         return False
     # Decide the bill before any number is read, because a month can fit both. The reminder tool asks which if unclear.
-    if bill_for_reminder(reply, asked_about, bills) not in (None, asked_about):
+    if bill_for_reminder(reply, None, asked_about, bills) not in (None, asked_about):
         return False
     revision = await latest_revision(db, asked_about.document.id)
     dates = (revision.due_date, revision.billing_period_start, revision.billing_period_end) if revision else None
@@ -59,12 +76,15 @@ async def _answers_how_many_days(
 
 
 def _open_requests(past: list[tuple[str, str, dict | None]]) -> list[str]:
-    """The owner's messages since DocBot first asked which bill, and the one before that, newest first."""
+    """The reminder request that "which bill?" is about, and the owner's replies to it so far, newest first."""
     requests = []
     for (_, content, _), (_, _, action) in zip(past[-2::-2], past[::-2], strict=False):
-        if (action or {}).get("missing") != "which_bill":
+        action = action or {}
+        if action.get("missing") != "which_bill" or (action.get("pending") or {}).get("tool") != "propose_reminder":
             break
         requests.append(content)
+        if (action.get("meta") or {}).get("selector") != "pending":
+            break  # this message was the request itself
     return requests
 
 
@@ -96,6 +116,8 @@ async def run_turn(
         if action.get("kind") == "question" and action.get("pending"):
             try:
                 pending = Selection.model_validate(action["pending"])
+                if pending.tool == "propose_reminder" and _GIVES_UP.match(_fold(question).strip()):
+                    return _closed()
                 number = read_list_number(question) if action.get("missing") == "which_bill" else None
                 if number is not None:
                     # A list number means the list the owner was shown, not today's list of bills.
@@ -124,7 +146,7 @@ async def run_turn(
                     filled = pending if answers else None
                 else:
                     # For a reminder, a title written out in full is the bill, even with a shorter title inside it.
-                    written = bill_for_reminder(question, None, bills) if pending.tool == "propose_reminder" else None
+                    written = bill_for_reminder(question, None, None, bills) if pending.tool == "propose_reminder" else None
                     offered = [written] if written else bills
                     filled = fill_pending(pending, action.get("missing"), question, offered, housemates)
                     if filled is None and pending.tool == "propose_reminder" and action.get("missing") == "which_bill":

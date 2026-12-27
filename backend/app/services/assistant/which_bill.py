@@ -2,22 +2,20 @@
 import re
 
 from app.services.assistant.bills import BillRef
-from app.services.assistant.reminder_times import only_a_time
+from app.services.assistant.reminder_times import KINDS, fixed_words, only_a_time
 from app.services.assistant.rules import _BILL_WORDS, _MONTHS, _fold, _without_modal_may
 
 _SHORT_MONTHS = {month[:3]: month for month in _MONTHS} | {"sept": "september"}
-_SAME = _SHORT_MONTHS | {"electricity": "electric"}
+_SAME = _SHORT_MONTHS | KINDS
 _MONTH = "(?:" + "|".join([*_MONTHS, "sept", *(month[:3] for month in _MONTHS)]) + ")"
 # "3 January", "January 3rd", "by January": a time, unless a word for a bill follows. "January 2 days" is not a date.
 _DATE = re.compile(
     rf"\b(?:\d{{1,2}}(?:st|nd|rd|th)?(?: of)? {_MONTH}|{_MONTH} \d{{1,2}}(?:st|nd|rd|th)?(?! (?:day|week))"
     rf"|(?:in|by|until|till|next|end of|start of|early|late) {_MONTH})\b"
-    r"(?! (?:20\d\d )?(?:bill|one|electric|electricity|gas|water|broadband|internet|phone|rent|insurance)\b)"
+    rf"(?! (?:20\d\d )?(?:bill|one|{'|'.join(KINDS)})\b)"
 )
 # Words that say nothing about which bill it is, even when a title has one of them.
-_EVERYDAY = _BILL_WORDS.difference(_MONTHS).union(
-    "remind reminder nudge alert notify set up make create give add need like early ahead advance day date".split()
-)
+_EVERYDAY = _BILL_WORDS.difference(_MONTHS) | fixed_words()
 
 
 def _clean(text: str) -> str:
@@ -49,16 +47,27 @@ def _written_out(message: str, bills: list[BillRef]) -> list[BillRef]:
     return found
 
 
-def bill_for_reminder(message: str, used: BillRef | None, bills: list[BillRef]) -> BillRef | None:
-    """The bill the message means, or None to ask which one. `used` is the bill that would be used without it."""
+def bill_for_reminder(
+    message: str, picked: BillRef | None, otherwise: BillRef | None, bills: list[BillRef]
+) -> BillRef | None:
+    """The bill the message means, or None to ask which one.
+
+    `picked` is the keyword router's choice. It reads the month in "on 3 January" as a bill, so it counts only when the
+    message names that bill. `otherwise` is the bill to use without it: the open one, or the last one talked about.
+    """
     text = _clean(message)
     written = _written_out(text, bills)
     if len(written) > 1:
         return None
-    chosen = written[0] if written else used
+    named = _words(_DATE.sub(" ", _clean(_without_modal_may(text))))
+    if written:
+        chosen = written[0]
+    elif picked and named & _words(_clean(picked.title)):
+        chosen = picked
+    else:
+        chosen = otherwise
     if chosen is None:
         return None
-    named = _words(_DATE.sub(" ", _clean(_without_modal_may(text))))
     missing = named - _words(_clean(chosen.title))
     better = any(missing & _words(_clean(bill.title)) for bill in bills if bill.ref != chosen.ref)
     return None if better else chosen

@@ -24,7 +24,7 @@ from app.schemas.document import BillSourceLine
 from app.schemas.reminder import ReminderProposalRequest
 from app.services.assistant.bills import BillRef, resolve_bill
 from app.services.assistant.reminder_times import ASK, SETTING, read_answer, read_choice, read_reminder
-from app.services.assistant.rules import named_bill
+from app.services.assistant.rules import named_bill, read_list_number
 from app.services.assistant.which_bill import bill_for_reminder
 from app.services.bill_review import extract_bill_review
 from app.services.bill_revisions import latest_revision
@@ -229,10 +229,15 @@ async def run_selection(
 
     bill = resolve_bill(bills, selection.document_ref, scope_id, focus_id)
     if tool == "propose_reminder":
-        # Without this, a message that names another bill could still get the last bill talked about. While
-        # "which bill?" is open, only the answer to it gives a bill.
-        still_open = answers == "which_bill" and selection.document_ref is None
-        bill = bill_for_reminder(question, None if still_open else bill, bills)
+        # Without this, a message that names another bill could still get the last bill talked about.
+        chosen_by_number = answers == "which_bill" and read_list_number(question) is not None
+        if not (bill and chosen_by_number):
+            # A bill the question was about, or a local model's choice, isn't the router's pick.
+            is_pick = answers == "which_bill" or meta.selector == "rules"
+            picked = next((b for b in bills if is_pick and b.ref == selection.document_ref), None)
+            # While "which bill?" is open, only the answer to it gives a bill.
+            otherwise = resolve_bill(bills, None if is_pick else selection.document_ref, scope_id, focus_id)
+            bill = bill_for_reminder(question, picked, None if answers == "which_bill" else otherwise, bills)
     if bill is None and tool in NEEDS_BILL:
         titles = [b.title for b in bills]
         listing = "\n".join(f"{n}. {title}" for n, title in enumerate(titles, start=1))
@@ -429,7 +434,7 @@ async def run_selection(
         if days is None:
             trace.append(TraceStep(kind="asked", text="Asked how many days before the due date."))
             return reply(
-                "How many days before the due date should the reminder be?",
+                f"How many days before {title} is due should I remind you? It's due on {fmt_date(revision.due_date)}.",
                 "question",
                 bill,
                 missing="how_many_days",
