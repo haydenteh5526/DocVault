@@ -9,8 +9,12 @@ from botocore.exceptions import ClientError
 
 from app.config import settings
 
+# An owner who deletes several documents waits for each one, so an unreachable store must fail soon. botocore's own
+# limits add up to minutes.
+_QUICK = {"connect_timeout": 3, "read_timeout": 10, "retries": {"total_max_attempts": 2}}
 
-def get_s3_client(endpoint: str | None = None):
+
+def get_s3_client(endpoint: str | None = None, quick: bool = False):
     # Resolve endpoint: explicit arg > configured endpoint > None (real AWS S3).
     resolved_endpoint = endpoint or settings.S3_ENDPOINT or None
     # When talking to real AWS S3 (no custom endpoint), sign with the deployment
@@ -30,7 +34,7 @@ def get_s3_client(endpoint: str | None = None):
         endpoint_url=resolved_endpoint,
         aws_access_key_id=access_key,
         aws_secret_access_key=secret_key,
-        config=Config(signature_version="s3v4"),
+        config=Config(signature_version="s3v4", **(_QUICK if quick else {})),
         region_name=region,
     )
 
@@ -86,7 +90,7 @@ def get_presigned_url(key: str, expires_in: int = 900, download_as: str | None =
 
 def delete_file(key: str) -> None:
     """Remove an object. One that is already gone counts as removed, so a delete can be tried again."""
-    s3 = get_s3_client()
+    s3 = get_s3_client(quick=True)
     try:
         s3.delete_object(Bucket=settings.S3_BUCKET, Key=key)
     except ClientError as exc:

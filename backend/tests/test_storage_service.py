@@ -113,7 +113,7 @@ def test_delete_file_deletes_requested_key(monkeypatch):
         def delete_object(self, **kwargs):
             calls.append(kwargs)
 
-    monkeypatch.setattr(storage_service, "get_s3_client", lambda: DeleteS3())
+    monkeypatch.setattr(storage_service, "get_s3_client", lambda **_: DeleteS3())
 
     storage_service.delete_file("users/u/receipt.pdf")
 
@@ -310,7 +310,7 @@ def test_removing_an_object_that_is_already_gone_is_not_an_error(monkeypatch, co
         def delete_object(self, **kwargs):
             raise ClientError({"Error": {"Code": code}}, "DeleteObject")
 
-    monkeypatch.setattr(storage_service, "get_s3_client", lambda: S3())
+    monkeypatch.setattr(storage_service, "get_s3_client", lambda **_: S3())
     storage_service.delete_file("users/u/gone.pdf")
 
 
@@ -321,6 +321,23 @@ def test_any_other_storage_error_is_raised(monkeypatch):
         def delete_object(self, **kwargs):
             raise ClientError({"Error": {"Code": "AccessDenied"}}, "DeleteObject")
 
-    monkeypatch.setattr(storage_service, "get_s3_client", lambda: S3())
+    monkeypatch.setattr(storage_service, "get_s3_client", lambda **_: S3())
     with pytest.raises(ClientError):
         storage_service.delete_file("users/u/file.pdf")
+
+
+def test_removing_a_file_gives_up_quickly_when_storage_does_not_answer(monkeypatch):
+    """The owner is waiting for the answer, once for every document they chose."""
+    configs = []
+
+    class S3:
+        def delete_object(self, **kwargs):
+            pass
+
+    monkeypatch.setattr(storage_service.boto3, "client", lambda name, **kwargs: configs.append(kwargs["config"]) or S3())
+    storage_service.delete_file("users/u/file.pdf")
+    storage_service.get_s3_client()
+    quick, usual = configs
+    assert (quick.connect_timeout, quick.read_timeout, quick.retries["total_max_attempts"]) == (3, 10, 2)
+    assert quick.signature_version == usual.signature_version == "s3v4"
+    assert usual.connect_timeout == 60
