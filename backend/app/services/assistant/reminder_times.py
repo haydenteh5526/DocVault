@@ -35,11 +35,14 @@ def _name_the_bill(text: str, title: str, dates: Dates | None, start: str) -> st
     """Put "bill" for the title, and take out a month that says which bill it is. `start` is "^" in a reply."""
     name = _words(title).strip()
     if name:
-        # "On Monday Gas" and a bill called "Tomorrow" can be a time, so the words round a title must say it's a bill.
+        # "On Monday Gas" and a bill called "Tomorrow" can be a time, so the words round such a title must rule that out.
         timed = any(word not in WORDS and (word in _BILL_WORDS or re.search(r"\d", word)) for word in name.split())
-        before = f" the| my| our| about{start}" + ("" if timed else "| for| pay| before|^")
-        kind = "" if re.search(rf"\b{_BILL}$", name) else rf"(?= {_BILL} )"
-        text, found = re.subn(rf"({before}) {re.escape(name)}{kind}(?= )", r"\1 bill", text, count=1)
+        plain = re.search(rf"\b{_BILL}$", name)
+        about = rf"(?= {_BILL} | is due )" if timed and not plain else ""
+        other = "(?!)" if timed and plain else "(?= is due )" if timed else "" if plain else rf"(?= {_BILL} | is due )"
+        quoted = re.escape(name)
+        pattern = rf"( the| my| our| about{start}) {quoted}{about}(?= )|( for| pay| before|^) {quoted}{other}(?= )"
+        text, found = re.subn(pattern, lambda match: f"{match[1] or match[2] or ''} bill", text, count=1)
         if not found and f" {name} " in text and not WORDS.issuperset(name.split()):
             return " unclear "
     known = {word for word in name.split() if word in _MONTHS}
