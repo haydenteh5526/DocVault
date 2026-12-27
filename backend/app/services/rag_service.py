@@ -12,6 +12,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.logging_config import get_logger
+from app.services import chunking_service
 from app.services import embedding_service as embedding_service  # re-exported: tests patch it here
 from app.services.retrieval import Passage, retrieve
 from app.services.retrieval import ocr_lines_of as ocr_lines_of  # re-exported for existing imports
@@ -103,32 +104,99 @@ def _passage_dict(passage: Passage) -> dict:
     }
 
 
-async def build_context(db: AsyncSession, top: list[dict]) -> str:
-    """The text the answer writer reads: each passage under its document, then any warranty dates."""
-    context = "\n\n---\n\n".join(
-        f"[From: {e['document_title']}]\n{e['chunk_text']}" for e in top
-    )
+WHOLE_DOCUMENT_CHARS = 3000
+CONTEXT_CHARS = 12000
 
-    # Append warranty info if relevant documents have warranties
-    doc_ids = list(set(str(e["document_id"]) for e in top))
-    if doc_ids:
-        warranty_result = await db.execute(
-            text("""
-                SELECT w.purchase_date, w.expiry_date, d.title as document_title
-                FROM warranties w
-                JOIN documents d ON d.id = w.document_id
-                WHERE w.document_id = ANY(cast(:doc_ids as uuid[]))
-            """),
-            {"doc_ids": doc_ids},
-        )
-        warranty_rows = warranty_result.fetchall()
-        if warranty_rows:
-            warranty_context = "\n\n---\n\n[Warranty Information]\n" + "\n".join(
-                f"• {wr.document_title}: purchased {wr.purchase_date or 'unknown'}, expires {wr.expiry_date or 'unknown'}"
-                for wr in warranty_rows
-            )
-            context += warranty_context
-    return context
+
+def _section_starts(raw_text: str) -> set[int]:
+    # Titles can repeat. Replay the chunker's numbering up to each heading
+    # rather than guessing from the length or text of two adjacent chunks.
+    starts = set()
+    index = 0
+    for _, body in chunking_service._split_into_sections(raw_text)[:-1]:
+        index += len(chunking_service.chunk_text(body))
+        starts.add(index)
+    return starts
+
+
+def _merge_chunks(chunks: dict[int, str], raw_text: str = "") -> str:
+    starts = _section_starts(raw_text)
+    result = ""
+    previous = None
+    for index, piece in sorted(chunks.items()):
+        if previous is None:
+            result = piece
+        elif index != previous + 1:
+            result += "\n[...]\n" + piece
+        elif index in starts:
+            result += " " + piece
+        else:
+            # The chunker carries the last 50 characters, including mid-word splits.
+            tail = chunks[previous][-50:]
+            # Sentence packing strips leading spaces, but a hard split keeps them.
+            if not piece.startswith(tail):
+                tail = tail.lstrip()
+            if piece.startswith(tail):
+                result += piece[len(tail):]
+            else:
+                result += " " + piece
+        previous = index
+    return result
+
+
+async def build_context(db: AsyncSession, top: list[dict]) -> str:
+    """Expand only hits from the owner-scoped retrieval, preserving document rank."""
+    if not top:
+        return ""
+    titles = {hit["document_id"]: hit["document_title"] for hit in top}
+    result = await db.execute(
+        text("""
+            SELECT d.id AS document_id,
+                   CASE WHEN length(d.raw_text) <= :limit THEN d.raw_text END AS raw_text,
+                   CASE WHEN c.chunk_index IS NOT NULL AND row_number() OVER (PARTITION BY d.id) = 1
+                        THEN d.raw_text END AS section_source,
+                   c.chunk_index, c.chunk_text, w.id AS warranty_id, w.purchase_date, w.expiry_date
+            FROM doc_chunks hit
+            JOIN documents d ON d.id = hit.document_id
+            LEFT JOIN warranties w ON w.document_id = d.id
+            LEFT JOIN doc_chunks c ON c.document_id = hit.document_id
+                AND (d.raw_text IS NULL OR length(d.raw_text) > :limit)
+                AND c.chunk_index BETWEEN hit.chunk_index - 1 AND hit.chunk_index + 1
+            WHERE hit.id = ANY(cast(:hits as uuid[])) AND d.id = ANY(cast(:docs as uuid[]))
+        """),
+        {"hits": [e["chunk_id"] for e in top], "docs": list(titles), "limit": WHOLE_DOCUMENT_CHARS},
+    )
+    documents = {}
+    chunks = {}
+    section_sources = {}
+    for row in result.fetchall():
+        documents[row.document_id] = row
+        if row.raw_text is None:
+            chunks.setdefault(row.document_id, {})[row.chunk_index] = row.chunk_text
+            if row.section_source:
+                section_sources[row.document_id] = row.section_source
+
+    context = accepted = ""
+    dates = []
+    for doc_id, title in titles.items():
+        doc = documents.get(doc_id)
+        if doc is None:
+            # A re-read can replace all the stored chunks after retrieval.
+            body = "\n[...]\n".join(hit["chunk_text"] for hit in top if hit["document_id"] == doc_id)
+        elif doc.raw_text is not None:
+            body = "\n".join(line for line in doc.raw_text.splitlines() if line.strip())
+        else:
+            body = _merge_chunks(chunks[doc_id], section_sources.get(doc_id, ""))
+        block = f"[From: {title}]\n{body}"
+        candidate = context + "\n\n---\n\n" + block if context else block
+        if doc is not None and doc.warranty_id:
+            dates.append(f"\u2022 {title}: purchased {doc.purchase_date or 'unknown'}, expires {doc.expiry_date or 'unknown'}")
+        warranty = "\n\n---\n\n[Warranty Information]\n" + "\n".join(dates) if dates else ""
+        if context and len(candidate + warranty) > CONTEXT_CHARS:
+            break
+        context = candidate
+        accepted = context + warranty
+    return accepted
 
 
 async def generate_rag_answer(
@@ -223,6 +291,28 @@ def _model_name(writer: str) -> str:
     return {"ollama": settings.ANSWER_MODEL, "gemini": settings.GEMINI_MODEL}[writer]
 
 
+CHECK_SYSTEM_PROMPT = "You check answers against documents. Reply with one word, YES or NO."
+
+
+def _answer_is_supported(question: str, context: str, answer: str, history: list[ChatTurn] | None, writer: str) -> bool:
+    prompt = (
+        f"{question}\n\nAnswer: {answer}\n\n"
+        "Do the documents state what the question asks for, about the same thing and the same period? "
+        "Say NO if the answer is about something similar, a different period, or only says where to look. "
+        "A total or difference worked out from figures in the documents counts as YES."
+    )
+    if writer == "ollama":
+        decision, tokens = _generate_answer_ollama(prompt, context, history, check=True)
+        if tokens is not None and tokens >= OLLAMA_NUM_CTX:
+            raise ValueError("Check context truncated")
+    else:
+        decision = _generate_answer_gemini(prompt, context, history, check=True)
+    decision = decision.strip()
+    if decision not in ("YES", "NO"):
+        raise ValueError("Unclear answer check")
+    return decision == "YES"
+
+
 def generate_answer(
     question: str,
     context: str,
@@ -247,6 +337,7 @@ def generate_answer(
     started = time.perf_counter()
     prompt_tokens: int | None = None
     invalid_reason: str | None = None
+    error_detail = None
     try:
         with trace_generation(
             name="rag_answer",
@@ -260,6 +351,15 @@ def generate_answer(
                     invalid_reason = "context truncated"
             else:
                 answer = _generate_answer_gemini(question, context, history)
+            if answer.strip() != NOT_FOUND_ANSWER:
+                try:
+                    if not _answer_is_supported(question, context, answer, history, chosen):
+                        answer = NOT_FOUND_ANSWER
+                except Exception as error:  # noqa: BLE001 - a failed check leaves the original answer intact
+                    logger.warning("answer_check_failed writer=%s error=%s", chosen, type(error).__name__)
+                    if forced:
+                        error_detail = str(error)
+                        invalid_reason = invalid_reason or f"answer check failed: {type(error).__name__}"
             record_output(answer)
     except Exception as error:  # noqa: BLE001 - only the local writer or a forced writer may fail quietly
         if chosen != "ollama" and not forced:
@@ -274,7 +374,7 @@ def generate_answer(
         )
 
     latency_ms = round((time.perf_counter() - started) * 1000)
-    return AnswerResult(answer, chosen, model, latency_ms, prompt_tokens, invalid_reason)
+    return AnswerResult(answer, chosen, model, latency_ms, prompt_tokens, invalid_reason, error_detail)
 
 
 def _generate_answer(
@@ -287,14 +387,14 @@ def _generate_answer(
 
 
 def _generate_answer_ollama(
-    question: str, context: str, history: list[ChatTurn] | None = None
+    question: str, context: str, history: list[ChatTurn] | None = None, *, check: bool = False
 ) -> tuple[str, int | None]:
     """Answer with the local model. Returns the text and Ollama's prompt token count."""
     from app.config import settings
 
     if not settings.OLLAMA_URL:
         raise RuntimeError("OLLAMA_URL is not set")
-    messages: list[dict] = [{"role": "system", "content": ANSWER_SYSTEM_PROMPT}]
+    messages: list[dict] = [{"role": "system", "content": CHECK_SYSTEM_PROMPT if check else ANSWER_SYSTEM_PROMPT}]
     if history:
         for turn in history[-6:]:
             if turn.role in ("user", "assistant"):
@@ -312,7 +412,7 @@ def _generate_answer_ollama(
             "temperature": ANSWER_TEMPERATURE,
             "seed": 0,
             "num_ctx": OLLAMA_NUM_CTX,
-            "num_predict": ANSWER_MAX_TOKENS,
+            "num_predict": 5 if check else ANSWER_MAX_TOKENS,
         },
         "keep_alive": "30m",
     }
@@ -337,7 +437,9 @@ def gemini_thinking_config(model: str) -> dict:
     return {"thinking_config": {"thinking_budget": 0}} if model.startswith("gemini-2.5") else {}
 
 
-def _generate_answer_gemini(question: str, context: str, history: list[ChatTurn] | None = None) -> str:
+def _generate_answer_gemini(
+    question: str, context: str, history: list[ChatTurn] | None = None, *, check: bool = False
+) -> str:
     from google import genai
 
     from app.config import settings
@@ -362,9 +464,9 @@ def _generate_answer_gemini(question: str, context: str, history: list[ChatTurn]
         model=settings.GEMINI_MODEL,
         contents=contents,
         config={
-            "system_instruction": ANSWER_SYSTEM_PROMPT,
+            "system_instruction": CHECK_SYSTEM_PROMPT if check else ANSWER_SYSTEM_PROMPT,
             "temperature": ANSWER_TEMPERATURE,
-            "max_output_tokens": ANSWER_MAX_TOKENS,
+            "max_output_tokens": 5 if check else ANSWER_MAX_TOKENS,
             **gemini_thinking_config(settings.GEMINI_MODEL),
         },
     ), label="gemini.chat")

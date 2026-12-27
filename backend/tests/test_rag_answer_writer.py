@@ -1,8 +1,11 @@
 """The answer writers: one prompt, temperature 0, and a local model chosen by ANSWER_MODEL (issue 33, Task 2)."""
 import json
 import logging
+import random
+import uuid
 from contextlib import contextmanager
 from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
 
 import httpx
 import pytest
@@ -10,7 +13,11 @@ from google import genai
 
 from app import config
 from app.config import settings
+from app.dependencies import async_session
+from app.models.base import DocChunk, Document, User
 from app.services import observability, rag_service, retry
+from app.services.chunking_service import chunk_text
+from scripts import eval_answers
 
 # Today's Groq and Gemini text, frozen here so the shared constant is checked word for word.
 EXPECTED_SYSTEM_PROMPT = (
@@ -42,7 +49,9 @@ def ollama(monkeypatch):
     """Route the writer's httpx client to a handler and record each request body."""
     real_client = httpx.Client
     bodies: list[dict] = []
-    state = {"handler": lambda request: httpx.Response(200, json=_ollama_reply())}
+    state = {"handler": lambda request: httpx.Response(
+        200, json=_ollama_reply("YES" if bodies[-1]["options"]["num_predict"] == 5 else "Local answer")
+    )}
 
     def handler(request):
         bodies.append(json.loads(request.content))
@@ -216,7 +225,7 @@ def test_a_forced_hosted_writer_is_traced_and_timed(monkeypatch):
 
     monkeypatch.setattr(settings, "GEMINI_MODEL", settings.__class__.model_fields["GEMINI_MODEL"].default)
     monkeypatch.setattr(observability, "trace_generation", trace_generation)
-    monkeypatch.setattr(rag_service, "_generate_answer_gemini", lambda *args: "forced gemini")
+    monkeypatch.setattr(rag_service, "_generate_answer_gemini", Mock(side_effect=["forced gemini", "YES"]))
 
     result = rag_service.generate_answer("Q", "Context", writer="gemini")
 
@@ -231,13 +240,13 @@ def test_a_forced_hosted_writer_is_traced_and_timed(monkeypatch):
 async def test_build_context_labels_passages_and_appends_warranty_rows():
     class Rows:
         def fetchall(self):
-            return [SimpleNamespace(document_title="Kettle card", purchase_date="2025-06-20", expiry_date=None)]
+            return [SimpleNamespace(document_id="doc-1", raw_text="Two year promise", warranty_id=1, purchase_date="2025-06-20", expiry_date=None)]
 
     class Database:
         async def execute(self, statement, params):
             return Rows()
 
-    passages = [{"document_id": "doc-1", "document_title": "Kettle card", "chunk_text": "Two year promise"}]
+    passages = [{"chunk_id": "hit", "document_id": "doc-1", "document_title": "Kettle card", "chunk_text": "Two year promise"}]
 
     context = await rag_service.build_context(Database(), passages)
 
@@ -269,7 +278,7 @@ def test_gemini_model_comes_from_settings(monkeypatch):
     rag_service._generate_answer_gemini("Q", "Context")
     result = rag_service.generate_answer("Q", "Context")
 
-    assert [call["model"] for call in calls] == ["test-gemini-model", "test-gemini-model"]
+    assert [call["model"] for call in calls] == ["test-gemini-model"] * 3
     assert result.model == "test-gemini-model"
 
 
@@ -427,3 +436,201 @@ def test_setting_gemini_model_does_not_change_writer_precedence(
     assert (result.writer, result.model) == (expected_writer, expected_model)
     if expected_writer is None:
         assert result.text.startswith(rag_service.NO_KEY_HEADER)
+
+
+@pytest.fixture
+async def library():
+    async with async_session() as db:
+        owner = User(email=f"{uuid.uuid4()}@example.invalid", hashed_password="unused")
+        db.add(owner)
+        await db.flush()
+
+        async def add(title, raw, chunks=None, user=owner):
+            doc = Document(user_id=user.id, title=title, raw_text=raw, s3_key_original="synthetic")
+            db.add(doc)
+            await db.flush()
+            parts = chunk_text(raw) if chunks is None else [{"text": s, "section_title": None} for s in chunks]
+            rows = [DocChunk(document_id=doc.id, chunk_index=i, chunk_text=c["text"], section_title=c["section_title"])
+                    for i, c in enumerate(parts)]
+            db.add_all(rows)
+            await db.flush()
+            return [dict(document_id=doc.id, document_title=title, chunk_id=c.id, chunk_text=c.chunk_text)
+                    for c in rows]
+
+        yield db, owner, add
+
+
+async def test_whole_short_document_from_title(library):
+    db, _, add = library
+    raw = "Energy\n" + "x" * 2979 + "\nTotal due: 42"
+    assert len(raw) == 3000
+    hits = await add("Bill", raw, ["Energy", "Total due: 42"])
+    assert await rag_service.build_context(db, hits[:1]) == f"[From: Bill]\n{raw}"
+
+
+async def test_whole_document_drops_blank_lines_but_keeps_other_breaks(library):
+    db, _, add = library
+    raw = "\nElectricity bill\r\n\r\nTotal due: EUR 123.47\n \t\n  Note at the bottom\n\n"
+    hits = await add("Bill", raw, ["Electricity bill"])
+    assert await rag_service.build_context(db, hits) == (
+        "[From: Bill]\nElectricity bill\nTotal due: EUR 123.47\n  Note at the bottom"
+    )
+
+
+async def test_long_document_merges_neighbours_in_order_and_marks_gaps(library):
+    db, _, add = library
+    overlap = "0123456789" * 5
+    pieces = ["start " + overlap, overlap + " hit", "next", "after", "omit", "before", "end", "last"]
+    hits = await add("Manual", "x" * 3001, pieces)
+    context = await rag_service.build_context(db, [hits[6], hits[2], hits[1]])
+    assert " ".join(context.split()) == f"[From: Manual] start {overlap} hit next after [...] before end last"
+
+
+def test_merge_real_chunks_with_a_leading_space_in_the_overlap():
+    raw = "Entry " * 70 + "The tenant paid a deposit of EUR 450 on 12 March. " + "Notes " * 12 + "end."
+    pieces = [c["text"] for c in chunk_text(raw)]
+    assert len(pieces) == 2 and pieces[0][-50] == " "
+    assert pieces[1].startswith(pieces[0][-49:])
+    assert rag_service._merge_chunks(dict(enumerate(pieces))) == raw
+
+
+async def test_identical_charges_in_two_numbered_sections(library):
+    db, _, add = library
+    charge = "Charge: EUR 45.00"
+    raw = f"1. Parts\n{charge}\n2. Labour\n{charge}\n3. Notes\n" + "Details. " * 350
+    hits = await add("Bill", raw)
+    context = await rag_service.build_context(db, hits[:1])
+    assert context == f"[From: Bill]\n{charge} {charge}"
+
+
+async def test_random_section_merges_preserve_the_source(library):
+    db, _, add = library
+    rng = random.Random(8427)
+    charge = "The engineer called and the charge was EUR 45.00."
+    for trial in range(500):
+        # A 49-character match can look exactly like a trimmed overlap.
+        line = ("Charge: EUR 45.00", charge, "A" + charge, "Call out. " + charge)[trial % 4]
+        width = 401 if trial % 8 == 0 else rng.randint(360, 425)
+        padding = "x" * width
+        sections = [
+            line, line + " " + "w" * (rng.randint(490, 500) - len(line) - 1),
+            padding + " " + charge, charge + " " + padding[:-1],
+            "Entry " * 70 + charge + " Notes " + "y" * rng.randint(510, 1350) + " " + charge,
+            charge + " " + "z" * rng.randint(1050, 1700) + f" Charge: EUR {trial + 100}.00",
+        ]
+        titles = [f"{i if trial % 8 < 4 else 1}. Service" for i in range(1, len(sections) + 1)]
+        raw = "\n".join(f"{title}\n{body}" for title, body in zip(titles, sections, strict=True))
+        hits = await add("Invoice", raw)
+        context = await rag_service.build_context(db, hits)
+        expected = "[From: Invoice]\n" + " ".join(sections)
+        assert context.count("EUR") == expected.count("EUR"), trial
+        assert context == expected, trial
+
+
+async def test_replaced_document_keeps_retrieved_passages(library):
+    from sqlalchemy import delete
+
+    db, _, add = library
+    hits = await add("Report", "first\nsecond", ["first", "second"])
+    await db.execute(delete(DocChunk).where(DocChunk.document_id == hits[0]["document_id"]))
+    context = await rag_service.build_context(db, hits)
+    assert "[From: Report]" in context and "first" in context and "second" in context
+
+
+def test_forced_check_preserves_quota_error_detail(monkeypatch):
+    error = RuntimeError("429 GenerateRequestsPerDayPerProjectPerModel")
+    monkeypatch.setattr(rag_service, "_generate_answer_gemini", Mock(side_effect=["42", error]))
+    result = rag_service.generate_answer("Q", "C", writer="gemini")
+    assert result.text == "42" and result.invalid_reason
+    assert result.error_detail == str(error)
+
+
+async def test_context_limit_keeps_highest_ranked_documents(library):
+    db, _, add = library
+    hits = [(await add(str(i), str(i) * 2950, ["title"]))[0] for i in reversed(range(5))]
+    context = await rag_service.build_context(db, hits)
+    assert len(context) <= 12000
+    assert context.split("\n\n---\n\n") == [f"[From: {i}]\n" + str(i) * 2950 for i in (4, 3, 2, 1)]
+
+
+async def test_only_expand_the_owners_matching_document(library, monkeypatch):
+    db, owner, add = library
+    other = User(email=f"{uuid.uuid4()}@example.invalid", hashed_password="unused")
+    db.add(other)
+    await db.flush()
+    await add("Bill", "Energy\nprivate", ["Energy"], other)
+    await add("Bill", "Energy\nmy total", ["Energy"])
+    monkeypatch.setattr(rag_service.embedding_service, "get_embedding", lambda q: [1.0] * 1536)
+    writer = Mock(return_value="answer")
+    monkeypatch.setattr(rag_service, "_generate_answer", writer)
+    await rag_service.generate_rag_answer("Energy", owner.id, db)
+    assert writer.call_args.args[1] == "[From: Bill]\nEnergy\nmy total"
+
+
+@pytest.mark.parametrize("decision, expected", [("YES", "**42** euros."), ("NO", rag_service.NOT_FOUND_ANSWER)])
+def test_check_decision(configured, ollama, decision, expected):
+    replies = iter(["**42** euros.", decision])
+    ollama.respond(lambda request: httpx.Response(200, json=_ollama_reply(next(replies))))
+    result = rag_service.generate_answer("Total?", "42", writer="ollama")
+    assert result.text == expected and result.invalid_reason is None
+    assert len(ollama.bodies) == 2
+
+
+def test_skip_check_for_decline_or_no_model(configured, ollama, monkeypatch):
+    ollama.respond(lambda request: httpx.Response(200, json=_ollama_reply(rag_service.NOT_FOUND_ANSWER)))
+    assert rag_service.generate_answer("Q", "C").text == rag_service.NOT_FOUND_ANSWER
+    monkeypatch.setattr(settings, "ANSWER_MODEL", "")
+    assert rag_service.generate_answer("Q", "C").writer is None
+    assert len(ollama.bodies) == 1
+
+
+@pytest.mark.parametrize("failure", [httpx.ReadTimeout("slow"), "maybe"])
+def test_check_failure_keeps_answer_but_invalidates_forced_row(configured, monkeypatch, caplog, failure):
+    reply = ("original", 42)
+    check = (failure, 10) if isinstance(failure, str) else failure
+    monkeypatch.setattr(rag_service, "_generate_answer_ollama", Mock(side_effect=[reply, check, reply, check]))
+    with caplog.at_level(logging.WARNING):
+        app = rag_service.generate_answer("Q", "C")
+        forced = rag_service.generate_answer("Q", "C", writer="ollama")
+    assert app.text == forced.text == "original"
+    assert forced.invalid_reason and "check" in forced.invalid_reason
+    assert "check" in caplog.text
+
+
+def test_both_checks_receive_history_and_use_five_tokens(configured, ollama, monkeypatch):
+    calls = []
+    client = SimpleNamespace(models=SimpleNamespace(generate_content=lambda **kw: (
+        calls.append(kw) or SimpleNamespace(text="42" if len(calls) == 1 else "YES")
+    )))
+    monkeypatch.setattr(genai, "Client", lambda **kw: client)
+    history = [rag_service.ChatTurn("assistant", "October bill")]
+    for writer in ("ollama", "gemini"):
+        rag_service.generate_answer("How much?", "Total 42", history, writer=writer)
+    local, hosted = ollama.bodies[1], calls[1]
+    assert local["options"]["num_predict"] == hosted["config"]["max_output_tokens"] == 5
+    assert local["options"]["temperature"] == hosted["config"]["temperature"] == 0
+    assert local["messages"][0]["content"] == hosted["config"]["system_instruction"] == rag_service.CHECK_SYSTEM_PROMPT
+    assert local["messages"][1] == {"role": "assistant", "content": "October bill"}
+    assert hosted["contents"][0] == {"role": "model", "parts": [{"text": "October bill"}]}
+    for request, answer in ((local, "Local answer"), (hosted, "42")):
+        assert all(value in json.dumps(request) for value in ("How much?", "Total 42", answer))
+
+
+async def test_daily_quota_during_check_stops_development_pass(monkeypatch, tmp_path):
+    monkeypatch.setenv("ALLOW_EVAL_SEED", "true")
+    monkeypatch.setattr(settings, "ASSISTANT_MODEL", "")
+    monkeypatch.setattr(eval_answers, "user_id", AsyncMock(return_value=uuid.uuid4()))
+    monkeypatch.setattr(eval_answers.retrieval, "_document_codes", AsyncMock(return_value={uuid.uuid4(): "D01"}))
+    monkeypatch.setattr(rag_service, "_generate_answer_gemini", Mock(side_effect=["42", RuntimeError("PerDay")]))
+
+    async def turn(*args, **kwargs):
+        answer = rag_service.generate_answer("Q", "C")
+        action = SimpleNamespace(kind="answer", document_id=None)
+        return SimpleNamespace(content=answer.text, sources=[], action=action)
+
+    monkeypatch.setattr(eval_answers.turn, "run_turn", turn)
+    path = tmp_path / "development.jsonl"
+    with pytest.raises(RuntimeError, match="Daily quota"):
+        await eval_answers.ask([dict(id="P01", question="Q", facts=[])], "gemini", path,
+                               version="v3", app_commit="a" * 40)
+    assert not path.read_bytes()

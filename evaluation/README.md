@@ -22,6 +22,13 @@ stops, kills and overloads the background worker and records what happens to the
 The [pre-commit hook run](results/2026-12-15/pre-commit-hook/RUN.md) of 15 December 2026
 commits good and bad files and times each commit (issue #74).
 
+The [answer reliability protocol](answers/README.md) compares chat answers across
+three app versions with `qwen3:8b` and `gemini-3.5-flash-lite` on 50 synthetic
+documents loaded as text (issue #84). On the evidence branch, the [27 December
+summary](results/answers-measured/SUMMARY.md) and [run
+record](results/answers-measured/RUN.md) record all 360 replies, model-panel
+ratings (no personal check) and problems left for later.
+
 Recommended layout for each frozen run:
 
 ```text

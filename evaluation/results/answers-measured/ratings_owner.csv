@@ -1,0 +1,19 @@
+item_id,rating,citations_supported,unsupported_claims,notes
+R138,correct,yes,no,Majority of three model raters: 3 of 3 gave exactly these marks.
+R042,wrong,no,yes,Majority of three model raters: 3 of 3 gave exactly these marks.
+R135,wrong,no,yes,Majority of three model raters: 2 of 3 gave exactly these marks.
+R027,correct,yes,no,Majority of three model raters: 3 of 3 gave exactly these marks.
+R005,correct,yes,no,Majority of three model raters: 3 of 3 gave exactly these marks.
+R062,wrong,yes,no,Majority of three model raters: 3 of 3 gave exactly these marks.
+R198,wrong,yes,no,Majority of three model raters: 3 of 3 gave exactly these marks.
+R052,correct,yes,no,Majority of three model raters: 3 of 3 gave exactly these marks.
+R168,correct,yes,no,Majority of three model raters: 3 of 3 gave exactly these marks.
+R176,correct,yes,no,Majority of three model raters: 3 of 3 gave exactly these marks.
+R096,partial,no,yes,Majority of three model raters: 3 of 3 gave exactly these marks.
+R104,correct,yes,no,Majority of three model raters: 3 of 3 gave exactly these marks.
+R050,wrong,yes,no,Majority of three model raters: 2 of 3 gave exactly these marks.
+R032,correct,yes,no,Majority of three model raters: 3 of 3 gave exactly these marks.
+R160,wrong,no,yes,Majority of three model raters: 2 of 3 gave exactly these marks.
+R199,correct,yes,no,Majority of three model raters: 3 of 3 gave exactly these marks.
+R041,correct,yes,no,Majority of three model raters: 3 of 3 gave exactly these marks.
+R110,correct,yes,no,Majority of three model raters: 3 of 3 gave exactly these marks.

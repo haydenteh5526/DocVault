@@ -1,0 +1,4 @@
+# Preserve the exact rater inputs, returns and script output on every checkout.
+*-brief.md -text
+*.csv -text
+finalise.json -text

@@ -278,7 +278,7 @@ async def test_generate_rag_answer_uses_keyword_fallback_and_warranty(monkeypatc
     monkeypatch.setattr(settings, "GEMINI_API_KEY", "")
     keyword = _chunk(similarity=0.0, title="Boiler Manual", text="Model ZX-42 reset procedure")
     delattr(keyword, "similarity")
-    warranty = SimpleNamespace(document_title="Boiler Manual", purchase_date=None, expiry_date="2027-01-01")
+    warranty = SimpleNamespace(document_id=keyword.document_id, raw_text=keyword.chunk_text, warranty_id=1, purchase_date=None, expiry_date="2027-01-01")
     db = _Database([], [keyword], [warranty])
 
     result = await rag_service.generate_rag_answer(
