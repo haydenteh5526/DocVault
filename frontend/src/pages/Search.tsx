@@ -37,23 +37,27 @@ export default function SearchPage() {
     if (!query.trim()) {
       setResults([])
       setSearched(false)
+      setLoading(false)
       return
     }
+    let current = true // An older search that finishes late never replaces newer results.
     if (debounceRef.current) clearTimeout(debounceRef.current)
     debounceRef.current = setTimeout(async () => {
       setLoading(true)
       try {
         const data = await searchDocuments(query)
+        if (!current) return
         setResults(data.results)
         setSearched(true)
         addToRecent(query)
       } catch {
+        if (!current) return
         setResults([])
         setSearched(true)
       }
       setLoading(false)
     }, 400)
-    return () => { if (debounceRef.current) clearTimeout(debounceRef.current) }
+    return () => { current = false; if (debounceRef.current) clearTimeout(debounceRef.current) }
   }, [query, addToRecent])
 
   return (
