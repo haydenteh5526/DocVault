@@ -185,6 +185,8 @@ Known limits:
 
 On branch `feature/chat-approvals-1-reminder-card` ([plan](plans/2026-12-27-chat-approvals-1-reminder-card.md)), not merged yet. The owner can approve or cancel DocBot's reminder on its card, in DocBot and in a document's Ask AI panel. The card shows the proposal's current state after a reload or a decision made elsewhere, and lists the bill, amount, due date, billing period, reminder date and each person's share. The approve and cancel routes and their tests did not change. DocBot's reply now names the bill.
 
+At `4eb1b89`, the type check, lint, 923 frontend tests and the production build passed. Ruff and 1,340 backend tests passed at 84% coverage on Python 3.12, in four parts with a database each. On a disposable keyless stack, the browser specs for the app, DocBot and the phone passed, as did the `docbot-ask` and `bill-workflow` journeys on desktop and phone. The first browser run had one failure, caused by housemates the capture script had left in the second test account; it passed once they were removed. Nobody has listened to the card with a screen reader yet.
+
 Known limits:
 
 - A card reads its bill again when it appears and when the window gets focus. A decision made elsewhere while both windows stay in view shows only after one of those, and the server refuses an approval that no longer applies.
