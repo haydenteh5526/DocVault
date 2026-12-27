@@ -112,6 +112,12 @@ They are loaded beside D01 to D30 and written without opening the fresh set. Ask
 
 Also repeat one `qwen3:8b` pass of the 60 old and 40 practice questions on the fixed build, to confirm short documents behave as before.
 
+### Revision 3, 27 December 2026 (approved by the owner)
+
+Keep both charges when two sections repeat a line. The chunker carries text only within a section. Use the original text to locate the first chunk of each section, even when headings repeat. Leave retrieval, ownership checks, stored chunks, prompts and limits unchanged.
+
+First reproduce the loss with two numbered sections and a seeded test that compares complete section bodies after merging. Compare the old and new writer contexts byte for byte on the same passages for all 112 development questions. Stop if any differ. No new writer runs are needed.
+
 ## Tests, written first
 
 In `backend/tests/test_rag_answer_writer.py`:

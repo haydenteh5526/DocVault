@@ -209,3 +209,23 @@ I recomputed the marks from the saved replies, checked the app fingerprints, and
 Ruff and all 66 focused tests passed. The full Python 3.12 backend run on a new disposable database passed 1,295 tests in 235.30 seconds with 83.94% coverage and 687 warnings. The coverage floor was 65%.
 
 On a separate verify-docvault stack, I loaded the manual as text with its 20 real chunks and local embeddings. In headless Chromium at 1366 by 768, P42 returned the blocked rear guide and cited lines 55 to 59. The stored reply matched. I inspected `fault.png` alongside `replies.json` and `stored.json` under `evaluation/visual-proof/feature-answer-reliability-3-evidence/long-1797512288160/`. I removed the test database, verification containers and all three disposable volumes. The owner had already cleared the three earlier verification volumes.
+
+## Revision 3, 27 December 2026
+
+Two numbered sections each listed a charge of EUR 45.00. Revision 2 sent the writer only one. It mistook a repeated line for text the chunker had carried from the previous chunk. The chunker starts again at each heading, so Revision 3 uses the original text to count chunks per section and removes overlap only within a section.
+
+The new tests failed before the fix. The first generated invoice kept five of eight amounts. After the fix, all 500 invoices generated with seed 8427 matched their complete source sections in order. The tests cover unique and repeated headings, repeated lines shorter than, equal to and longer than 50 characters, hard splits and overlap starting with a space.
+
+In the disposable API, two originals produced identical stored chunks and titles. The first two chunks were 451 and 450 characters long. One original contained a single charge and the other repeated it under the same heading. I captured the context just before generation. The writer would have received one charge and two respectively. If the original text is missing, those chunk records alone cannot distinguish the cases. The fix relies on the original text matching the stored chunks.
+
+### Context comparison
+
+The saved V3 replies in [revision-2](revision-2/) still come from `66266a21d9a3c2b6e49fa06d94893304a7a69ad4`. Revision 3 uses app commit `a1d50c129133ba6b83d59ab4b6db439b7062ed6f` with SHA-256 fingerprint `b9827f5db753a71687a57f37e0029a50cf27d849debdc46f641cca7fabc3a83d`. I made no writer or Gemini calls and kept the earlier rows unchanged.
+
+I loaded D01 to D30 into a disposable database for Q01 to Q60 and P01 to P40, then added L01 to L03 for P41 to P52. I took the source lists in order from the Revision 2 local short pass and first long pass. Each of the 505 document and OCR line references identified exactly one chunk. I passed the same ranked chunks to both versions of `build_context` and compared the UTF-8 bytes.
+
+All 109 writer contexts matched. Three questions had no writer context in the saved run. Q19 found no passages and the router handled P15 and P19. Both builders returned an empty string for those three empty lists.
+
+I also ran hybrid retrieval once per question with local `nomic-embed-text` embeddings and compared both builders on each result. All 112 matched byte for byte. Direct search reproduced every saved writer passage list in order. It returned no hits for Q19 and found passages for P15 and P19 because this check bypassed the router.
+
+Ruff and all nine focused checks passed. The full backend suite passed 1,297 tests in 228.81 seconds with 83.99% coverage and 683 warnings on a separate empty database at migration 021. I removed the disposable containers and volumes. The local verification files, including the per-question context hashes and the two-charge check, are in `evaluation/visual-proof/feature-answer-reliability-3-evidence/revision-3/`.
