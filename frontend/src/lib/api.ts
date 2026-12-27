@@ -913,7 +913,7 @@ export interface AssistantBillFacts {
 }
 
 export interface TraceStep {
-  kind: 'understood' | 'read_bill' | 'calculated' | 'proposed' | 'drafted' | 'searched'
+  kind: 'understood' | 'read_bill' | 'used_setting' | 'calculated' | 'proposed' | 'drafted' | 'searched'
     | 'wrote' | 'checked' | 'asked' | 'refused' | 'stopped'
   text: string
   documents: { id: string; title: string }[]
