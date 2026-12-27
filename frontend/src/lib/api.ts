@@ -440,8 +440,11 @@ export async function getDocuments(categoryId?: string): Promise<{ documents: Do
 }
 
 export async function exportDocuments(format: 'json' | 'csv'): Promise<void> {
+  const account = storedAccount()
   const res = await authorizedFetch(`${BASE}/documents/export?format=${format}`)
   const blob = await res.blob()
+  // Never save one account's documents while another is signed in.
+  if (storedAccount() !== account) throw new Error('The account changed')
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url

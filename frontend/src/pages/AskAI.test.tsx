@@ -9,7 +9,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ApiError, askQuestion, createConversation, deleteConversation, getConversation, getDocument, getHousemates, getOverview, renameConversation, sendMessage, togglePinConversation, type ConversationDetail, type Document, type ReminderProposal } from '@/lib/api'
 import { overviewFixture } from '@/lib/overviewFixture'
 import { ToastProvider } from '@/components/Toast'
-import { AuthProvider } from '@/lib/auth'
+import { AuthProvider, useAuth } from '@/lib/auth'
+import { trackReply } from '@/lib/waitingReplies'
 import AskAI from './AskAI'
 
 vi.mock('@/lib/api', async importOriginal => {
@@ -377,6 +378,99 @@ describe('a reply that arrives after the owner has left its chat', () => {
     await act(async () => { answer({ answer: 'A plain answer.', sources: [] } as never) })
     expect(screen.queryByText('A plain answer.')).toBeNull()
     expect(box()).toBeEnabled()
+  })
+})
+
+describe('when the account changes while DocBot is answering', () => {
+  const token = (sub: string) => 'h.' + btoa(JSON.stringify({ sub })) + '.s'
+  const proposal = { kind: 'reminder_proposal', document_id: 'doc-1', proposal: { id: 'p1' } }
+  const changes: [string, () => void][] = [
+    ['a sign-in in this tab', () => localStorage.setItem('token', token('owner-b'))],
+    ['a sign-in in another tab', () => {
+      localStorage.setItem('token', token('owner-b'))
+      window.dispatchEvent(new StorageEvent('storage', { key: 'token', newValue: token('owner-b') }))
+    }],
+    ['a sign-out', () => {
+      localStorage.removeItem('token')
+      window.dispatchEvent(new StorageEvent('storage', { key: 'token', newValue: null }))
+    }],
+  ]
+  let client: QueryClient
+  beforeEach(() => {
+    localStorage.setItem('token', token('owner-a'))
+    client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    vi.mocked(getConversation).mockReset()
+    vi.mocked(askQuestion).mockResolvedValue({ answer: 'A plain answer.', sources: [] } as never)
+  })
+  afterEach(() => {
+    localStorage.clear()
+    sessionStorage.clear()
+    for (const call of [getConversation, createConversation, sendMessage, askQuestion]) vi.mocked(call).mockReset()
+  })
+  // The app remounts everything for another account (App.tsx).
+  function PerAccount() { return <AskAI key={useAuth().accountId} /> }
+  const open = () => render(
+    <QueryClientProvider client={client}><AuthProvider><MemoryRouter initialEntries={['/app/ask']}>
+      <Routes><Route path="/app/ask" element={<PerAccount />} /></Routes>
+    </MemoryRouter></AuthProvider></QueryClientProvider>)
+  const ask = async () => userEvent.type(await screen.findByPlaceholderText('Message DocBot'), 'Private question{Enter}')
+  function later<T>() {
+    let resolve!: (value: T) => void, reject!: (error: Error) => void
+    const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no })
+    return { promise, resolve: (value: T) => act(async () => { resolve(value) }), reject: (error: Error) => act(async () => { reject(error) }) }
+  }
+
+  it.each(changes)('%s stops the question before it is sent', async (_, change) => {
+    const created = later<never>()
+    vi.mocked(createConversation).mockReturnValue(created.promise)
+    open()
+    await ask()
+    act(change)
+    await created.resolve({ id: 'new' } as never)
+    expect(sendMessage).not.toHaveBeenCalled()
+    expect(askQuestion).not.toHaveBeenCalled()
+    expect(sessionStorage).toHaveLength(0)
+  })
+
+  it.each(changes)('%s stops the question from being asked another way', async (_, change) => {
+    const sent = later<never>()
+    vi.mocked(createConversation).mockResolvedValue({ id: 'new' } as never)
+    vi.mocked(sendMessage).mockReturnValue(sent.promise)
+    open()
+    await ask()
+    await waitFor(() => expect(sendMessage).toHaveBeenCalled())
+    act(change)
+    await sent.reject(new ApiError(500, 'Server error'))
+    expect(askQuestion).not.toHaveBeenCalled()
+  })
+
+  it.each(changes)('%s keeps the reply out of the cache and off the page', async (_, change) => {
+    const sent = later<never>()
+    vi.mocked(createConversation).mockResolvedValue({ id: 'new' } as never)
+    vi.mocked(sendMessage).mockReturnValue(sent.promise)
+    const invalidate = vi.spyOn(client, 'invalidateQueries')
+    open()
+    await ask()
+    await waitFor(() => expect(sendMessage).toHaveBeenCalled())
+    act(change)
+    await sent.resolve({ user_message: {}, assistant_message: { id: 'm', role: 'assistant', content: 'Private reply', sources: null, action: proposal } } as never)
+    expect(invalidate).not.toHaveBeenCalled()
+    expect(screen.queryByText('Private reply')).toBeNull()
+  })
+
+  it.each(changes)('%s stops a chat from being read again or remembered', async (_, change) => {
+    sessionStorage.setItem('docbot-thread:owner-a', 'mine')
+    const read = later<never>()
+    vi.mocked(getConversation).mockReturnValueOnce(read.promise).mockResolvedValue({ id: 'x', title: '', messages: [] } as never)
+    trackReply('mine', 'Private question', new Promise(() => {}))
+    open()
+    await waitFor(() => expect(getConversation).toHaveBeenCalledWith('mine'))
+    act(change)
+    await read.reject(new ApiError(404, 'Conversation not found'))
+    // The other account cannot see the chat, which says nothing about whether it exists.
+    expect(sessionStorage.getItem('docbot-thread:owner-a')).toBe('mine')
+    expect(getConversation).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText('Private question')).toBeNull()
   })
 })
 

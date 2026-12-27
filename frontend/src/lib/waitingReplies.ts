@@ -29,11 +29,21 @@ export function trackReply(key: string, question: string, reply: Promise<ChatMes
   void reply.finally(() => { if (waiting.get(key) === entry) waiting.delete(key) })
 }
 
-/** Reads a chat's saved messages, with the reply still being written to it, if there is one. */
-export async function readWithWaiting<T>(key: string, read: () => Promise<T>): Promise<{ data: T; waiting?: WaitingReply }> {
+/** For a sign-out or another account: the questions belong to the account that asked them. */
+export function forgetWaitingReplies(): void {
+  waiting.clear()
+}
+
+/**
+ * Reads a chat's saved messages, with the reply still being written to it, if there is one. `allowed` says whether the
+ * chat may still be read, which it may not once the account has changed.
+ */
+export async function readWithWaiting<T>(
+  key: string, read: () => Promise<T>, allowed: () => boolean = () => true,
+): Promise<{ data: T; waiting?: WaitingReply }> {
   const before = waiting.get(key)
   let data = await read()
   // That reply finished meanwhile, so what was just read may not have it.
-  if (before && waiting.get(key) !== before) data = await read()
+  if (before && waiting.get(key) !== before && allowed()) data = await read()
   return { data, waiting: waiting.get(key) }
 }

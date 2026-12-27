@@ -2,7 +2,8 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import { render, cleanup, act } from '@testing-library/react'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { AuthProvider, useAuth, accountIdFromToken } from './auth'
+import { AuthProvider, useAuth, accountIdFromToken, isCurrentAccount } from './auth'
+import { readWithWaiting, trackReply } from './waitingReplies'
 import { queryClient } from './queryClient'
 
 afterEach(() => {
@@ -26,7 +27,40 @@ describe('accountIdFromToken', () => {
   })
 })
 
+describe('isCurrentAccount', () => {
+  it('is true only while that account is the one signed in here', () => {
+    localStorage.setItem('token', token('a1'))
+    expect(isCurrentAccount('a1')).toBe(true)
+    expect(isCurrentAccount('b1')).toBe(false)
+    expect(isCurrentAccount(null)).toBe(false)
+    localStorage.removeItem('token')
+    expect(isCurrentAccount('a1')).toBe(false)
+  })
+})
+
 describe('AuthProvider', () => {
+  it.each([
+    ['signing out', (auth: ReturnType<typeof useAuth>) => auth.logout()],
+    ['signing in as someone else', (auth: ReturnType<typeof useAuth>) => auth.login(token('b1'))],
+    ['a switch in another tab', () => {
+      localStorage.setItem('token', token('b1'))
+      window.dispatchEvent(new StorageEvent('storage', { key: 'token', newValue: token('b1') }))
+    }],
+  ])('%s forgets the questions still waiting for a reply, at once', async (_, change) => {
+    let auth!: ReturnType<typeof useAuth>
+    function Probe() { auth = useAuth(); return null }
+    localStorage.setItem('token', token('a1'))
+    render(<QueryClientProvider client={queryClient}><AuthProvider><Probe /></AuthProvider></QueryClientProvider>)
+    trackReply('chat', 'Private question', new Promise(() => {}))
+    expect((await readWithWaiting('chat', async () => null)).waiting?.question).toBe('Private question')
+    act(() => {
+      change(auth)
+      // Before any render: work that finishes now must already see the change.
+      expect(isCurrentAccount('a1')).toBe(false)
+    })
+    expect((await readWithWaiting('chat', async () => null)).waiting).toBeUndefined()
+  })
+
   it('stores the session the moment login() is called, before any render', () => {
     let auth!: ReturnType<typeof useAuth>
     function Probe() { auth = useAuth(); return null }

@@ -240,3 +240,23 @@ describe('the heading on phones (plan PR 7)', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Upload Documents' })).toHaveClass('max-lg:sr-only', 'lg:text-3xl')
   })
 })
+
+describe('an upload queue whose account changes', () => {
+  const token = (sub: string) => 'h.' + btoa(JSON.stringify({ sub })) + '.s'
+  it.each([['someone else signs in', token('b1')], ['the owner signs out', null]])('stops before the next file when %s', async (_, next) => {
+    localStorage.setItem('token', token('a1'))
+    let finish!: () => void
+    vi.mocked(uploadDocument).mockReset().mockImplementation(() => new Promise(resolve => { finish = () => resolve({ id: 'doc-1' } as Document) }))
+    const { container, queryClient } = renderUpload()
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+    const files = ['one.pdf', 'two.pdf', 'three.pdf'].map(name => new File(['x'], name, { type: 'application/pdf' }))
+    await userEvent.upload(container.querySelector('input[type="file"]') as HTMLInputElement, files)
+    await userEvent.click(screen.getByRole('button', { name: /^Upload All/ }))
+    if (next) localStorage.setItem('token', next)
+    else localStorage.removeItem('token')
+    finish()
+    await new Promise(resolve => setTimeout(resolve, 50))
+    expect(uploadDocument).toHaveBeenCalledTimes(1)
+    expect(invalidate).not.toHaveBeenCalled()
+  })
+})

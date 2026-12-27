@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useEffect, useRef, type ReactNode } from 'react'
 import { queryClient } from './queryClient'
+import { forgetWaitingReplies } from './waitingReplies'
 
 /** The account id is the access token's `sub` claim. Returns null for a missing or malformed token. */
 export function accountIdFromToken(token: string | null): string | null {
@@ -14,6 +15,20 @@ export function accountIdFromToken(token: string | null): string | null {
   } catch {
     return null
   }
+}
+
+/**
+ * True while `accountId` is the account signed in to this browser, in any tab. Work that takes more than one request
+ * checks it before each further request, cache write or message, because every request uses whichever token is stored.
+ */
+export function isCurrentAccount(accountId: string | null): boolean {
+  return accountIdFromToken(localStorage.getItem('token')) === accountId
+}
+
+/** Cached data and questions waiting for a reply belong to the account that is leaving. */
+function forgetAccount() {
+  queryClient.clear()
+  forgetWaitingReplies()
 }
 
 interface AuthContextType {
@@ -46,7 +61,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const previous = tokenRef.current
       if (next === previous) return
       // Cached data belongs to the previous account. A refreshed token keeps the same account.
-      if (next === null || accountIdFromToken(previous) !== accountIdFromToken(next)) queryClient.clear()
+      if (next === null || accountIdFromToken(previous) !== accountIdFromToken(next)) forgetAccount()
       tokenRef.current = next
       setToken(next)
     }
@@ -55,8 +70,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   function login(accessToken: string, refreshToken?: string | null) {
-    // Cached data belongs to the previous account; drop all of it before the new token is used.
-    queryClient.clear()
+    // Drop everything of the previous account before the new token is used.
+    forgetAccount()
     if (refreshToken) localStorage.setItem('refresh_token', refreshToken)
     // Stored now, not only by the effect after the next render: a sign-in may run in a transition that
     // holds the render while the app loads, and the session must already be saved when the URL changes.
@@ -67,8 +82,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   function logout() {
-    queryClient.clear()
+    forgetAccount()
     localStorage.removeItem('refresh_token')
+    // Now, and not only by the effect after the next render, so nothing still running can use it.
+    localStorage.removeItem('token')
     setToken(null)
   }
 

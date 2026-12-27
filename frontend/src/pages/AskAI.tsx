@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { Send, Plus, History, FileText, MoreVertical, MoreHorizontal, Pin, Pencil, Trash2, Activity as ActivityIcon } from 'lucide-react'
-import { useAuth } from '@/lib/auth'
+import { isCurrentAccount, useAuth } from '@/lib/auth'
 import { DocBotMark } from '@/components/DocBotMark'
 import { StatusLed } from '@/components/vault/StatusLed'
 import { DocBotActivity } from '@/components/DocBotActivity'
@@ -104,7 +104,7 @@ export default function AskAI() {
       setLoading(false)
     }
     const mine = view.current
-    const showing = () => current && view.current === mine
+    const showing = () => current && view.current === mine && isCurrentAccount(accountId)
     if (id) {
       // Skip reload if we just created this conversation locally
       if (skipReloadRef.current) {
@@ -113,7 +113,7 @@ export default function AskAI() {
         return
       }
       setHistoryStatus('loading')
-      readWithWaiting(id, () => getConversation(id))
+      readWithWaiting(id, () => getConversation(id), showing)
         .then(async ({ data, waiting }) => {
           if (!showing()) return
           // The thread on screen is the one the DocBot menu reopens (review L5).
@@ -159,7 +159,7 @@ export default function AskAI() {
       setHistoryStatus('ready')
     }
     return () => { current = false }
-  }, [conversationId, homeKey, navigate, restoreAttempt])
+  }, [conversationId, accountId, homeKey, navigate, restoreAttempt])
 
   // Auto-expand textarea
   useEffect(() => {
@@ -179,8 +179,10 @@ export default function AskAI() {
   }
 
   async function send(question: string, fresh = false) {
+    // The question, the chat's history and the reply belong to the account that asked.
+    const allowed = () => isCurrentAccount(accountId)
     const mine = view.current
-    if (mine.busy) return
+    if (mine.busy || !allowed()) return
     mine.busy = true
     const showing = () => mounted.current && view.current === mine
     const lastThread = homeKey && sessionStorage.getItem(homeKey)
@@ -190,6 +192,7 @@ export default function AskAI() {
 
     // The standalone ask endpoint, when the chat cannot be used. Its answer is not saved.
     async function fallback(error: unknown): Promise<ChatMessage | null> {
+      if (!allowed()) return null
       // The chat was deleted after the owner left it, and the question went with it.
       if (!showing() && error instanceof ApiError && error.status === 404) return null
       try {
@@ -200,8 +203,9 @@ export default function AskAI() {
         return { role: 'assistant', content: 'Sorry, something went wrong.' }
       }
     }
-    async function start(): Promise<string> {
+    async function start(): Promise<string | null> {
       const { id } = await createConversation()
+      if (!allowed()) return null
       if (showing()) {
         mine.id = id
         setActiveConversationId(id)
@@ -221,6 +225,7 @@ export default function AskAI() {
     async function answer(id: string): Promise<ChatMessage | null> {
       try {
         const { assistant_message: m } = await sendConversationMessage(id, question)
+        if (!allowed()) return null
         recordAssistantProposal(queryClient, m.action)
         return { id: m.id, role: 'assistant', content: m.content, sources: m.sources || undefined, action: m.action ?? null }
       } catch (error) {
@@ -231,6 +236,7 @@ export default function AskAI() {
     let reply: ChatMessage | null
     try {
       convId ??= await start()
+      if (!convId) return
       const written = answer(convId)
       trackReply(convId, question, written)
       reply = await written
@@ -239,7 +245,7 @@ export default function AskAI() {
     }
     mine.busy = false
     // Another chat is on screen now. This one shows its reply when it is opened again.
-    if (!showing()) return
+    if (!showing() || !allowed()) return
     if (reply) setMessages(prev => [...prev, reply])
     setLoading(false)
   }

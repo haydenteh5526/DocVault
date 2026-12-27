@@ -32,6 +32,9 @@ import {
   createConversation,
   confirmBill,
   findSimilarDocuments,
+  createTag,
+  addTagToDocument,
+  shareDocument,
 } from '@/lib/api'
 import DocumentDetail from './DocumentDetail'
 
@@ -58,6 +61,8 @@ vi.mock('@/lib/api', async importOriginal => {
     createConversation: vi.fn(async () => ({ id: 'c1' })),
     sendMessage: vi.fn(),
     askQuestion: vi.fn(),
+    createTag: vi.fn(),
+    addTagToDocument: vi.fn(async () => undefined),
     confirmBill: vi.fn(),
   }
 })
@@ -1314,5 +1319,85 @@ describe('nothing half done follows the owner to another document', () => {
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
     expect(await screen.findByRole('heading', { level: 1, name: 'Bill y' })).toBeInTheDocument()
     expect(deleteDocument).not.toHaveBeenCalled()
+  })
+})
+
+describe('when the account changes while something is on its way', () => {
+  const other = `h.${btoa(JSON.stringify({ sub: 'b1' }))}.s`
+  const scroll = Element.prototype.scrollIntoView
+  beforeEach(() => {
+    Element.prototype.scrollIntoView = vi.fn()
+    window.history.replaceState({}, '', '/')
+    vi.mocked(getDocument).mockResolvedValue(bill('x', '45.00'))
+    vi.mocked(askQuestion).mockResolvedValue({ answer: 'A plain answer.' } as never)
+  })
+  afterEach(() => {
+    Element.prototype.scrollIntoView = scroll
+    for (const call of [listConversations, createConversation, sendMessage, askQuestion, createTag, shareDocument]) vi.mocked(call).mockReset()
+    vi.mocked(listConversations).mockResolvedValue([])
+    vi.mocked(createConversation).mockResolvedValue({ id: 'c1' } as never)
+    vi.mocked(shareDocument).mockResolvedValue({ share_url: 'https://example.test/s/abc' } as never)
+  })
+  function later() {
+    let resolve!: (value: never) => void, reject!: (error: Error) => void
+    const promise = new Promise<never>((yes, no) => { resolve = yes; reject = no })
+    return { promise, resolve: (value: unknown) => act(async () => { resolve(value as never) }), reject: (error: Error) => act(async () => { reject(error) }) }
+  }
+  async function ask() {
+    const client = renderPage('/app/documents/x')
+    await screen.findByRole('heading', { level: 1, name: 'Bill x' })
+    await userEvent.click(screen.getByRole('button', { name: 'Ask AI' }))
+    await userEvent.type(await screen.findByPlaceholderText('Ask a question about this document...'), 'Private question{Enter}')
+    return client
+  }
+
+  it.each(['list', 'create', 'send'])('sends and stores nothing more for a question after the %s request', async step => {
+    const waiting = later()
+    vi.mocked(sendMessage).mockResolvedValue({ user_message: {}, assistant_message: {} } as never)
+    if (step === 'list') vi.mocked(listConversations).mockReturnValue(waiting.promise)
+    if (step === 'create') vi.mocked(createConversation).mockReturnValue(waiting.promise)
+    if (step === 'send') vi.mocked(sendMessage).mockReturnValue(waiting.promise)
+    const client = await ask()
+    const calls = { list: listConversations, create: createConversation, send: sendMessage }
+    await waitFor(() => expect(calls[step as keyof typeof calls]).toHaveBeenCalled())
+    const before = [createConversation, sendMessage].map(call => vi.mocked(call).mock.calls.length)
+    const invalidate = vi.spyOn(client, 'invalidateQueries')
+    localStorage.setItem('token', other)
+    await waiting.resolve(step === 'list' ? [] : step === 'create' ? { id: 'c1' }
+      : { user_message: {}, assistant_message: { id: 'm', role: 'assistant', content: 'Private reply', action: { kind: 'reminder_proposal', document_id: 'x', proposal: { id: 'p' } } } })
+    expect([createConversation, sendMessage].map(call => vi.mocked(call).mock.calls.length)).toEqual(before)
+    expect(askQuestion).not.toHaveBeenCalled()
+    expect(invalidate).not.toHaveBeenCalled()
+    expect(screen.queryByText('Private reply')).toBeNull()
+  })
+
+  it('does not ask another way after a failure', async () => {
+    const sent = later()
+    vi.mocked(sendMessage).mockReturnValue(sent.promise)
+    await ask()
+    await waitFor(() => expect(sendMessage).toHaveBeenCalled())
+    localStorage.setItem('token', other)
+    await sent.reject(new ApiError(500, 'Server error'))
+    expect(askQuestion).not.toHaveBeenCalled()
+  })
+
+  it('does not attach a new tag, or copy a link that arrives late', async () => {
+    const writeText = vi.fn(async () => undefined)
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+    const tag = later(), link = later()
+    vi.mocked(createTag).mockReturnValue(tag.promise)
+    vi.mocked(shareDocument).mockReturnValue(link.promise)
+    const client = renderPage('/app/documents/x')
+    await userEvent.click(await screen.findByRole('button', { name: 'Add tag' }))
+    fireEvent.change(screen.getByPlaceholderText('Tag name…'), { target: { value: 'Private' } })
+    fireEvent.keyDown(screen.getByPlaceholderText('Tag name…'), { key: 'Enter' })
+    fireEvent.click(screen.getByRole('button', { name: 'Share' }))
+    localStorage.setItem('token', other)
+    const cached = client.getQueryData(['document', 'x'])
+    await tag.resolve({ id: 't1', name: 'Private', color: null })
+    await link.resolve({ share_url: 'https://example.test/s/private' })
+    expect(addTagToDocument).not.toHaveBeenCalled()
+    expect(writeText).not.toHaveBeenCalled()
+    expect(client.getQueryData(['document', 'x'])).toBe(cached)
   })
 })

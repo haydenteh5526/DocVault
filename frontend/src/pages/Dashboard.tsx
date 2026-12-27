@@ -4,7 +4,7 @@ import { useTransitionNavigate } from '@/lib/useTransitionNavigate'
 import { lazy, Suspense, useEffect, useState, useMemo, useRef } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { replaceEqualDeep, useQuery, useQueryClient } from '@tanstack/react-query'
-import { accountIdFromToken, useAuth } from '@/lib/auth'
+import { accountIdFromToken, isCurrentAccount, useAuth } from '@/lib/auth'
 import { refreshDocuments } from '@/lib/refreshDocuments'
 import { Trash2, FolderOpen, FolderPlus, Upload, Pencil, Star, Search } from 'lucide-react'
 import { DocumentStatus, statusLabel } from '@/components/DocumentStatus'
@@ -142,9 +142,10 @@ export default function Dashboard() {
   const error = docsQuery.isError
 
   // Optimistic cache updaters (replace the old setAllDocs/setCategories).
-  const setDocs = (updater: (docs: Document[]) => Document[]) =>
+  // A result that arrives after the account has changed is not put in the next account's cache.
+  const setDocs = (updater: (docs: Document[]) => Document[]) => isCurrentAccount(accountId) &&
     queryClient.setQueryData<Document[]>(['documents'], (old = []) => updater(old))
-  const setCats = (updater: (cats: { id: string; name: string }[]) => { id: string; name: string }[]) =>
+  const setCats = (updater: (cats: { id: string; name: string }[]) => { id: string; name: string }[]) => isCurrentAccount(accountId) &&
     queryClient.setQueryData<{ id: string; name: string }[]>(['categories'], (old = []) => updater(old))
 
   // Toast when a document transitions to complete/failed (replaces the old
