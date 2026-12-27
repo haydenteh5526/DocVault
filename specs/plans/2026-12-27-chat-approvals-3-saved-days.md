@@ -25,6 +25,20 @@
 - A number that counts from today isn't a number of days before the due date. "Remind me in two days" asks. "The bill due in a week" uses the setting. "2 days before", "a week before" and a bare "2" work as before. The reminder tool does this, so the router and its selections don't change.
 - The browser tests that ask for a reminder in the chat now use a due date counted from today, because their fixed date is overdue.
 
+**Revision 4, 27 December 2026.** Approved by the Architect after the code review, which found about 40 more phrasings that gave a wrong date or quietly used the setting. It replaces the way Revisions 1 to 3 recognise a time.
+
+- DocBot uses a number or the setting only when it understands the whole message. Otherwise it asks.
+- The title of the bill the reminder is for is taken out once, when the words round it can only mean the bill. "On Monday Gas" and a bill called "Tomorrow" ask. Other bills' titles are never taken out.
+- A month, with or without a year, is taken out only when it matches this bill's title, due date or billing period, and comes between "the", "my", "our" or "about" and a kind of bill, "bill" or "one".
+- One exact phrase gives the days: 0 to 60 days, as a number of days or weeks followed by "before", "early" or "ahead", or "on the due date". "A" counts as one.
+- Every word left must be in one short list of words that carry no time. So "the bill due on Friday" asks, and so does any phrase nobody thought of.
+- An answer to "how many days?" is a bare number or an exact phrase. Anything else about time asks again. Another kind of request is still handled as a new request.
+- An answer to "which bill?" follows the same rule, and a new number replaces the earlier one.
+- The days come only from the owner's message. If a local model saw a number the message doesn't hold, DocBot asks.
+- `read_list_number` in `rules.py` now ignores replies over 40 characters, because a number followed by many spaces was slow to read. The [selection test](../../evaluation/results/2026-12-27/assistant-selection/rules-list-number/RUN.md) gives the same replies.
+- The capped step gives the date instead of "today", because a chat can be reopened later.
+- The document's Ask AI panel is part of the proof.
+
 ## Problem
 
 Settings lets the owner save how many days before a due date to be reminded. The daily check uses it. In the chat, "Remind me about the City electric bill" still asks "How many days before the due date should the reminder be?"
@@ -44,7 +58,7 @@ A new step, `used_setting`, says which happened:
 | Case | Text |
 | --- | --- |
 | Setting used as saved | "Used your setting: remind {d} days before the due date." ("1 day before", or "remind on the due date" for 0) |
-| Capped | "Your setting is {s} days before, but the bill is due sooner, so the reminder is for today." |
+| Capped | "Your setting is {s} days before, but the bill is due sooner, so the reminder is for {date}." |
 
 ## Tests, written first
 

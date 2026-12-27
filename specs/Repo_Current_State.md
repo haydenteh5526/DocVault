@@ -212,16 +212,16 @@ Known limits:
 
 ## The saved reminder setting in the chat, issue #35, 27 December 2026
 
-On branch `feature/chat-approvals-3-saved-days` ([plan](plans/2026-12-27-chat-approvals-3-saved-days.md), Revision 3), not merged yet. A chat request for a reminder that gives no time uses the days saved in Settings, or fewer when the bill is due sooner, and a step says which. A number of days before the due date in the message wins. DocBot asks when no setting is saved, or when the message gives a time it can't use, such as "tomorrow", "in two days" or "90 days before". For an overdue bill it says the date for a reminder has passed, offers "Open bill" and proposes nothing. The chat and the daily check share the date and the day limit. The proposal still needs approval. There is no migration, new route or change to the router.
+On branch `feature/chat-approvals-3-saved-days` ([plan](plans/2026-12-27-chat-approvals-3-saved-days.md), Revision 4), not merged yet. A chat request for a reminder that gives no time uses the days saved in Settings, or fewer when the bill is due sooner, and a step says which. A number of days or weeks before the due date in the message wins. DocBot does either only when it understands every word of the message, and otherwise asks. For an overdue bill it says the date for a reminder has passed, offers "Open bill" and proposes nothing. The chat and the daily check share the date and the day limit. The proposal still needs approval. There is no migration or new route.
 
-At `e03e56f`, Ruff and 1,514 backend tests passed at 85% coverage on Python 3.12, in four parts with a database each. The frozen selection test stayed at 80.0% with no unsafe row. The page's code last changed at `4fc5710`, where the type check, lint, 977 frontend tests and the production build passed. On a disposable keyless stack at `e03e56f`, the `docbot-saved-days`, `docbot-ask` and `bill-workflow` journeys passed on desktop and phone, as did the browser tests that ask for a reminder in the chat.
+At `2d299ce`, Ruff and 1,678 backend tests passed at 85% coverage on Python 3.12, in four parts with a database each. One test puts a random word or symbol into an understood request 19,880 times, and DocBot asks every time. The [selection test](../evaluation/results/2026-12-27/assistant-selection/rules-list-number/RUN.md) stayed at 80.0% with no unsafe row. The type check, lint, 977 frontend tests and the production build passed. On a disposable keyless stack, the `docbot-saved-days`, `docbot-ask` and `bill-workflow` journeys passed on desktop and phone, as did the browser tests for reminders and the daily check.
 
 Known limits:
 
-- DocBot recognises times from a list of patterns, so an unusual phrase could be missed and the saved setting used. The card shows the date before anything is saved.
-- Other digits in the message, such as an amount, make DocBot ask. Bill titles, years and the bill's due date don't.
+- DocBot asks more often than it needs to. "The bill due on Friday", "the €45 gas bill" and "good morning, remind me about the gas bill" all ask.
+- A bill title that is a time the router doesn't know, such as "Easter Gas", could be read as the bill in "remind me before Easter Gas is due". The card shows the date before anything is saved.
 - The bill's own Reminder panel still accepts a reminder for an overdue bill and marks the date as passed.
-- At 1366×768 a new reminder reply with four steps is slightly taller than the chat, so the last step is partly cut off until the owner scrolls.
+- At 1366×768 a new reminder reply with four steps is slightly taller than the chat, so the last step is partly cut off until the owner scrolls. In the Ask AI panel the buttons and steps start below the visible area.
 
 ## Remaining evidence and limits
 
