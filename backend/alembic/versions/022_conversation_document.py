@@ -37,15 +37,19 @@ def _document_for(chat, replies, documents) -> uuid.UUID | None:
         named = set().union(*(_named(reply.action, reply.sources) for reply in replies))
     except (ValueError, TypeError, KeyError, RecursionError):
         return None
+    # A document newer than the chat cannot be the one it was opened from, and without both dates nobody can tell.
+    older = {
+        document.id
+        for document in documents
+        if document.created_at and chat.created_at and document.created_at <= chat.created_at
+    }
     titled = [document for document in documents if chat.title == f"[{document.title}] Chat"]
     if named:
         [first, *others] = named
-        owned = first in {document.id for document in documents}
         # Another of the owner's documents has the title: the replies may have named a bill from its page.
         elsewhere = titled and first not in {document.id for document in titled}
-        return first if owned and not others and not elsewhere else None
-    # A document newer than the chat cannot be the one it was opened from.
-    if len(titled) == 1 and titled[0].created_at <= chat.created_at:
+        return first if first in older and not others and not elsewhere else None
+    if len(titled) == 1 and titled[0].id in older:
         return titled[0].id
     return None
 

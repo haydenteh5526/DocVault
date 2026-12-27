@@ -64,7 +64,7 @@ class Rows:
                 "INSERT INTO documents (id, user_id, title, s3_key_original, page_count, is_favourite, created_at)"
                 " VALUES (:id, :user, :title, 'x', 1, false, :at)"
             ),
-            {"id": document_id, "user": user_id, "title": title, "at": START + timedelta(days=days)},
+            {"id": document_id, "user": user_id, "title": title, "at": _day(days)},
         )
         return document_id
 
@@ -76,7 +76,7 @@ class Rows:
                 "INSERT INTO conversations (id, user_id, title, is_pinned, created_at, updated_at)"
                 " VALUES (:id, :user, :title, false, :at, :at)"
             ),
-            {"id": chat_id, "user": user_id, "title": title, "at": START + timedelta(days=days)},
+            {"id": chat_id, "user": user_id, "title": title, "at": _day(days)},
         )
         for action, sources in replies:
             self.db.execute(
@@ -87,6 +87,11 @@ class Rows:
                 {"id": uuid.uuid4(), "chat": chat_id, "action": _stored(action), "sources": _stored(sources)},
             )
         return chat_id
+
+
+def _day(days):
+    """A number of days after the start, or no date at all."""
+    return None if days is None else START + timedelta(days=days)
 
 
 def _stored(value):
@@ -101,55 +106,69 @@ DECLINED = ({"kind": "declined", "document_id": None}, None)
 
 
 def _seed(db):
-    """Every case as name -> (chat, the document it must get, or None to stay unassigned)."""
+    """Every case as name -> (chat, the document it must get, or None to stay unassigned). Each has its own account."""
     rows = Rows(db)
-    owner, other = rows.user(), rows.user()
-    bill, same_title = rows.document(owner, "Bill"), rows.document(owner, "Bill")
-    gas = rows.document(owner, "Gas")
-    brackets = rows.document(owner, "Water [2026]")
-    renamed = rows.document(owner, "Renamed since")
-    late = rows.document(owner, "Uploaded later", days=9)
-    theirs = rows.document(other, "Theirs")
-    rows.document(owner, "50%_off")
-    source = [{"document_id": str(gas), "document_title": "Gas", "chunk_text": "x"}]
+    cases = {}
+
+    def case(name, title, *documents, replies=(), gets=None, days=1):
+        """`documents` are (title, days) pairs. `replies` and `gets` use their numbers."""
+        owner = rows.user()
+        ids = [rows.document(owner, *each) for each in documents]
+        saved = [reply(ids) if callable(reply) else reply for reply in replies]
+        cases[name] = (rows.chat(owner, title, *saved, days=days), None if gets is None else ids[gets])
+
+    def names(number):
+        return lambda ids: _names(ids[number])
+
+    def source(number):
+        return lambda ids: (None, [{"document_id": str(ids[number]), "document_title": "x", "chunk_text": "x"}])
+
+    gas, bill, other_bill = ("Gas", 0), ("Bill", 0), ("Bill", 0)
+    theirs = rows.document(rows.user(), "Theirs")
+
+    case("one document named", "[Gas] Chat", gas, replies=[names(0), DECLINED, names(0)], gets=0)
+    case("one named, title shared", "[Bill] Chat", bill, other_bill, replies=[names(1)], gets=1)
+    case("one named only by its sources", "[Gas] Chat", gas, replies=[source(0)], gets=0)
+    case("one named, renamed since", "[Before] Chat", ("After", 0), replies=[names(0)], gets=0)
+    case("none named, one match", "[Gas] Chat", gas, replies=[DECLINED], gets=0)
+    case("no replies, one match", "[Gas] Chat", gas, gets=0)
+    case("a JSON null action, one match", "[Gas] Chat", gas, replies=[("null", "null")], gets=0)
+    case("none named, brackets in the title", "[Water [2026]] Chat", ("Water [2026]", 0), replies=[DECLINED], gets=0)
+    case("opened at the moment the document was saved", "[Gas] Chat", ("Gas", 1), replies=[names(0)], gets=0)
+
+    case("several named", "[Bill] Chat", bill, other_bill, replies=[names(0), names(1)])
+    case("the reply and its sources disagree", "[Gas] Chat", gas, bill, replies=[names(1), source(0)])
+    case("the named document is not the one in the title", "[Gas] Chat", gas, bill, replies=[names(1)])
+    case("none named, two matches", "[Bill] Chat", bill, other_bill, replies=[DECLINED])
+    case("none named, no match", "[Missing] Chat", gas, replies=[DECLINED])
+    case("none named, a title with wildcards", "[50xxoff] Chat", ("50%_off", 0), replies=[DECLINED])
+    case("a deleted document", "[Gas] Chat", gas, replies=[_names(uuid.uuid4())])
+    case("another account's document", "[Theirs] Chat", gas, replies=[_names(theirs)])
+    case("another account's title", "[Theirs] Chat", gas, replies=[DECLINED])
+    case("a normal chat", "When is my bill due?", gas, replies=[names(0)])
+    case("a normal chat titled with a bracket", "[urgent] when is it due?", gas, replies=[names(0)])
+    case("a normal chat that starts with a title", "[Gas] when is it due?", gas, replies=[DECLINED])
+
+    # A chat cannot be about a document that did not exist yet, and a missing date leaves that open.
+    newer = {"none named": [DECLINED], "one named": [names(0)]}
+    for how, replies in newer.items():
+        case(f"{how}, the document is newer than the chat", "[Gas] Chat", ("Gas", 9), replies=replies)
+        case(f"{how}, the document has no date", "[Gas] Chat", ("Gas", None), replies=replies)
+        case(f"{how}, the chat has no date", "[Gas] Chat", gas, replies=replies, days=None)
+
     broken = {
-        "a document id that is not an id": {"kind": "answer", "document_id": "not-an-id"},
-        "a document id that is a number": {"kind": "answer", "document_id": 7},
-        "an action that is a list": ["answer"],
-        "an action that is text": '"answer"',
-        "an action with an escaped null": '{"kind": "\\u0000", "document_id": "\\u0000"}',
-        "a number too long to read": '{"kind": ' + "9" * 5000 + "}",
-        "an action nested too deeply": "[" * 3000 + "]" * 3000,
+        "a document id that is not an id": ({"kind": "answer", "document_id": "not-an-id"}, None),
+        "a document id that is a number": ({"kind": "answer", "document_id": 7}, None),
+        "an action that is a list": (["answer"], None),
+        "an action that is text": ('"answer"', None),
+        "an action with an escaped null": ('{"kind": "\\u0000", "document_id": "\\u0000"}', None),
+        "a number too long to read": ('{"kind": ' + "9" * 5000 + "}", None),
+        "an action nested too deeply": ("[" * 3000 + "]" * 3000, None),
+        "sources that are not a list": (None, "7"),
+        "a source that is not an object": (None, "[7]"),
     }
-    cases = {
-        "one document named": (rows.chat(owner, "[Gas] Chat", _names(gas), DECLINED, _names(gas)), gas),
-        "one named, title shared": (rows.chat(owner, "[Bill] Chat", _names(bill)), bill),
-        "one named only by its sources": (rows.chat(owner, "[Gas] Chat", (None, source)), gas),
-        "one named, renamed since": (rows.chat(owner, "[Before] Chat", _names(renamed)), renamed),
-        "several named": (rows.chat(owner, "[Bill] Chat", _names(bill), _names(same_title)), None),
-        "the reply and its sources disagree": (
-            rows.chat(owner, "[Gas] Chat", ({"kind": "answer", "document_id": str(bill)}, source)), None),
-        "the named document is not the one in the title": (rows.chat(owner, "[Gas] Chat", _names(bill)), None),
-        "none named, one match": (rows.chat(owner, "[Gas] Chat", DECLINED), gas),
-        "no replies, one match": (rows.chat(owner, "[Gas] Chat"), gas),
-        "a JSON null action, one match": (rows.chat(owner, "[Gas] Chat", ("null", "null")), gas),
-        "none named, brackets in the title": (rows.chat(owner, "[Water [2026]] Chat", DECLINED), brackets),
-        "none named, two matches": (rows.chat(owner, "[Bill] Chat", DECLINED), None),
-        "none named, no match": (rows.chat(owner, "[Missing] Chat", DECLINED), None),
-        "none named, the match is newer than the chat": (rows.chat(owner, "[Uploaded later] Chat", DECLINED), None),
-        "none named, a title with wildcards": (rows.chat(owner, "[50xxoff] Chat", DECLINED), None),
-        "a deleted document": (rows.chat(owner, "[Gas] Chat", _names(uuid.uuid4())), None),
-        "another account's document": (rows.chat(owner, "[Theirs] Chat", _names(theirs)), None),
-        "another account's title": (rows.chat(owner, "[Theirs] Chat", DECLINED), None),
-        "a normal chat": (rows.chat(owner, "When is my bill due?", _names(gas)), None),
-        "a normal chat titled with a bracket": (rows.chat(owner, "[urgent] when is it due?", _names(gas)), None),
-        "a normal chat that starts with a title": (rows.chat(owner, "[Gas] when is it due?", DECLINED), None),
-    }
-    for name, action in broken.items():
-        cases[name] = (rows.chat(owner, "[Gas] Chat", _names(gas), (action, None)), None)
-    cases["sources that are not a list"] = (rows.chat(owner, "[Gas] Chat", (None, "7")), None)
-    cases["a source that is not an object"] = (rows.chat(owner, "[Gas] Chat", (None, "[7]")), None)
-    assert late
+    for name, reply in broken.items():
+        case(name, "[Gas] Chat", gas, replies=[names(0), reply])
     return cases
 
 
