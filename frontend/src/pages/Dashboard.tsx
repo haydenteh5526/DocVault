@@ -65,7 +65,7 @@ export default function Dashboard() {
   const currentFolder = searchParams.get('folder')
   const navigate = useNavigate()
   const goTo = useTransitionNavigate()
-  const { toast } = useToast()
+  const { toast, clear } = useToast()
   const [confirm, confirmDialog] = useConfirm()
   const [deleting, setDeleting] = useState(false)
   const queryClient = useQueryClient()
@@ -225,15 +225,16 @@ export default function Dashboard() {
         if (!current()) return
         if (!(error instanceof ApiError && error.status === 404)) {
           restore()
-          toast('Failed to delete document', 'error')
+          toast('Failed to delete document', 'error', { about: 'delete-' + id })
           void refreshDocuments(queryClient)
           return
         }
-        toast('This document has already been deleted.', 'error')
+        toast('This document has already been deleted.', 'error', { about: 'delete-' + id })
       }
       if (current()) deleted()
     }, 5000)
     const dismiss = toast(`Deleting "${doc.title || 'Document'}"`, 'info', {
+      about: 'delete-' + id,
       action: {
         label: 'Undo',
         onClick: () => {
@@ -257,7 +258,7 @@ export default function Dashboard() {
   }
 
   const folderProblem = (error: unknown, fallback: string) =>
-    toast(error instanceof ApiError && error.code === 'folder_exists' ? error.message : fallback, 'error')
+    toast(error instanceof ApiError && error.code === 'folder_exists' ? error.message : fallback, 'error', { about: 'folder' })
 
   async function handleCreateFolder() {
     const name = newFolderName.trim()
@@ -267,7 +268,7 @@ export default function Dashboard() {
       setCats(cats => [...cats, cat])
       setCreatingFolder(false)
       setNewFolderName('')
-      toast(`Folder "${name}" created`)
+      toast(`Folder "${name}" created`, 'success', { about: 'folder' })
     } catch (error) {
       folderProblem(error, 'Could not create folder. Try again.')
     }
@@ -281,6 +282,7 @@ export default function Dashboard() {
       setCats(cats => cats.map(c => c.id === id ? updated : c))
       setEditingFolder(null)
       setEditFolderName('')
+      clear('folder')
     } catch (error) {
       folderProblem(error, 'Could not rename folder. Try again.')
     }
@@ -294,9 +296,10 @@ export default function Dashboard() {
     try {
       await deleteCategory(id)
     } catch {
-      toast('Could not delete the folder. Try again.', 'error')
+      toast('Could not delete the folder. Try again.', 'error', { about: 'folder' })
       return
     }
+    clear('folder')
     setCats(cats => cats.filter(c => c.id !== id))
     void queryClient.invalidateQueries({ queryKey: ['document'] })
     // Docs in this folder become uncategorised
@@ -322,7 +325,7 @@ export default function Dashboard() {
     const name = renameValue.trim()
     if (!name) {
       setRenamingDoc(null)
-      toast('Title cannot be blank.', 'error')
+      toast('Title cannot be blank.', 'error', { about: 'rename-' + docId })
       return
     }
     try {
@@ -331,10 +334,10 @@ export default function Dashboard() {
       patchDocument(queryClient, docId, { title: name })
       refreshDocument(queryClient, docId)
       setRenamingDoc(null)
-      toast('Document renamed')
+      toast('Document renamed', 'success', { about: 'rename-' + docId })
     } catch (err) {
       setRenamingDoc(null)
-      toast(err instanceof Error ? err.message : 'Could not rename the document. Try again.', 'error')
+      toast(err instanceof Error ? err.message : 'Could not rename the document. Try again.', 'error', { about: 'rename-' + docId })
     }
   }
 
@@ -342,7 +345,7 @@ export default function Dashboard() {
     try {
       await changeFavourite(queryClient, doc.id, !doc.is_favourite)
     } catch {
-      toast(FAVOURITE_FAILED, 'error')
+      toast(FAVOURITE_FAILED, 'error', { about: 'favourite-' + doc.id })
     }
   }
 
@@ -359,9 +362,9 @@ export default function Dashboard() {
       setDocs(docs => docs.map(d => d.id === dragDocId ? { ...d, category_id: categoryId } : d))
       void refreshOverview()
       const folderName = folderId === '__root__' ? 'All Documents' : categories.find(c => c.id === folderId)?.name || 'folder'
-      toast(`Moved to ${folderName}`)
+      toast(`Moved to ${folderName}`, 'success', { about: 'move-' + dragDocId })
     } catch {
-      toast('Could not move document. Try again.', 'error')
+      toast('Could not move document. Try again.', 'error', { about: 'move-' + dragDocId })
     } finally {
       setDragDocId(null)
       setDragOverFolder(null)

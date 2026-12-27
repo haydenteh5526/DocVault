@@ -223,12 +223,14 @@ describe('tags', () => {
     await userEvent.type(field(), 'Rent{Enter}')
     expect(await screen.findByText('Could not add the tag. Try again.', { selector: 'p' })).toBeVisible()
     await userEvent.type(field(), '{Enter}')
-    await waitFor(() => expect(screen.getAllByText('Could not add the tag. Try again.', { selector: 'p' })).toHaveLength(2))
+    await waitFor(() => expect(addTagToDocument).toHaveBeenCalledOnce())
+    expect(screen.getAllByText('Could not add the tag. Try again.', { selector: 'p' })).toHaveLength(1)
     expect(field()).toHaveValue('Rent')
     expect(screen.queryByRole('button', { name: 'Remove Rent' })).toBeNull()
     vi.mocked(getDocument).mockResolvedValue({ ...tagged, tags: [...tagged.tags, { id: 't-Rent', name: 'Rent', color: null }] })
     await userEvent.type(field(), '{Enter}')
     expect(await screen.findByRole('button', { name: 'Remove Rent' })).toBeVisible()
+    expect(screen.queryByText('Could not add the tag. Try again.', { selector: 'p' })).toBeNull()
   })
 
   it('is not hidden by an older read of the document that ends after it was saved', async () => {

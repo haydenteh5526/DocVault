@@ -144,6 +144,7 @@ describe('folders', () => {
     await user.click(screen.getByRole('button', { name: 'Delete folder Energy' }))
     await user.click(within(await question()).getByRole('button', { name: 'Delete' }))
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Delete folder Energy' })).toBeNull())
+    expect(document.querySelector('.toast-stack')).toBeEmptyDOMElement()
     expect(vi.mocked(deleteCategory).mock.calls).toEqual([['f1']])
     expect(screen.getAllByRole('listitem')).toHaveLength(count + 1)
   })
@@ -173,7 +174,9 @@ describe('folders', () => {
     await user.click(screen.getByText('New Folder'))
     expect(screen.getByPlaceholderText('Folder name...')).toHaveAttribute('maxlength', '100')
     await user.type(screen.getByPlaceholderText('Folder name...'), 'energy{Enter}')
-    await waitFor(() => expect(screen.getAllByText(TAKEN, { selector: 'p' })).toHaveLength(2))
+    // It takes the place of the message about the rename.
+    expect(await screen.findByText(TAKEN, { selector: 'p' })).toBeVisible()
+    expect(screen.queryByText('Could not rename folder. Try again.', { selector: 'p' })).toBeNull()
     expect(screen.getByPlaceholderText('Folder name...')).toHaveValue('energy')
   })
 })

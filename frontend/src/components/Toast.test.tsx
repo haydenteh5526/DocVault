@@ -207,3 +207,89 @@ describe('toast buttons (PR 7b, design review M3)', () => {
     expect(screen.getByRole('button', { name: 'Undo' })).toHaveClass('min-h-11', 'px-3')
   })
 })
+
+describe('messages that make way for each other', () => {
+  let phone = false
+  const shown = () => [...document.querySelectorAll('.toast-stack p')].map(p => p.textContent)
+  function Many() {
+    const { toast, clear } = useToast()
+    const undo = { label: 'Undo', onClick: () => {} }
+    return <>
+      <button onClick={() => toast('Added', 'success', { about: 'star-a' })}>add</button>
+      <button onClick={() => toast('Could not', 'error', { about: 'star-a' })}>fail</button>
+      <button onClick={() => toast('Renamed')}>rename</button>
+      <button onClick={() => toast('Moved')}>move</button>
+      <button onClick={() => toast('Deleting a', 'info', { about: 'delete-a', action: undo })}>delete a</button>
+      <button onClick={() => toast('Deleting b', 'info', { about: 'delete-b', action: undo })}>delete b</button>
+      <button onClick={() => clear('star-a')}>clear</button>
+    </>
+  }
+  const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+  function open(onPhone: boolean) {
+    phone = onPhone
+    window.matchMedia = vi.fn((query: string) => ({ matches: query.startsWith('not all and') && phone, media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as unknown as typeof window.matchMedia
+    render(<ToastProvider><Many /></ToastProvider>)
+  }
+
+  it('replaces an older message about the same action, and one that says the same', () => {
+    open(false)
+    for (const name of ['add', 'rename', 'fail', 'rename']) press(name)
+    expect(shown()).toEqual(['Could not', 'Renamed'])
+  })
+
+  it('clears a message once it is no longer true, and only that one', () => {
+    open(false)
+    for (const name of ['fail', 'rename', 'clear']) press(name)
+    expect(shown()).toEqual(['Renamed'])
+  })
+
+  it('shows at most two without Undo on a phone, and keeps every Undo', () => {
+    open(true)
+    for (const name of ['delete a', 'add', 'rename', 'delete b', 'move']) press(name)
+    expect(shown()).toEqual(['Deleting a', 'Renamed', 'Deleting b', 'Moved'])
+    expect(screen.getAllByRole('button', { name: 'Undo' })).toHaveLength(2)
+  })
+
+  it('does not limit them on desktop', () => {
+    open(false)
+    for (const name of ['add', 'rename', 'move']) press(name)
+    expect(shown()).toHaveLength(3)
+  })
+
+  describe('and the control just used', () => {
+    const box = (top: number, bottom: number) => ({ top, bottom, left: 16, right: 374, width: 358, height: bottom - top, x: 16, y: top, toJSON: () => '' })
+    const stack = () => document.querySelector<HTMLElement>('.toast-stack')!
+    function place(controlTop: number) {
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+        if (this.classList.contains('toast-stack')) return this.dataset.place === 'top' ? box(68, 120) : box(700, 752)
+        return this.textContent === 'add' ? box(controlTop, controlTop + 44) : box(0, 0)
+      })
+    }
+    afterEach(() => vi.restoreAllMocks())
+    const use = () => { fireEvent.pointerDown(screen.getByRole('button', { name: 'add' })); press('add') }
+
+    it.each([[690, 'top'], [748, 'top'], [300, 'bottom'], [90, 'bottom']])('on a phone, a control at %i px puts them at the %s', (at, where) => {
+      open(true)
+      place(at)
+      use()
+      expect(stack().dataset.place).toBe(where)
+    })
+
+    it('go back to the bottom for a control higher up', () => {
+      open(true)
+      place(700)
+      use()
+      expect(stack().dataset.place).toBe('top')
+      place(300)
+      use()
+      expect(stack().dataset.place).toBe('bottom')
+    })
+
+    it('stay in their corner on desktop', () => {
+      open(false)
+      place(700)
+      use()
+      expect(stack().dataset.place).toBe('bottom')
+    })
+  })
+})

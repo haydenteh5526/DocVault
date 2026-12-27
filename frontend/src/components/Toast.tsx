@@ -1,5 +1,6 @@
-import { useState, useEffect, useCallback, useRef, createContext, useContext, type ReactNode } from 'react'
+import { useState, useEffect, useLayoutEffect, useCallback, useRef, createContext, useContext, type ReactNode } from 'react'
 import { CheckCircle, AlertCircle, Info, X } from 'lucide-react'
+import { PHONE, usePhone } from '@/lib/useMediaQuery'
 import { useReducedMotion } from '@/lib/useReducedMotion'
 
 type ToastType = 'success' | 'error' | 'info'
@@ -8,10 +9,13 @@ interface Toast {
   id: string
   message: string
   type: ToastType
+  about: string
   action?: { label: string; onClick: () => void }
 }
 
 type ToastOptions = {
+  /** What the message is about, such as one document's star. A new one replaces the last with the same subject. */
+  about?: string
   action?: { label: string; onClick: () => void }
   /** Default true. Set false when the caller already announces the same message in its own live region. */
   announce?: boolean
@@ -19,9 +23,33 @@ type ToastOptions = {
 
 interface ToastContextType {
   toast: (message: string, type?: ToastType, options?: ToastOptions) => () => void
+  /** Take away the message about something once it is no longer true. */
+  clear: (about: string) => void
 }
 
-const ToastContext = createContext<ToastContextType>({ toast: () => () => {} })
+const ToastContext = createContext<ToastContextType>({ toast: () => () => {}, clear: () => {} })
+
+/** A phone has room for this many besides the ones that offer Undo. */
+const PHONE_LIMIT = 2
+
+const CONTROL = 'button, a, input, select, textarea, label, [role^="menuitem"]'
+
+/** The control the owner used last. Choosing from a menu or sheet removes the choice, so its opener, which has focus, counts. */
+function useLastControl() {
+  const last = useRef<Element | null>(null)
+  useEffect(() => {
+    const note = (event: Event) => {
+      const control = event.target instanceof Element ? event.target.closest(CONTROL) : null
+      if (control && !control.closest('.toast-stack')) last.current = control
+    }
+    for (const type of ['pointerdown', 'keydown']) document.addEventListener(type, note, true)
+    return () => { for (const type of ['pointerdown', 'keydown']) document.removeEventListener(type, note, true) }
+  }, [])
+  return useCallback(() => last.current?.isConnected ? last.current : document.activeElement, [])
+}
+
+const overlap = (a: DOMRect, b: DOMRect) =>
+  Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)) * Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left))
 
 export function useToast() {
   return useContext(ToastContext)
@@ -58,25 +86,51 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const [politeText, announcePolitely] = useAnnouncement()
   const [assertiveText, announceAssertively] = useAnnouncement()
 
+  const phone = usePhone()
+  const stack = useRef<HTMLDivElement>(null)
+  const lastControl = useLastControl()
+
+  // On a phone the messages sit just above the menu, where the control that caused one can be. They move to the top then.
+  useLayoutEffect(() => {
+    const element = stack.current
+    if (!element) return
+    element.dataset.place = 'bottom'
+    const control = phone && toasts.length ? lastControl() : null
+    if (!control || control === document.body) return
+    const used = control.getBoundingClientRect()
+    const below = overlap(element.getBoundingClientRect(), used)
+    if (!below) return
+    element.dataset.place = 'top'
+    if (overlap(element.getBoundingClientRect(), used) >= below) element.dataset.place = 'bottom'
+  }, [toasts, phone, lastControl])
+
   const removeToast = useCallback((id: string) => {
     setToasts(prev => prev.filter(t => t.id !== id))
   }, [])
 
-  const addToast = useCallback((message: string, type: ToastType = 'success', { action, announce = true }: ToastOptions = {}) => {
+  const addToast = useCallback((message: string, type: ToastType = 'success', { action, about = message, announce = true }: ToastOptions = {}) => {
     const id = Math.random().toString(36).slice(2)
-    setToasts(prev => [...prev, { id, message, type, action }])
+    const limited = window.matchMedia?.(PHONE).matches
+    setToasts(prev => {
+      const next = [...prev.filter(t => t.about !== about), { id, message, type, about, action }]
+      if (!limited) return next
+      const extra = next.filter(t => !t.action).slice(0, -PHONE_LIMIT)
+      return next.filter(t => !extra.includes(t))
+    })
     if (announce) (type === 'error' ? announceAssertively : announcePolitely)(message)
     return () => removeToast(id)
   }, [removeToast, announcePolitely, announceAssertively])
 
+  const clear = useCallback((about: string) => setToasts(prev => prev.some(t => t.about === about) ? prev.filter(t => t.about !== about) : prev), [])
+
   return (
-    <ToastContext.Provider value={{ toast: addToast }}>
+    <ToastContext.Provider value={{ toast: addToast, clear }}>
       {children}
       {/* Always on the page: a region that is already there is announced more reliably than a toast that mounts as one. */}
       <div role="status" aria-live="polite" className="sr-only">{politeText}</div>
       <div role="alert" aria-live="assertive" className="sr-only">{assertiveText}</div>
       {/* Above the phone's bottom menu, or clear of DocBot's composer on desktop (index.css, plan PR 7 Revision 6). */}
-      <div className="toast-stack">
+      <div ref={stack} className="toast-stack">
         {toasts.map(t => (
           <ToastItem key={t.id} toast={t} onDismiss={removeToast} />
         ))}

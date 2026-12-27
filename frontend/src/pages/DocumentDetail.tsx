@@ -228,7 +228,7 @@ export default function DocumentDetail() {
       a.click()
       a.remove()
     } catch {
-      toast(ORIGINAL_FAILED, 'error')
+      toast(ORIGINAL_FAILED, 'error', { about: 'original-' + documentId })
     } finally {
       setDownloading(false)
     }
@@ -267,9 +267,9 @@ export default function DocumentDetail() {
     if (!doc) return
     try {
       const saved = await changeFavourite(queryClient, doc.id, !doc.is_favourite)
-      if (saved !== null) toast(saved ? 'Added to favourites' : 'Removed from favourites', 'success')
+      if (saved !== null) toast(saved ? 'Added to favourites' : 'Removed from favourites', 'success', { about: 'favourite-' + doc.id })
     } catch {
-      toast(FAVOURITE_FAILED, 'error')
+      toast(FAVOURITE_FAILED, 'error', { about: 'favourite-' + doc.id })
     }
   }
 
@@ -730,7 +730,8 @@ function TagEditor({ doc, onChange }: { doc: Document; onChange: (tags: Tag[]) =
   const [input, setInput] = useState('')
   const [adding, setAdding] = useState(false)
   const docTags = doc.tags || []
-  const { toast } = useToast()
+  const { toast, clear } = useToast()
+  const changed = (tags: Tag[]) => { clear('tags-' + doc.id); onChange(tags) }
   const ADD_FAILED = 'Could not add the tag. Try again.'
 
   useEffect(() => { getTags().then(setAllTags) }, [])
@@ -738,18 +739,18 @@ function TagEditor({ doc, onChange }: { doc: Document; onChange: (tags: Tag[]) =
   async function attach(tag: Tag) {
     try {
       await addTagToDocument(doc.id, tag.id)
-      onChange([...docTags, tag])
+      changed([...docTags, tag])
     } catch {
-      toast(ADD_FAILED, 'error')
+      toast(ADD_FAILED, 'error', { about: 'tags-' + doc.id })
     }
   }
 
   async function detach(tag: Tag) {
     try {
       await removeTagFromDocument(doc.id, tag.id)
-      onChange(docTags.filter(t => t.id !== tag.id))
+      changed(docTags.filter(t => t.id !== tag.id))
     } catch {
-      toast('Could not remove the tag. Try again.', 'error')
+      toast('Could not remove the tag. Try again.', 'error', { about: 'tags-' + doc.id })
     }
   }
 
@@ -761,11 +762,11 @@ function TagEditor({ doc, onChange }: { doc: Document; onChange: (tags: Tag[]) =
       setAllTags(prev => (prev.some(t => t.id === tag.id) ? prev : [...prev, tag]))
       if (!docTags.some(t => t.id === tag.id)) {
         await addTagToDocument(doc.id, tag.id)
-        onChange([...docTags, tag])
+        changed([...docTags, tag])
       }
     } catch {
       // What was typed stays, so it can be sent again.
-      toast(ADD_FAILED, 'error')
+      toast(ADD_FAILED, 'error', { about: 'tags-' + doc.id })
       return
     }
     setInput('')

@@ -155,6 +155,8 @@
 @media not all and (min-width: 1024px) {
   /* Above whichever is higher: the bottom menu, or DocBot's composer when its page sets --toast-bottom (Revision 7). */
   .toast-stack { left: 16px; right: 16px; bottom: max(calc(var(--phone-tabbar-height, 0px) + 12px), var(--toast-bottom, 0px)); }
+  /* Out of the way of a control at the bottom that was just used. */
+  .toast-stack[data-place='top'] { bottom: auto; top: calc(var(--phone-navbar-height, 0px) + 12px); }
   .toast-stack > * { width: 100%; max-width: 24rem; margin-inline: auto; min-width: 0; }
 }
 
