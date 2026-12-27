@@ -1,6 +1,6 @@
 # Plan: use the saved reminder setting in the chat
 
-**Status:** waiting for the owner's approval.
+**Status:** approved by the owner on 27 December 2026, with D1 as recommended.
 **Issue:** [#35](https://github.com/haydenteh5526/DocVault/issues/35), acceptance check 3. PR 3 of 3, after [PR 2](2026-12-27-chat-approvals-2-steps.md) merges.
 **Branch:** `feature/chat-approvals-3-saved-days`, from `main` after PR 2.
 **Size:** about 30 lines of backend code and 80 of tests. No migration, route or frontend change.

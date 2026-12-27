@@ -1,6 +1,6 @@
 # Plan: approve or cancel a reminder in the chat
 
-**Status:** waiting for the owner's approval.
+**Status:** approved by the owner on 27 December 2026, with C1 to C3 as recommended.
 **Issue:** [#35](https://github.com/haydenteh5526/DocVault/issues/35), acceptance check 4. PR 1 of 3. [PR 2](2026-12-27-chat-approvals-2-steps.md) shows the steps behind each reply. [PR 3](2026-12-27-chat-approvals-3-saved-days.md) uses the saved reminder setting.
 **Branch:** `feature/chat-approvals-1-reminder-card`, from `main` at `0c6c0fd`.
 **Size:** about 250 lines of frontend code, two lines of backend copy and 250 of tests. No migration, route or dependency.

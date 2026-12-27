@@ -1,6 +1,6 @@
 # Plan: show the steps behind each reply
 
-**Status:** waiting for the owner's approval.
+**Status:** approved by the owner on 27 December 2026, with S1 and S2 as recommended.
 **Issue:** [#35](https://github.com/haydenteh5526/DocVault/issues/35), acceptance check 5. PR 2 of 3, after [PR 1](2026-12-27-chat-approvals-1-reminder-card.md) merges.
 **Branch:** `feature/chat-approvals-2-steps`, from `main` after PR 1.
 **Size:** about 200 lines of app code and 200 of tests. No migration, route, tool or dependency.
