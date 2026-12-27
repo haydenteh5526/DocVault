@@ -35,7 +35,13 @@ async def _row(**values) -> dict:
     return row
 
 
-@pytest.mark.parametrize("start", ["=", "+", "-", "@", "\t", "\r", "\n", "\r\n"])
+@pytest.mark.parametrize("start", [
+    "=", "+", "-", "@", "\t", "\r", "\n", "\r\n",
+    # Some spreadsheets drop spaces before they read a cell: plain, several, non-breaking and full-width.
+    " =", "   +", " -", " @", " \t =", "\u00a0=", "\u3000=", " \u00a0\u3000@",
+    # The full-width forms, which OWASP lists as risky in some language settings.
+    "\uff1d", "\uff0b", "\uff0d", "\uff20", " \uff1d", "\u3000\uff0b",
+])
 async def test_text_that_a_spreadsheet_could_run_starts_with_an_apostrophe(start):
     text = f'{start}1+1,"x"'
     row = await _row(title=text, brand=text, model=text, document_type=text)
@@ -47,6 +53,12 @@ async def test_ordinary_text_and_numbers_are_unchanged():
     assert (row["title"], row["brand"], row["model"], row["document_type"], row["file_size"]) == (
         "Gas = heat, 2-in-1", "O'Brien", "", "Bill", "1200",
     )
+
+
+@pytest.mark.parametrize("text", [" Gas bill", "\u00a0Gas bill", "\u3000Gas = heat", "  2-in-1", "   "])
+async def test_ordinary_text_with_a_leading_space_is_unchanged(text):
+    row = await _row(title=text, brand=text)
+    assert (row["title"], row["brand"]) == (text, text)
 
 
 async def test_the_json_export_keeps_the_text_as_it_is():

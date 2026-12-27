@@ -187,11 +187,17 @@ async def list_documents(
     )
 
 
+# The signs that start a formula, and their full-width forms, which OWASP lists too.
+_FORMULA_SIGNS = tuple("=+-@\uff1d\uff0b\uff0d\uff20")
+
+
 def _spreadsheet_text(value: str | None) -> str:
     """Text that a spreadsheet shows as text: a leading apostrophe stops it from being read as a formula."""
     if not value:
         return ""
-    return f"'{value}" if value[0] in "=+-@\t\r\n" else value
+    # Some spreadsheets drop spaces before they read a cell. lstrip also removes non-breaking and full-width ones.
+    risky = value[0] in "\t\r\n" or value.lstrip().startswith(_FORMULA_SIGNS)
+    return f"'{value}" if risky else value
 
 
 @router.get("/export")
