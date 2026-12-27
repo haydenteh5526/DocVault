@@ -668,6 +668,7 @@ export async function searchDocuments(q: string): Promise<{ results: SearchResul
 
 export async function askQuestion(question: string, documentId?: string, history?: { role: string; content: string }[]): Promise<AskResponse> {
   const res = await authorizedFetch(`${BASE}/ai/ask`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question, document_id: documentId, history: history || [] }) })
+  if (!res.ok) throw await apiErrorFrom(res, 'Could not get an answer')
   return res.json()
 }
 
@@ -969,6 +970,7 @@ export interface ConversationDetail extends Conversation {
 
 export async function listConversations(): Promise<Conversation[]> {
   const res = await authorizedFetch(`${BASE}/conversations`)
+  if (!res.ok) throw await apiErrorFrom(res, 'Could not load your conversations')
   return res.json()
 }
 
@@ -993,11 +995,13 @@ export async function deleteConversation(id: string): Promise<void> {
 
 export async function renameConversation(id: string, title: string): Promise<Conversation> {
   const res = await authorizedFetch(`${BASE}/conversations/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title }) })
+  if (!res.ok) throw await apiErrorFrom(res, 'Could not rename the conversation')
   return res.json()
 }
 
 export async function togglePinConversation(id: string, is_pinned: boolean): Promise<Conversation> {
   const res = await authorizedFetch(`${BASE}/conversations/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ is_pinned }) })
+  if (!res.ok) throw await apiErrorFrom(res, 'Could not update the conversation')
   return res.json()
 }
 
