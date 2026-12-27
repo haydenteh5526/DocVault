@@ -13,7 +13,7 @@ from app.main import app
 from app.models.base import BillSplit, ConversationMessage, Document, Reminder, ReminderProposal
 from app.schemas.assistant import Selection
 from app.services.auth_service import create_access_token
-from app.services.rag_service import RAGResult
+from app.services.rag_service import RAGResult, Source
 from tests.accounts import create_users_and_document, delete_users
 
 BASE = "http://test"
@@ -514,6 +514,29 @@ async def test_a_general_question_searches_all_documents_for_an_owner_with_one_b
     assert message["action"]["kind"] == "answer"
     assert searched() is None
     assert message["action"]["document_id"] is None
+
+
+@pytest.mark.asyncio
+async def test_a_question_about_an_email_address_is_searched_and_sending_is_refused(bill, monkeypatch):
+    owner_id, _, _ = bill
+    lease = await _lease(owner_id)
+    source = Source(str(lease), "Tenancy lease", "Landlord email: landlord@example.com", 0.9)
+    asked = []
+
+    async def answer(**kwargs):
+        asked.append(kwargs["question"])
+        return RAGResult("The landlord's email address is landlord@example.com.", [source])
+
+    monkeypatch.setattr("app.services.assistant.tools.generate_rag_answer", answer)
+    async with _client() as client:
+        conversation = await _chat(client, owner_id)
+        found = await _say(client, owner_id, conversation, "What is the landlord's email address?")
+        refused = await _say(client, owner_id, conversation, "Send it to Ben")
+    assert found["action"]["kind"] == "answer"
+    assert [item["document_id"] for item in found["sources"]] == [str(lease)]
+    assert refused["action"]["kind"] == "declined" and refused["action"]["reason"] == "external_sending"
+    assert refused["content"].startswith("I can't send anything outside DocVault")
+    assert asked == ["What is the landlord's email address?"]
 
 
 @pytest.mark.asyncio
