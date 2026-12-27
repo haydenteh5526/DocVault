@@ -181,6 +181,18 @@ Known limits:
 - On Upload, screen readers hear how many files were skipped, but not which file was a duplicate or which types are accepted. Adding the same duplicate twice is probably announced only once.
 - The delete toast's Undo still disappears after about five seconds, and there is no keyboard shortcut to reach it.
 
+## Account fixes from the hands-on test, 27 December 2026
+
+On branch `fix/accounts`, not yet reviewed or merged ([plan](plans/2026-12-27-hands-on-fixes-1-accounts.md)).
+
+- Email addresses match whatever their case when registering, resending the verification email, signing in, entering a 2FA code, resetting a password and using Google. New accounts store the address in lower case. Existing rows are unchanged. If two old accounts differ only in case, the spelling typed picks the account, then the older one. Two registrations at once leave one account.
+- `/auth/me` returns `two_factor_enabled` and never the secret. Settings shows neither 2FA button until it has read the state, and offers "Try again" if it can't.
+- A refused 2FA change, account deletion or name save shows an error and changes nothing on screen. After a failed deletion the owner stays signed in, but some files may already be gone, because the server deletes files first.
+- Names are limited to 100 characters. A name saved in Settings or on the Profile page shows in the sidebar and greeting at once.
+- Validation errors under `/api/v1/auth/` no longer repeat what was sent. Other pages keep their full errors. Access logs leave out account requests that carry a link token or Google code, database errors leave out the values, and a failed Resend call logs only the kind of error. With no email provider set, the link is still logged for development.
+
+Backend: Ruff clean and 1,359 tests passed at 84% coverage on Python 3.12. Frontend: type check, lint, 899 tests and the build passed. On a disposable keyless stack, one browser run of the sign-in, email, accessibility, app and phone specs passed 95 of 100, with three recording specs skipped, one passing on retry and one failing. The last two hit the limit of 10 sign-ins a minute because the run used eight workers. The failed email spec then passed alone without retries. Google sign-in was tested only against a stand-in for Google.
+
 ## Remaining evidence and limits
 
 - Offline reads of API data no longer work: the service worker stopped storing API responses so one account's data cannot be served to another on the same browser. Static assets are still cached.

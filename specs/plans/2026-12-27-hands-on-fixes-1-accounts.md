@@ -43,8 +43,8 @@ The Profile page also edits the name, which this plan first missed. It gets the 
 
 ## Checks
 
-- [ ] The tests fail first, then pass. The full backend and frontend suites pass.
-- [ ] Proof at 1366×768 of Settings with 2FA on, off and unreadable, a failed deletion and the new name in the sidebar, and the main state at 390×844, 820×1180 and 1920×1080.
+- [x] The tests fail first, then pass. The full backend and frontend suites pass.
+- [x] Proof at 1366×768 of Settings with 2FA on, off and unreadable, a failed deletion and the new name in the sidebar, and the main state at 390×844, 820×1180 and 1920×1080.
 - [ ] Code review with `reviewer-deep`, because this is sign-in. Design review of the proof.
 
 ## Left out
