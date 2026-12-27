@@ -373,6 +373,10 @@ async def run_selection(
         if numbers is None:
             return not_confirmed()
         number, split_number, proposal_number = numbers
+        if number != revision.revision_number:
+            # The bill was confirmed again since it was read, so its due date may be another one.
+            trace.append(_conflict_step("revision_changed"))
+            return reply(CHANGED, "notice", bill, reason="changed")
         try:
             proposal = await propose_reminder(
                 db,

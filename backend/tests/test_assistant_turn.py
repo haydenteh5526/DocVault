@@ -2,7 +2,7 @@
 import json
 import uuid
 from datetime import datetime, timedelta
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -14,6 +14,7 @@ from app.main import app
 from app.models.base import BillSplit, ConversationMessage, DocChunk, Document, Reminder, ReminderProposal
 from app.schemas.assistant import AssistantAction, Selection
 from app.services import rag_service
+from app.services.assistant import tools
 from app.services.assistant.model import parse_selection
 from app.services.auth_service import create_access_token
 from app.services.rag_service import RAGResult, Source
@@ -935,3 +936,22 @@ async def test_the_check_step_does_not_claim_documents_the_writer_never_read(bil
     # All five were found, but only four fit in what the writer and the check read.
     assert len(found["documents"]) == 5 and len(read) == 4
     assert checked["text"] == PASSED
+
+
+async def test_a_bill_confirmed_again_before_the_reminder_is_prepared_stops(bill, monkeypatch):
+    owner_id, _, document_id = bill
+
+    async def confirmed_meanwhile(db, document_id):
+        return (2, 0, 0)
+
+    monkeypatch.setattr(tools, "current_request_numbers", confirmed_meanwhile)
+    propose = AsyncMock()
+    monkeypatch.setattr(tools, "propose_reminder", propose)
+    async with _client() as client:
+        chat = await _confirmed_chat(client, owner_id, document_id)
+        message = await _say(client, owner_id, chat, "Remind me two days before it's due.")
+    # The step names revision 1, so nothing may be prepared from revision 2.
+    assert propose.await_count == 0 and await _count(ReminderProposal, document_id) == 0
+    assert message["action"]["reason"] == "changed"
+    assert message["content"] == "The bill changed while I was preparing that. Ask again."
+    assert _steps(message) == [RULES, READ, ("stopped", "Stopped: the bill changed.")]
