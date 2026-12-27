@@ -1,16 +1,9 @@
 // Feature: DocBot uses the days saved in Settings when a reminder request gives none (features/docbot-ask.md).
+import { dublinDate } from '../../../../frontend/e2e/dublinDate';
 import { type Page } from '@playwright/test';
 import { account, api, billLines, deleteDocument, evidence, expect, goInApp, signIn, skipOnboarding, test, textImage, waitProcessed } from './support';
 
 type Doc = { title: string; bill_review: unknown; reminder_proposals: { reminder: unknown; details: { days_before_due: number; remind_on: string } }[] };
-
-/** A date counted from today in Ireland, as the server counts it. */
-function irishDate(days: number) {
-  const [y, m, d] = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Dublin' }).format(new Date()).split('-').map(Number);
-  const date = new Date(Date.UTC(y, m - 1, d + days));
-  const month = date.toLocaleString('en-GB', { month: 'long', timeZone: 'UTC' });
-  return { iso: date.toISOString().slice(0, 10), text: `${date.getUTCDate()} ${month} ${date.getUTCFullYear()}` };
-}
 
 /** Precondition only: a confirmed bill, uploaded and confirmed through the API. */
 async function confirmedBill(page: Page, name: string, due: { iso: string; text: string }, keep: string[]) {
@@ -67,7 +60,7 @@ test('DocBot asks how many days when no setting is saved', async ({ page }) => {
   const ids: string[] = [];
   try {
     expect((await api<{ saved: boolean }>(page, '/api/v1/household/preferences')).body.saved).toBe(false);
-    const bill = await confirmedBill(page, 'city-electric-bill', irishDate(20), ids);
+    const bill = await confirmedBill(page, 'city-electric-bill', dublinDate(20), ids);
     await goInApp(page, '/app/ask');
     await ask(page, bill.title);
     await expect(page.getByText(QUESTION, { exact: true })).toBeVisible({ timeout: 30_000 });
@@ -80,15 +73,15 @@ test('DocBot asks how many days when no setting is saved', async ({ page }) => {
   }
 });
 
-test('DocBot uses the saved setting, caps it for a bill due sooner, and asks for an overdue bill', async ({ page }) => {
+test('DocBot uses the saved setting, caps it for a bill due sooner, and stops for an overdue bill', async ({ page }) => {
   const proof = evidence(page, 'docbot-saved-days');
   await skipOnboarding(page);
   await signIn(page, account(2));
   const ids: string[] = [];
   try {
-    const later = await confirmedBill(page, 'city-electric-bill', irishDate(20), ids);
-    const soon = await confirmedBill(page, 'river-gas-bill', irishDate(1), ids);
-    const overdue = await confirmedBill(page, 'hill-water-bill', irishDate(-1), ids);
+    const later = await confirmedBill(page, 'city-electric-bill', dublinDate(20), ids);
+    const soon = await confirmedBill(page, 'river-gas-bill', dublinDate(1), ids);
+    const overdue = await confirmedBill(page, 'hill-water-bill', dublinDate(-1), ids);
 
     await goInApp(page, '/app/settings?tab=household');
     await page.getByLabel('Remind me before a bill is due').fill('2');
@@ -127,9 +120,15 @@ test('DocBot uses the saved setting, caps it for a bill due sooner, and asks for
     await proof.shot('capped-steps');
 
     await ask(page, overdue.title);
-    await expect(page.getByText(QUESTION, { exact: true })).toBeVisible({ timeout: 30_000 });
+    const passed = `${overdue.title} was due on ${dublinDate(-1).text}, so the date for a reminder before it has already passed.`;
+    await expect(page.getByText(passed, { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(steps(page).getByRole('listitem').last()).toHaveText('Stopped: this bill is overdue.');
+    await expect(page.getByText(QUESTION, { exact: true })).toHaveCount(0);
     await settled(page);
-    await proof.shot('overdue-asks');
+    await proof.shot('overdue');
+
+    await page.getByRole('button', { name: 'Open bill', exact: true }).last().click();
+    await expect(page).toHaveURL(new RegExp(`/app/documents/${overdue.id}`));
 
     const stored = [];
     for (const bill of [later, soon, overdue]) {
@@ -138,7 +137,7 @@ test('DocBot uses the saved setting, caps it for a bill due sooner, and asks for
     }
     proof.record('side-effects', stored);
     expect(stored.map(s => s.proposals)).toEqual([
-      [{ days: 2, remind_on: irishDate(18).iso, saved: false }], [{ days: 1, remind_on: irishDate(0).iso, saved: false }], [],
+      [{ days: 2, remind_on: dublinDate(18).iso, saved: false }], [{ days: 1, remind_on: dublinDate(0).iso, saved: false }], [],
     ]);
   } finally {
     await cleanUp(page, ids);

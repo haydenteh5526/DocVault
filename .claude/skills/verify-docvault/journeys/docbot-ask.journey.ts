@@ -1,4 +1,5 @@
 // Feature: asking DocBot, with its reminder approval card (features/docbot-ask.md).
+import { dublinDate } from '../../../../frontend/e2e/dublinDate';
 import { account, api, billLines, deleteDocument, evidence, expect, goInApp, signIn, skipOnboarding, test, textImage, uploadThroughPage, waitProcessed } from './support';
 
 type Proposal = { reminder: { id: string } | null };
@@ -6,7 +7,9 @@ type Proposal = { reminder: { id: string } | null };
 test('DocBot answers from a confirmed bill and its reminder card saves nothing until approved there', async ({ page }) => {
   const proof = evidence(page, 'docbot-ask');
   await skipOnboarding(page);
-  const image = await textImage(page, billLines());
+  const due = dublinDate(20).text; // a chat reminder needs a bill that isn't overdue
+  const remindOn = dublinDate(18).text;
+  const image = await textImage(page, billLines(due));
   await signIn(page, account(2));
 
   const stamp = Date.now();
@@ -31,13 +34,13 @@ test('DocBot answers from a confirmed bill and its reminder card saves nothing u
     await say(`How much is ${title} and when is it due?`);
     const facts = page.getByRole('region', { name: 'Bill facts' });
     await expect(facts).toContainText('€123.47', { timeout: 30_000 });
-    await expect(facts).toContainText('23 November 2026');
+    await expect(facts).toContainText(due);
     await proof.shot('answer-with-bill-facts');
 
     await say("Remind me two days before it's due.");
     const card = page.getByRole('region', { name: 'Reminder proposal' });
     await expect(card.getByText('Proposal 1 · not saved yet', { exact: true })).toBeVisible({ timeout: 30_000 });
-    await expect(card.getByText('21 November 2026', { exact: true })).toBeVisible();
+    await expect(card.getByText(remindOn, { exact: true })).toBeVisible();
     await card.scrollIntoViewIfNeeded();
     await proof.shot('reminder-proposal-card');
     conversation = await page.evaluate(() => {
@@ -52,7 +55,7 @@ test('DocBot answers from a confirmed bill and its reminder card saves nothing u
 
     // The owner approves on the card. It still says so after a reload, and the bill's own panel agrees.
     await card.getByRole('button', { name: 'Approve and save' }).click();
-    const saved = card.getByText('Saved · reminder for 21 November 2026', { exact: true });
+    const saved = card.getByText(`Saved · reminder for ${remindOn}`, { exact: true });
     await expect(saved).toBeVisible();
     await page.reload();
     await expect(saved).toBeVisible({ timeout: 30_000 });
@@ -61,7 +64,7 @@ test('DocBot answers from a confirmed bill and its reminder card saves nothing u
     await proof.shot('approved-on-card-after-reload');
     await card.getByRole('button', { name: 'Open bill' }).click();
     const reminder = page.getByRole('region', { name: 'Reminder', exact: true });
-    await expect(reminder.getByText('Saved · reminder for 21 November 2026', { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(reminder.getByText(`Saved · reminder for ${remindOn}`, { exact: true })).toBeVisible({ timeout: 30_000 });
     await expect(reminder.getByRole('group', { name: 'History' })).toContainText('Proposed by DocBot');
     await proof.shot('saved-in-bill-panel');
     const approved = await api<{ reminder_proposals: Proposal[] }>(page, `/api/v1/documents/${id}`);

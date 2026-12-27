@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect, devices, type Page, type APIRequestContext } from '@playwright/test';
+import { dublinDate } from './dublinDate';
 
 // The phone layout (plan PR 7, Revision 2): the desktop design fitted to every phone, chosen by width only.
 // Runs at 390×844 and again as Playwright's Pixel 7 (Android user agent, 412×915).
@@ -322,8 +323,9 @@ for (const phone of phones) {
     test('a waiting reminder card and its steps fit 320 px: no small targets and no sideways scroll', async ({ page }) => {
       test.setTimeout(90_000);
       const headers = { Authorization: `Bearer ${token}` };
+      const due = dublinDate(20);
       const drawing = await page.context().newPage();
-      await drawing.setContent('<main style="width:1100px;padding:45px;background:#fff;color:#000;font:40px/1.5 Arial,sans-serif">Electricity bill<br>Total amount due: EUR 123.47<br>Billing period: 1 October 2026 to 31 October 2026<br>Payment due date: 23 November 2026</main>');
+      await drawing.setContent(`<main style="width:1100px;padding:45px;background:#fff;color:#000;font:40px/1.5 Arial,sans-serif">Electricity bill<br>Total amount due: EUR 123.47<br>Billing period: 1 October 2026 to 31 October 2026<br>Payment due date: ${due.text}</main>`);
       const buffer = await drawing.locator('main').screenshot();
       await drawing.close();
       const uploaded = await page.request.post('/api/v1/documents', { headers, multipart: { file: { name: `waiting-card-${Date.now()}.png`, mimeType: 'image/png', buffer } } });
@@ -333,7 +335,7 @@ for (const phone of phones) {
         const read = async () => (await page.request.get(`/api/v1/documents/${id}`, { headers })).json();
         await expect.poll(async () => (await read()).processing_status, { timeout: 60_000 }).toBe('complete');
         const confirmed = await page.request.post(`/api/v1/documents/${id}/bill-revisions`, { headers, data: {
-          amount_due: '123.47', due_date: '2026-11-23', billing_period_start: '2026-10-01', billing_period_end: '2026-10-31', reviewed: (await read()).bill_review, base_revision: 0,
+          amount_due: '123.47', due_date: due.iso, billing_period_start: '2026-10-01', billing_period_end: '2026-10-31', reviewed: (await read()).bill_review, base_revision: 0,
         } });
         expect(confirmed.ok(), 'confirm').toBe(true);
         expect((await page.request.post(`/api/v1/conversations/${chat}/messages`, { headers, data: { question: 'Remind me two days before it is due', document_id: id } })).ok()).toBe(true);

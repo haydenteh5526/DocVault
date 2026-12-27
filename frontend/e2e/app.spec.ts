@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { dublinDate } from './dublinDate';
 import { submitSignIn } from './signInSubmit';
 
 // These tests run against the real frontend dev server (which proxies /api to
@@ -77,7 +78,7 @@ async function goInApp(page: Page, path: string) {
 }
 
 // A deterministic, high-contrast PNG drawn in a separate page, so the page under test keeps its state.
-async function billImage(page: Page): Promise<Buffer> {
+async function billImage(page: Page, due = '23 November 2026'): Promise<Buffer> {
   const fixture = await page.context().newPage();
   try {
     await fixture.setViewportSize({ width: 1200, height: 500 });
@@ -86,7 +87,7 @@ async function billImage(page: Page): Promise<Buffer> {
         Electricity bill<br>
         Total amount due: EUR 123.47<br>
         Billing period: 1 October 2026 to 31 October 2026<br>
-        Payment due date: 23 November 2026
+        Payment due date: ${due}
       </main>
     `);
     return await fixture.locator('#ocr-fixture').screenshot({ animations: 'disabled' });
@@ -510,7 +511,9 @@ test.describe('Bill review and split', () => {
     const password = process.env.E2E_PASSWORD;
     test.skip(!email || !password, 'CI seed credentials are required for this integration test');
 
-    const image = await billImage(page);
+    const due = dublinDate(20).text;
+    const remindOn = dublinDate(18).text;
+    const image = await billImage(page, due);
     await signIn(page, email!, password!);
     await clearHousemates(page);
 
@@ -549,7 +552,7 @@ test.describe('Bill review and split', () => {
       const facts = page.getByRole('region', { name: 'Bill facts' });
       await expect(facts).toContainText('Confirmed · revision 1', { timeout: 30_000 });
       await expect(facts).toContainText('€123.47');
-      await expect(facts).toContainText('23 November 2026');
+      await expect(facts).toContainText(due);
 
       await say('Split it between the four of us.');
       await expect(page.getByText('You have no saved housemates yet.')).toBeVisible({ timeout: 30_000 });
@@ -557,7 +560,7 @@ test.describe('Bill review and split', () => {
       await say("Remind me two days before it's due.");
       const proposal = page.getByRole('region', { name: 'Reminder proposal' });
       await expect(proposal).toContainText('not saved yet', { timeout: 30_000 });
-      await expect(proposal.getByText('21 November 2026', { exact: true })).toBeVisible();
+      await expect(proposal.getByText(remindOn, { exact: true })).toBeVisible();
 
       await say('Pay this bill for me.');
       await expect(page.getByText("I can't pay bills or move money.")).toBeVisible({ timeout: 30_000 });
@@ -573,7 +576,7 @@ test.describe('Bill review and split', () => {
       await expect(reminder.getByText('Approve this reminder', { exact: true })).toBeVisible({ timeout: 30_000 });
       await expect(reminder.getByRole('group', { name: 'History' })).toContainText('Proposed by DocBot');
       await reminder.getByRole('button', { name: 'Approve and save' }).click();
-      await expect(reminder.getByText('Saved · reminder for 21 November 2026', { exact: true })).toBeVisible();
+      await expect(reminder.getByText(`Saved · reminder for ${remindOn}`, { exact: true })).toBeVisible();
     } finally {
       // The seeded account persists: leave no bill, housemates or chat behind for the next scenario.
       if (conversationId) {
@@ -595,7 +598,9 @@ test.describe('Bill review and split', () => {
     const password = process.env.E2E_PASSWORD;
     test.skip(!email || !password, 'CI seed credentials are required for this integration test');
 
-    const image = await billImage(page);
+    const due = dublinDate(20).text;
+    const remindOn = dublinDate(18).text;
+    const image = await billImage(page, due);
     await signIn(page, email!, password!);
     const stamp = Date.now();
     let documentId: string | undefined;
@@ -626,7 +631,7 @@ test.describe('Bill review and split', () => {
       expect((await summary.boundingBox())!.y).toBeGreaterThan((await card.boundingBox())!.y);
 
       await card.getByRole('button', { name: 'Approve and save' }).click();
-      const saved = card.getByText('Saved · reminder for 21 November 2026', { exact: true });
+      const saved = card.getByText(`Saved · reminder for ${remindOn}`, { exact: true });
       await expect(saved).toBeVisible();
       await expect(card.getByRole('button', { name: 'Approve and save' })).toHaveCount(0);
       await page.reload();
@@ -646,7 +651,7 @@ test.describe('Bill review and split', () => {
       await card.getByRole('button', { name: 'Open bill' }).click();
       await expect(page).toHaveURL(new RegExp(`/app/documents/${documentId}\\?tab=info#bill-reminder-heading$`));
       const reminder = page.getByRole('region', { name: 'Reminder', exact: true });
-      await expect(reminder.getByText('Saved · reminder for 21 November 2026', { exact: true })).toBeInViewport({ timeout: 30_000 });
+      await expect(reminder.getByText(`Saved · reminder for ${remindOn}`, { exact: true })).toBeInViewport({ timeout: 30_000 });
       await expect(reminder.getByRole('heading', { name: 'Reminder', exact: true })).toBeFocused();
       const proposals = await page.evaluate(async id => {
         const headers = { Authorization: `Bearer ${localStorage.getItem('token')}` };

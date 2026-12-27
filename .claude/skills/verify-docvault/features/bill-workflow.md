@@ -32,5 +32,5 @@ Preconditions:
 ## Gotchas
 
 - "When do I have to pay …?" is the third facts-card phrasing; the keyword router learned it in the #5 model safety PR.
-- The due date is fixed at 29 December 2026. The journey does not depend on today's date.
+- The bill is due 20 days from today in Ireland, because DocBot gives no reminder for an overdue bill.
 - Other journeys cover each panel in more depth. Use this one to show the stories working together.
