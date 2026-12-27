@@ -54,11 +54,26 @@ class BillFacts(BaseModel):
     evidence: BillReview | None
 
 
+class TraceDocument(BaseModel):
+    id: uuid.UUID
+    title: str = Field(max_length=80)
+
+
+class TraceStep(BaseModel):
+    kind: Literal[
+        "understood", "read_bill", "calculated", "proposed", "drafted", "searched",
+        "wrote", "checked", "asked", "refused", "stopped",
+    ]
+    text: str = Field(max_length=200)
+    documents: list[TraceDocument] = Field(default_factory=list, max_length=5)
+
+
 class AssistantAction(BaseModel):
     kind: Literal[
         "answer", "bill_facts", "split_preview", "reminder_proposal", "enquiry_draft", "question", "notice", "declined"
     ]
     meta: SelectorMeta
+    trace: list[TraceStep] = Field(default_factory=list, max_length=8)
     document_id: uuid.UUID | None = None
     document_title: str | None = None
     facts: BillFacts | None = None
