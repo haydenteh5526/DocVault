@@ -93,7 +93,7 @@ describe('two-factor setup', () => {
     renderAccount()
     expect(screen.queryByRole('button', { name: /enable|disable/i })).toBeNull()
     await userEvent.click(await screen.findByText('Disable 2FA'))
-    expect(await screen.findByRole('alert')).toHaveTextContent('Could not turn off two-factor sign-in. Try again.')
+    expect(await screen.findByText('Could not turn off two-factor sign-in. Try again.')).toHaveAttribute('role', 'alert')
     expect(screen.getByText('2FA is enabled')).toBeVisible()
     await userEvent.click(screen.getByText('Disable 2FA'))
     expect(await screen.findByText('Enable 2FA')).toBeVisible()
@@ -107,7 +107,7 @@ describe('two-factor setup', () => {
     expect(screen.queryByRole('button', { name: /enable|disable/i })).toBeNull()
     await userEvent.click(screen.getByText('Try again'))
     await userEvent.click(await screen.findByText('Enable 2FA'))
-    expect(await screen.findByRole('alert')).toHaveTextContent('Could not turn on two-factor sign-in. Try again.')
+    expect(await screen.findByText('Could not turn on two-factor sign-in. Try again.')).toHaveAttribute('role', 'alert')
     expect(screen.getByText('Enable 2FA')).toBeEnabled()
   })
 
@@ -121,7 +121,7 @@ describe('two-factor setup', () => {
     expect(confirm).toBeDisabled()
     expect(screen.getByText('Cancel')).toBeDisabled()
     refuse()
-    expect(await screen.findByRole('alert')).toHaveTextContent('Could not delete your account. Try again.')
+    expect(await screen.findByText('Could not delete your account. Try again.')).toHaveAttribute('role', 'alert')
     expect(logout).not.toHaveBeenCalled()
     await userEvent.click(confirm)
     expect(logout).toHaveBeenCalledOnce()
@@ -408,11 +408,11 @@ describe('Settings on a phone (plan PR 7, Revision 7)', () => {
     expect(tabs[0]).toHaveAttribute('aria-selected', 'true')
   })
 
-  it('matches Save to the 40 px name field on phones (PR 7b proof, round 3)', async () => {
+  it('matches Save to the 44 px name field on phones', async () => {
     width(true)
     renderSettings()
-    await userEvent.type(await screen.findByLabelText('Full name'), ' Jr')
-    expect(screen.getByRole('button', { name: 'Save' })).toHaveClass('max-lg:h-10')
+    await userEvent.type(await screen.findByDisplayValue('Owner'), ' Jr')
+    expect(screen.getByRole('button', { name: 'Save' })).toHaveClass('max-lg:h-11')
   })
 
   it('limits the name and lets the owner retry after a failed save', async () => {
@@ -424,7 +424,7 @@ describe('Settings on a phone (plan PR 7, Revision 7)', () => {
     expect(field).toHaveValue('N'.repeat(100))
     vi.mocked(updateProfile).mockRejectedValueOnce(new Error('private'))
     await userEvent.click(screen.getByText('Save'))
-    expect(await screen.findByRole('alert')).toHaveTextContent('Could not save your name. Try again.')
+    expect(await screen.findByText('Could not save your name. Try again.')).toHaveAttribute('role', 'alert')
     expect(screen.getByText('Save')).toBeEnabled()
   })
 

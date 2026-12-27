@@ -300,7 +300,7 @@ export default function AuthPage({ mode = 'login' }: { mode?: 'login' | 'registe
                   </div>
 
                   {isRegister && (
-                    <label className="block text-sm font-medium">Full name<Input autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Full name" className="mt-1 h-11" /></label>
+                    <label className="block text-sm font-medium">Full name<Input autoComplete="name" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} placeholder="Full name" className="mt-1 h-11" /></label>
                   )}
 
                   <div>

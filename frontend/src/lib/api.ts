@@ -359,6 +359,7 @@ export interface UserProfile {
   email: string
   display_name: string | null
   created_at: string
+  two_factor_enabled: boolean
 }
 
 export async function getProfile(): Promise<UserProfile> {
@@ -707,13 +708,15 @@ export async function confirm2FA(code: string): Promise<void> {
     body: JSON.stringify({ code }),
   })
   if (!res.ok) {
-    const body = safeJson(await res.text().catch(() => ''))
-    throw new Error(detailMessage(body?.detail, 'Could not turn on two-factor sign-in. Try again.'))
+    throw new Error(res.status === 400
+      ? "That code didn't match. Check the time on your phone and try again."
+      : 'Could not turn on two-factor sign-in. Try again.')
   }
 }
 
 export async function disable2FA(): Promise<void> {
-  await authorizedFetch(`${BASE}/auth/2fa/disable`, { method: 'POST' })
+  const res = await authorizedFetch(`${BASE}/auth/2fa/disable`, { method: 'POST' })
+  if (!res.ok) throw new Error('Could not turn off two-factor sign-in. Try again.')
 }
 
 // === Warranties ===
@@ -823,7 +826,8 @@ export async function getOverview(): Promise<Overview> {
 
 // === Account ===
 export async function deleteAccount(): Promise<void> {
-  await authorizedFetch(`${BASE}/auth/account`, { method: 'DELETE' })
+  const res = await authorizedFetch(`${BASE}/auth/account`, { method: 'DELETE' })
+  if (!res.ok) throw new Error('Could not delete your account. Try again.')
 }
 
 // === Tags ===

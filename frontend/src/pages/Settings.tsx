@@ -1,6 +1,6 @@
-import { useEffect, useId, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useId, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Settings as SettingsIcon, ShieldCheck, Trash2, Smartphone, Download, Home } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -18,6 +18,7 @@ import {
   setup2FA,
   updateProfile,
   type HouseholdPreferences,
+  type UserProfile,
 } from '@/lib/api'
 import { ASSISTANT_NAME } from '@/lib/assistant'
 import { storeHousemates } from '@/lib/billSplit'
@@ -112,11 +113,29 @@ function SettingsNavItem({ active, onClick, icon, label }: { active: boolean; on
   )
 }
 
+function useSettingsProfile() {
+  const client = useQueryClient()
+  const profile = useQuery({ queryKey: ['profile'], queryFn: getProfile, refetchOnMount: 'always', retry: false })
+
+  async function applyChange(change: Partial<Pick<UserProfile, 'display_name' | 'two_factor_enabled'>>) {
+    if (client.getQueryData<UserProfile>(['profile'])?.email !== profile.data?.email) return
+    await client.cancelQueries({ queryKey: ['profile'] })
+    // A response from a previous session must never fill a new account's cache.
+    client.setQueryData<UserProfile>(['profile'], current =>
+      current && current.email === profile.data?.email ? { ...current, ...change } : current)
+    await client.invalidateQueries({ queryKey: ['profile'], refetchType: 'none' })
+  }
+
+  return { profile, applyChange }
+}
+
 function GeneralSettings() {
   const { toast } = useToast()
   const { mode, setPreference } = useTheme()
-  const [profile, setProfile] = useState<{ email: string; display_name: string | null; created_at: string } | null>(null)
-  const [nameValue, setNameValue] = useState('')
+  const { profile: { data: profile }, applyChange } = useSettingsProfile()
+  const [draft, setDraft] = useState<string | null>(null)
+  const nameValue = draft ?? profile?.display_name ?? ''
+  const [nameError, setNameError] = useState(false)
   const [saving, setSaving] = useState(false)
   const [exporting, setExporting] = useState<'json' | 'csv' | null>(null)
 
@@ -132,19 +151,20 @@ function GeneralSettings() {
     }
   }
 
-  useEffect(() => {
-    getProfile()
-      .then(data => { setProfile(data); if (data?.display_name) setNameValue(data.display_name) })
-      .catch(() => {})
-  }, [])
-
   async function handleSaveName() {
-    if (!nameValue.trim()) return
+    if (!nameValue.trim() || saving || !profile) return
     setSaving(true)
-    await updateProfile(nameValue.trim())
-    setProfile(prev => prev ? { ...prev, display_name: nameValue.trim() } : null)
-    setSaving(false)
-    toast('Profile updated')
+    setNameError(false)
+    try {
+      const saved = await updateProfile(nameValue.trim())
+      await applyChange({ display_name: saved.display_name })
+      setDraft(null)
+      toast('Profile updated')
+    } catch {
+      setNameError(true)
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -170,20 +190,23 @@ function GeneralSettings() {
             <div className="flex items-center gap-2 max-lg:w-full">
               <Input
                 aria-label="Full name"
+                maxLength={100}
+                disabled={saving || !profile}
                 value={nameValue}
-                onChange={e => setNameValue(e.target.value)}
+                onChange={e => { setDraft(e.target.value); setNameError(false) }}
                 onKeyDown={e => { if (e.key === 'Enter') handleSaveName() }}
                 placeholder="Your name"
-                className="h-8 w-48 text-sm text-right max-lg:h-10 max-lg:w-full max-lg:flex-1 max-lg:text-left"
+                className="h-8 w-48 text-sm text-right max-lg:h-11 max-lg:w-full max-lg:flex-1 max-lg:text-left"
               />
               {nameValue !== (profile?.display_name || '') && (
-                <Button size="sm" className="h-8 text-xs max-lg:h-10" onClick={handleSaveName} disabled={saving}>
+                <Button size="sm" className="h-8 text-xs max-lg:h-11" onClick={handleSaveName} disabled={saving || !nameValue.trim()}>
                   {saving ? '...' : 'Save'}
                 </Button>
               )}
             </div>
           </div>
 
+          {nameError && <p role="alert" className="text-sm text-destructive">Could not save your name. Try again.</p>}
           <div className="flex items-center justify-between max-lg:flex-col max-lg:items-start max-lg:gap-1.5">
             <span className="text-sm text-muted-foreground">Email</span>
             <span className="text-sm break-all">{profile?.email || '—'}</span>
@@ -453,49 +476,73 @@ function AccountSettings() {
   const { toast } = useToast()
   const [qr, setQr] = useState<string | null>(null)
   const [secret, setSecret] = useState('')
-  const [twoFAEnabled, setTwoFAEnabled] = useState(false)
+  const { profile, applyChange } = useSettingsProfile()
+  const twoFAEnabled = profile.data?.two_factor_enabled
   const [code, setCode] = useState('')
   const [codeError, setCodeError] = useState('')
-  const [confirming, setConfirming] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [factorError, setFactorError] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [deleteError, setDeleteError] = useState(false)
 
   async function handleSetup2FA() {
-    const data = await setup2FA()
-    setQr(data.qr_code)
-    setSecret(data.secret)
-    setCode('')
-    setCodeError('')
+    setBusy(true)
+    setFactorError('')
+    try {
+      const data = await setup2FA()
+      setQr(data.qr_code)
+      setSecret(data.secret)
+      setCode('')
+      setCodeError('')
+    } catch {
+      setFactorError('Could not turn on two-factor sign-in. Try again.')
+    } finally {
+      setBusy(false)
+    }
   }
 
   async function handleConfirm2FA() {
-    setConfirming(true)
+    setBusy(true)
     setCodeError('')
     try {
       await confirm2FA(code)
-      setTwoFAEnabled(true)
+      await applyChange({ two_factor_enabled: true })
       setQr(null)
       setSecret('')
       setCode('')
       toast('Two-factor sign-in is on.')
     } catch (err) {
-      setCodeError(err instanceof Error ? err.message : 'Could not turn on two-factor sign-in. Try again.')
+      const mismatch = "That code didn't match. Check the time on your phone and try again."
+      setCodeError(err instanceof Error && err.message === mismatch ? mismatch : 'Could not turn on two-factor sign-in. Try again.')
     } finally {
-      setConfirming(false)
+      setBusy(false)
     }
   }
 
   async function handleDisable2FA() {
-    await disable2FA()
-    setQr(null)
-    setSecret('')
-    setCode('')
-    setCodeError('')
-    setTwoFAEnabled(false)
-    toast('2FA disabled')
+    setBusy(true)
+    setFactorError('')
+    try {
+      await disable2FA()
+      await applyChange({ two_factor_enabled: false })
+      toast('2FA disabled')
+    } catch {
+      setFactorError('Could not turn off two-factor sign-in. Try again.')
+    } finally {
+      setBusy(false)
+    }
   }
 
   async function handleDeleteAccount() {
-    await deleteAccount()
+    setBusy(true)
+    setDeleteError(false)
+    try {
+      await deleteAccount()
+    } catch {
+      setDeleteError(true)
+      setBusy(false)
+      return
+    }
     logout()
     navigate('/')
   }
@@ -510,19 +557,26 @@ function AccountSettings() {
       {/* 2FA section */}
       <section>
         <h3 className="text-sm font-semibold mb-4">Two-Factor Authentication</h3>
-        {twoFAEnabled ? (
+        {profile.isFetching || profile.isPending ? (
+          <p role="status" className="text-sm text-muted-foreground">Checking two-factor sign-in…</p>
+        ) : profile.isError || typeof twoFAEnabled !== 'boolean' ? (
+          <div className="space-y-3">
+            <p role="alert" className="text-sm text-destructive">Could not check two-factor sign-in.</p>
+            <Button variant="outline" size="sm" className="max-lg:min-h-11" disabled={busy} onClick={() => void profile.refetch()}>Try again</Button>
+          </div>
+        ) : twoFAEnabled ? (
           <div className="space-y-4">
             <div className="flex items-center gap-2 text-sm text-green-700 dark:text-green-400 bg-green-50 dark:bg-green-950/30 rounded-lg p-3">
               <ShieldCheck size={16} /> 2FA is enabled
             </div>
-            <Button variant="outline" size="sm" onClick={handleDisable2FA}>Disable 2FA</Button>
+            <Button variant="outline" size="sm" className="max-lg:min-h-11" disabled={busy} onClick={handleDisable2FA}>Disable 2FA</Button>
           </div>
         ) : qr ? (
           <div className="space-y-4">
             <div className="flex flex-col items-center gap-3 py-4">
               <img src={qr} alt="2FA QR Code" className="w-40 h-40 rounded-lg border" />
               <p className="text-xs text-muted-foreground">Scan with your authenticator app, then enter the code it shows.</p>
-              <code className="text-xs bg-muted px-3 py-1.5 rounded-md select-all">{secret}</code>
+              <code className="max-w-full break-all text-xs bg-muted px-3 py-1.5 rounded-md select-all">{secret}</code>
             </div>
             <div className="space-y-2">
               <label htmlFor="totp-code" className="text-sm font-medium">Code from your authenticator app</label>
@@ -538,7 +592,7 @@ function AccountSettings() {
               />
               {codeError && <p id="totp-code-error" role="alert" className="text-sm text-destructive">{codeError}</p>}
             </div>
-            <Button onClick={handleConfirm2FA} disabled={code.length !== 6 || confirming} className="bg-primary border-0 text-primary-foreground">
+            <Button onClick={handleConfirm2FA} disabled={code.length !== 6 || busy} className="max-lg:min-h-11 bg-primary border-0 text-primary-foreground">
               Turn on 2FA
             </Button>
           </div>
@@ -547,11 +601,12 @@ function AccountSettings() {
             <p className="text-sm text-muted-foreground mb-4">
               Add an extra layer of security with an authenticator app like Google Authenticator or Authy.
             </p>
-            <Button onClick={handleSetup2FA} className="bg-primary border-0 text-primary-foreground">
+            <Button onClick={handleSetup2FA} disabled={busy} className="max-lg:min-h-11 bg-primary border-0 text-primary-foreground">
               <Smartphone size={15} className="mr-1.5" /> Enable 2FA
             </Button>
           </div>
         )}
+        {factorError && <p role="alert" className="mt-3 text-sm text-destructive">{factorError}</p>}
       </section>
 
       <hr className="border-border/30 dark:border-border" />
@@ -563,15 +618,16 @@ function AccountSettings() {
           Permanently delete your account and all documents. This cannot be undone.
         </p>
         {!confirmDelete ? (
-          <Button variant="outline" size="sm" className="border-destructive/40 text-destructive hover:bg-destructive/5" onClick={() => setConfirmDelete(true)}>
+          <Button variant="outline" size="sm" disabled={busy} className="max-lg:min-h-11 border-destructive/40 text-destructive hover:bg-destructive/5" onClick={() => setConfirmDelete(true)}>
             <Trash2 size={14} className="mr-1.5" /> Delete account
           </Button>
         ) : (
-          <div className="flex items-center gap-3">
-            <Button className="border-0 bg-destructive text-white hover:bg-destructive/90 dark:text-background" onClick={handleDeleteAccount}>Yes, delete everything</Button>
-            <Button variant="ghost" size="sm" onClick={() => setConfirmDelete(false)}>Cancel</Button>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button disabled={busy} className="max-lg:min-h-11 border-0 bg-destructive text-white hover:bg-destructive/90 dark:text-background" onClick={handleDeleteAccount}>Yes, delete everything</Button>
+            <Button disabled={busy} className="max-lg:min-h-11" variant="ghost" size="sm" onClick={() => { setConfirmDelete(false); setDeleteError(false) }}>Cancel</Button>
           </div>
         )}
+        {deleteError && <p role="alert" className="mt-3 text-sm text-destructive">Could not delete your account. Try again.</p>}
       </section>
     </div>
   )
