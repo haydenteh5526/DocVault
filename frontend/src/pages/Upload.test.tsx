@@ -106,6 +106,10 @@ it('keeps the file available to retry after a failed upload', async () => {
   expect(await screen.findByText('Could not upload. Try again.')).toBeVisible()
   await userEvent.click(screen.getByRole('button',{name:'Try again'}))
   expect(await screen.findByRole('heading',{name:'Upload Complete!'})).toBeVisible()
+  // The same id both times, so a first try that did arrive is not stored twice.
+  const [first, second] = vi.mocked(uploadDocument).mock.calls.map(call => call[1])
+  expect(first).toMatch(/^[0-9a-f-]{36}$/)
+  expect(second).toBe(first)
 })
 
 describe('files that cannot be uploaded', () => {

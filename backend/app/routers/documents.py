@@ -1,3 +1,4 @@
+import asyncio
 import uuid
 from datetime import datetime
 
@@ -5,6 +6,7 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request, Res
 from pydantic import BaseModel
 from sqlalchemy import delete as sa_delete
 from sqlalchemy import func, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -113,12 +115,22 @@ async def _process_inline(doc: Document, db: AsyncSession) -> None:
 @router.post("", response_model=DocumentOut, status_code=201)
 async def upload_document(
     file: UploadFile,
+    response: Response,
     title: DocumentTitle | None = Form(None),
+    upload_id: uuid.UUID | None = Form(None),
     db: AsyncSession = Depends(get_db),
     user_id: uuid.UUID = Depends(get_current_user_id),
 ):
+    """Store a file. Sent again with the same `upload_id`, it returns the document stored the first time."""
     if file.content_type not in UPLOAD_EXTENSIONS:
         raise HTTPException(400, NOT_SUPPORTED)
+
+    # The answer to an earlier try can be lost after the file was stored. The owner is part of the id, so no two
+    # accounts can meet on one, whatever they send.
+    document_id = uuid.uuid5(user_id, str(upload_id)) if upload_id else uuid.uuid4()
+    if upload_id and (stored := await _find_doc(document_id, user_id, db)):
+        response.status_code = 200
+        return _to_response(stored)
 
     file_bytes = await file.read()
     if len(file_bytes) > MAX_FILE_SIZE:
@@ -128,13 +140,14 @@ async def upload_document(
     _validate_file_content(file_bytes, file.content_type)
 
     # Stored under the extension of what the file is, whatever its own name says: the page tells a PDF by it.
-    s3_key = storage_service.upload_file(
-        file_bytes, str(user_id), f"upload.{UPLOAD_EXTENSIONS[file.content_type]}", file.content_type
+    s3_key = await asyncio.to_thread(
+        storage_service.upload_file, file_bytes, str(user_id), f"upload.{UPLOAD_EXTENSIONS[file.content_type]}", file.content_type
     )
 
     # Create the document immediately in a pending state; heavy work (OCR, AI,
     # embeddings) runs in the background worker — or inline if no queue is available.
     doc = Document(
+        id=document_id,
         user_id=user_id,
         title=title or title_from_file_name(file.filename or "Untitled"),
         s3_key_original=s3_key,
@@ -143,7 +156,20 @@ async def upload_document(
         processing_started_at=datetime.utcnow(),
     )
     db.add(doc)
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        # Another try of this file was saved first. Only the copy stored here goes.
+        await db.rollback()
+        try:
+            await asyncio.to_thread(storage_service.delete_file, s3_key)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Could not remove a second copy of document %s (%s)", document_id, type(exc).__name__)
+        stored = await _find_doc(document_id, user_id, db)
+        if stored is None:
+            raise
+        response.status_code = 200
+        return _to_response(stored)
     await db.refresh(doc)
 
     enqueued = await task_queue.enqueue_document_processing(str(doc.id))
@@ -612,10 +638,13 @@ async def find_similar_documents(document_id: uuid.UUID, limit: int = 5, db: Asy
 
 
 
-async def _get_doc_or_404(document_id: uuid.UUID, user_id: uuid.UUID, db: AsyncSession) -> Document:
+async def _find_doc(document_id: uuid.UUID, user_id: uuid.UUID, db: AsyncSession) -> Document | None:
     query = select(Document).where(Document.id == document_id, Document.user_id == user_id).options(selectinload(Document.tags))
-    result = await db.execute(query)
-    doc = result.scalar_one_or_none()
+    return (await db.execute(query)).scalar_one_or_none()
+
+
+async def _get_doc_or_404(document_id: uuid.UUID, user_id: uuid.UUID, db: AsyncSession) -> Document:
+    doc = await _find_doc(document_id, user_id, db)
     if not doc:
         raise HTTPException(404, "Document not found")
     return doc

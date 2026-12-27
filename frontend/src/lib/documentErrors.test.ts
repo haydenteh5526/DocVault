@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { addTagToDocument, createTag, removeTagFromDocument, renameConversation, bulkDeleteDocuments, deleteDocument, keepSignInFresh, sendDeletesOnClose, getCategories, createCategory, moveToCategory, deleteConversation, shareDocument, detailMessage, forgotPassword, loginUser, renameDocument, resetPassword, verify2FA } from './api'
+import { addTagToDocument, createTag, removeTagFromDocument, renameConversation, uploadDocument, bulkDeleteDocuments, deleteDocument, keepSignInFresh, sendDeletesOnClose, getCategories, createCategory, moveToCategory, deleteConversation, shareDocument, detailMessage, forgotPassword, loginUser, renameDocument, resetPassword, verify2FA } from './api'
 
 function reply(status: number, body: unknown) {
   return vi.fn().mockResolvedValue(
@@ -9,6 +9,14 @@ function reply(status: number, body: unknown) {
 }
 
 afterEach(() => vi.unstubAllGlobals())
+
+it('sends the upload id with the file', async () => {
+  const fetch = reply(200, { id: 'd1' })
+  vi.stubGlobal('fetch', fetch)
+  await uploadDocument(new File(['x'], 'bill.pdf', { type: 'application/pdf' }), 'u1')
+  expect(fetch.mock.calls[0][1].body.get('upload_id')).toBe('u1')
+  expect(fetch.mock.calls[0][1].body.get('file').name).toBe('bill.pdf')
+})
 
 it.each([
   ['a tag', () => createTag('x')],

@@ -83,7 +83,7 @@ export default function UploadPage() {
       for (const item of items) {
         setQueue(prev => prev.map(row => row.id === item.id ? {...row,status:'uploading',failure:undefined} : row))
         try {
-          const doc = await uploadDocument(withUploadType(item.file))
+          const doc = await uploadDocument(withUploadType(item.file), item.id)
           setQueue(prev => prev.map(row => row.id === item.id ? {...row,status:'done',docId:doc.id} : row))
           await Promise.all([refreshDocuments(client), client.invalidateQueries({queryKey:['overview']})])
         } catch (error) {

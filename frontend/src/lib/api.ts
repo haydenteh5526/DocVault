@@ -435,10 +435,11 @@ export async function resendVerification(email: string): Promise<{ message: stri
   return res.json()
 }
 
-export async function uploadDocument(file: File, title?: string): Promise<Document> {
+/** Every try of one file sends the same `uploadId`, so a try whose answer was lost doesn't store the file again. */
+export async function uploadDocument(file: File, uploadId: string): Promise<Document> {
   const form = new FormData()
   form.append('file', file)
-  if (title) form.append('title', title)
+  form.append('upload_id', uploadId)
   const res = await authorizedFetch(`${BASE}/documents`, { method: 'POST', body: form })
   // uploadFailure (uploadRules.ts) words a refusal that gives no reason.
   if (!res.ok) throw await apiErrorFrom(res, '')
