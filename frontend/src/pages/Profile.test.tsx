@@ -2,8 +2,10 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { render, screen, cleanup } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
-import { getProfile, getDocuments, getCategories } from '@/lib/api'
+import { getProfile, getDocuments, getCategories, updateProfile } from '@/lib/api'
 import { ToastProvider } from '@/components/Toast'
 import Profile from './Profile'
 
@@ -15,7 +17,9 @@ vi.mock('@/lib/api', async importOriginal => {
 afterEach(() => { cleanup(); vi.clearAllMocks() })
 
 function renderProfile() {
-  return render(<ToastProvider><MemoryRouter><Profile /></MemoryRouter></ToastProvider>)
+  const client = new QueryClient()
+  render(<QueryClientProvider client={client}><ToastProvider><MemoryRouter><Profile /></MemoryRouter></ToastProvider></QueryClientProvider>)
+  return client
 }
 
 describe('Profile on a phone (PR 7b design review round 2)', () => {
@@ -61,5 +65,56 @@ describe('Profile name edit (PR 7b design review round 4)', () => {
     renderProfile()
     ;(await screen.findByRole('heading', { name: 'Owner' })).click()
     expect(await screen.findByPlaceholderText('Your name')).toHaveClass('h-7', 'py-0')
+  })
+})
+
+describe('Profile name save', () => {
+  const owner = { email: 'owner@example.com', display_name: 'Owner', created_at: '2026-01-01T00:00:00', two_factor_enabled: false }
+
+  async function edit(value: string) {
+    vi.mocked(getProfile).mockResolvedValue(owner)
+    vi.mocked(getDocuments).mockResolvedValue({ documents: [] } as never)
+    vi.mocked(getCategories).mockResolvedValue([] as never)
+    const client = renderProfile()
+    await userEvent.click(await screen.findByRole('heading', { name: 'Owner' }))
+    const field = screen.getByPlaceholderText('Your name')
+    await userEvent.clear(field)
+    await userEvent.type(field, value)
+    return { client, field }
+  }
+
+  it('limits the name, keeps it after a failed save, and updates the shared profile once saved', async () => {
+    const { client, field } = await edit('N'.repeat(101))
+    expect(field).toHaveValue('N'.repeat(100))
+    let refuse!: () => void
+    vi.mocked(updateProfile).mockReturnValueOnce(new Promise((_, reject) => { refuse = () => reject(new Error('private')) }))
+    const save = screen.getByRole('button', { name: 'Save' })
+    await userEvent.click(save)
+    expect(updateProfile).toHaveBeenCalledOnce()
+    expect(save).toBeDisabled()
+    refuse()
+    expect(await screen.findByText('Could not save your name. Try again.')).toHaveAttribute('role', 'alert')
+    expect(field).toHaveValue('N'.repeat(100))
+    expect(save).toBeEnabled()
+
+    await userEvent.clear(field)
+    await userEvent.type(field, 'Robin')
+    vi.mocked(updateProfile).mockResolvedValueOnce({ email: owner.email, display_name: 'Robin' })
+    await userEvent.click(save)
+    expect(await screen.findByRole('heading', { name: 'Robin' })).toBeVisible()
+    expect(client.getQueryData(['profile'])).toMatchObject({ display_name: 'Robin' })
+  })
+
+  it('saves once when the owner leaves the field, and not at all on Escape', async () => {
+    const { field } = await edit('Robin')
+    await userEvent.type(field, '{Escape}')
+    expect(screen.getByRole('heading', { name: 'Owner' })).toBeVisible()
+    expect(updateProfile).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('heading', { name: 'Owner' }))
+    vi.mocked(updateProfile).mockResolvedValueOnce({ email: owner.email, display_name: 'Owner Jr' })
+    await userEvent.type(screen.getByPlaceholderText('Your name'), ' Jr')
+    await userEvent.click(document.body)
+    expect(await screen.findByRole('heading', { name: 'Owner Jr' })).toBeVisible()
+    expect(updateProfile).toHaveBeenCalledOnce()
   })
 })

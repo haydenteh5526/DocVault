@@ -4,21 +4,18 @@ import { Mail, Calendar, FileText, Star, FolderOpen } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { getDocuments, getCategories, getProfile, updateProfile } from '@/lib/api'
-import { useToast } from '@/components/Toast'
+import { getDocuments, getCategories } from '@/lib/api'
+import { MAX_NAME_LENGTH, NAME_ERROR, useNameField } from '@/lib/useAccountProfile'
 import { Skeleton } from '@/components/ui/skeleton'
 
 export default function ProfilePage() {
   const navigate = useNavigate()
-  const { toast } = useToast()
-  const [profile, setProfile] = useState<{ email: string; display_name: string | null; created_at: string } | null>(null)
+  const name = useNameField()
+  const profile = name.profile
   const [editingName, setEditingName] = useState(false)
-  const [nameValue, setNameValue] = useState('')
   const [stats, setStats] = useState({ docs: 0, folders: 0, favourites: 0 })
 
   useEffect(() => {
-    getProfile().then(setProfile).catch(() => {})
-
     // Fetch stats
     Promise.all([getDocuments(), getCategories()]).then(([docsData, cats]) => {
       const docs = Array.isArray(docsData?.documents) ? docsData.documents : []
@@ -30,13 +27,14 @@ export default function ProfilePage() {
     }).catch(() => {})
   }, [])
 
-  async function handleUpdateName() {
-    const name = nameValue.trim()
-    if (!name) { setEditingName(false); return }
-    await updateProfile(name)
-    setProfile(prev => prev ? { ...prev, display_name: name } : null)
+  function stopEditing() {
+    name.reset()
     setEditingName(false)
-    toast('Profile updated')
+  }
+
+  async function saveName() {
+    if (!name.changed || !name.value.trim()) stopEditing()
+    else if (await name.save()) setEditingName(false)
   }
 
   if (!profile) {
@@ -73,23 +71,33 @@ export default function ProfilePage() {
             </div>
             <div className="min-w-0 flex-1">
               {editingName ? (
-                <Input
-                  autoFocus
-                  value={nameValue}
-                  onChange={e => setNameValue(e.target.value)}
-                  onKeyDown={e => { if (e.key === 'Enter') handleUpdateName(); if (e.key === 'Escape') setEditingName(false) }}
-                  onBlur={handleUpdateName}
-                  placeholder="Your name"
-                  className="h-7 py-0 text-lg font-semibold w-64 max-w-full"
-                />
+                <div className="flex items-center gap-2" onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) void saveName() }}>
+                  <Input
+                    autoFocus
+                    aria-label="Full name"
+                    maxLength={MAX_NAME_LENGTH}
+                    disabled={name.saving}
+                    value={name.value}
+                    onChange={e => name.setValue(e.target.value)}
+                    onKeyDown={e => { if (e.key === 'Enter') void saveName(); if (e.key === 'Escape') stopEditing() }}
+                    placeholder="Your name"
+                    className="h-7 py-0 text-lg font-semibold w-64 min-w-0 max-w-full max-lg:h-11"
+                  />
+                  {name.changed && (
+                    <Button size="sm" className="h-7 text-xs max-lg:h-11" onClick={() => void saveName()} disabled={name.saving || !name.value.trim()}>
+                      {name.saving ? '...' : 'Save'}
+                    </Button>
+                  )}
+                </div>
               ) : (
                 <h2
-                  className="text-xl font-bold cursor-pointer hover:text-primary transition-colors"
-                  onClick={() => { setEditingName(true); setNameValue(profile.display_name || '') }}
+                  className="text-xl font-bold break-words cursor-pointer hover:text-primary transition-colors"
+                  onClick={() => setEditingName(true)}
                 >
                   {profile.display_name || 'Add your name'}
                 </h2>
               )}
+              {name.failed && <p role="alert" className="mt-2 text-sm text-destructive">{NAME_ERROR}</p>}
               <div className="flex items-center gap-4 mt-2 text-sm text-muted-foreground max-sm:flex-col max-sm:items-start max-sm:gap-1">
                 <span className="flex min-w-0 items-center gap-1.5 break-all"><Mail size={13} className="shrink-0" /> {profile.email}</span>
                 <span className="flex items-center gap-1.5"><Calendar size={13} /> Joined {new Date(profile.created_at).toLocaleDateString('en-IE', { month: 'long', year: 'numeric' })}</span>

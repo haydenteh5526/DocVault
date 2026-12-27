@@ -1,6 +1,6 @@
 import { useId, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { Settings as SettingsIcon, ShieldCheck, Trash2, Smartphone, Download, Home } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -12,15 +12,13 @@ import {
   deleteAccount,
   disable2FA,
   exportDocuments,
-  getProfile,
   removeHousemate,
   saveHouseholdPreferences,
   setup2FA,
-  updateProfile,
   type HouseholdPreferences,
-  type UserProfile,
 } from '@/lib/api'
 import { ASSISTANT_NAME } from '@/lib/assistant'
+import { MAX_NAME_LENGTH, NAME_ERROR, useAccountProfile, useNameField } from '@/lib/useAccountProfile'
 import { storeHousemates } from '@/lib/billSplit'
 import { useHousemates } from '@/lib/housemates'
 import { householdPreferencesKey, useHouseholdPreferences } from '@/lib/householdPreferences'
@@ -113,30 +111,11 @@ function SettingsNavItem({ active, onClick, icon, label }: { active: boolean; on
   )
 }
 
-function useSettingsProfile() {
-  const client = useQueryClient()
-  const profile = useQuery({ queryKey: ['profile'], queryFn: getProfile, refetchOnMount: 'always', retry: false })
-
-  async function applyChange(change: Partial<Pick<UserProfile, 'display_name' | 'two_factor_enabled'>>) {
-    if (client.getQueryData<UserProfile>(['profile'])?.email !== profile.data?.email) return
-    await client.cancelQueries({ queryKey: ['profile'] })
-    // A response from a previous session must never fill a new account's cache.
-    client.setQueryData<UserProfile>(['profile'], current =>
-      current && current.email === profile.data?.email ? { ...current, ...change } : current)
-    await client.invalidateQueries({ queryKey: ['profile'], refetchType: 'none' })
-  }
-
-  return { profile, applyChange }
-}
-
 function GeneralSettings() {
   const { toast } = useToast()
   const { mode, setPreference } = useTheme()
-  const { profile: { data: profile }, applyChange } = useSettingsProfile()
-  const [draft, setDraft] = useState<string | null>(null)
-  const nameValue = draft ?? profile?.display_name ?? ''
-  const [nameError, setNameError] = useState(false)
-  const [saving, setSaving] = useState(false)
+  const name = useNameField()
+  const profile = name.profile
   const [exporting, setExporting] = useState<'json' | 'csv' | null>(null)
 
   async function handleExport(format: 'json' | 'csv') {
@@ -148,22 +127,6 @@ function GeneralSettings() {
       toast('Export failed. Please try again.', 'error')
     } finally {
       setExporting(null)
-    }
-  }
-
-  async function handleSaveName() {
-    if (!nameValue.trim() || saving || !profile) return
-    setSaving(true)
-    setNameError(false)
-    try {
-      const saved = await updateProfile(nameValue.trim())
-      await applyChange({ display_name: saved.display_name })
-      setDraft(null)
-      toast('Profile updated')
-    } catch {
-      setNameError(true)
-    } finally {
-      setSaving(false)
     }
   }
 
@@ -190,23 +153,23 @@ function GeneralSettings() {
             <div className="flex items-center gap-2 max-lg:w-full">
               <Input
                 aria-label="Full name"
-                maxLength={100}
-                disabled={saving || !profile}
-                value={nameValue}
-                onChange={e => { setDraft(e.target.value); setNameError(false) }}
-                onKeyDown={e => { if (e.key === 'Enter') handleSaveName() }}
+                maxLength={MAX_NAME_LENGTH}
+                disabled={name.saving || !profile}
+                value={name.value}
+                onChange={e => name.setValue(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Enter') void name.save() }}
                 placeholder="Your name"
                 className="h-8 w-48 text-sm text-right max-lg:h-11 max-lg:w-full max-lg:flex-1 max-lg:text-left"
               />
-              {nameValue !== (profile?.display_name || '') && (
-                <Button size="sm" className="h-8 text-xs max-lg:h-11" onClick={handleSaveName} disabled={saving || !nameValue.trim()}>
-                  {saving ? '...' : 'Save'}
+              {name.changed && (
+                <Button size="sm" className="h-8 text-xs max-lg:h-11" onClick={() => void name.save()} disabled={name.saving || !name.value.trim()}>
+                  {name.saving ? '...' : 'Save'}
                 </Button>
               )}
             </div>
           </div>
 
-          {nameError && <p role="alert" className="text-sm text-destructive">Could not save your name. Try again.</p>}
+          {name.failed && <p role="alert" className="text-sm text-destructive">{NAME_ERROR}</p>}
           <div className="flex items-center justify-between max-lg:flex-col max-lg:items-start max-lg:gap-1.5">
             <span className="text-sm text-muted-foreground">Email</span>
             <span className="text-sm break-all">{profile?.email || '—'}</span>
@@ -476,8 +439,10 @@ function AccountSettings() {
   const { toast } = useToast()
   const [qr, setQr] = useState<string | null>(null)
   const [secret, setSecret] = useState('')
-  const { profile, applyChange } = useSettingsProfile()
+  const { profile, applyChange } = useAccountProfile()
   const twoFAEnabled = profile.data?.two_factor_enabled
+  // Wait for an answer from this visit. Later background reads must not replace what is on screen.
+  const checking = profile.isPending || (profile.isFetching && (profile.isError || !profile.isFetchedAfterMount))
   const [code, setCode] = useState('')
   const [codeError, setCodeError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -512,8 +477,8 @@ function AccountSettings() {
       setCode('')
       toast('Two-factor sign-in is on.')
     } catch (err) {
-      const mismatch = "That code didn't match. Check the time on your phone and try again."
-      setCodeError(err instanceof Error && err.message === mismatch ? mismatch : 'Could not turn on two-factor sign-in. Try again.')
+      // A TypeError is the browser's own "Failed to fetch", not a message for the owner.
+      setCodeError(err instanceof Error && !(err instanceof TypeError) ? err.message : 'Could not turn on two-factor sign-in. Try again.')
     } finally {
       setBusy(false)
     }
@@ -557,21 +522,7 @@ function AccountSettings() {
       {/* 2FA section */}
       <section>
         <h3 className="text-sm font-semibold mb-4">Two-Factor Authentication</h3>
-        {profile.isFetching || profile.isPending ? (
-          <p role="status" className="text-sm text-muted-foreground">Checking two-factor sign-in…</p>
-        ) : profile.isError || typeof twoFAEnabled !== 'boolean' ? (
-          <div className="space-y-3">
-            <p role="alert" className="text-sm text-destructive">Could not check two-factor sign-in.</p>
-            <Button variant="outline" size="sm" className="max-lg:min-h-11" disabled={busy} onClick={() => void profile.refetch()}>Try again</Button>
-          </div>
-        ) : twoFAEnabled ? (
-          <div className="space-y-4">
-            <div className="flex items-center gap-2 text-sm text-green-700 dark:text-green-400 bg-green-50 dark:bg-green-950/30 rounded-lg p-3">
-              <ShieldCheck size={16} /> 2FA is enabled
-            </div>
-            <Button variant="outline" size="sm" className="max-lg:min-h-11" disabled={busy} onClick={handleDisable2FA}>Disable 2FA</Button>
-          </div>
-        ) : qr ? (
+        {qr ? (
           <div className="space-y-4">
             <div className="flex flex-col items-center gap-3 py-4">
               <img src={qr} alt="2FA QR Code" className="w-40 h-40 rounded-lg border" />
@@ -595,6 +546,20 @@ function AccountSettings() {
             <Button onClick={handleConfirm2FA} disabled={code.length !== 6 || busy} className="max-lg:min-h-11 bg-primary border-0 text-primary-foreground">
               Turn on 2FA
             </Button>
+          </div>
+        ) : checking ? (
+          <p role="status" className="text-sm text-muted-foreground">Checking two-factor sign-in…</p>
+        ) : profile.isError || typeof twoFAEnabled !== 'boolean' ? (
+          <div className="space-y-3">
+            <p role="alert" className="text-sm text-destructive">Could not check two-factor sign-in.</p>
+            <Button variant="outline" size="sm" className="max-lg:min-h-11" disabled={busy} onClick={() => void profile.refetch()}>Try again</Button>
+          </div>
+        ) : twoFAEnabled ? (
+          <div className="space-y-4">
+            <div className="flex items-center gap-2 text-sm text-green-700 dark:text-green-400 bg-green-50 dark:bg-green-950/30 rounded-lg p-3">
+              <ShieldCheck size={16} /> 2FA is enabled
+            </div>
+            <Button variant="outline" size="sm" className="max-lg:min-h-11" disabled={busy} onClick={handleDisable2FA}>Disable 2FA</Button>
           </div>
         ) : (
           <div>

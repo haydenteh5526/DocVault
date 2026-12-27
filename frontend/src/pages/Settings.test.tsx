@@ -4,7 +4,7 @@ import '@testing-library/jest-dom/vitest'
 import { render, screen, cleanup, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import {
   ApiError,
   addHousemate,
@@ -109,6 +109,30 @@ describe('two-factor setup', () => {
     await userEvent.click(await screen.findByText('Enable 2FA'))
     expect(await screen.findByText('Could not turn on two-factor sign-in. Try again.')).toHaveAttribute('role', 'alert')
     expect(screen.getByText('Enable 2FA')).toBeEnabled()
+  })
+
+  it('keeps an open setup in place while the profile is read again', async () => {
+    renderAccount()
+    const input = await startSetup()
+    await userEvent.type(input, '123')
+    let answer!: () => void
+    vi.mocked(getProfile).mockReturnValueOnce(new Promise((_, reject) => { answer = () => reject(new Error('offline')) }))
+    onlineManager.setOnline(false)
+    onlineManager.setOnline(true)
+    await waitFor(() => expect(getProfile).toHaveBeenCalledTimes(2))
+    expect(screen.getByLabelText('Code from your authenticator app')).toBe(input)
+    answer()
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(screen.getByLabelText('Code from your authenticator app')).toBe(input)
+    expect(input).toHaveValue('123')
+  })
+
+  it('shows the reason the server gives when setup has to be started again', async () => {
+    vi.mocked(confirm2FA).mockRejectedValue(new Error('Start two-factor setup first.'))
+    renderAccount()
+    await userEvent.type(await startSetup(), '123456')
+    await userEvent.click(screen.getByRole('button', { name: 'Turn on 2FA' }))
+    expect(await screen.findByText('Start two-factor setup first.')).toHaveAttribute('role', 'alert')
   })
 
   it('blocks repeat deletion and only logs out after success', async () => {

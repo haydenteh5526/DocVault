@@ -708,9 +708,8 @@ export async function confirm2FA(code: string): Promise<void> {
     body: JSON.stringify({ code }),
   })
   if (!res.ok) {
-    throw new Error(res.status === 400
-      ? "That code didn't match. Check the time on your phone and try again."
-      : 'Could not turn on two-factor sign-in. Try again.')
+    const body = safeJson(await res.text().catch(() => ''))
+    throw new Error(detailMessage(body?.detail, 'Could not turn on two-factor sign-in. Try again.'))
   }
 }
 

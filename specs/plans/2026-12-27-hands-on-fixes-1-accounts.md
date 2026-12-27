@@ -30,6 +30,8 @@ Turning it on or off checks the response. A failure to turn it off says "Could n
 
 After saving, the profile used by the sidebar and the greeting is refreshed. Names are limited to 100 characters on the server (422) and in both fields, in register and Settings. A failed save shows an error and gives the button back.
 
+The Profile page also edits the name, which this plan first missed. It gets the same limit, refresh, error and Save button (added 27 December by the Architect).
+
 ## Tests, written first
 
 1. Every route above with mixed case, including Google and a locked row. Two registrations at once with different case leave one account.
