@@ -94,6 +94,15 @@ async def find_user_by_email(db: AsyncSession, email: str, lock: bool = False) -
     return await db.scalar(query.with_for_update() if lock else query)
 
 
+# Compared when no account matches, so an unknown address takes as long as a wrong password.
+_NO_ACCOUNT_HASH = hash_password(secrets.token_urlsafe(32))
+
+
+def password_matches(user: User | None, password: str) -> bool:
+    matches = verify_password(password, user.hashed_password if user else _NO_ACCOUNT_HASH)
+    return matches and user is not None
+
+
 class RegisterRequest(BaseModel):
     email: AccountEmail
     password: str
@@ -240,7 +249,7 @@ class LoginResponse(BaseModel):
 async def login(request: Request, req: LoginRequest, db: AsyncSession = Depends(get_db)):
     user = await find_user_by_email(db, req.email)
 
-    if not user or not verify_password(req.password, user.hashed_password):
+    if not password_matches(user, req.password):
         raise HTTPException(401, "Invalid email or password")
 
     if not user.is_verified:
@@ -302,7 +311,7 @@ class Verify2FARequest(BaseModel):
 async def login_2fa(request: Request, req: Verify2FARequest, db: AsyncSession = Depends(get_db)):
     user = await find_user_by_email(db, req.email)
 
-    if not user or not verify_password(req.password, user.hashed_password):
+    if not password_matches(user, req.password):
         raise HTTPException(401, "Invalid credentials")
 
     if not user.is_verified:
@@ -387,11 +396,17 @@ async def disable_2fa(db: AsyncSession = Depends(get_db), user_id=Depends(get_cu
 
 @router.post("/forgot-password")
 @limiter.limit("5/minute")
-async def forgot_password(request: Request, req: ForgotPasswordRequest, db: AsyncSession = Depends(get_db)):
+async def forgot_password(
+    request: Request,
+    req: ForgotPasswordRequest,
+    background: BackgroundTasks,
+    db: AsyncSession = Depends(get_db),
+):
     """Send a password reset link if the email belongs to an account.
 
     Always returns the same generic response so the endpoint cannot be used to
-    enumerate which emails are registered.
+    enumerate which emails are registered. The email goes out after the reply, so its
+    timing reveals nothing either.
     """
     user = await find_user_by_email(db, req.email)
     generic = {"message": "If an account exists for that email, a reset link has been sent."}
@@ -400,7 +415,7 @@ async def forgot_password(request: Request, req: ForgotPasswordRequest, db: Asyn
 
     from app.services.email_service import send_password_reset_email
     token = create_password_reset_token(user.id, user.token_version)
-    send_password_reset_email(user.email, token)
+    background.add_task(send_password_reset_email, user.email, token)
     return generic
 
 

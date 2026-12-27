@@ -857,3 +857,45 @@ async def test_a_failed_commit_keeps_the_account_so_the_owner_can_try_again(monk
     assert removed == [str(user_id)]
     assert (await _user(user_id)).id == user_id
     assert (await _delete_account(user_id)).status_code == 204
+
+
+# --- Reply timing -----------------------------------------------------------
+
+
+@pytest.mark.parametrize("route,extra", [("login", {}), ("login/2fa", {"code": "000000"})])
+async def test_an_unknown_address_costs_the_same_password_check(route, extra, monkeypatch):
+    from app.routers import auth
+
+    checked = []
+
+    def record(plain, hashed):
+        checked.append(hashed)
+        return True  # even a match must not sign anyone in
+
+    monkeypatch.setattr(auth, "verify_password", record)
+    async with _client() as client:
+        res = await client.post(f"/api/v1/auth/{route}", json={"email": "absent@example.com", "password": PASSWORD, **extra})
+    assert res.status_code == 401
+    [hashed] = checked
+    assert hashed.startswith("$2") and len(hashed) == 60
+
+
+async def test_the_reset_email_is_sent_after_the_reply(monkeypatch, cleanup):
+    """Sent before it, a mail server's delay would show that the account exists."""
+    user_id, email = await _make_user(verified=True)
+    cleanup.append(user_id)
+    order = []
+    monkeypatch.setattr(email_service, "send_password_reset_email", lambda *_: order.append("email"))
+
+    async def watched(scope, receive, send):
+        async def note(message):
+            await send(message)
+            if message["type"] == "http.response.body" and not message.get("more_body"):
+                order.append("reply")
+
+        await app(scope, receive, note)
+
+    async with AsyncClient(transport=ASGITransport(app=watched), base_url=BASE) as client:
+        res = await client.post("/api/v1/auth/forgot-password", json={"email": email})
+    assert res.status_code == 200
+    assert order == ["reply", "email"]
