@@ -57,6 +57,7 @@ Added to Revision 5 after the builder listed what now asks. Nothing is rewritten
 - More openings: "nudge me", "alert me", "notify me", "set me a reminder", "I would like a reminder" and "I need you to remind me". A request can start with "and" or "also".
 - One optional comma between the bill and a time phrase after it, and between a time phrase and the request after it, as in "Two days before it's due, remind me about this bill".
 - "The deadline" means the due date, and "ahead of" means "before".
+- An answer to "how many days?" that names another of the owner's bills is a new request, with or without a number. The bills are compared before the days are read, because a month can fit both.
 
 ## Problem
 
