@@ -77,6 +77,8 @@ it('labels the email and password where the owner registers', async () => {
   await userEvent.type(screen.getByLabelText('Email address'), 'demo@example.com')
   await userEvent.click(screen.getByRole('button',{name:'Continue with Email'}))
   expect(screen.getByLabelText('Password', {exact:true})).toHaveAttribute('placeholder','Password')
+  // A long address wraps inside the panel instead of pushing it off a phone screen.
+  expect(screen.getByText('demo@example.com')).toHaveClass('min-w-0', 'break-all')
   const name = screen.getByLabelText('Full name')
   await userEvent.type(name, 'R'.repeat(101))
   cleanup()
