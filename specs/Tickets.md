@@ -17,6 +17,6 @@ GitHub Issues holds the live backlog, acceptance criteria, task checklists and d
 ## How to track work
 
 1. Use an epic for a user outcome and a story or issue for a testable increment. Put the user goal, scope, dependencies and observable acceptance checks in the issue. Use a checklist for small implementation steps and a separate issue for work that needs its own review.
-2. Work in a branch and reference the issue in the pull request. For a partial increment such as Demo 1, use `Part of #1`. Use `Closes #1` only when the PR meets all of that issue's acceptance checks.
+2. Work in a branch and reference the issue in the pull request with `Part of #N`. Don't use closing keywords, because a merge must not close an issue.
 3. Record verification against the acceptance checks in the PR. Wait for the required CI checks, resolve review conversations and merge through protected `main`. Link the outcome or evidence to the issue.
 4. Update this index when the epic, story breakdown or delivery dependencies change. Update the issue for progress. Record the verified result in the [repository snapshot](Repo_Current_State.md) and link the evidence.
