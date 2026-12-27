@@ -10,7 +10,7 @@ from botocore.exceptions import ClientError
 from app.config import settings
 
 # An owner who deletes several documents waits for each one, so an unreachable store must fail soon. botocore's own
-# limits add up to minutes.
+# limits add up to almost two minutes a file.
 _QUICK = {"connect_timeout": 3, "read_timeout": 10, "retries": {"total_max_attempts": 2}}
 
 

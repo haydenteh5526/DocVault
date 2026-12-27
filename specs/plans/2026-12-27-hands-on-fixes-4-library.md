@@ -81,7 +81,7 @@ From the code and design reviews of `4f63d09`. The Architect checked the code fi
 10. **Small fixes.** A successful download clears the earlier download error. An accepted file says "Uploaded" in the queue.
 11. **After right-bill merges:** uploads and downloads follow that branch's session rule, and each file must still be in the queue when it is sent.
 
-Added while building: a file removal gives up after about 8 seconds when storage can't be reached, because the storage library's own limits kept the owner waiting for minutes. A long title without spaces wraps on a phone. A chat message about a failed rename goes once the rename works.
+Added while building: a file removal gives up after about 8 seconds when storage can't be reached, because the storage library's own limits kept the owner waiting almost two minutes for each file. A long title without spaces wraps on a phone. A chat message about a failed rename goes once the rename works.
 
 Proof adds the longest names, the "No text found" filter and actions menu, the chat title limit, chat rename, and Overview and the bell at 820×1180 and 1920×1080. 390×844 and 320×700 are checked before the design re-check. Every browser run saves page errors, console errors and failed requests.
 

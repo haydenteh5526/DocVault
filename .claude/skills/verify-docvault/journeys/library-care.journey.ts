@@ -599,7 +599,8 @@ test('documents whose files cannot be removed stay, and can be deleted again', a
   try {
     for (const id of ids) await waitProcessed(page, id);
     await page.goto('/app/documents');
-    for (const name of ['One', 'Two']) await page.getByRole('checkbox', { name: 'Select ' + name, exact: true }).check();
+    // By keyboard: on a phone an invisible 44 px area covers the box, and Playwright won't click through it.
+    for (const name of ['One', 'Two']) await page.getByRole('checkbox', { name: 'Select ' + name, exact: true }).press('Space');
     await expect(page.getByText('2 selected')).toBeVisible();
     const remove = async () => {
       await page.getByRole('button', { name: 'Delete selected' }).click();
