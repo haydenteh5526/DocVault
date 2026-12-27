@@ -10,7 +10,7 @@ from app.config import settings
 from app.models.base import User
 from app.services.auth_service import decode_token_claims
 
-engine = create_async_engine(settings.DATABASE_URL)
+engine = create_async_engine(settings.DATABASE_URL, hide_parameters=True)
 async_session = async_sessionmaker(engine, expire_on_commit=False)
 
 security = HTTPBearer()

@@ -1,10 +1,16 @@
+import asyncio
 import re
 import secrets
+import unicodedata
+import uuid
 from datetime import datetime, timedelta, timezone
+from string import ascii_lowercase, ascii_uppercase
+from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
-from pydantic import BaseModel, EmailStr, field_validator
-from sqlalchemy import select
+from pydantic import BaseModel, EmailStr, Field, WrapValidator, field_validator
+from sqlalchemy import collate, func, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
@@ -51,10 +57,57 @@ def check_password_rules(password: str) -> str:
     return password
 
 
+_A_TO_Z = str.maketrans(ascii_uppercase, ascii_lowercase)
+
+
+def fold_email(email: str) -> str:
+    """Lower only the letters A to Z. Addresses that differ in any other way are different accounts:
+    a full Unicode or locale-aware lower() turns lookalikes such as a dotted capital I into plain letters."""
+    return email.translate(_A_TO_Z)
+
+
+# The same rule in SQL. Migration 022 indexes exactly this expression.
+FOLDED_EMAIL = func.lower(collate(User.email, "C"))
+
+
+def _refuse_disguised_letters(value, check):
+    # EmailStr normalises the address, which rewrites a few characters (the Kelvin sign) as plain
+    # ones and would hand the request to someone else's account. Accents only change form.
+    if isinstance(value, str) and any(
+        not c.isascii() and unicodedata.normalize("NFC", c).isascii() for c in value.rpartition("@")[0]
+    ):
+        raise ValueError("This email address has a character that only looks like an ordinary letter. Type it again.")
+    return check(value)
+
+
+AccountEmail = Annotated[EmailStr, WrapValidator(_refuse_disguised_letters)]
+
+
+async def find_user_by_email(db: AsyncSession, email: str, lock: bool = False) -> User | None:
+    # Old accounts can differ only in case. Pick a single owner before checking
+    # credentials, even if another matching row has the supplied password.
+    query = (
+        select(User)
+        .where(FOLDED_EMAIL == fold_email(email))
+        .order_by((User.email == email).desc(), User.created_at, User.id)
+        .limit(1)
+    )
+    return await db.scalar(query.with_for_update() if lock else query)
+
+
+# Compared when no account matches, so an unknown address takes as long as a wrong password.
+_NO_ACCOUNT_HASH = hash_password(secrets.token_urlsafe(32))
+
+
+def password_matches(user: User | None, password: str) -> bool:
+    matches = verify_password(password, user.hashed_password if user else _NO_ACCOUNT_HASH)
+    return matches and user is not None
+
+
 class RegisterRequest(BaseModel):
-    email: EmailStr
+    email: AccountEmail
     password: str
-    display_name: str | None = None
+    display_name: str | None = Field(default=None, max_length=100)
 
     @field_validator("password")
     @classmethod
@@ -63,13 +116,13 @@ class RegisterRequest(BaseModel):
 
 
 class LoginRequest(BaseModel):
-    email: EmailStr
+    email: AccountEmail
     password: str
     remember_me: bool = False
 
 
 class ForgotPasswordRequest(BaseModel):
-    email: EmailStr
+    email: AccountEmail
 
 
 class ResetPasswordRequest(BaseModel):
@@ -83,7 +136,7 @@ class ResetPasswordRequest(BaseModel):
 
 
 class ResendVerificationRequest(BaseModel):
-    email: EmailStr
+    email: AccountEmail
 
 
 class RefreshRequest(BaseModel):
@@ -104,26 +157,29 @@ class RegisterResponse(BaseModel):
 @router.post("/register", response_model=RegisterResponse, status_code=201)
 @limiter.limit("5/minute")
 async def register(request: Request, req: RegisterRequest, db: AsyncSession = Depends(get_db)):
-    existing = await db.execute(select(User).where(User.email == req.email))
-    if existing.scalar_one_or_none():
+    if await find_user_by_email(db, req.email):
         raise HTTPException(409, "Email already registered")
 
     token = secrets.token_urlsafe(32)
 
-    user = User(
-        email=req.email,
+    # Concurrent registrations can both pass the lookup. Lowercase inserts
+    # let the existing unique constraint decide which one sends the link.
+    statement = insert(User).values(
+        email=fold_email(req.email),
         hashed_password=hash_password(req.password),
         display_name=req.display_name,
         verification_token=token,
         verification_sent_at=_utcnow(),
         is_verified=False,
     )
-    db.add(user)
+    address = await db.scalar(statement.on_conflict_do_nothing(index_elements=[User.email]).returning(User.email))
+    if address is None:
+        raise HTTPException(409, "Email already registered")
     await db.commit()
 
     # Send verification email
     from app.services.email_service import send_verification_email
-    send_verification_email(req.email, token)
+    send_verification_email(address, token)
 
     return RegisterResponse(message="Verification email sent. Please check your inbox.")
 
@@ -164,9 +220,7 @@ async def resend_verification(
     The row is locked so two requests at once cannot both pass the cooldown and send two
     links, and the email goes out after the reply so its timing reveals nothing.
     """
-    user = (
-        await db.execute(select(User).where(User.email == req.email).with_for_update())
-    ).scalar_one_or_none()
+    user = await find_user_by_email(db, req.email, lock=True)
     generic = {"message": RESEND_VERIFICATION_MESSAGE}
     if not user or user.is_verified:
         return generic
@@ -194,10 +248,9 @@ class LoginResponse(BaseModel):
 @router.post("/login")
 @limiter.limit("10/minute")
 async def login(request: Request, req: LoginRequest, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(User).where(User.email == req.email))
-    user = result.scalar_one_or_none()
+    user = await find_user_by_email(db, req.email)
 
-    if not user or not verify_password(req.password, user.hashed_password):
+    if not password_matches(user, req.password):
         raise HTTPException(401, "Invalid email or password")
 
     if not user.is_verified:
@@ -248,7 +301,7 @@ async def refresh(req: RefreshRequest, db: AsyncSession = Depends(get_db)):
 
 
 class Verify2FARequest(BaseModel):
-    email: EmailStr
+    email: AccountEmail
     password: str
     code: str
     remember_me: bool = False
@@ -257,10 +310,9 @@ class Verify2FARequest(BaseModel):
 @router.post("/login/2fa", response_model=TokenResponse)
 @limiter.limit("10/minute")
 async def login_2fa(request: Request, req: Verify2FARequest, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(User).where(User.email == req.email))
-    user = result.scalar_one_or_none()
+    user = await find_user_by_email(db, req.email)
 
-    if not user or not verify_password(req.password, user.hashed_password):
+    if not password_matches(user, req.password):
         raise HTTPException(401, "Invalid credentials")
 
     if not user.is_verified:
@@ -343,23 +395,32 @@ async def disable_2fa(db: AsyncSession = Depends(get_db), user_id=Depends(get_cu
     return {"message": "2FA disabled"}
 
 
+def _send_reset_link(user_id: uuid.UUID, version: int, email: str) -> None:
+    from app.services.email_service import send_password_reset_email
+
+    send_password_reset_email(email, create_password_reset_token(user_id, version))
+
+
 @router.post("/forgot-password")
 @limiter.limit("5/minute")
-async def forgot_password(request: Request, req: ForgotPasswordRequest, db: AsyncSession = Depends(get_db)):
+async def forgot_password(
+    request: Request,
+    req: ForgotPasswordRequest,
+    background: BackgroundTasks,
+    db: AsyncSession = Depends(get_db),
+):
     """Send a password reset link if the email belongs to an account.
 
     Always returns the same generic response so the endpoint cannot be used to
-    enumerate which emails are registered.
+    enumerate which emails are registered. The email goes out after the reply, so its
+    timing reveals nothing either.
     """
-    result = await db.execute(select(User).where(User.email == req.email))
-    user = result.scalar_one_or_none()
+    user = await find_user_by_email(db, req.email)
     generic = {"message": "If an account exists for that email, a reset link has been sent."}
     if not user:
         return generic
 
-    from app.services.email_service import send_password_reset_email
-    token = create_password_reset_token(user.id, user.token_version)
-    send_password_reset_email(user.email, token)
+    background.add_task(_send_reset_link, user.id, user.token_version, user.email)
     return generic
 
 
@@ -397,11 +458,12 @@ async def get_profile(db: AsyncSession = Depends(get_db), user_id=Depends(get_cu
         "email": user.email,
         "display_name": user.display_name,
         "created_at": user.created_at.isoformat() if user.created_at else None,
+        "two_factor_enabled": bool(user.totp_secret),
     }
 
 
 class UpdateProfileRequest(BaseModel):
-    display_name: str | None = None
+    display_name: str | None = Field(default=None, max_length=100)
 
 
 @router.patch("/me")
@@ -420,15 +482,19 @@ async def delete_account(
     db: AsyncSession = Depends(get_db),
     user_id=Depends(get_current_user_id),
 ):
-    result = await db.execute(select(User).where(User.id == user_id))
-    user = result.scalar_one_or_none()
+    # The lock makes a second deletion wait, then find nothing left to do.
+    user = (await db.execute(select(User).where(User.id == user_id).with_for_update())).scalar_one_or_none()
     if user:
-        # Database cascades cannot remove objects from object storage. Delete the
-        # entire user prefix first, including any orphaned upload objects.
+        # Database cascades cannot remove objects from object storage, so the whole user
+        # prefix goes too, including orphaned uploads. The row is deleted first but only
+        # committed once the files are gone: a refused delete then touches no file, and a
+        # storage failure keeps the account so the owner can try again. If the commit itself fails,
+        # the files are gone but the account and its rows are kept, and trying again finishes.
         from app.services import storage_service
 
-        storage_service.delete_user_files(str(user_id))
         await db.delete(user)
+        await db.flush()
+        await asyncio.to_thread(storage_service.delete_user_files, str(user_id))
         await db.commit()
 
 
@@ -518,19 +584,23 @@ async def oauth_google_callback(
     # Find existing account by email (links Google to an existing password
     # account) or create a new, already-verified account. The row is locked so a
     # concurrent password reset cannot interleave with the takeover lock-out below.
-    result = await db.execute(select(User).where(User.email == email).with_for_update())
-    user = result.scalar_one_or_none()
+    user = await find_user_by_email(db, email, lock=True)
     if not user:
-        user = User(
-            email=email,
+        statement = insert(User).values(
+            email=fold_email(email),
             hashed_password=hash_password(secrets.token_urlsafe(32)),
             display_name=name,
             is_verified=True,
         )
-        db.add(user)
-        await db.commit()
-        await db.refresh(user)
-    elif not user.is_verified:
+        user = await db.scalar(statement.on_conflict_do_nothing(index_elements=[User.email]).returning(User))
+        if user:
+            await db.commit()
+        else:
+            # A registration won the race. Lock that row before linking it.
+            user = await find_user_by_email(db, email, lock=True)
+            if not user:
+                return fail("userinfo_failed")
+    if not user.is_verified:
         # Google proved who owns the email, but not who chose the password: anyone
         # could have registered this address first. Replace that password and
         # revoke any earlier session so only the Google sign-in holds the account.

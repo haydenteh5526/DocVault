@@ -34,7 +34,7 @@ Preconditions:
 - **Hold a reply back.** Route the next `POST /conversations/*/messages` so it waits, ask on the first bill, open the second, then let it go. While it waits, going back to the first shows the question, the dots and a disabled box, and only the chat scrolls. Shot `first-bill-is-still-waiting`. The second bill still shows one `Bill facts` card. Shot `late-reply-stays-off-the-other-bill`.
 - **Rename and reload.** The first bill still shows both of its replies. Shot `renamed-bill-keeps-its-chat`.
 - **Recent chats.** The two chats without a document are listed and the bills' own chats are not. Shot `recent-chats`.
-- **Old shared chat.** With both bills called `Bill`, one chat without a document is asked about each by `document_id`, as the page did before migration 022. Opened from `Bill chat`, it holds both answers. Shot `old-shared-chat-holds-both-answers`.
+- **Old shared chat.** With both bills called `Bill`, one chat without a document is asked about each by `document_id`, as the page did before migration 023. Opened from `Bill chat`, it holds both answers. Shot `old-shared-chat-holds-both-answers`.
 - **DocBot's late reply.** Hold a reply in one chat and open the other: no dots, and the box is enabled. Back in the first, the question and the dots show. After the release the reply is there once. Shots `docbot-other-chat-is-not-waiting`, `docbot-own-chat-is-still-waiting` and `docbot-reply-in-its-own-chat`.
 - **Not a bill.** On a lease, ask for a bill reminder. Shot `not-a-bill-reply`.
 - **Pin, on desktop.** Pin the chat from `Conversation options`, reload and open the menu again. Shot `pinned-chat-after-reload`.

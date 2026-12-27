@@ -22,6 +22,8 @@ document_tags = Table(
 
 class User(Base):
     __tablename__ = "users"
+    # Sign-in looks accounts up by this expression. Not unique: older accounts may differ only in case.
+    __table_args__ = (Index("ix_users_email_folded", text('lower(email::text COLLATE "C")')),)
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     email: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)

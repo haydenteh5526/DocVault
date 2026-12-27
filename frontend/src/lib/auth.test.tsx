@@ -16,6 +16,18 @@ function token(sub: string) {
   return `h.${btoa(JSON.stringify({ sub }))}.s`
 }
 
+describe('isCurrentAccount', () => {
+  it('is true only for the account whose token is stored now', () => {
+    localStorage.setItem('token', token('a1'))
+    expect(isCurrentAccount('a1')).toBe(true)
+    localStorage.setItem('token', token('a2'))
+    expect(isCurrentAccount('a1')).toBe(false)
+    expect(isCurrentAccount(null)).toBe(false)
+    localStorage.removeItem('token')
+    expect(isCurrentAccount('a1')).toBe(false)
+  })
+})
+
 describe('accountIdFromToken', () => {
   it('reads the account id from the token', () => {
     expect(accountIdFromToken(token('a1'))).toBe('a1')
@@ -24,17 +36,6 @@ describe('accountIdFromToken', () => {
     expect(accountIdFromToken('not-a-token')).toBeNull()
     expect(accountIdFromToken(`h.${btoa('not json')}.s`)).toBeNull()
     expect(accountIdFromToken(`h.${btoa(JSON.stringify({ name: 'x' }))}.s`)).toBeNull()
-  })
-})
-
-describe('isCurrentAccount', () => {
-  it('is true only while that account is the one signed in here', () => {
-    localStorage.setItem('token', token('a1'))
-    expect(isCurrentAccount('a1')).toBe(true)
-    expect(isCurrentAccount('b1')).toBe(false)
-    expect(isCurrentAccount(null)).toBe(false)
-    localStorage.removeItem('token')
-    expect(isCurrentAccount('a1')).toBe(false)
   })
 })
 

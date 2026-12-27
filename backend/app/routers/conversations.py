@@ -173,7 +173,7 @@ async def create_conversation(
         if existing is not None:
             response.status_code = status.HTTP_200_OK
             return _detail(existing, existing.messages)
-        # Migration 022 reads this title when the column has to be filled again. The column holds 255 characters.
+        # Migration 023 reads this title when the column has to be filled again. The column holds 255 characters.
         title = f"[{document_title[:240]}] Chat"
     conversation = Conversation(
         id=uuid.uuid4(),

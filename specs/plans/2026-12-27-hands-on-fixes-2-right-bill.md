@@ -13,7 +13,7 @@
 
 ## Fix 1: a chat belongs to a document by id
 
-- Migration `022_conversation_document`: `conversations.document_id`, nullable, a foreign key to `documents.id` with `ON DELETE CASCADE`, and an index on `(user_id, document_id)`.
+- Migration `023_conversation_document`: `conversations.document_id`, nullable, a foreign key to `documents.id` with `ON DELETE CASCADE`, and an index on `(user_id, document_id)`.
 - **Filling old rows.** Only chats whose title starts with "[" are looked at. If every saved reply that names a document names the same one, and the chat's owner still has it, the chat gets that id. If no reply names a document and exactly one of the owner's documents has the title in the brackets, it gets that id. Anything else stays empty. A mixed chat is never given to either bill. Downgrade drops the column.
 - `POST /conversations` accepts `document_id` and gives a 404 for one that isn't the owner's. List and detail return `document_id`, and detail also returns `is_pinned`, so a pinned chat stops offering "Pin conversation".
 - `POST /conversations/{id}/messages` in a document's chat always uses that document. A different `document_id` in the request gives 409 `document_mismatch`, and nothing runs or is saved.
@@ -37,7 +37,7 @@ Due date and billing period must fall between 1 January 2000 and 31 December 209
 
 ## Decided while building
 
-- Migration 022 is stricter than the rule above in four cases, and each leaves the chat empty. The title must be exactly "[title] Chat", which is what the page has always written. One unreadable saved reply is enough to leave a chat empty. So is a reply that names one document while the title is another's. A chat matched only by its title must be newer than the document.
+- Migration 023 is stricter than the rule above in four cases, and each leaves the chat empty. The title must be exactly "[title] Chat", which is what the page has always written. One unreadable saved reply is enough to leave a chat empty. So is a reply that names one document while the title is another's. A chat matched only by its title must be newer than the document.
 - In a document's chat, naming another bill no longer switches to it. The reply on a document that is not a bill now ends "To ask about a bill, open it first."
 - A topic clicked on a summary is asked once, and only in that document's chat.
 
@@ -57,7 +57,7 @@ From the builder's report and the design review of `b507a64`.
 From the code review of `8ffd836`. Where it differs, it replaces the text above.
 
 - **A document has one chat**, enforced by a unique index on `document_id` where it is set. That index also serves the lookup when a document is deleted, so the `(user_id, document_id)` index is gone. `POST /conversations` returns the document's existing chat with 200.
-- **Migration 022** gives a document only to the chat used last. A chat older than its document, or a missing date on either, leaves it unassigned. It reads everything first, under a lock that lets the app keep reading, and then changes the table.
+- **Migration 023** gives a document only to the chat used last. A chat older than its document, or a missing date on either, leaves it unassigned. It reads everything first, under a lock that lets the app keep reading, and then changes the table.
 - **Work in progress stops when the account changes.** `isCurrentAccount` in `lib/auth.tsx` is checked before each further request, cache write or message, and signing out or in forgets the questions still waiting for a reply.
 - A question is sent once, however often Enter is pressed. A document's chat shows a question whose reply is still being written when the owner comes back to it, and a topic clicked meanwhile goes after it in the same chat.
 - A remembered chat that no longer exists opens an empty DocBot page. An open rename question closes when the chat changes.

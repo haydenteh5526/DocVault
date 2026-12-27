@@ -1,4 +1,4 @@
-"""Migration 022 gives an old document chat its document's id, and only when there is no doubt (a real database)."""
+"""Migration 023 gives an old document chat its document's id, and only when there is no doubt (a real database)."""
 import importlib.util
 import json
 import os
@@ -17,7 +17,7 @@ from app.config import settings
 
 BACKEND = Path(__file__).resolve().parents[1]
 # The revision before this migration, and the migration.
-BEFORE, AFTER = "021", "022"
+BEFORE, AFTER = "022", "023"
 START = datetime(2026, 11, 1, 9, 0)
 
 

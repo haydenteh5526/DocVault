@@ -114,7 +114,7 @@ test('two bills with one title keep their own chats, and a bill date needs a ful
       { method: 'POST', body: { question: 'Hello', document_id: ids.find(id => id !== own[0].document_id) } });
     expect([mismatch.status, mismatch.body.detail.code]).toEqual([409, 'document_mismatch']);
 
-    // A normal chat, and an old shared one: before migration 022 the page sent both bills' questions to one "[Bill] Chat".
+    // A normal chat, and an old shared one: before migration 023 the page sent both bills' questions to one "[Bill] Chat".
     await api(page, `/api/v1/documents/${first}`, { method: 'PATCH', body: { title: 'Bill' } });
     const question = 'How much is this bill?';
     for (const [title, about] of [['[urgent] when is my bill due?', [second]], ['[Bill] Chat', [first, second]]] as const) {

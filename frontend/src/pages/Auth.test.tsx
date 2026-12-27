@@ -77,7 +77,13 @@ it('labels the email and password where the owner registers', async () => {
   await userEvent.type(screen.getByLabelText('Email address'), 'demo@example.com')
   await userEvent.click(screen.getByRole('button',{name:'Continue with Email'}))
   expect(screen.getByLabelText('Password', {exact:true})).toHaveAttribute('placeholder','Password')
+  // A long address wraps inside the panel instead of pushing it off a phone screen.
+  expect(screen.getByText('demo@example.com')).toHaveClass('min-w-0', 'break-all')
+  expect(screen.getByRole('button', { name: 'Change' })).toHaveClass('max-lg:min-h-11', 'pointer-coarse:min-h-11')
+  const name = screen.getByLabelText('Full name')
+  await userEvent.type(name, 'R'.repeat(101))
   cleanup()
+  expect(name).toHaveValue('R'.repeat(100))
 })
 
 describe('a rate-limited sign-in (L-3)', () => {
