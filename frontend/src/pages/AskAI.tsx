@@ -149,8 +149,12 @@ export default function AskAI() {
             return
           }
           if (homeKey) sessionStorage.removeItem(homeKey)
-          // Conversation not found, redirect to fresh ask
-          navigate('/app/ask', { replace: true })
+          // The chat is gone: start with an empty page. At /app/ask the address stays the same, so nothing reruns this.
+          view.current = { id: null }
+          setActiveConversationId(null)
+          setThread('new')
+          setHistoryStatus('ready')
+          if (conversationId) navigate('/app/ask', { replace: true })
         })
     } else {
       setHistoryStatus('ready')
