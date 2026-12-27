@@ -9,7 +9,7 @@ from sqlalchemy import select
 
 from app.dependencies import async_session
 from app.main import app
-from app.models.base import Category, Document, User
+from app.models.base import Category, Document, Tag, User, document_tags
 from app.services import storage_service, task_queue
 from app.services.auth_service import create_access_token
 from tests.accounts import create_users_and_document, delete_users, wait_until_blocked
@@ -189,3 +189,37 @@ async def test_a_rename_waits_for_the_one_before_it_and_sees_its_name(accounts):
         response = await late
         assert (response.status_code, response.json()["detail"]) == (409, TAKEN)
         assert await _folders(owner) == ["Bills", "Energy"]
+
+
+async def test_the_same_tag_made_at_once_is_one_tag(accounts, monkeypatch):
+    async with _client(accounts[0]) as owner:
+        responses = await asyncio.gather(*(owner.post("/tags", json={"name": "Rent"}) for _ in range(6)))
+        assert {response.status_code for response in responses} == {201}
+        assert len({response.json()["id"] for response in responses}) == 1
+        assert [tag["name"] for tag in (await owner.get("/tags")).json()] == ["Rent"]
+
+
+async def test_a_tag_added_by_another_request_first_is_returned(accounts):
+    owner_id = accounts[0]
+    async with _client(owner_id) as owner, async_session() as first:
+        first.add(Tag(user_id=owner_id, name="Rent"))
+        await first.flush()
+        late = asyncio.create_task(owner.post("/tags", json={"name": "Rent"}))
+        assert await wait_until_blocked(late, first)
+        await first.commit()
+        response = await late
+        assert response.status_code == 201
+        assert [tag["id"] for tag in (await owner.get("/tags")).json()] == [response.json()["id"]]
+
+
+async def test_a_tag_attached_by_another_request_first_is_attached_once(accounts):
+    owner_id, _, document_id = accounts
+    async with _client(owner_id) as owner, async_session() as first:
+        tag = (await owner.post("/tags", json={"name": "Rent"})).json()
+        await first.execute(document_tags.insert().values(document_id=document_id, tag_id=uuid.UUID(tag["id"])))
+        late = asyncio.create_task(owner.put(f"/tags/documents/{document_id}/tags/{tag['id']}"))
+        assert await wait_until_blocked(late, first)
+        await first.commit()
+        assert (await late).status_code == 204
+        assert (await owner.put(f"/tags/documents/{document_id}/tags/{tag['id']}")).status_code == 204
+        assert [t["name"] for t in (await owner.get(f"/documents/{document_id}")).json()["tags"]] == ["Rent"]
