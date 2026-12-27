@@ -62,6 +62,15 @@ From the code review of `8ffd836`. Where it differs, it replaces the text above.
 - A question is sent once, however often Enter is pressed. A document's chat shows a question whose reply is still being written when the owner comes back to it, and a topic clicked meanwhile goes after it in the same chat.
 - A remembered chat that no longer exists opens an empty DocBot page. An open rename question closes when the chat changes.
 
+## Revision 3, 27 December 2026
+
+From the re-check of `a1d6c74`. Where it differs, it replaces the text above.
+
+- **The migration is number 023**, after the accounts one. It takes all its locks before it reads, and never waits for one table while it holds another, so it cannot deadlock with a request. Chats and new documents wait until it is done.
+- **A session, and not an account, owns work in progress.** `lib/session.ts` replaces `isCurrentAccount`. A session ends at every sign-out and sign-in, in every tab, and lasts through a token refresh. A signed-in request that outlives its session never settles, so nothing after it runs.
+- **A document's questions wait in a queue outside the page**, in `lib/waitingReplies.ts`. Each is sent once and in order, wherever the owner is by then, and the chat shows them all.
+- Nothing is said about an export, a shared link or a rename after its session has ended.
+
 ## Checks
 
 - [ ] The tests fail first, then pass. The full backend and frontend suites pass, and the migration round trip passes.

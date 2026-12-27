@@ -206,10 +206,12 @@ At `6f55694`, after those fixes: the type check, lint, build and 1,001 frontend 
 
 After the first code review, a document has one chat, enforced by the database, and work in progress stops when the account changes in this tab or another. At `7198e21`: Ruff and 1,390 backend tests passed in four parts with a database each, the migration round trip passed, and so did the type check, lint, build and 1,032 frontend tests. The 69 browser tests for the app, DocBot, the phone and the Overview passed before a one-word layout fix, and the three about chats passed again after it, as did the `document-chat` journey on desktop and phone. On 20,000 chats and 50,000 messages, migration 023 took about 1.3 seconds. Writes waited for that long and reads for about 0.3 seconds.
 
+After the re-check, work belongs to a session and not to an account, a document's questions queue outside the page, and migration 023 takes its locks before it reads. At `f4a451d`, with the accounts change merged in: Ruff and 1,440 backend tests passed at 84% coverage, the migration round trip passed, and so did the type check, lint, build and 1,302 frontend tests, the `document-chat` journey on desktop and phone, and @@E2E@@. On the same 20,000 chats the migration now takes about 2.3 seconds, and chats wait for all of it. A real PostgreSQL test runs messages, renames and deletions against it.
+
 Known limits:
 
 - An old shared chat stays without a document and is listed in Recent chats as "Bill chat". The owner can read, rename or delete it there.
-- When one account signs out and another signs in, the Search page still lists the first account's recent searches on that browser, and the mobile app does not yet stop a question that is in progress.
+- When one account signs out and another signs in, the Search page still lists the first account's recent searches on that browser, and the mobile app does not yet stop a question that is in progress. A message already on screen at a sign-out stays until it fades.
 - When DocBot cannot use a chat it answers without saving, as before. If the owner has moved to another chat by then, that answer is not shown.
 - The server cannot tell which bill a confirmation was made from when two bills have the same unread fields. The page no longer sends one from the wrong bill, but a page loaded before this change still could.
 

@@ -6,6 +6,7 @@ Each document's **Ask AI** tab has its own chat, found by the document's id. It 
 
 - `chat-own` two bills with the same title show their own answers and messages.
 - `chat-late-reply` a reply that arrives after the owner has opened another document never appears there. Coming straight back shows the question and the dots again, and the reply once it is written.
+- `chat-queue` a topic clicked on the summary while a reply is being written waits its turn, whichever page the owner is on. Unit tests cover it, because the keyless stack writes no topics.
 - `chat-one` a document has one chat. Asking for it again gives the same one.
 - `chat-rename` a renamed document keeps its chat.
 - `chat-mismatch` a message sent to one document's chat with another document's id gets 409 `document_mismatch`, and nothing is saved.
