@@ -15,6 +15,7 @@ import { useToast } from '@/components/Toast'
 import { DocBotMark } from '@/components/DocBotMark'
 import { ReadFailed } from '@/components/ReadFailed'
 import { hasNoText } from '@/components/DocumentStatus'
+import { freshLinks, isPdfLink, ORIGINAL_FAILED, useOriginalLink, type OriginalLinks } from '@/lib/originalLink'
 import { StatusLed } from '@/components/vault/StatusLed'
 import { BillReviewPanel } from '@/components/BillReview'
 import { BillSplitPanel } from '@/components/BillSplit'
@@ -96,7 +97,7 @@ export default function DocumentDetail() {
   // A topic clicked on Summary, asked once, in that document's chat only.
   const [pendingQuestion, setPendingQuestion] = useState<{ documentId: string; question: string } | null>(null)
   const clearPendingQuestion = useCallback(() => setPendingQuestion(null), [])
-  const stablePreview = useRef<{ documentId: string; url: string } | null>(null)
+  const [downloading, setDownloading] = useState(false)
   const { toast } = useToast()
   const content = useRef<HTMLDivElement>(null)
   const wide = useMediaQuery('(min-width: 1200px)')
@@ -164,12 +165,6 @@ export default function DocumentDetail() {
     if (!here) navigate(`/app/documents/${documentId}?tab=info${section === 'reminder' ? '#bill-reminder-heading' : ''}`)
   }
 
-  // Keep the first image_url we get stable so preview doesn't re-load on polls
-  if (doc?.image_url && stablePreview.current?.documentId !== doc.id) {
-    stablePreview.current = { documentId: doc.id, url: doc.image_url }
-  }
-  const originalUrl = doc && stablePreview.current?.documentId === doc.id ? stablePreview.current.url : null
-
   if (notFound) {
     return (
       <div className="flex flex-col items-center justify-center h-full text-center p-8">
@@ -196,10 +191,9 @@ export default function DocumentDetail() {
 
   const isFailed = status === 'failed'
   const isProcessing = status && status !== 'complete' && !isFailed
-  const isPdf = doc.image_url?.includes('.pdf')
   const isBill = !!(doc.bill_review || doc.confirmed_bill)
   // At 1200 px and wider the original page sits beside the bill panels, so every value can be checked against it.
-  const originalBeside = wide && isBill && !!originalUrl
+  const originalBeside = wide && isBill && !!doc.image_url
 
   async function confirmBill(body: BillConfirmation) {
     const documentId = doc!.id
@@ -212,6 +206,29 @@ export default function DocumentDetail() {
         if (!fresh?.bill_review && !fresh?.confirmed_bill) toast(error.message, 'error')
       }
       throw error
+    }
+  }
+
+  const documentId = doc.id
+  // Only the links: what the owner changed meanwhile stays.
+  const storeLinks = (links: OriginalLinks) =>
+    queryClient.setQueryData<Document>(['document', documentId], old => old && { ...old, ...links })
+
+  async function handleDownload() {
+    setDownloading(true)
+    try {
+      const links = await freshLinks(doc!, 'download_url')
+      storeLinks(links)
+      // The server signed this link to save the file under its title, so the page stays where it is.
+      const a = document.createElement('a')
+      a.href = links.download_url!
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+    } catch {
+      toast(ORIGINAL_FAILED, 'error')
+    } finally {
+      setDownloading(false)
     }
   }
 
@@ -302,13 +319,11 @@ export default function DocumentDetail() {
               <Button variant="ghost" size="icon" className="h-9 w-9 rounded-full hover:bg-amber-500/10" onClick={handleToggleFavourite} aria-label={doc.is_favourite ? 'Remove from favourites' : 'Add to favourites'}>
                 <Star size={16} className={doc.is_favourite ? 'fill-amber-500 text-amber-500' : 'text-muted-foreground'} />
               </Button>
-              {originalUrl && (
+              {doc.image_url && (
                 // On the smallest phones Download and Share are the same 44 px circle.
-                <Button variant="outline" size="sm" className="h-9 rounded-full max-sm:size-11 max-sm:p-0" asChild>
-                  <a href={originalUrl} download={doc.title} target="_blank" rel="noopener noreferrer">
-                    {/* Icon-only on the smallest phones, so the actions keep one line; the label is still read out. */}
-                    <Download size={14} className="sm:mr-1.5" /> <span className="max-sm:sr-only">Download</span>
-                  </a>
+                <Button variant="outline" size="sm" className="h-9 rounded-full max-sm:size-11 max-sm:p-0" disabled={downloading} onClick={() => void handleDownload()}>
+                  {/* Icon-only on the smallest phones, so the actions keep one line; the label is still read out. */}
+                  <Download size={14} className="sm:mr-1.5" /> <span className="max-sm:sr-only">Download</span>
                 </Button>
               )}
               <ShareButton key={doc.id} documentId={doc.id} />
@@ -368,8 +383,8 @@ export default function DocumentDetail() {
         <div className="">
         <Card className="border-border overflow-hidden">
           <CardContent className="p-0 bg-background/50">
-            {originalUrl ? (
-              <OriginalPage key={doc.id} url={originalUrl} isPdf={!!isPdf} title={doc.title} />
+            {doc.image_url ? (
+              <OriginalPage key={doc.id} doc={doc} onNewLinks={storeLinks} />
             ) : (
               <div className="h-[60vh] flex flex-col items-center justify-center text-muted-foreground bg-muted/10">
                 <FileText size={48} className="mb-4 opacity-20" />
@@ -530,9 +545,9 @@ export default function DocumentDetail() {
             </>
           )}
         </div>
-        {originalBeside && originalUrl && (
+        {originalBeside && (
           <aside aria-label="Original bill" className="sticky top-0 max-h-[calc(100vh-12rem)] overflow-auto rounded-lg border bg-card">
-            <OriginalPage key={doc.id} url={originalUrl} isPdf={!!isPdf} title={doc.title} />
+            <OriginalPage key={doc.id} doc={doc} onNewLinks={storeLinks} />
           </aside>
         )}
         </div>
@@ -656,11 +671,19 @@ function FilingSuggestion({ doc, content }: { doc: Document; content: React.RefO
   )
 }
 
-function OriginalPage({ url, isPdf, title }: { url: string; isPdf: boolean; title: string }) {
-  if (isPdf) return <PdfViewer url={url} title={title} />
+function OriginalPage({ doc, onNewLinks }: { doc: Document; onNewLinks: (links: OriginalLinks) => void }) {
+  const { url, failed, retry } = useOriginalLink(doc, onNewLinks)
+  if (failed) return (
+    <div role="alert" className="flex h-[60vh] flex-col items-center justify-center gap-3 p-4 text-center">
+      <p className="text-sm font-medium">{ORIGINAL_FAILED}</p>
+      <Button variant="outline" size="sm" className="pointer-coarse:min-h-11" onClick={retry}>Try again</Button>
+    </div>
+  )
+  if (!url) return <div role="status" className="p-4"><span className="sr-only">Opening the original…</span><Skeleton className="h-[60vh]" /></div>
+  if (isPdfLink(url)) return <PdfViewer url={url} title={doc.title} />
   return (
     <div className="flex items-center justify-center p-4 bg-muted/30">
-      <img src={url} alt={title} className="max-w-full max-h-[75vh] rounded-md border" />
+      <img src={url} alt={doc.title} className="max-w-full max-h-[75vh] rounded-md border" />
     </div>
   )
 }

@@ -261,6 +261,20 @@ async def test_a_file_of_exactly_20_mb_with_the_wrong_extension_is_accepted(monk
                 files={"file": ("scan.dat", PDF.ljust(20 * 1024 * 1024), "application/pdf")},
             )
         assert response.status_code == 201
-        assert len(stored) == 1
+        # The file is stored under the extension of what it is, so the page can tell a PDF from an image.
+        assert [args[2:] for args in stored] == [("upload.pdf", "application/pdf")]
+    finally:
+        await delete_users(owner_id, other_id)
+
+
+async def test_the_document_page_gets_a_link_that_downloads_under_the_title():
+    owner_id, other_id, document_id = await create_users_and_document(raw_text="Some text")
+    try:
+        async with _client() as client:
+            detail = (await client.get(f"/api/v1/documents/{document_id}", headers=_auth(owner_id))).json()
+            other = await client.get(f"/api/v1/documents/{document_id}", headers=_auth(other_id))
+        assert "filename%3D%22Owner%20only.pdf%22" in detail["download_url"]
+        assert "content-disposition" not in detail["image_url"]
+        assert other.status_code == 404
     finally:
         await delete_users(owner_id, other_id)

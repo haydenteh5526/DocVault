@@ -203,6 +203,84 @@ describe('a document with no readable text', () => {
   })
 })
 
+describe('opening the original', () => {
+  const NOTHING = 'Could not open the original. Try again.'
+  const at = (minutes: number, version: string, file = 'x.png') => ({
+    ...bill('x', '0'), confirmed_bill: null, document_type: 'manual', links_at: Date.now() - minutes * 60_000,
+    image_url: `https://storage.test/${file}?v=${version}`, download_url: `https://storage.test/${file}?download&v=${version}`,
+  }) as Document
+  let opened: string[]
+  beforeEach(() => {
+    opened = []
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { opened.push(this.href) })
+  })
+  afterEach(() => {
+    vi.mocked(HTMLAnchorElement.prototype.click).mockRestore()
+    vi.mocked(getDocument).mockReset()
+    window.history.replaceState(null, '', '/') // the page keeps its open tab in the address
+  })
+  const preview = () => userEvent.click(screen.getByRole('button', { name: 'Preview' }))
+  const download = async () => userEvent.click(await screen.findByRole('button', { name: 'Download' }))
+
+  it('uses a link younger than 10 minutes as it is', async () => {
+    vi.mocked(getDocument).mockResolvedValue(at(9, 'first'))
+    renderPage('/app/documents/x')
+    await download()
+    expect(opened).toEqual(['https://storage.test/x.png?download&v=first'])
+    await preview()
+    expect(screen.getByRole('img', { name: 'Bill x' })).toHaveAttribute('src', 'https://storage.test/x.png?v=first')
+    expect(getDocument).toHaveBeenCalledTimes(1)
+  })
+
+  it('asks for a new link when the one it has is older, and keeps the rest of the page', async () => {
+    vi.mocked(getDocument).mockResolvedValueOnce(at(11, 'first')).mockResolvedValue(at(0, 'second'))
+    const client = renderPage('/app/documents/x')
+    await screen.findByRole('button', { name: 'Download' })
+    client.setQueryData<Document>(['document', 'x'], old => old && { ...old, is_favourite: true })
+    await download()
+    await waitFor(() => expect(opened).toEqual(['https://storage.test/x.png?download&v=second']))
+    await preview()
+    expect(await screen.findByRole('img', { name: 'Bill x' })).toHaveAttribute('src', 'https://storage.test/x.png?v=second')
+    // The new link is kept, so the second use needs no request of its own.
+    expect(getDocument).toHaveBeenCalledTimes(2)
+    expect(client.getQueryData<Document>(['document', 'x'])?.is_favourite).toBe(true)
+  })
+
+  it('does not reload a preview that is already on screen', async () => {
+    vi.mocked(getDocument).mockResolvedValueOnce(at(9, 'first')).mockResolvedValue(at(0, 'second'))
+    const client = renderPage('/app/documents/x')
+    await screen.findByRole('button', { name: 'Download' })
+    await preview()
+    const image = screen.getByRole('img', { name: 'Bill x' })
+    await act(() => client.invalidateQueries({ queryKey: ['document', 'x'] }))
+    expect(client.getQueryData<Document>(['document', 'x'])?.image_url).toContain('second')
+    expect(screen.getByRole('img', { name: 'Bill x' })).toBe(image)
+    expect(image).toHaveAttribute('src', 'https://storage.test/x.png?v=first')
+  })
+
+  it('says so when a new link cannot be had, and tries again on request', async () => {
+    vi.mocked(getDocument).mockResolvedValueOnce(at(11, 'first')).mockRejectedValueOnce(new Error('offline'))
+      .mockRejectedValueOnce(new Error('offline')).mockResolvedValue(at(0, 'second'))
+    renderPage('/app/documents/x')
+    await download()
+    expect(await screen.findByText(NOTHING, { selector: 'p' })).toBeVisible()
+    expect(opened).toEqual([])
+    expect(screen.getByRole('button', { name: 'Download' })).toBeEnabled()
+    await preview()
+    const problem = await screen.findByText(NOTHING, { selector: '[role=alert] p' })
+    await userEvent.click(within(problem.closest<HTMLElement>('[role=alert]')!).getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByRole('img', { name: 'Bill x' })).toHaveAttribute('src', 'https://storage.test/x.png?v=second')
+  })
+
+  it('shows a PDF stored with a capital extension as a PDF', async () => {
+    vi.mocked(getDocument).mockResolvedValue(at(0, 'first', 'x.PDF'))
+    renderPage('/app/documents/x')
+    await screen.findByRole('button', { name: 'Download' })
+    await preview()
+    expect(screen.getByTitle('Bill x')).toHaveAttribute('src', expect.stringContaining('x.PDF?v=first#page=1'))
+  })
+})
+
 describe('a failed read', () => {
   const failed = { ...bill('x', '0'), title: 'Blurry scan', raw_text: null, document_type: null, confirmed_bill: null, processing_status: 'failed' }
   const pending = { ...failed, processing_status: 'pending' }
@@ -706,7 +784,7 @@ describe('DocumentDetail page head', () => {
     renderPage('/app/documents/x')
     const share = await screen.findByRole('button', { name: 'Share' })
     expect(share).toHaveClass('max-sm:size-11', 'max-sm:p-0')
-    expect(screen.getByRole('link', { name: 'Download' })).toHaveClass('max-sm:size-11', 'max-sm:p-0')
+    expect(screen.getByRole('button', { name: 'Download' })).toHaveClass('max-sm:size-11', 'max-sm:p-0')
     await user.click(share)
     await waitFor(() => expect(screen.getByRole('status', { name: 'Share link' })).toHaveTextContent('Link copied'))
   })

@@ -1,4 +1,7 @@
+import re
+import unicodedata
 import uuid
+from urllib.parse import quote
 
 import boto3
 from botocore.config import Config
@@ -44,12 +47,38 @@ def upload_file(file_bytes: bytes, user_id: str, filename: str, content_type: st
     return key
 
 
-def get_presigned_url(key: str, expires_in: int = 900) -> str:
+_FILE_EXTENSION = re.compile(r"\.(?:pdf|jpe?g|png|webp)$", re.IGNORECASE)
+# Marks that reverse the direction of text, so "gpj.exe" can be made to look like "exe.jpg".
+_DIRECTION_MARKS = dict.fromkeys([0x200E, 0x200F, *range(0x202A, 0x202F), *range(0x2066, 0x206A)])
+# File systems allow 255 bytes. This leaves room for the "(1)" a browser adds to a second copy.
+_MAX_NAME_BYTES = 240
+
+
+def download_name(title: str, key: str) -> str:
+    """A file name for the document's title that every system accepts, with the stored file's extension."""
+    title = re.sub(r"\s+", " ", title).strip()
+    extension = _FILE_EXTENSION.search(key) or _FILE_EXTENSION.search(title)
+    ending = extension.group().lower() if extension else ""
+    stem = "".join(c for c in _FILE_EXTENSION.sub("", title) if unicodedata.category(c) not in ("Cc", "Cs"))
+    stem = re.sub(r'[\\/:*?"<>|]', "-", stem.translate(_DIRECTION_MARKS)).strip(" .")
+    stem = stem.encode()[:_MAX_NAME_BYTES - len(ending)].decode(errors="ignore").rstrip(" .")
+    return (stem or "document") + ending
+
+
+def get_presigned_url(key: str, expires_in: int = 900, download_as: str | None = None) -> str:
+    """A link to view the file, or one that saves it under `download_as` (from `download_name`)."""
     # Sign with the public endpoint so the browser-facing URL has a valid signature
     s3 = get_s3_client(endpoint=settings.S3_PUBLIC_ENDPOINT)
+    params = {"Bucket": settings.S3_BUCKET, "Key": key}
+    if download_as:
+        # Older browsers read the plain name; the others read the encoded one, which can hold any character.
+        plain = re.sub(r"[^\x20-\x7e]", "_", download_as)
+        params["ResponseContentDisposition"] = (
+            f"attachment; filename=\"{plain}\"; filename*=UTF-8''{quote(download_as, safe='')}"
+        )
     return s3.generate_presigned_url(
         "get_object",
-        Params={"Bucket": settings.S3_BUCKET, "Key": key},
+        Params=params,
         ExpiresIn=expires_in,
     )
 

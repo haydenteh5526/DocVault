@@ -91,6 +91,10 @@ export interface Document {
   summary: string | null
   file_size: number | null
   image_url: string | null
+  /** Saves the original under the document's title. Only a document's own page gets one. */
+  download_url?: string | null
+  /** When this page asked for the two links above, in milliseconds. They stop working after 15 minutes. */
+  links_at?: number
   processing_status?: string
   is_favourite?: boolean
   tags?: Tag[]
@@ -435,9 +439,11 @@ export async function getDocuments(categoryId?: string): Promise<{ documents: Do
   // (The backend still supports skip/limit for future server-side pagination.)
   const params = new URLSearchParams({ limit: '1000' })
   if (categoryId) params.set('category_id', categoryId)
+  const links_at = Date.now()
   const res = await authorizedFetch(`${BASE}/documents?${params.toString()}`)
   if (!res.ok) throw await apiErrorFrom(res, 'Could not load documents')
-  return res.json()
+  const data = await res.json()
+  return { ...data, documents: data.documents.map((doc: Document) => ({ ...doc, links_at })) }
 }
 
 export async function exportDocuments(format: 'json' | 'csv'): Promise<void> {
@@ -470,9 +476,10 @@ export async function refreshDocumentDetails(id: string): Promise<Document> {
 }
 
 export async function getDocument(id: string): Promise<Document> {
+  const links_at = Date.now()
   const res = await authorizedFetch(`${BASE}/documents/${id}`)
   if (!res.ok) throw await apiErrorFrom(res, 'Could not load document')
-  return res.json()
+  return { ...await res.json(), links_at }
 }
 
 /** Build an ApiError from a failed response, reading the reason code from a `{code, message}` detail. */

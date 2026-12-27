@@ -125,8 +125,9 @@ async def upload_document(
     # Defence in depth: validate the actual bytes, not just the declared type.
     _validate_file_content(file_bytes, file.content_type)
 
+    # Stored under the extension of what the file is, whatever its own name says: the page tells a PDF by it.
     s3_key = storage_service.upload_file(
-        file_bytes, str(user_id), file.filename or "upload", file.content_type
+        file_bytes, str(user_id), f"upload.{UPLOAD_EXTENSIONS[file.content_type]}", file.content_type
     )
 
     # Create the document immediately in a pending state; heavy work (OCR, AI,
@@ -279,6 +280,9 @@ async def get_document(document_id: uuid.UUID, db: AsyncSession = Depends(get_db
     proposals = await list_proposals(db, doc.id)
     return DocumentDetailOut(
         **_to_response(doc).model_dump(),
+        download_url=storage_service.get_presigned_url(
+            doc.s3_key_original, download_as=storage_service.download_name(doc.title, doc.s3_key_original)
+        ),
         bill_review=review,
         confirmed_bill=confirmed,
         bill_split=split,

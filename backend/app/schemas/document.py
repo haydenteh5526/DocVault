@@ -110,6 +110,8 @@ class BillRevisionOut(BaseModel):
 
 
 class DocumentDetailOut(DocumentOut):
+    # Saves the original under the document's title. `image_url` shows it.
+    download_url: str | None = None
     bill_review: BillReview | None = None
     confirmed_bill: BillRevisionOut | None = None
     bill_split: BillSplitOut | None = None
