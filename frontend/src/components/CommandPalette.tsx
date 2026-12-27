@@ -27,6 +27,9 @@ const NAV_ITEMS = [
   { label: 'Settings', icon: <Settings size={15} />, to: '/app/settings' },
 ]
 
+// Enter opens the selected row, so it is outlined as well as shaded.
+const ROW = 'flex gap-3 px-3 py-2.5 rounded-lg text-sm cursor-pointer transition-colors mx-1 aria-selected:bg-accent aria-selected:inset-ring-2 aria-selected:inset-ring-foreground'
+
 /** The last search that finished, and the query it was for. */
 const NOTHING: { query: string; results: SearchResult[]; failed: boolean } = { query: '', results: [], failed: false }
 
@@ -45,14 +48,16 @@ export function CommandPalette({ open, onClose }: Props) {
 
   const text = query.trim()
   const searchable = text.length >= 2
-  // From the first keystroke until this query's own answer, so Enter never acts on an older one.
-  const searching = searchable && finished.query !== text
-  const docResults = searchable ? finished.results : []
+  // Only this text's own answer counts. Until it comes, older results are neither shown nor opened by Enter.
+  const answered = searchable && finished.query === text
+  const searching = searchable && !answered
+  const docResults = answered ? finished.results : []
+  const status = searching ? 'Searching…' : !answered ? '' : finished.failed ? 'Search failed' : docResults.length === 0 ? 'No documents found' : ''
 
   // Debounced document search. Once the query changes, an answer still on its way is ignored.
   useEffect(() => {
     moved.current = false
-    setFinished(last => (last.failed ? NOTHING : last)) // Typing again tries again.
+    setFinished(NOTHING)
     if (!searchable) return
     let current = true
     function finish(results: SearchResult[], failed = false) {
@@ -66,8 +71,8 @@ export function CommandPalette({ open, onClose }: Props) {
     return () => { current = false; clearTimeout(t) }
   }, [text, searchable])
 
-  // Reset on close
-  useEffect(() => { if (!open) { setQuery(''); setFinished(NOTHING) } }, [open])
+  // Closing forgets everything, so it always opens the same way.
+  useEffect(() => { if (!open) { setQuery(''); setFinished(NOTHING); setSelected('') } }, [open])
 
   const matches = (label: string) => label.toLowerCase().includes(text.toLowerCase())
   const navItems = NAV_ITEMS.filter(item => matches(item.label))
@@ -129,10 +134,11 @@ export function CommandPalette({ open, onClose }: Props) {
             {desktop && <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded border border-border/50 text-[10px] text-muted-foreground font-medium bg-muted/60 shrink-0">ESC</kbd>}
           </div>
 
+          {/* What the document search is doing, whatever pages and actions match below. */}
+          <p role="status" className={status ? 'px-4 pt-3.5 pb-1 text-sm text-muted-foreground' : 'sr-only'}>{status}</p>
+
           <Command.List onPointerMove={() => { moved.current = true }} className={desktop ? 'max-h-[380px] overflow-auto py-2 px-1' : 'py-2 px-1'}>
-            <Command.Empty className="py-10 text-center text-sm text-muted-foreground">
-              {searching ? 'Searching…' : finished.failed && searchable ? 'Could not search your documents. Try again.' : 'No results found'}
-            </Command.Empty>
+            {text.length === 1 && <Command.Empty className="px-4 py-3 text-sm text-muted-foreground">Type at least two characters to search your documents</Command.Empty>}
 
             {/* Document results */}
             {docResults.length > 0 && (
@@ -142,7 +148,7 @@ export function CommandPalette({ open, onClose }: Props) {
                     key={r.document_id}
                     value={itemFor(r)}
                     onSelect={() => go(`/app/documents/${r.document_id}`)}
-                    className="flex items-start gap-3 px-3 py-2.5 rounded-lg text-sm cursor-pointer hover:bg-accent/60 aria-selected:bg-accent/60 transition-colors mx-1"
+                    className={`items-start ${ROW}`}
                   >
                     <div className="w-7 h-7 rounded-lg bg-primary/[0.08] flex items-center justify-center shrink-0 mt-0.5">
                       <FileText size={13} className="text-primary/70" />
@@ -164,7 +170,7 @@ export function CommandPalette({ open, onClose }: Props) {
                   key={item.to}
                   value={item.label}
                   onSelect={() => go(item.to)}
-                  className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm cursor-pointer hover:bg-accent/60 aria-selected:bg-accent/60 transition-colors mx-1"
+                  className={`items-center ${ROW}`}
                 >
                   <div className="w-7 h-7 rounded-lg bg-muted flex items-center justify-center shrink-0 text-muted-foreground">
                     {item.icon}
@@ -179,7 +185,7 @@ export function CommandPalette({ open, onClose }: Props) {
               <Command.Item
                 value="toggle theme dark light mode"
                 onSelect={() => { toggle(); onClose() }}
-                className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm cursor-pointer hover:bg-accent/60 aria-selected:bg-accent/60 transition-colors mx-1"
+                className={`items-center ${ROW}`}
               >
                 <div className="w-7 h-7 rounded-lg bg-muted flex items-center justify-center shrink-0 text-muted-foreground">
                   {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
