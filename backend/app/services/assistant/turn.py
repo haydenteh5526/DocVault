@@ -5,11 +5,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.models.base import ConversationMessage
-from app.schemas.assistant import Selection, SelectorMeta, TraceStep, TurnResult
+from app.schemas.assistant import Selection, SelectorMeta, TraceStep, TurnResult, trace_label
 from app.services.assistant.bills import owner_bills
 from app.services.assistant.model import SelectorInput, select_by_model
 from app.services.assistant.rules import fill_pending, read_list_number, select_by_rules
-from app.services.assistant.tools import run_selection, trace_label
+from app.services.assistant.tools import run_selection
 from app.services.housemates import list_housemates
 from app.services.rag_service import ChatTurn
 

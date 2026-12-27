@@ -4,6 +4,7 @@ import {
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import type { TraceStep } from '@/lib/api'
+import { ASSISTANT_NAME } from '@/lib/assistant'
 
 const icons = {
   understood: MessageSquare,
@@ -28,9 +29,9 @@ export function AssistantTrace({ trace, latest }: Props) {
   if (!trace?.length) return null
   return (
     <details open={latest} className="group/trace mt-1 min-w-0 text-sm [overflow-wrap:anywhere]">
-      <summary className="flex min-h-11 w-fit max-w-full cursor-pointer list-none items-center gap-1.5 rounded-sm font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+      <summary className="flex min-h-6 w-fit max-w-full cursor-pointer list-none items-center gap-1.5 rounded-sm font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring max-lg:min-h-11 pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden">
         <ChevronDown aria-hidden="true" size={16} className="shrink-0 -rotate-90 group-open/trace:rotate-0" />
-        How DocBot did this · {trace.length} {trace.length === 1 ? 'step' : 'steps'}
+        How {ASSISTANT_NAME} did this · {trace.length} {trace.length === 1 ? 'step' : 'steps'}
       </summary>
       <ol className="space-y-2 pb-2">
         {trace.map(({ kind, text, documents }, index) => {
@@ -41,7 +42,7 @@ export function AssistantTrace({ trace, latest }: Props) {
               <div className="min-w-0">
                 {text}
                 {documents.map(({ id, title }) => (
-                  <Link key={id} to={`/app/documents/${id}`} className="flex min-h-11 w-fit max-w-full items-center gap-1.5 rounded-sm underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring">
+                  <Link key={id} to={`/app/documents/${id}`} className="flex min-h-6 w-fit max-w-full items-center gap-1.5 rounded-sm underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring max-lg:min-h-11 pointer-coarse:min-h-11">
                     <FileText aria-hidden="true" size={14} className="shrink-0" />
                     <span className="min-w-0">{title}</span>
                   </Link>

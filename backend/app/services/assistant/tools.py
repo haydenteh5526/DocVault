@@ -17,6 +17,7 @@ from app.schemas.assistant import (
     TraceDocument,
     TraceStep,
     TurnResult,
+    trace_label,
 )
 from app.schemas.bill_split import BillSplitRequest
 from app.schemas.document import BillSourceLine
@@ -60,22 +61,22 @@ REFUSALS = {
     "other": "Refused: this isn't something DocVault can do.",
 }
 CONFLICTS = {
-    "no_confirmed_bill": "Stopped: the bill has no confirmed values.",
+    "no_confirmed_bill": "Stopped: the bill had no confirmed values.",
     "revision_changed": "Stopped: the bill changed.",
     "unknown_housemate": "Stopped: the housemate list changed.",
     "split_changed": "Stopped: the saved split changed.",
     "proposal_changed": "Stopped: the reminder proposal changed.",
-    "proposal_pending": "Stopped: a proposal is already waiting.",
+    "proposal_pending": "Stopped: a proposal was already waiting.",
 }
 CHECKS = {
     "passed": "Checked the answer against those documents.",
     "rejected": "The answer failed the document check, so it was withheld.",
-    "failed": "The check gave no clear result, so the answer is unchecked.",
+    "failed": "The check gave no clear result, so I kept the answer.",
 }
 
 
-def trace_label(value: str) -> str:
-    return value if len(value) <= 80 else value[:79] + "…"
+def _conflict_step(code: str) -> TraceStep:
+    return TraceStep(kind="stopped", text=CONFLICTS.get(code, "Stopped: something changed while I was working."))
 
 
 def _answer_steps(result: RAGResult, scope: str) -> list[TraceStep]:
@@ -87,7 +88,7 @@ def _answer_steps(result: RAGResult, scope: str) -> list[TraceStep]:
         return []
 
     titles = {s.document_id: s.document_title for s in result.sources}
-    docs = [TraceDocument(id=key, title=trace_label(title or "this document")) for key, title in titles.items()]
+    docs = [TraceDocument(id=key, title=title or "this document") for key, title in titles.items()]
     p, m = len(result.sources), len(docs)
     text = f"Searched {scope}: {p} passage{'' if p == 1 else 's'} from {m} document{'' if m == 1 else 's'}."
     if result.via == "keyword_fallback":
@@ -96,9 +97,9 @@ def _answer_steps(result: RAGResult, scope: str) -> list[TraceStep]:
     if result.writer_failed:
         # A forced evaluation writer returns an empty answer on failure, without listing passages.
         if result.answer:
-            steps.append(TraceStep(kind="wrote", text="The local model didn't give a usable answer, so the passages are listed."))
+            steps.append(TraceStep(kind="wrote", text="The local model didn't give a usable answer, so I listed the passages."))
     elif result.writer_model is None:
-        steps.append(TraceStep(kind="wrote", text="No answer model is set up, so the passages are listed."))
+        steps.append(TraceStep(kind="wrote", text="No answer model was set up, so I listed the passages."))
     else:
         steps.append(TraceStep(kind="wrote", text=f"Wrote the answer with {trace_label(result.writer_model)}."))
     if result.check in CHECKS:
@@ -230,15 +231,15 @@ async def run_selection(
     document = bill.document
     document_id, title, raw_text = ids[bill.ref], bill.title, document.raw_text
     revision = await latest_revision(db, document_id)
-    link = TraceDocument(id=document_id, title=trace_label(title or "this document"))
+    link = TraceDocument(id=document_id, title=title or "this document")
     read_text = (
         f"Read the confirmed {link.title}, revision {revision.revision_number}."
-        if revision else f"Read {link.title}, which has no confirmed values."
+        if revision else f"Read {link.title}, which had no confirmed values."
     )
     trace.append(TraceStep(kind="read_bill", text=read_text, documents=[link]))
 
     def not_confirmed() -> TurnResult:
-        trace.append(TraceStep(kind="stopped", text=CONFLICTS["no_confirmed_bill"]))
+        trace.append(_conflict_step("no_confirmed_bill"))
         return reply(
             f"{title} has no confirmed values yet. Open the bill, check the amount and dates, and confirm them first.",
             "notice",
@@ -299,10 +300,10 @@ async def run_selection(
             return not_confirmed()
         saved = await list_housemates(db, user_id)
         if not saved:
-            trace.append(TraceStep(kind="stopped", text="Stopped: no housemates are saved."))
+            trace.append(TraceStep(kind="stopped", text="Stopped: no housemates were saved."))
             return reply(NO_HOUSEMATES, "notice", bill, reason="no_housemates")
         if len(saved) < 2:
-            trace.append(TraceStep(kind="stopped", text="Stopped: only one housemate is saved."))
+            trace.append(TraceStep(kind="stopped", text="Stopped: only one housemate was saved."))
             return reply(ONE_HOUSEMATE, "notice", bill, reason="no_housemates")
         by_key = {person.label.casefold(): person for person in saved}
         names = [person.label for person in saved]
@@ -336,7 +337,7 @@ async def run_selection(
                 ),
             )
         except BillSplitConflict as conflict:
-            trace.append(TraceStep(kind="stopped", text=CONFLICTS[conflict.code]))
+            trace.append(_conflict_step(conflict.code))
             return reply(CHANGED, "notice", bill, reason="changed")
         trace.append(TraceStep(
             kind="calculated", text=f"Split {_euro(preview.total)} between {len(preview.shares)} people in whole cents."
@@ -379,12 +380,12 @@ async def run_selection(
                 source="assistant",
             )
         except ReminderConflict as conflict:
-            trace.append(TraceStep(kind="stopped", text=CONFLICTS[conflict.code]))
+            trace.append(_conflict_step(conflict.code))
             if conflict.code == "proposal_pending":
                 return reply(PENDING, "notice", bill, reason="proposal_pending")
             return reply(CHANGED, "notice", bill, reason="changed")
         trace.append(TraceStep(
-            kind="proposed", text=f"Prepared reminder proposal {proposal.proposal_number}. No reminder was saved."
+            kind="proposed", text=f"Prepared reminder proposal {proposal.proposal_number} for your approval."
         ))
         details = proposal.details
         days = details.days_before_due
