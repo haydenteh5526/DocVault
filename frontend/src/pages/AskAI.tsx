@@ -32,8 +32,6 @@ interface Message {
   action?: AssistantAction | null
 }
 
-const SUGGESTIONS = ['When is my next bill due?', 'What needs my yes?', 'Find a warranty']
-
 export default function AskAI() {
   const {accountId} = useAuth()
   // /app/ask restores this session's last thread; /app/ask/:id opens that one.
@@ -441,8 +439,8 @@ export default function AskAI() {
       <div ref={composerBar} className="docbot-composer-bar shrink-0 px-4 sm:px-8 py-4">
         <form onSubmit={handleSubmit} className="max-w-3xl mx-auto">
           {/* Chat first on a phone: ideas above the composer while the thread is empty. They only fill the field. */}
-          {messages.length === 0 && historyStatus === 'ready' && <div className="-mx-4 mb-3 flex gap-2 overflow-x-auto px-4 lg:hidden" aria-label="Suggestions" role="group">
-            {SUGGESTIONS.map(text => <button key={text} type="button" className="press shrink-0 rounded-full border px-3 text-sm text-muted-foreground" onClick={() => { setInput(text); textareaRef.current?.focus() }}>{text}</button>)}
+          {messages.length === 0 && historyStatus === 'ready' && activity.suggestions.length > 0 && <div className="-mx-4 mb-3 flex gap-2 overflow-x-auto px-4 lg:hidden" aria-label="Suggestions" role="group">
+            {activity.suggestions.map(({ label, question }) => <button key={question} type="button" className="press shrink-0 rounded-full border px-3 text-sm text-muted-foreground" onClick={() => { setInput(question); textareaRef.current?.focus() }}>{label}</button>)}
           </div>}
           <div className="relative group">
             <div className="docbot-composer relative flex items-end gap-2 bg-card border border-input rounded-3xl p-2 focus-within:border-muted-foreground transition-colors">

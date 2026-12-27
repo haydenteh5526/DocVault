@@ -11,7 +11,7 @@ vi.mock('./auth', () => ({ useAuth: () => ({ accountId: 'a1' }) }))
 
 const overview = (processing: number): Overview => ({
   attention: [], attention_count: 0, upcoming: [], next_after_window: null, recent: [],
-  counts: { total: 1 }, statuses: {}, processing,
+  counts: { total: 1 }, statuses: {}, processing, suggestions: [],
 })
 
 function wrapper(client: QueryClient) {

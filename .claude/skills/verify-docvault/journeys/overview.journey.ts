@@ -4,13 +4,16 @@ import { account, api, billLines, deleteDocument, evidence, expect, signIn, skip
 type OverviewBody = {
   attention_count: number;
   attention: { kind: string; document_id: string; title: string; source: { line: number; text: string } | null }[];
+  suggestions: { label: string; question: string }[];
 };
 
 test('Overview shows approval strips, confirms a bill via the return path, and hands a chip to DocBot', async ({ page }) => {
   const proof = evidence(page, 'overview');
   const phone = test.info().project.name === 'phone';
   await skipOnboarding(page);
-  const image = await textImage(page, billLines());
+  // Due in 20 days, so once confirmed it is the next bill and DocBot can suggest a question about it.
+  const due = new Date(Date.now() + 20 * 86_400_000).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+  const image = await textImage(page, billLines(due));
   await signIn(page, account(1));
 
   // Arrange one unconfirmed bill through the API so the Overview is populated.
@@ -85,8 +88,9 @@ test('Overview shows approval strips, confirms a bill via the return path, and h
     expect(overviewAfter.body.attention.some(a => a.document_id === id && a.kind === 'bill_unconfirmed')).toBe(false);
     proof.record('overview-after', overviewAfter.body);
 
-    const chip = 'When is my next bill due?';
-    await page.getByRole('button', { name: chip, exact: true }).click();
+    const { label, question: chip } = overviewAfter.body.suggestions[0];
+    expect(chip).toBe(`When is ${title} due?`);
+    await page.getByRole('group', { name: 'Suggestions' }).getByRole('button', { name: label, exact: true }).click();
     await expect(page).toHaveURL(/\/app\/ask$/);
     expect(new URL(page.url()).search).toBe('');
     await expect(page.getByText(chip, { exact: true }).first()).toBeVisible({ timeout: 30_000 });

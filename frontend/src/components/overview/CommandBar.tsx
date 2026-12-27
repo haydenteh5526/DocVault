@@ -1,12 +1,11 @@
 import { useState, type FormEvent } from 'react'
 import { ArrowUp } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
+import type { Overview } from '@/lib/api'
 import { DOCBOT_PATH } from '@/lib/assistant'
 import { DocBotMark } from '../DocBotMark'
 
-const CHIPS = ['When is my next bill due?', 'Which warranties end this year?', 'What does my insurance cover?']
-
-export function CommandBar({ calm }: { calm?: boolean }) {
+export function CommandBar({ calm, suggestions = [] }: { calm?: boolean; suggestions?: Overview['suggestions'] }) {
   const [question, setQuestion] = useState('')
   const navigate = useNavigate()
   const ready = Boolean(question.trim())
@@ -45,13 +44,13 @@ export function CommandBar({ calm }: { calm?: boolean }) {
           </span>
         </button>
       </form>
-      <div className="mt-3 flex flex-wrap gap-2">
-        {CHIPS.map(chip => (
-          <button key={chip} type="button" onClick={() => send(chip)} className="press inline-flex items-center rounded-full border border-[var(--vault-hairline)] px-3 text-[13px] text-[var(--vault-ink-2)] hover:border-[var(--vault-well-edge-focus)] hover:text-[var(--vault-ink)] lg:h-7">
-            {chip}
+      {suggestions.length > 0 && <div role="group" aria-label="Suggestions" className="mt-3 flex flex-wrap gap-2">
+        {suggestions.map(({ label, question }) => (
+          <button key={question} type="button" onClick={() => send(question)} className="press inline-flex max-w-full items-center text-left wrap-anywhere rounded-full border border-[var(--vault-hairline)] px-3 text-[13px] text-[var(--vault-ink-2)] hover:border-[var(--vault-well-edge-focus)] hover:text-[var(--vault-ink)] lg:h-7">
+            {label}
           </button>
         ))}
-      </div>
+      </div>}
     </div>
   )
 }

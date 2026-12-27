@@ -65,6 +65,7 @@ async function expectAxeClean(page: Page) {
 type OverviewPayload = {
   attention_count: number;
   attention: { kind: string; document_id: string; title: string; source: { line: number; text: string } | null }[];
+  suggestions: { label: string; question: string }[];
 };
 
 async function fetchOverview(request: APIRequestContext): Promise<OverviewPayload> {
@@ -151,31 +152,6 @@ test.describe('Overview home', () => {
     }
   });
 
-  test('a prompt chip hands its question to /app/ask as the first user message and never puts it in the URL', async ({ page }) => {
-    test.setTimeout(60_000);
-    await openOverview(page, 'dark');
-    const question = 'When is my next bill due?';
-    let conversationId: string | null = null;
-    try {
-      await page.getByRole('button', { name: question, exact: true }).click();
-      await expect(page).toHaveURL(/\/app\/ask$/);
-      expect(new URL(page.url()).search).toBe('');
-      await expect(page.getByText(question, { exact: true }).first()).toBeVisible({ timeout: 30_000 });
-      await expect.poll(() => page.evaluate(() => {
-        const key = Object.keys(sessionStorage).find(k => k.startsWith('docbot-thread:'));
-        return key ? sessionStorage.getItem(key) : null;
-      }), { timeout: 30_000 }).not.toBeNull();
-      conversationId = await page.evaluate(() => {
-        const key = Object.keys(sessionStorage).find(k => k.startsWith('docbot-thread:'));
-        return key ? sessionStorage.getItem(key) : null;
-      });
-    } finally {
-      if (conversationId) {
-        await page.request.delete(`/api/v1/conversations/${conversationId}`, { headers: { Authorization: `Bearer ${token}` } });
-      }
-    }
-  });
-
   test('an unconfirmed bill strip opens Bill review with focus, returns via the Overview breadcrumb, and disappears after confirmation', async ({ page, request }) => {
     test.setTimeout(90_000);
     await page.setViewportSize({ width: 1366, height: 768 });
@@ -228,5 +204,32 @@ test.describe('Overview home', () => {
         ? '1 needs your yes'
         : `${after.attention_count} need your yes`;
     await expect(page.locator('main header').getByText(expectedPill, { exact: true })).toBeVisible({ timeout: 15_000 });
+  });
+
+  // After the bill above is confirmed: DocBot suggests a question only when the documents can answer it.
+  test('a suggestion hands its question to /app/ask as the first user message and never puts it in the URL', async ({ page, request }) => {
+    test.setTimeout(60_000);
+    await openOverview(page, 'dark');
+    const [{ label, question }] = (await fetchOverview(request)).suggestions;
+    expect(question).toMatch(/^When is .+ due\?$/);
+    let conversationId: string | null = null;
+    try {
+      await page.getByRole('button', { name: label, exact: true }).click();
+      await expect(page).toHaveURL(/\/app\/ask$/);
+      expect(new URL(page.url()).search).toBe('');
+      await expect(page.getByText(question, { exact: true }).first()).toBeVisible({ timeout: 30_000 });
+      await expect.poll(() => page.evaluate(() => {
+        const key = Object.keys(sessionStorage).find(k => k.startsWith('docbot-thread:'));
+        return key ? sessionStorage.getItem(key) : null;
+      }), { timeout: 30_000 }).not.toBeNull();
+      conversationId = await page.evaluate(() => {
+        const key = Object.keys(sessionStorage).find(k => k.startsWith('docbot-thread:'));
+        return key ? sessionStorage.getItem(key) : null;
+      });
+    } finally {
+      if (conversationId) {
+        await page.request.delete(`/api/v1/conversations/${conversationId}`, { headers: { Authorization: `Bearer ${token}` } });
+      }
+    }
   });
 });

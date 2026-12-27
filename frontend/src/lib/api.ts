@@ -812,6 +812,8 @@ export interface Overview {
   statuses: Record<string, DocumentStatusInfo>
   /** Documents pending or processing. */
   processing: number
+  /** Questions DocBot can answer from these documents: the button's words, and what is sent. */
+  suggestions: { label: string; question: string }[]
 }
 
 /** The owner's overview: the one answer every surface that shows attention reads. */
