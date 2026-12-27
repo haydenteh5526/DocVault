@@ -365,8 +365,29 @@ UNDERSTOOD = _table([
         Remind me about the January electricity bill
         Remind me about the January one
         Remind me about the October 2026 bill
+        Nudge me about this bill
+        Alert me before it's due
+        Notify me about this bill please
+        Set me a reminder for this bill
+        I would like a reminder for this bill
+        I need you to remind me about this bill
+        And remind me about this bill
+        Also remind me to pay the electric bill
+        Remind me before the deadline
+        Remind me about this bill, before it's due
         Remind me before it's due."""),
     (2, """
+        Two days before it's due, remind me about the electric bill
+        2 days before, remind me to pay this bill
+        Two days before the deadline remind me about this bill
+        Hi, 2 days early, nudge me about it
+        Remind me about the electric bill, 2 days before
+        Set a reminder for this bill, 2 days before it's due, please
+        Nudge me 2 days before
+        Remind me 2 days before the deadline
+        Remind me 2 days ahead of the due date
+        And remind me two days before it's due.
+        Can you nudge me 2 days ahead of the deadline?
         Remind me 2 days before
         REMIND ME 2 DAYS BEFORE!
         Remind me 2 days early
@@ -393,6 +414,7 @@ UNDERSTOOD = _table([
     (21, "Remind me 3 weeks before the electric bill is due"),
     (0, """
         Remind me on the due date
+        On the due date, remind me about this bill
         Remind me about the electric bill on the due date
         Remind me 0 days before"""),
     (60, "Remind me 60 days before"),
@@ -586,12 +608,42 @@ NOT_UNDERSTOOD = _table([(ASKS, """
     Remind me
     Remind me please
     Set a reminder
-    Two days before it's due, remind me about the electric bill
     Remind me; 2 days before
     Remind me 2 days before!!
-    And remind me two days before it's due.
-    Can you nudge me 2 days ahead of the deadline?
-    Remind me a week before bill 2 is due."""),
+    Remind me a week before bill 2 is due.
+    Remind me, 2 days before
+    Remind me 2 days before, about this bill
+    Remind me about this bill,, 2 days before
+    Remind me about this bill, 2 days before, 3 days before
+    Remind me about this bill, remind me 2 days before
+    2 days before, remind me about this bill 3 days before
+    2 days before, remind me about this bill, 3 days before
+    Two days before it's due, remind me about the gas bill
+    Two days before, tomorrow, remind me about this bill
+    Tomorrow, remind me about this bill
+    On Friday, 2 days before, remind me about this bill
+    2 days, remind me about this bill
+    2 days before it's due, and remind me about this bill
+    Tomorrow and remind me about this bill
+    Not this one and remind me about this bill
+    Remind me about this bill and
+    Remind me about this bill and remind me 2 days before
+    And also remind me about this bill
+    And, remind me about this bill
+    And
+    Remind me 2 days ahead of
+    Remind me 2 days ahead of payday
+    Remind me by the deadline
+    Remind me about the deadline
+    Remind me 2 days after the deadline
+    Remind me before the January deadline
+    Nudge me
+    Notify Ben about this bill
+    Set Ben a reminder for this bill
+    I need Ben to remind me about this bill
+    I don't need you to remind me about this bill
+    Remind me about electricity
+    Remind me about October"""),
 ])
 
 
@@ -646,7 +698,14 @@ def test_what_docbot_understands(text, expected):
     ("Remind me 2 days before it's due", "2 days", 2),
     ("Remind me 90 days before", "90 days", ASKS),
     ("Remind me about Vodafone", "Eir", ASKS),
-    ("Remind me about the electric bill", "Eir", ASKS),
+    ("Remind me about the electric bill", "Eir", SETTING),
+    ("Remind me 2 days before the October gas bill is due", "Eir", 2),
+    ("Remind me about the electric gas bill", "Eir", ASKS),
+    ("Remind me about the electric bill, gas", "Eir", ASKS),
+    ("Remind me about the electric bill 2 days before the gas bill is due", "Eir", ASKS),
+    ("2 days before the gas bill is due, remind me about the electric bill", "Eir", ASKS),
+    ("Remind me about the electric bill 2 days before the electricity bill is due", "Eir", 2),
+    ("Remind me about the gas bill", "Eir electricity", ASKS),
     ("Remind me about the bill", "", SETTING),
 ])
 def test_a_title_is_the_bill_only_in_its_slot(text, title, expected):
@@ -657,6 +716,7 @@ def test_a_title_is_the_bill_only_in_its_slot(text, title, expected):
     ("2", 2), ("2.", 2), ("two", 2), ("0", 0), ("60", 60), ("2 days before", 2), ("a week before", 7),
     ("on the due date", 0), ("Remind me 3 days before", 3),
     ("3 weeks before City electric bill is due", 21), ("two days before the electric bill is due", 2), ("2 days early please", 2),
+    ("2 days before the deadline", 2), ("2 days ahead of the deadline", 2), ("nudge me 2 days before", 2),
     ("make it 5 days before", ASKS), ("before it's due", ASKS), ("Remind me about it", ASKS), ("3 weeks before the gas bill is due", ASKS),
     ("61", ASKS), ("-2", ASKS), ("2.5", ASKS), ("2 3", ASKS), ("2 days", ASKS), ("2 days after", ASKS),
     ("in two days", ASKS), ("tomorrow", ASKS), ("the day before it's due", ASKS), ("the electric bill", ASKS),
@@ -669,13 +729,25 @@ def test_an_answer_to_how_many_days_is_a_bare_number_or_an_exact_phrase(reply, e
     ("2", SETTING), ("the second one", SETTING), ("October electricity bill", SETTING), ("the October one", SETTING),
     ("the October electricity bill please", SETTING), ("this one", SETTING), ("the October one 5 days before", 5),
     ("October electricity bill on the due date", 0),
-    ("the October one, 5 days before", ASKS), ("October", ASKS), ("the October one, on Friday", ASKS),
+    ("the October one, 5 days before", 5), ("the October one, on Friday", ASKS),
+    ("October", SETTING), ("October 2026", SETTING), ("January 2027", SETTING), ("October bill", SETTING),
+    ("electricity", SETTING), ("October electricity", SETTING), ("the October", SETTING), ("October, please", SETTING),
+    ("October, 5 days before", 5), ("electricity, a week before it's due", 7),
+    ("October 5", ASKS), ("October 2027", ASKS), ("2026", ASKS), ("gas", ASKS), ("October gas", ASKS), ("bill", ASKS),
+    ("October November", ASKS), ("October, January", ASKS), ("October tomorrow", ASKS), ("in October", ASKS),
+    ("The October one, remind me about January", ASKS), ("October, remind me 2 days before", ASKS),
+    ("October and remind me 2 days before", ASKS), ("and October", ASKS), ("October,", ASKS),
     ("the October one 90 days before", ASKS), ("the October one, actually tomorrow", ASKS), ("make it 5 days before", ASKS),
     ("October 5 days before", ASKS), ("November", ASKS), ("the November one", ASKS), ("the gas one", ASKS),
     ("The October one, remind me about January 2027", ASKS), ("October electricity bill, about January", ASKS),
 ])
 def test_a_reply_that_chooses_a_bill_is_that_bill_and_at_most_one_time(reply, expected):
     assert read_choice(reply, "October electricity bill", BILL_DATES) == expected
+
+
+@pytest.mark.parametrize("reply, expected", [("gas", SETTING), ("October gas", SETTING), ("gas water", ASKS)])
+def test_any_one_kind_chooses_a_bill_whose_title_names_none(reply, expected):
+    assert read_choice(reply, "Eir", BILL_DATES) == expected
 
 
 def test_the_exact_title_chooses_a_bill_even_when_it_is_a_time():
@@ -688,7 +760,7 @@ OTHER_WORDS = """
     january january's february march may december jan dec christmas easter overdue deadline weekly monthly
     gas water broadband internet phone rent insurance gas's
     not don't never no without unless stop cancel except
-    ben aoife landlord eve housemate everyone and or but with if when
+    ben aoife landlord eve housemate everyone and also or but with if when of ahead
 """.split()
 
 
@@ -703,8 +775,10 @@ def test_one_extra_word_anywhere_always_asks():
         # January names this bill, and "a" and some marks are part of the shapes.
         if word == "january" or word in ("a", ",", ".", "2026", "2027"):
             continue
-        words = text.split()
-        words.insert(rng.randint(0, len(words)), word)
+        words, place = text.split(), rng.randint(0, len(text.split()))
+        if place == 0 and word in ("and", "also"):
+            continue  # a request can start with one of them
+        words.insert(place, word)
         assert _read(" ".join(words)) == ASKS, " ".join(words)
 
 
@@ -732,7 +806,9 @@ async def test_a_named_time_asks_in_the_chat(bill):
 
 
 @pytest.mark.parametrize("reply, days", [
-    ("the September one", 2), ("the September one 5 days before", 5), ("the September one, actually tomorrow", None),
+    ("the September one", 2), ("September", 2), ("September bill", 2), ("the September one 5 days before", 5),
+    ("September, 5 days before", 5), ("September 5 days before", None), ("the September one, remind me about January", None),
+    ("the September one, actually tomorrow", None),
 ])
 async def test_a_new_time_with_the_chosen_bill_replaces_the_earlier_one(bill, reply, days):
     owner_id, _, document_id = bill
