@@ -28,6 +28,8 @@
 
 **Revision 4, 27 December 2026.** After the code review: if the bill is confirmed again between reading it and preparing the reminder, DocBot says the bill changed and prepares nothing. The saved step would otherwise name the older revision.
 
+**Revision 5, 28 December 2026.** After merging `main`, where each document has its own chat and its questions queue outside the page: the steps show for queued questions and for a reply that arrives after the owner has left and come back. Messages in the panel are now keyed by their saved id, so a reply keeps its opened or closed steps when the saved chat is read again.
+
 ## Problem
 
 DocBot gives a result without saying what it did. The server knows whether it used a confirmed bill, how many passages it found and whether the answer passed its check, then throws that away.
