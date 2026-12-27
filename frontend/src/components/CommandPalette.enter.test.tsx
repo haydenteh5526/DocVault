@@ -149,11 +149,22 @@ it('has no results below two characters, and none left over for the next search'
   await searches.gas.answer(result('g', 'Gas bill'))
   await user.type(field, '{Backspace}{Backspace}')
   expect(screen.queryByText('Gas bill')).toBeNull()
-  expect(screen.getByRole('status')).toBeEmptyDOMElement()
+  expect(screen.getByRole('status')).toHaveTextContent('Type at least two characters')
   // The same text again is a new search, not the old answer.
   await user.type(field, 'as')
   expect(screen.queryByText('Gas bill')).toBeNull()
   expect(screen.getByRole('status')).toHaveTextContent('Searching…')
+})
+
+it.each([['s', true], ['z', false]])('asks for two characters in the status line after "%s", with or without matching commands', async (text, matching) => {
+  const user = open()
+  const status = screen.getByRole('status')
+  await user.type(screen.getByRole('combobox'), text)
+  expect(screen.queryAllByRole('option').length > 0).toBe(matching)
+  expect(status).toHaveTextContent('Type at least two characters to search your documents')
+  expect(screen.getAllByText(/at least two characters/)).toHaveLength(1)
+  await user.clear(screen.getByRole('combobox'))
+  expect(status).toBeEmptyDOMElement()
 })
 
 // "search" also matches the "Search documents" page, which used to hide what the search was doing.

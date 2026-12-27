@@ -52,7 +52,8 @@ export function CommandPalette({ open, onClose }: Props) {
   const answered = searchable && finished.query === text
   const searching = searchable && !answered
   const docResults = answered ? finished.results : []
-  const status = searching ? 'Searching…' : !answered ? '' : finished.failed ? 'Search failed' : docResults.length === 0 ? 'No documents found' : ''
+  const status = text.length === 1 ? 'Type at least two characters to search your documents'
+    : searching ? 'Searching…' : !answered ? '' : finished.failed ? 'Search failed' : docResults.length === 0 ? 'No documents found' : ''
 
   // Debounced document search. Once the query changes, an answer still on its way is ignored.
   useEffect(() => {
@@ -138,7 +139,6 @@ export function CommandPalette({ open, onClose }: Props) {
           <p role="status" className={status ? 'px-4 pt-3.5 pb-1 text-sm text-muted-foreground' : 'sr-only'}>{status}</p>
 
           <Command.List onPointerMove={() => { moved.current = true }} className={desktop ? 'max-h-[380px] overflow-auto py-2 px-1' : 'py-2 px-1'}>
-            {text.length === 1 && <Command.Empty className="px-4 py-3 text-sm text-muted-foreground">Type at least two characters to search your documents</Command.Empty>}
 
             {/* Document results */}
             {docResults.length > 0 && (
