@@ -39,7 +39,7 @@ export function useChatScroll(messages: ChatMessage[], loading: boolean, liveFro
         }
       }
     }
-    end.current.scrollIntoView({ behavior })
+    end.current.scrollIntoView({ block: 'end', behavior })
   }, [messages, loading, liveFrom])
   return { scroller, newest, end }
 }

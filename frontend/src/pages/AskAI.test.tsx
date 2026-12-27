@@ -258,8 +258,10 @@ describe('where a new reply with a card lands', () => {
   })
 
   it('scrolls to the end when it all fits', async () => {
-    const { reply, target } = await answer(300)
+    const { reply, target, options } = await answer(300)
     expect(target).not.toBe(reply)
+    // Not past the end into the padding below it, which would push the top of a reply that only just fits out of view.
+    expect(options).toEqual({ block: 'end', behavior: 'smooth' })
   })
 
   it('does so without motion under reduced motion', async () => {
