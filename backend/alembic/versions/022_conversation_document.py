@@ -6,7 +6,9 @@ Create Date: 2026-12-27
 """
 import json
 import uuid
-from typing import Sequence, Union
+from collections import defaultdict
+from datetime import datetime
+from typing import Iterator, Sequence, Union
 
 import sqlalchemy as sa
 from alembic import op
@@ -31,30 +33,45 @@ def _named(action: str | None, sources: str | None) -> set[uuid.UUID]:
     return {uuid.UUID(value) for value in found}
 
 
-def _document_for(chat, replies, documents) -> uuid.UUID | None:
+class _Owned:
+    """One owner's documents, by id and by title."""
+
+    def __init__(self) -> None:
+        self.created: dict[uuid.UUID, datetime | None] = {}
+        self.titled: dict[str, set[uuid.UUID]] = {}
+
+
+def _document_for(chat, replies, owned: _Owned) -> uuid.UUID | None:
     """The chat's document, or None when there is any doubt: an unassigned chat is listed in Recent chats."""
+
+    def older(document: uuid.UUID) -> bool:
+        # A document newer than the chat cannot be the one it was opened from, and without both dates nobody can tell.
+        created = owned.created.get(document)
+        return created is not None and chat.created_at is not None and created <= chat.created_at
+
     try:
         named = set().union(*(_named(reply.action, reply.sources) for reply in replies))
     except (ValueError, TypeError, KeyError, RecursionError):
         return None
-    # A document newer than the chat cannot be the one it was opened from, and without both dates nobody can tell.
-    older = {
-        document.id
-        for document in documents
-        if document.created_at and chat.created_at and document.created_at <= chat.created_at
-    }
-    titled = [document for document in documents if chat.title == f"[{document.title}] Chat"]
+    titled = owned.titled.get(chat.title.removeprefix("[").removesuffix("] Chat"), set())
     if named:
         [first, *others] = named
         # Another of the owner's documents has the title: the replies may have named a bill from its page.
-        elsewhere = titled and first not in {document.id for document in titled}
-        return first if first in older and not others and not elsewhere else None
-    if len(titled) == 1 and titled[0].id in older:
-        return titled[0].id
+        elsewhere = titled and first not in titled
+        return first if not others and not elsewhere and older(first) else None
+    if len(titled) == 1:
+        [only] = titled
+        return only if older(only) else None
     return None
 
 
-def _fill(db: sa.Connection) -> None:
+def _batches(values: list) -> Iterator[list]:
+    for start in range(0, len(values), 1000):
+        yield values[start : start + 1000]
+
+
+def _assignments(db: sa.Connection) -> dict[uuid.UUID, uuid.UUID]:
+    """The document of each old chat that has one. Reads only."""
     # The document page has always titled its chats "[<document title>] Chat". Any other title is a normal chat.
     chats = db.execute(
         sa.text(
@@ -62,36 +79,65 @@ def _fill(db: sa.Connection) -> None:
             "WHERE left(title, 1) = '[' AND right(title, 6) = '] Chat'"
         )
     ).all()
-    for chat in chats:
-        # Read as text, so a value the database driver cannot decode does not stop the migration.
-        replies = db.execute(
+    owners: dict[uuid.UUID, _Owned] = {chat.user_id: _Owned() for chat in chats}
+    for batch in _batches(list(owners)):
+        for document in db.execute(
             sa.text(
-                "SELECT CAST(action AS text) AS action, CAST(sources AS text) AS sources "
-                "FROM conversation_messages WHERE conversation_id = :chat"
+                "SELECT id, user_id, title, created_at FROM documents WHERE user_id = ANY(CAST(:owners AS uuid[]))"
             ),
-            {"chat": chat.id},
-        ).all()
-        documents = db.execute(
-            sa.text("SELECT id, title, created_at FROM documents WHERE user_id = :owner"), {"owner": chat.user_id}
-        ).all()
-        document_id = _document_for(chat, replies, documents)
-        if document_id is not None:
-            db.execute(
-                sa.text("UPDATE conversations SET document_id = :document WHERE id = :chat"),
-                {"document": document_id, "chat": chat.id},
-            )
+            {"owners": [str(owner) for owner in batch]},
+        ):
+            owned = owners[document.user_id]
+            owned.created[document.id] = document.created_at
+            owned.titled.setdefault(document.title, set()).add(document.id)
+    found = {}
+    for batch in _batches(chats):
+        replies = defaultdict(list)
+        # Read as text, so a value the database driver cannot decode does not stop the migration.
+        for reply in db.execute(
+            sa.text(
+                "SELECT conversation_id, CAST(action AS text) AS action, CAST(sources AS text) AS sources "
+                "FROM conversation_messages WHERE conversation_id = ANY(CAST(:chats AS uuid[]))"
+            ),
+            {"chats": [str(chat.id) for chat in batch]},
+        ):
+            replies[reply.conversation_id].append(reply)
+        for chat in batch:
+            document_id = _document_for(chat, replies[chat.id], owners[chat.user_id])
+            if document_id is not None:
+                found[chat.id] = document_id
+    return found
 
 
 def upgrade() -> None:
+    db = op.get_bind()
+    # Nothing may change between reading the chats and assigning them. The app can still read meanwhile; only the
+    # short schema change below stops that.
+    op.execute("LOCK TABLE conversations, conversation_messages, documents IN SHARE MODE")
+    found = _assignments(db)
     op.add_column("conversations", sa.Column("document_id", sa.Uuid(), nullable=True))
+    if found:
+        db.execute(
+            sa.text(
+                "UPDATE conversations SET document_id = found.document_id "
+                "FROM unnest(CAST(:chats AS uuid[]), CAST(:documents AS uuid[])) AS found (chat_id, document_id) "
+                "WHERE conversations.id = found.chat_id"
+            ),
+            {"chats": [str(chat) for chat in found], "documents": [str(document) for document in found.values()]},
+        )
     op.create_foreign_key(
         "fk_conversations_document", "conversations", "documents", ["document_id"], ["id"], ondelete="CASCADE"
     )
-    op.create_index("idx_conversations_user_document", "conversations", ["user_id", "document_id"])
-    _fill(op.get_bind())
+    # For the page's lookup and for deleting a document, which looks for its chats by document_id alone.
+    op.create_index(
+        "idx_conversations_document",
+        "conversations",
+        ["document_id"],
+        postgresql_where=sa.text("document_id IS NOT NULL"),
+    )
 
 
 def downgrade() -> None:
-    op.drop_index("idx_conversations_user_document", table_name="conversations")
+    op.drop_index("idx_conversations_document", table_name="conversations")
     op.drop_constraint("fk_conversations_document", "conversations", type_="foreignkey")
     op.drop_column("conversations", "document_id")

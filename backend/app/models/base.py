@@ -323,7 +323,7 @@ class Conversation(Base):
     __table_args__ = (
         Index("idx_conversations_user", "user_id"),
         Index("idx_conversations_updated", "user_id", "updated_at"),
-        Index("idx_conversations_user_document", "user_id", "document_id"),
+        Index("idx_conversations_document", "document_id", postgresql_where=text("document_id IS NOT NULL")),
     )
 
 

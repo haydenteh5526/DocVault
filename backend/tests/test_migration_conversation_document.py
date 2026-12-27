@@ -1,4 +1,5 @@
 """Migration 022 gives an old document chat its document's id, and only when there is no doubt (a real database)."""
+import importlib.util
 import json
 import os
 import subprocess
@@ -8,12 +9,14 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.engine import make_url
 
 from app.config import settings
 
 BACKEND = Path(__file__).resolve().parents[1]
+# The revision before this migration, and the migration.
+BEFORE, AFTER = "021", "022"
 START = datetime(2026, 11, 1, 9, 0)
 
 
@@ -27,7 +30,7 @@ def _alembic(url, *arguments):
 
 @pytest.fixture
 def old_database():
-    """A database of its own at revision 021, so the round trip never touches the tests' tables."""
+    """A database of its own at the revision before it, so the round trip never touches the tests' tables."""
     base = make_url(os.getenv("DATABASE_URL", settings.DATABASE_URL)).set(drivername="postgresql")
     name = f"migration_{uuid.uuid4().hex}"
     admin = create_engine(base, isolation_level="AUTOCOMMIT")
@@ -36,7 +39,7 @@ def old_database():
     url = base.set(database=name).render_as_string(hide_password=False)
     engine = create_engine(url)
     try:
-        _alembic(url, "upgrade", "021")
+        _alembic(url, "upgrade", BEFORE)
         yield url, engine
     finally:
         engine.dispose()
@@ -188,18 +191,62 @@ def test_old_chats_get_their_document_only_without_doubt_and_the_round_trip_keep
         cases = _seed(db)
     before = (_count(engine, "conversations"), _count(engine, "conversation_messages"))
 
-    _alembic(url, "upgrade", "022")
+    _alembic(url, "upgrade", AFTER)
     first = _assigned(engine)
     became = {name: first[chat] for name, (chat, _) in cases.items()}
     assert became == {name: expected for name, (_, expected) in cases.items()}
 
-    _alembic(url, "downgrade", "021")
+    _alembic(url, "downgrade", BEFORE)
     with engine.connect() as db:
         columns = db.execute(
             text("SELECT column_name FROM information_schema.columns WHERE table_name = 'conversations'")
         ).scalars().all()
     assert "document_id" not in columns
 
-    _alembic(url, "upgrade", "022")
+    _alembic(url, "upgrade", AFTER)
     assert _assigned(engine) == first
     assert (_count(engine, "conversations"), _count(engine, "conversation_messages")) == before
+
+
+def test_each_owners_documents_are_read_once(old_database):
+    _, engine = old_database
+    [path] = (BACKEND / "alembic" / "versions").glob(f"{AFTER}_*.py")
+    spec = importlib.util.spec_from_file_location("migration_under_test", path)
+    migration = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(migration)
+    with engine.begin() as db:
+        rows = Rows(db)
+        expected = {}
+        for owner in (rows.user(), rows.user()):
+            for n in range(20):
+                document = rows.document(owner, f"Bill {n}")
+                expected[rows.chat(owner, f"[Bill {n}] Chat", _names(document))] = document
+
+    reads = []
+    event.listen(engine, "before_cursor_execute", lambda *args: reads.append(args[2]))
+    with engine.connect() as db:
+        assert migration._assignments(db) == expected
+    assert len(reads) == 3, reads
+
+
+def test_deleting_a_document_finds_its_chat_by_an_index(old_database):
+    url, engine = old_database
+    _alembic(url, "upgrade", AFTER)
+    with engine.begin() as db:
+        rows = Rows(db)
+        owner = rows.user()
+        documents = [rows.document(owner, f"Bill {n}") for n in range(300)]
+        db.execute(
+            text(
+                "INSERT INTO conversations (id, user_id, document_id, title, is_pinned)"
+                " SELECT gen_random_uuid(), :owner, (CAST(:ids AS uuid[]))[n], 'x', false"
+                " FROM generate_series(1, 5000) AS n"
+            ),
+            {"owner": owner, "ids": [str(each) for each in documents]},
+        )
+        db.execute(text("ANALYZE conversations"))
+        # What ON DELETE CASCADE runs.
+        lookup = text("EXPLAIN DELETE FROM ONLY conversations WHERE document_id = :id")
+        plan = "\n".join(db.execute(lookup, {"id": documents[0]}).scalars())
+    # An index that starts with the owner would have to be read in full.
+    assert "_conversations_document" in plan, plan
