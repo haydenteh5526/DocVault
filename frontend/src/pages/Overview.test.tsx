@@ -585,7 +585,7 @@ describe('Overview (4b-2): Needs your yes, EmptyVault and calm state', () => {
     const choose = screen.getByRole('button', { name: 'Choose files' })
     expect(choose).toHaveClass('vault-key', 'min-h-11', 'press')
     const input = container.querySelector('input[type="file"]') as HTMLInputElement
-    expect(input).toHaveAttribute('accept', 'image/*,.pdf')
+    expect(input).toHaveAttribute('accept', 'application/pdf,image/jpeg,image/png,image/webp,.pdf')
     expect(input).toHaveAttribute('multiple')
 
     const zone = choose.closest('section')!

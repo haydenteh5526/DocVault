@@ -5,7 +5,7 @@ import { fireEvent, render, screen, cleanup, waitFor } from '@testing-library/re
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query'
-import { uploadDocument, type Document } from '@/lib/api'
+import { ApiError, uploadDocument, type Document } from '@/lib/api'
 import { ToastProvider } from '@/components/Toast'
 import { EmptyVault } from '@/components/overview/EmptyVault'
 import UploadPage from './Upload'
@@ -103,9 +103,49 @@ it('keeps the file available to retry after a failed upload', async () => {
   const {container} = renderUpload()
   await userEvent.upload(container.querySelector('input[type=file]')!,new File(['x'],'bill.pdf',{type:'application/pdf'}))
   await userEvent.click(screen.getByRole('button',{name:'Upload'}))
-  expect(await screen.findByText('Could not read this file')).toBeVisible()
+  expect(await screen.findByText('Could not upload. Try again.')).toBeVisible()
   await userEvent.click(screen.getByRole('button',{name:'Try again'}))
   expect(await screen.findByRole('heading',{name:'Upload Complete!'})).toBeVisible()
+})
+
+describe('files that cannot be uploaded', () => {
+  const input = (c: HTMLElement) => c.querySelector('input[type=file]') as HTMLInputElement
+  const sized = (name: string, type: string, size: number) => {
+    const file = new File(['x'], name, { type })
+    Object.defineProperty(file, 'size', { value: size })
+    return file
+  }
+
+  it('stay in the list with their reason, are never sent and can be removed', async () => {
+    vi.mocked(uploadDocument).mockResolvedValue({ id: 'doc-1' } as Document)
+    const { container } = renderUpload()
+    const good = sized('good.pdf', 'application/pdf', 20 * 1024 * 1024)
+    await userEvent.upload(input(container), [
+      good, sized('big.pdf', 'application/pdf', 20 * 1024 * 1024 + 1), sized('moving.gif', 'image/gif', 10), sized('empty.png', 'image/png', 0),
+    ], { applyAccept: false })
+    const row = (name: string) => screen.getByText(name).closest('li')!
+    expect(row('big.pdf')).toHaveTextContent('Too large. The limit is 20 MB.')
+    expect(row('moving.gif')).toHaveTextContent('Not supported. Use PDF, JPEG, PNG or WebP.')
+    expect(row('empty.png')).toHaveTextContent('This file is empty.')
+    expect(container.querySelector('p.sr-only[role="status"]')).toHaveTextContent("1 file added to the queue. 3 files can't be uploaded.")
+
+    await userEvent.click(screen.getByRole('button', { name: 'Upload' }))
+    expect(await screen.findByText('Reading the text')).toBeVisible()
+    expect(vi.mocked(uploadDocument).mock.calls.map(call => call[0])).toEqual([good])
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+    for (const name of ['big.pdf', 'moving.gif', 'empty.png']) await userEvent.click(screen.getByRole('button', { name: 'Remove ' + name }))
+    expect(screen.getByRole('heading', { name: 'Upload Complete!' })).toBeVisible()
+  })
+
+  it('shows the reason the server gives, with nothing to try again', async () => {
+    vi.mocked(uploadDocument).mockRejectedValue(new ApiError(400, 'Not supported. Use PDF, JPEG, PNG or WebP.'))
+    const { container } = renderUpload()
+    await userEvent.upload(input(container), new File(['x'], 'fake.png', { type: 'image/png' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Upload' }))
+    expect(await screen.findByText('Not supported. Use PDF, JPEG, PNG or WebP.')).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Remove fake.png' })).toBeVisible()
+  })
 })
 
 describe('queue dedupe', () => {
@@ -129,7 +169,7 @@ describe('queue dedupe', () => {
     expect(screen.getByText('bill.pdf is already in the queue.')).toBeVisible()
   })
 
-  it('announces an unsupported file and a duplicate once, in the page status line only', async () => {
+  it('announces a refused file and a duplicate once, in the page status line only', async () => {
     const { container } = renderUpload()
     const pageStatus = () => container.querySelector('p.sr-only[role="status"]')
     const silent = () => {
@@ -137,8 +177,7 @@ describe('queue dedupe', () => {
       expect(toastAlert()).toBeEmptyDOMElement()
     }
     await userEvent.upload(input(container), new File(['x'], 'notes.txt', { type: 'text/plain' }), { applyAccept: false })
-    expect(pageStatus()).toHaveTextContent('1 unsupported file skipped.')
-    expect(document.querySelector('.toast-stack')).toHaveTextContent('Only images and PDFs are supported')
+    expect(pageStatus()).toHaveTextContent('notes.txt: Not supported. Use PDF, JPEG, PNG or WebP.')
     silent()
     await userEvent.upload(input(container), pdf('bill.pdf'))
     await userEvent.upload(input(container), pdf('bill.pdf'))
@@ -200,14 +239,14 @@ describe('files handed over from the Overview', () => {
     )
     fireEvent.drop(screen.getByRole('region', { name: 'Add your first document' }), { dataTransfer: { files } })
     const status = document.querySelector('p[role="status"]')
-    expect(status).toHaveTextContent('1 unsupported file skipped.')
+    expect(status).toHaveTextContent('notes.txt: Not supported. Use PDF, JPEG, PNG or WebP.')
     if (mixed) {
       expect(status).toHaveTextContent('1 file added to the queue.')
       expect(status).toHaveTextContent('1 duplicate skipped.')
-      expect(screen.getByRole('region', { name: 'Upload queue' })).toHaveTextContent('Files (1)')
+      expect(screen.getByRole('region', { name: 'Upload queue' })).toHaveTextContent('Files (2)')
     } else {
       expect(status).not.toHaveTextContent('added')
-      expect(screen.queryByRole('region', { name: 'Upload queue' })).toBeNull()
+      expect(screen.getByRole('region', { name: 'Upload queue' })).toHaveTextContent('Files (1)')
     }
   })
 

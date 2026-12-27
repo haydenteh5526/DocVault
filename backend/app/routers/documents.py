@@ -53,9 +53,14 @@ class BulkCategoriseRequest(BaseModel):
     document_ids: list[uuid.UUID]
     category_id: uuid.UUID | None = None
 
-ALLOWED_TYPES = {"image/jpeg", "image/png", "image/webp", "application/pdf"}
+
+# The page keeps the same types, limit and words in frontend/src/lib/uploadRules.ts. Its test compares them.
+UPLOAD_EXTENSIONS = {"application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
 MAX_FILE_SIZE_MB = 20
 MAX_FILE_SIZE = MAX_FILE_SIZE_MB * 1024 * 1024
+TOO_LARGE = f"Too large. The limit is {MAX_FILE_SIZE_MB} MB."
+NOT_SUPPORTED = "Not supported. Use PDF, JPEG, PNG or WebP."
+EMPTY = "This file is empty."
 
 
 def _validate_file_content(file_bytes: bytes, content_type: str) -> None:
@@ -63,14 +68,15 @@ def _validate_file_content(file_bytes: bytes, content_type: str) -> None:
 
     The client-supplied `content_type` is trivially spoofable, so we inspect the
     real content: PDFs must start with the %PDF magic number, and images must be
-    decodable by Pillow. Rejects mismatched or corrupt uploads with 400.
+    one of the accepted types and decodable by Pillow. Rejects mismatched or
+    corrupt uploads with 400.
     """
     if not file_bytes:
-        raise HTTPException(400, "Empty file")
+        raise HTTPException(400, EMPTY)
 
     if content_type == "application/pdf":
         if not file_bytes.startswith(b"%PDF"):
-            raise HTTPException(400, "File content is not a valid PDF")
+            raise HTTPException(400, NOT_SUPPORTED)
         return
 
     # Remaining allowed types are images — confirm Pillow can decode them.
@@ -79,10 +85,10 @@ def _validate_file_content(file_bytes: bytes, content_type: str) -> None:
     from PIL import Image
 
     try:
-        with Image.open(_io.BytesIO(file_bytes)) as img:
+        with Image.open(_io.BytesIO(file_bytes), formats=("JPEG", "PNG", "WEBP")) as img:
             img.verify()
     except Exception:  # noqa: BLE001
-        raise HTTPException(400, "File content is not a valid image") from None
+        raise HTTPException(400, NOT_SUPPORTED) from None
 
 
 async def _process_inline(doc: Document, db: AsyncSession) -> None:
@@ -109,12 +115,12 @@ async def upload_document(
     db: AsyncSession = Depends(get_db),
     user_id: uuid.UUID = Depends(get_current_user_id),
 ):
-    if file.content_type not in ALLOWED_TYPES:
-        raise HTTPException(400, f"File type {file.content_type} not allowed")
+    if file.content_type not in UPLOAD_EXTENSIONS:
+        raise HTTPException(400, NOT_SUPPORTED)
 
     file_bytes = await file.read()
     if len(file_bytes) > MAX_FILE_SIZE:
-        raise HTTPException(413, f"File too large (max {MAX_FILE_SIZE_MB}MB)")
+        raise HTTPException(413, TOO_LARGE)
 
     # Defence in depth: validate the actual bytes, not just the declared type.
     _validate_file_content(file_bytes, file.content_type)

@@ -424,7 +424,8 @@ export async function uploadDocument(file: File, title?: string): Promise<Docume
   form.append('file', file)
   if (title) form.append('title', title)
   const res = await authorizedFetch(`${BASE}/documents`, { method: 'POST', body: form })
-  if (!res.ok) throw new Error(await res.text())
+  // uploadFailure (uploadRules.ts) words a refusal that gives no reason.
+  if (!res.ok) throw await apiErrorFrom(res, '')
   return res.json()
 }
 

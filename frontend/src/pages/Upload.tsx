@@ -6,6 +6,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { uploadDocument } from '@/lib/api'
 import { refreshDocuments } from '@/lib/refreshDocuments'
+import { refusalFor, UPLOAD_ACCEPT, uploadFailure, withUploadType } from '@/lib/uploadRules'
 import { useToast } from '@/components/Toast'
 
 interface UploadItem {
@@ -13,6 +14,8 @@ interface UploadItem {
   file: File
   status: 'pending' | 'uploading' | 'done' | 'error'
   docId?: string
+  /** Why it failed, and whether sending it again could work. */
+  failure?: { message: string; retry: boolean }
 }
 
 const fileKey = (f: File) => f.name + '|' + f.size + '|' + f.lastModified
@@ -47,29 +50,29 @@ export default function UploadPage() {
 
   function choose(files: FileList | File[] | null) {
     const selected = Array.from(files ?? [])
-    const supported = selected.filter(f => f.type.startsWith('image/') || f.type === 'application/pdf' || /\.pdf$/i.test(f.name))
-    const rejected = selected.length - supported.length
     const seen = new Set(queue.map(item => fileKey(item.file)))
     const fresh: File[] = []
     const skipped: File[] = []
-    for (const file of supported) {
+    for (const file of selected) {
       const key = fileKey(file)
       if (seen.has(key)) { skipped.push(file); continue }
       seen.add(key)
       fresh.push(file)
     }
+    const items = fresh.map((file): UploadItem => {
+      const reason = refusalFor(file)
+      return { file, id: crypto.randomUUID(), ...(reason ? { status: 'error', failure: { message: reason, retry: false } } : { status: 'pending' }) }
+    })
+    const refused = items.filter(item => item.failure)
+    const added = items.length - refused.length
     setQueueResult([
-      fresh.length && `${fresh.length} ${fresh.length === 1 ? 'file' : 'files'} added to the queue.`,
-      rejected && `${rejected} unsupported ${rejected === 1 ? 'file' : 'files'} skipped.`,
+      added && `${added} ${added === 1 ? 'file' : 'files'} added to the queue.`,
+      refused.length && (refused.length === 1 ? `${refused[0].file.name}: ${refused[0].failure!.message}` : `${refused.length} files can't be uploaded.`),
       skipped.length && `${skipped.length} ${skipped.length === 1 ? 'duplicate' : 'duplicates'} skipped.`,
     ].filter(Boolean).join(' '))
     // Announced by the page's own status line.
-    if (!supported.length) toast('Only images and PDFs are supported', 'error', { announce: false })
-    // Announced by the page's own status line.
     if (skipped.length) toast(skipped.length === 1 ? skipped[0].name + ' is already in the queue.' : skipped.length + ' files are already in the queue.', 'info', { announce: false })
-    if (!fresh.length) return
-    const items = fresh.map(file => ({file, id:crypto.randomUUID(), status:'pending' as const}))
-    setQueue(prev => [...prev,...items])
+    if (items.length) setQueue(prev => [...prev,...items])
   }
 
   async function send(items: UploadItem[]) {
@@ -78,13 +81,13 @@ export default function UploadPage() {
     setBusy(true)
     try {
       for (const item of items) {
-        setQueue(prev => prev.map(row => row.id === item.id ? {...row,status:'uploading'} : row))
+        setQueue(prev => prev.map(row => row.id === item.id ? {...row,status:'uploading',failure:undefined} : row))
         try {
-          const doc = await uploadDocument(item.file)
+          const doc = await uploadDocument(withUploadType(item.file))
           setQueue(prev => prev.map(row => row.id === item.id ? {...row,status:'done',docId:doc.id} : row))
           await Promise.all([refreshDocuments(client), client.invalidateQueries({queryKey:['overview']})])
-        } catch {
-          setQueue(prev => prev.map(row => row.id === item.id ? {...row,status:'error'} : row))
+        } catch (error) {
+          setQueue(prev => prev.map(row => row.id === item.id ? {...row,status:'error',failure:uploadFailure(error)} : row))
         }
       }
     } finally { uploading.current = false; setBusy(false) }
@@ -101,7 +104,7 @@ export default function UploadPage() {
       <h2 className="text-xl font-semibold">{dragging ? 'Release to upload' : 'Drop your documents here'}</h2>
       <p className="mt-1 text-sm text-muted-foreground">PDF, JPEG, PNG or WebP</p>
       <div className="mt-5 flex justify-center gap-2">
-        <input ref={fileInput} type="file" hidden accept="image/*,.pdf" multiple onChange={e => {choose(e.target.files);e.target.value=''}}/>
+        <input ref={fileInput} type="file" hidden accept={UPLOAD_ACCEPT} multiple onChange={e => {choose(e.target.files);e.target.value=''}}/>
         <Button variant="outline" onClick={() => fileInput.current?.click()}>Choose files</Button>
         <input ref={cameraInput} type="file" hidden accept="image/*" capture="environment" onChange={e => {choose(e.target.files);e.target.value=''}}/>
         <Button variant="outline" className="sm:hidden" onClick={() => cameraInput.current?.click()}><Camera size={16}/>Take photo</Button>
@@ -112,10 +115,14 @@ export default function UploadPage() {
         <div className="flex items-center gap-2">{!busy && pending.length > 0 && <><Button variant="ghost" size="sm" onClick={() => setQueue([])}>Clear all</Button>
           <Button onClick={() => void send(pending)}>{pending.length === 1 ? 'Upload' : 'Upload All (' + pending.length + ')'}</Button></>}</div></div>
       <ul className="divide-y rounded-lg border px-3">{queue.map(item => <li key={item.id} className="flex flex-wrap items-center gap-3 py-3 text-sm">
-        <FileText size={17}/><span className="min-w-0 flex-1 truncate" title={item.file.name}>{item.file.name}</span>
-        <span aria-live="polite">{item.status === 'uploading' ? 'Uploading' : item.status === 'error' ? 'Could not read this file' : item.status === 'done' ? 'Reading the text' : Math.ceil(item.file.size / 1024) + ' KB'}</span>
-        {item.status === 'error' && <Button disabled={busy} size="sm" variant="outline" onClick={() => void send([item])}>Try again</Button>}
-        {(item.status === 'pending' || item.status === 'error') && <button aria-label={'Remove ' + item.file.name} onClick={() => setQueue(prev => prev.filter(row => row.id !== item.id))}><X size={16}/></button>}
+        <FileText size={17} className="shrink-0"/>
+        {/* A reason takes the line under the name, so neither is cut short on a phone. */}
+        <div className={'flex min-w-0 flex-1 ' + (item.failure ? 'flex-col gap-0.5' : 'items-center gap-3')}>
+          <span className={'min-w-0 truncate' + (item.failure ? '' : ' flex-1')} title={item.file.name}>{item.file.name}</span>
+          <span aria-live="polite" className={item.failure ? 'text-destructive' : 'shrink-0'}>{item.failure ? item.failure.message : item.status === 'uploading' ? 'Uploading' : item.status === 'done' ? 'Reading the text' : Math.ceil(item.file.size / 1024) + ' KB'}</span>
+        </div>
+        {item.failure?.retry && <Button disabled={busy} size="sm" variant="outline" onClick={() => void send([item])}>Try again</Button>}
+        {(item.status === 'pending' || item.status === 'error') && <button aria-label={'Remove ' + item.file.name} className="-my-3 -mr-3 flex size-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground" onClick={() => setQueue(prev => prev.filter(row => row.id !== item.id))}><X size={16}/></button>}
       </li>)}</ul>
     </section>}
     {finished && <section aria-label="Upload results" className="mt-6 rounded-lg border bg-card p-5 sm:p-7">
