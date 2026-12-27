@@ -60,6 +60,19 @@ Added to Revision 5 after the builder listed what now asks. Nothing is rewritten
 - An answer to "how many days?" that names another of the owner's bills is a new request, with or without a number. The bills are compared before the days are read, because a month can fit both.
 - If a reminder message names a kind of bill that isn't in the chosen bill's title but is in another bill's, DocBot asks "Which bill do you mean?" instead of asking for days. The number of days survives the choice. The rule doesn't run on the answer to that question, because the owner has chosen.
 
+**Revision 6, 28 December 2026.** Approved by the Architect after the third code re-check. Every wrong bill it found had one cause: when the router found no single bill, DocBot fell back to the last one talked about, although the message named another. One function now decides the bill for a reminder. It is used for a new request and for the answers to "which bill?" and "how many days?", and it replaces the comparisons added to Revision 5.
+
+It takes the message, the bill that would be used and the owner's bills, and gives a bill or "ask which bill":
+
+1. A title written out in full is the bill, and the longest one wins. Two different titles, or one title on two bills, ask. A title that is only a time counts when "bill" follows it.
+2. Otherwise it takes the words of the message that are in any of the owner's titles, such as a kind, a month, a year or "Vodafone". Everyday words, and a month that belongs to a date, don't count. "Electric" and "electricity" are one word, and so are "Jan" and "January".
+3. If the bill's title has all of them, or no other title has the missing ones, that bill is used.
+4. If another title has a missing one, DocBot asks which bill. The bill's dates don't count here, so December's bill, due in January, doesn't answer to "the January bill" when there is a January bill.
+
+A generated test runs conversations over many pairs and triples of titles and checks one rule, written without this function: a card is never for a bill whose title lacks a kind or month the owner named when another bill's title has it, and never for a shorter title when a longer one was written out.
+
+Also fixed: "3 days", "a week", "2 please" and "on the day" as answers; "on the day it's due", "before due date", "in advance", "set up a reminder", "reminder for" and "remind me of" in requests; a full request in answer to "which bill?" keeps its days; a title such as "Monday bill" doesn't need "bill" twice; and a number that was rejected is forgotten when DocBot asks for days.
+
 ## Problem
 
 Settings lets the owner save how many days before a due date to be reminded. The daily check uses it. In the chat, "Remind me about the City electric bill" still asks "How many days before the due date should the reminder be?"
