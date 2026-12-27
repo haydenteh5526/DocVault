@@ -12,20 +12,24 @@ from app.routers.documents import NOT_SUPPORTED, _validate_file_content
 BASE = "http://test"
 
 
-def _png_bytes() -> bytes:
-    buf = io.BytesIO()
-    Image.new("RGB", (8, 8), "white").save(buf, format="PNG")
-    return buf.getvalue()
-
-
 # --- content validation (pure function, no DB/S3) --------------------------
 
-def test_valid_png_passes():
-    _validate_file_content(_png_bytes(), "image/png")  # should not raise
-
-
 def test_valid_pdf_passes():
-    _validate_file_content(b"%PDF-1.7\n...", "application/pdf")  # should not raise
+    assert _validate_file_content(b"%PDF-1.7\n...", "application/pdf") == "application/pdf"
+
+
+@pytest.mark.parametrize("declared", ["image/jpeg", "image/png", "image/webp"])
+@pytest.mark.parametrize(("format", "real"), [("JPEG", "image/jpeg"), ("PNG", "image/png"), ("WEBP", "image/webp")])
+def test_an_image_keeps_the_type_it_really_is(declared, format, real):
+    buf = io.BytesIO()
+    Image.new("RGB", (8, 8), "white").save(buf, format=format)
+    assert _validate_file_content(buf.getvalue(), declared) == real
+
+
+def test_a_camera_jpeg_with_a_second_picture_is_a_jpeg():
+    buf = io.BytesIO()
+    Image.new("RGB", (8, 8), "white").save(buf, format="MPO", save_all=True, append_images=[Image.new("RGB", (8, 8))])
+    assert _validate_file_content(buf.getvalue(), "image/jpeg") == "image/jpeg"
 
 
 def test_empty_file_rejected():

@@ -67,8 +67,8 @@ NOT_SUPPORTED = "Not supported. Use PDF, JPEG, PNG or WebP."
 EMPTY = "This file is empty."
 
 
-def _validate_file_content(file_bytes: bytes, content_type: str) -> None:
-    """Verify the bytes actually match the declared type.
+def _validate_file_content(file_bytes: bytes, content_type: str) -> str:
+    """Check the real content and return the type it is, which can differ from the declared one for an image.
 
     The client-supplied `content_type` is trivially spoofable, so we inspect the
     real content: PDFs must start with the %PDF magic number, and images must be
@@ -81,7 +81,7 @@ def _validate_file_content(file_bytes: bytes, content_type: str) -> None:
     if content_type == "application/pdf":
         if not file_bytes.startswith(b"%PDF"):
             raise HTTPException(400, NOT_SUPPORTED)
-        return
+        return content_type
 
     # Remaining allowed types are images — confirm Pillow can decode them.
     import io as _io
@@ -91,6 +91,8 @@ def _validate_file_content(file_bytes: bytes, content_type: str) -> None:
     try:
         with Image.open(_io.BytesIO(file_bytes), formats=("JPEG", "PNG", "WEBP")) as img:
             img.verify()
+            # Pillow calls a camera JPEG that holds a second picture "MPO".
+            return "image/jpeg" if img.format == "MPO" else f"image/{img.format.lower()}"
     except Exception:  # noqa: BLE001
         raise HTTPException(400, NOT_SUPPORTED) from None
 
@@ -137,11 +139,11 @@ async def upload_document(
         raise HTTPException(413, TOO_LARGE)
 
     # Defence in depth: validate the actual bytes, not just the declared type.
-    _validate_file_content(file_bytes, file.content_type)
+    content_type = _validate_file_content(file_bytes, file.content_type)
 
-    # Stored under the extension of what the file is, whatever its own name says: the page tells a PDF by it.
+    # Stored as what the file is, whatever its name or the browser says: the page tells a PDF by it.
     s3_key = await asyncio.to_thread(
-        storage_service.upload_file, file_bytes, str(user_id), f"upload.{UPLOAD_EXTENSIONS[file.content_type]}", file.content_type
+        storage_service.upload_file, file_bytes, str(user_id), f"upload.{UPLOAD_EXTENSIONS[content_type]}", content_type
     )
 
     # Create the document immediately in a pending state; heavy work (OCR, AI,

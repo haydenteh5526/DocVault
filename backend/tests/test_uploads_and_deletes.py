@@ -128,6 +128,28 @@ async def test_an_upload_id_must_be_an_id(storage, accounts):
     assert storage.objects == []
 
 
+async def test_a_jpeg_called_a_png_is_stored_and_downloaded_as_a_jpeg(storage, accounts, monkeypatch):
+    import io
+
+    from PIL import Image
+
+    stored = []
+
+    def _upload(file_bytes, user_id, filename, content_type):
+        stored.append((filename, content_type))
+        return f"users/{user_id}/{filename}"
+
+    monkeypatch.setattr(storage_service, "upload_file", _upload)
+    jpeg = io.BytesIO()
+    Image.new("RGB", (8, 8), "white").save(jpeg, format="JPEG")
+    async with _client(accounts[0]) as owner:
+        sent = await owner.post("/documents", files={"file": ("photo.png", jpeg.getvalue(), "image/png")})
+        assert sent.status_code == 201
+        detail = (await owner.get(f"/documents/{sent.json()['id']}")).json()
+    assert stored == [("upload.jpg", "image/jpeg")]
+    assert "photo.jpg" in detail["download_url"]
+
+
 async def _documents(user_id, *names) -> dict[str, uuid.UUID]:
     async with async_session() as db:
         docs = {
