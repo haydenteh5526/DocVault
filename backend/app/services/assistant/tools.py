@@ -70,7 +70,8 @@ CONFLICTS = {
     "proposal_pending": "Stopped: a proposal was already waiting.",
 }
 CHECKS = {
-    "passed": "Checked the answer against those documents.",
+    # The search can find more documents than fit in what the writer reads, so this names neither.
+    "passed": "Checked the answer against the text it was written from.",
     "rejected": "The answer failed the document check, so it was withheld.",
     "failed": "The check gave no clear result, so I kept the answer.",
 }

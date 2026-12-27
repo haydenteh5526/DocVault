@@ -892,7 +892,7 @@ async def test_writer_trace_matches_the_actual_check_and_reply(bill, monkeypatch
     async with _client() as client:
         chat = await _chat(client, owner)
         for replies, answer, steps in [
-            (["42", "YES"], "42", [wrote, ("checked", "Checked the answer against those documents.")]),
+            (["42", "YES"], "42", [wrote, ("checked", "Checked the answer against the text it was written from.")]),
             (["42", "NO"], decline, [wrote, ("checked", "The answer failed the document check, so it was withheld.")]),
             (["42", "maybe"], "42", [wrote, ("checked", "The check gave no clear result, so I kept the answer.")]),
             ([decline], decline, [wrote]),
@@ -905,3 +905,29 @@ async def test_writer_trace_matches_the_actual_check_and_reply(bill, monkeypatch
             assert _steps(message) == [RULES, ("searched", "Searched Owner only: 1 passage from 1 document."), *steps]
             trace = json.dumps(message["action"]["trace"]).lower()
             assert "secret" not in trace and "18.20" not in trace
+
+
+async def test_the_check_step_does_not_claim_documents_the_writer_never_read(bill, monkeypatch):
+    owner, _, _ = bill
+    monkeypatch.setattr("app.services.assistant.tools.generate_rag_answer", rag_service.generate_rag_answer)
+    monkeypatch.setattr(rag_service.embedding_service, "get_embedding", lambda _: [1.0] * 1536)
+    monkeypatch.setattr(settings, "ANSWER_MODEL", "local")
+    titles = [f"Boiler {n}" for n in range(5)]
+    async with async_session() as db:
+        for title in titles:
+            text = f"{title} " + "x" * 2900
+            doc = Document(user_id=owner, title=title, raw_text=text, processing_status="complete", s3_key_original=f"users/{owner}/{title}.pdf")
+            doc.id = uuid.uuid4()
+            db.add(doc)
+            await db.flush()
+            db.add(DocChunk(document_id=doc.id, chunk_index=0, chunk_text=text[:200], embedding=[1.0] * 1536))
+        await db.commit()
+    writer = Mock(side_effect=[("42", 10), ("YES", 10)])
+    monkeypatch.setattr(rag_service, "_generate_answer_ollama", writer)
+    async with _client() as client:
+        message = await _say(client, owner, await _chat(client, owner), "What pressure?")
+    read = [title for title in titles if f"[From: {title}]" in writer.call_args_list[1].args[1]]
+    found, _, checked = message["action"]["trace"][1:]
+    # All five were found, but only four fit in what the writer and the check read.
+    assert len(found["documents"]) == 5 and len(read) == 4
+    assert checked["text"] == "Checked the answer against the text it was written from."
