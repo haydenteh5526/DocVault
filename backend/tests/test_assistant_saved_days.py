@@ -714,11 +714,13 @@ def test_one_extra_word_anywhere_always_asks():
     "Remind me about the City electric bill" + " " * 40_000 + "x", "hi please " * 4_000, "Remind me 2 days before" + "!" * 40_000,
 ])
 def test_a_long_message_is_read_quickly(message):
-    started = time.perf_counter()
-    for read in (read_reminder, read_choice, read_answer):
-        read(message, "City electric bill", BILL_DATES)
-    read_list_number(message)
-    assert time.perf_counter() - started < 0.03  # under 10 ms for each reader
+    for read in (read_reminder, read_choice, read_answer, lambda text, *_: read_list_number(text)):
+        times = []
+        for _ in range(5):
+            started = time.perf_counter()
+            read(message, "City electric bill", BILL_DATES)
+            times.append(time.perf_counter() - started)
+        assert min(times) < 0.01  # the best of five, so a busy machine doesn't fail it
 
 
 async def test_a_named_time_asks_in_the_chat(bill):

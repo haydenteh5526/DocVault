@@ -23,7 +23,7 @@ from app.schemas.bill_split import BillSplitRequest
 from app.schemas.document import BillSourceLine
 from app.schemas.reminder import ReminderProposalRequest
 from app.services.assistant.bills import BillRef, resolve_bill
-from app.services.assistant.reminder_times import ASK, SETTING, read_answer, read_reminder
+from app.services.assistant.reminder_times import ASK, SETTING, read_answer, read_choice, read_reminder
 from app.services.assistant.rules import named_bill
 from app.services.bill_review import extract_bill_review
 from app.services.bill_revisions import latest_revision
@@ -398,13 +398,14 @@ async def run_selection(
             reading = read_answer(question, title, dates)
         elif answers == "which_bill":
             # The request is the owner's message before this one. A number given with the bill replaces its number.
-            reading = read_reminder(question, title, dates, chooses_bill=True)
+            reading = read_choice(question, title, dates)
             if reading == SETTING:
                 request = next((turn.content for turn in reversed(history) if turn.role == "user"), "")
                 reading = read_reminder(request, title, dates)
         else:
             reading = read_reminder(question, title, dates)
-        if reading == SETTING and meta.selector == "model" and selection.days_before_due is not None:
+        # After "which bill?" the selector is "pending", whoever made the first selection.
+        if reading == SETTING and meta.selector != "rules" and selection.days_before_due is not None:
             reading = ASK  # the model saw a number that isn't in this message
         days, setting = (reading if isinstance(reading, int) else None), None
         if reading == SETTING:

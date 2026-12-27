@@ -1,4 +1,5 @@
 """One chat turn: answer a pending question, pick a tool (model, then keyword router) and run it."""
+import re
 import uuid
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -8,17 +9,17 @@ from app.models.base import ConversationMessage
 from app.schemas.assistant import Selection, SelectorMeta, TraceStep, TurnResult, trace_label
 from app.services.assistant.bills import BillRef, owner_bills
 from app.services.assistant.model import SelectorInput, select_by_model
-from app.services.assistant.reminder_times import read_answer
+from app.services.assistant.reminder_times import ASK, read_answer
 from app.services.assistant.rules import (
     _ASKS,
     _OPENS_QUESTION,
     _fold,
     fill_pending,
-    is_bill_question,
     read_list_number,
     select_by_rules,
 )
 from app.services.assistant.tools import run_selection
+from app.services.bill_revisions import latest_revision
 from app.services.housemates import list_housemates
 from app.services.rag_service import ChatTurn
 
@@ -30,14 +31,29 @@ def _document_id(action: dict | None) -> uuid.UUID | None:
         return None
 
 
-def _tries_to_answer_days(reply: str, bills: list[BillRef], housemates: list[str]) -> bool:
-    """Whether a reply that `fill_pending` can't use is still an answer about days, such as "tomorrow" or "90"."""
-    folded = _fold(reply).strip()
-    if _ASKS.search(folded) or _OPENS_QUESTION.search(folded):
+_NEW_REQUEST = re.compile(
+    r"(?:please )?(?:show|tell|find|list|open|search|compare|split|explain|give|get|read|check|look|summari[sz]e|draft"
+    r"|cancel|stop|forget|never mind)\b"
+)
+
+
+async def _answers_how_many_days(
+    db: AsyncSession, reply: str, asked_about: BillRef | None, bills: list[BillRef], housemates: list[str]
+) -> bool:
+    """Whether a reply to "How many days before the due date?" answers it, or tries to. If not, it's a new request."""
+    if asked_about is None:
         return False
-    if select_by_rules(reply, bills, housemates).tool != "answer_from_documents":
+    revision = await latest_revision(db, asked_about.document.id)
+    dates = (revision.due_date, revision.billing_period_start, revision.billing_period_end) if revision else None
+    if read_answer(reply, asked_about.title, dates) != ASK:
+        return True
+    routed, folded = select_by_rules(reply, bills, housemates), _fold(reply).strip()
+    if routed.tool not in ("propose_reminder", "answer_from_documents"):
         return False
-    return isinstance(read_answer(reply, ""), int) or is_bill_question(reply, bills, housemates)
+    if routed.tool == "propose_reminder" and routed.document_ref not in (None, asked_about.ref):
+        return False
+    is_request = _ASKS.search(folded) or _OPENS_QUESTION.search(folded) or _NEW_REQUEST.match(folded)
+    return not is_request and len(folded.split()) <= 8
 
 
 async def run_turn(
@@ -89,10 +105,13 @@ async def run_turn(
                     filled = (
                         pending.model_copy(update={"document_ref": matches[0].ref}) if len(matches) == 1 else None
                     )
+                elif action.get("missing") == "how_many_days":
+                    # The reminder tool reads the days from the reply itself.
+                    asked_about = next((bill for bill in bills if bill.document.id == _document_id(action)), None)
+                    answers = await _answers_how_many_days(db, question, asked_about, bills, housemates)
+                    filled = pending if answers else None
                 else:
                     filled = fill_pending(pending, action.get("missing"), question, bills, housemates)
-                    if filled is None and action.get("missing") == "how_many_days":
-                        filled = pending if _tries_to_answer_days(question, bills, housemates) else None
                 if filled is not None and action.get("missing") in ("which_people", "how_many_days", "what_topic"):
                     # The question was about a bill that was already resolved: keep it (by its current ref).
                     resolved = _document_id(action)
