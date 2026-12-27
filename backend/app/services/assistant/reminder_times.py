@@ -27,8 +27,9 @@ _TIMES = _BILL_WORDS.union("asap early later soon morning evening mon tue wed th
                            "aug sep oct nov dec".split())
 
 
-def _kinds(text: str) -> set[str]:
-    return {re.sub("^electric(ity)?$", "electric(?:ity)?", kind) for kind in _KINDS.findall(text)}
+def kinds_of_bill(text: str) -> set[str]:
+    """The kinds of bill in a text or a title. "Electric" and "electricity" are one kind."""
+    return {re.sub("^electric(ity)?$", "electric(?:ity)?", kind) for kind in _KINDS.findall(_fold(text))}
 
 
 def _bill(text: str, title: str, dates: Dates | None) -> tuple[str, str]:
@@ -39,8 +40,8 @@ def _bill(text: str, title: str, dates: Dates | None) -> tuple[str, str]:
     name = " ".join(_fold(title).split())
     words = name.split()
     # A title that names no kind goes with one kind, so take it from the message. Two kinds there are two bills.
-    said = _kinds(_fold(text))
-    kinds = _kinds(name) or (said if len(said) == 1 else set())
+    said = kinds_of_bill(text)
+    kinds = kinds_of_bill(name) or (said if len(said) == 1 else set())
     months = [month for month in _MONTHS if month in words]
     months += [f"{_MONTHS[day.month - 1]}(?: {day.year})?" for day in dates or ()]
     month, kind = ("|".join(names) or "(?!)" for names in (months, kinds))
