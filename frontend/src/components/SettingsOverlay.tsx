@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react'
 import { useFocusTrap } from '@/lib/useFocusTrap'
+import { PageLoadBoundary } from './PageLoadBoundary'
 import { Sheet } from './phone/Sheet'
 import { Skeleton } from './ui/skeleton'
 
@@ -14,7 +15,7 @@ export function SettingsOverlay({ open, phone, onClose }: { open: boolean; phone
   const trapRef = useFocusTrap<HTMLDivElement>(open && !phone)
   if (phone) return <Sheet open={open} onClose={onClose} label="Settings" detent="large">
     {/* Kept while the sheet slides away (review L3); the sheet mounts nothing while closed. */}
-    <Suspense fallback={<Loading/>}><Settings/></Suspense>
+    <PageLoadBoundary><Suspense fallback={<Loading/>}><Settings/></Suspense></PageLoadBoundary>
   </Sheet>
   if (!open) return null
   return (
@@ -28,9 +29,9 @@ export function SettingsOverlay({ open, phone, onClose }: { open: boolean; phone
         >
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 6L6 18"/><path d="M6 6l12 12"/></svg>
         </button>
-        <Suspense fallback={<Loading/>}>
+        <PageLoadBoundary><Suspense fallback={<Loading/>}>
           <Settings />
-        </Suspense>
+        </Suspense></PageLoadBoundary>
       </div>
     </div>
   )

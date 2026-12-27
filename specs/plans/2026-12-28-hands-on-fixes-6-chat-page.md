@@ -51,6 +51,25 @@ The enquiry draft's box cuts off its last lines. It grows with its text up to 60
 
 React mounts twice there, and the question used to vanish from view. PR #94 may have fixed it. Check with a test under `StrictMode`. Fix it only if the test fails.
 
+## Revision 1: the second try is in the service worker (28 December 2026)
+
+Task 1's second try can't run in the page. In Chromium 151, a second `import()` of a page that failed sends no request: the browser remembers the failure, for the page's own file and for every file it imports. Importing the page at a changed address recovers only its own file. Refused connections and 404s behave the same, with or without preload links.
+
+The failed request in the trace (`ConfirmDialog.tsx`, `ERR_NO_BUFFER_SPACE`) went through `public/sw.js`. A second try there works, because the page only sees one slow request. With one file's connection dropped once:
+
+| Dropped once | `sw.js` before | `sw.js` with a second try |
+| --- | --- | --- |
+| Production build, the page's file | crash screen, 1 request | page opens, 2 requests |
+| Production build, a file it imports | crash screen, 1 request | page opens, 2 requests |
+| Development server, the page's file | crash screen, 1 request | page opens, 2 requests |
+| Development server, a file it imports | crash screen, 1 request | page opens, 2 requests |
+
+Decision: the second try is in `public/sw.js`. It covers only same-origin GET requests for scripts and styles that got no response, once, after one second. If that fails too, the page gets the first error. A page address, `/api/`, an upload, a cancelled request and any response (404 and 500 included) are never tried again, and caching stays as it was.
+
+The page doesn't import again. The boundary knows a failed file by the browser's or Vite's own error message, so the lazy imports stay as they are, and Settings, which opens over a page, has the same boundary.
+
+Two cases have no second try and go straight to the message: the very first visit, before the service worker runs, and a browser with service workers turned off.
+
 ## Tests first
 
 Each task has a test that fails without it, except 9, which may pass at once. Task 1: the first import fails and the second works; both fail inside the shell, then another page opens; both fail on a public page; and an ordinary render error still reaches the existing screen.

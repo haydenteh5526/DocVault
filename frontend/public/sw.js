@@ -7,6 +7,20 @@ function isPage(request) {
   return path === '/' || path === '/index.html';
 }
 
+// A script or style that got no response is asked for once more, after a second. The page can't do that itself: a browser
+// remembers a module it could not fetch, and every file that imports it, until the page is reloaded.
+async function fetchFile(request) {
+  try {
+    return await fetch(request);
+  } catch (error) {
+    const again = ['script', 'style'].includes(request.destination) && new URL(request.url).origin === self.location.origin;
+    if (!again || request.signal.aborted) throw error;
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    if (request.signal.aborted) throw error;
+    return fetch(request).catch(() => { throw error; });
+  }
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => cache.addAll(STATIC_ASSETS))
@@ -53,6 +67,6 @@ self.addEventListener('fetch', (event) => {
 
   // Cache-first for static assets
   event.respondWith(
-    caches.match(event.request).then((cached) => cached || fetch(event.request))
+    caches.match(event.request).then((cached) => cached || fetchFile(event.request))
   );
 });
