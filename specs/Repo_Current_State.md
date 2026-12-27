@@ -253,7 +253,7 @@ On branch `fix/uploads-and-library` ([plan](plans/2026-12-27-hands-on-fixes-4-li
 
 While proving the deletes in Chromium, about a third of them never left the page. The service worker ignored API requests, but they still passed through it and could end with the page. It now tells the browser to send them straight to the network, and 48 of 48 arrived.
 
-Verification on the merged code, after the first code and design reviews: Ruff and 1,624 backend tests passed at 86% coverage on Python 3.12, in four parts with a database each. The type check, lint, 1,526 frontend tests, the production build and the mobile type check and doctor passed. On a disposable keyless stack, seven browser specs gave 80 passed and one skipped with no retries. The `library-care`, `upload-extraction`, `documents-list`, `bill-workflow`, `failed-read`, `search` and `document-chat` journeys passed on desktop and phone.
+Verification on the merged code, after the first code and design reviews: Ruff and 1,628 backend tests passed at 86% coverage on Python 3.12, in four parts with a database each. The type check, lint, 1,526 frontend tests, the production build and the mobile type check and doctor passed. On a disposable keyless stack, seven browser specs gave 80 passed and one skipped with no retries. The `library-care`, `upload-extraction`, `documents-list`, `bill-workflow`, `failed-read`, `search` and `document-chat` journeys passed on desktop and phone.
 
 In earlier runs on this laptop, a phone test twice met the app's "Something went wrong" screen and passed on its retry. The second time the trace showed why: Windows ran out of socket buffers (`ERR_NO_BUFFER_SPACE`), one page file failed to load, and the page could not open. The fix is planned separately.
 

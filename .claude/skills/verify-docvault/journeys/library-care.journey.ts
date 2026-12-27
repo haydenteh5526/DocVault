@@ -170,8 +170,9 @@ test('a file with no text says so everywhere, and can still be opened', async ({
     const own = page.viewportSize()!;
     // The bell is a panel on desktop and a sheet below it, so it is opened afresh at each size.
     for (const [width, height] of phone() ? [[own.width, own.height], [320, 700]] : [[own.width, own.height], [820, 1180], [1920, 1080]]) {
-      await page.setViewportSize({ width, height });
+      // The page first: an open bell that turns into a sheet changes the history, which can cancel a page load.
       await page.goto('/app');
+      await page.setViewportSize({ width, height });
       await expect(chip).toBeVisible();
       await page.getByRole('button', { name: 'Notifications' }).first().click();
       await expect(page.getByRole('listitem').filter({ hasText: title }).filter({ hasText: 'No text found' }).last()).toBeVisible();
