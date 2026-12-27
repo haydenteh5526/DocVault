@@ -1,13 +1,14 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef, type KeyboardEvent } from 'react'
 import { Command } from 'cmdk'
 import {
   FileText, House, Upload, Search, MessageSquare, ShieldCheck,
   Settings, Sun, Moon, ArrowRight, Loader2
 } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
-import { searchDocuments } from '@/lib/api'
+import { searchDocuments, type SearchResult } from '@/lib/api'
 import { useTheme } from '@/lib/theme'
 import { usePhone } from '@/lib/useMediaQuery'
+import { Excerpt } from './Excerpt'
 import { Sheet } from './phone/Sheet'
 import { afterSheetCloses } from './phone/sheetStack'
 
@@ -26,29 +27,62 @@ const NAV_ITEMS = [
   { label: 'Settings', icon: <Settings size={15} />, to: '/app/settings' },
 ]
 
+// Enter opens the selected row, so it is outlined as well as shaded.
+const ROW = 'flex gap-3 px-3 py-2.5 rounded-lg text-sm cursor-pointer transition-colors mx-1 aria-selected:bg-accent aria-selected:inset-ring-2 aria-selected:inset-ring-foreground'
+
+/** The last search that finished, and the query it was for. */
+const NOTHING: { query: string; results: SearchResult[]; failed: boolean } = { query: '', results: [], failed: false }
+
+/** A result's own value in the list: two documents can share a title. */
+const itemFor = (result: SearchResult) => `document:${result.document_id}`
+
 export function CommandPalette({ open, onClose }: Props) {
   const [query, setQuery] = useState('')
-  const [docResults, setDocResults] = useState<{ document_id: string; document_title: string; chunk_text: string }[]>([])
-  const [searching, setSearching] = useState(false)
+  const [finished, setFinished] = useState(NOTHING)
+  const [selected, setSelected] = useState('')
+  // Whether the owner moved the selection for this query, so arriving results leave it alone.
+  const moved = useRef(false)
   const navigate = useNavigate()
   const { theme, toggle } = useTheme()
   const phone = usePhone()
 
-  // Debounced document search
-  useEffect(() => {
-    if (!query.trim() || query.length < 2) { setDocResults([]); return }
-    setSearching(true)
-    const t = setTimeout(async () => {
-      try {
-        const data = await searchDocuments(query)
-        setDocResults(data.results.slice(0, 4))
-      } catch { /* ignore */ } finally { setSearching(false) }
-    }, 300)
-    return () => clearTimeout(t)
-  }, [query])
+  const text = query.trim()
+  const searchable = text.length >= 2
+  // Only this text's own answer counts. Until it comes, older results are neither shown nor opened by Enter.
+  const answered = searchable && finished.query === text
+  const searching = searchable && !answered
+  const docResults = answered ? finished.results : []
+  const status = text.length === 1 ? 'Type at least two characters to search your documents'
+    : searching ? 'Searching…' : !answered ? '' : finished.failed ? 'Search failed' : docResults.length === 0 ? 'No documents found' : ''
 
-  // Reset on close
-  useEffect(() => { if (!open) { setQuery(''); setDocResults([]) } }, [open])
+  // Debounced document search. Once the query changes, an answer still on its way is ignored.
+  useEffect(() => {
+    moved.current = false
+    setFinished(NOTHING)
+    if (!searchable) return
+    let current = true
+    function finish(results: SearchResult[], failed = false) {
+      if (!current) return
+      setFinished({ query: text, results, failed })
+      if (results.length > 0 && !moved.current) setSelected(itemFor(results[0]))
+    }
+    const t = setTimeout(() => {
+      searchDocuments(text).then(data => finish(data.results.slice(0, 4)), () => finish([], true))
+    }, 300)
+    return () => { current = false; clearTimeout(t) }
+  }, [text, searchable])
+
+  // Closing forgets everything, so it always opens the same way.
+  useEffect(() => { if (!open) { setQuery(''); setFinished(NOTHING); setSelected('') } }, [open])
+
+  const matches = (label: string) => label.toLowerCase().includes(text.toLowerCase())
+  const navItems = NAV_ITEMS.filter(item => matches(item.label))
+  const themeLabel = `Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`
+
+  function onKeyDown(e: KeyboardEvent) {
+    if (e.key === 'Enter' && searching) e.preventDefault()
+    else if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key) || (e.ctrlKey && 'njpk'.includes(e.key))) moved.current = true
+  }
 
   const go = useCallback((path: string) => {
     // From the phone's sheet, the page opens once the sheet has given back its history entry, so Back returns here.
@@ -82,6 +116,9 @@ export function CommandPalette({ open, onClose }: Props) {
         <Command
           className={desktop ? 'rounded-2xl border border-border/50 bg-card shadow-2xl shadow-black/20 overflow-hidden' : 'bg-transparent'}
           shouldFilter={false}
+          value={selected}
+          onValueChange={setSelected}
+          onKeyDown={onKeyDown}
         >
           {/* Input */}
           <div className="flex items-center gap-3 px-4 py-3.5 border-b border-border/40 focus-within:border-b-muted-foreground">
@@ -98,10 +135,10 @@ export function CommandPalette({ open, onClose }: Props) {
             {desktop && <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded border border-border/50 text-[10px] text-muted-foreground font-medium bg-muted/60 shrink-0">ESC</kbd>}
           </div>
 
-          <Command.List className={desktop ? 'max-h-[380px] overflow-auto py-2 px-1' : 'py-2 px-1'}>
-            <Command.Empty className="py-10 text-center text-sm text-muted-foreground">
-              No results found
-            </Command.Empty>
+          {/* What the document search is doing, whatever pages and actions match below. */}
+          <p role="status" className={status ? 'px-4 pt-3.5 pb-1 text-sm text-muted-foreground' : 'sr-only'}>{status}</p>
+
+          <Command.List onPointerMove={() => { moved.current = true }} className={desktop ? 'max-h-[380px] overflow-auto py-2 px-1' : 'py-2 px-1'}>
 
             {/* Document results */}
             {docResults.length > 0 && (
@@ -109,16 +146,16 @@ export function CommandPalette({ open, onClose }: Props) {
                 {docResults.map(r => (
                   <Command.Item
                     key={r.document_id}
-                    value={r.document_title}
+                    value={itemFor(r)}
                     onSelect={() => go(`/app/documents/${r.document_id}`)}
-                    className="flex items-start gap-3 px-3 py-2.5 rounded-lg text-sm cursor-pointer hover:bg-accent/60 aria-selected:bg-accent/60 transition-colors mx-1"
+                    className={`items-start ${ROW}`}
                   >
                     <div className="w-7 h-7 rounded-lg bg-primary/[0.08] flex items-center justify-center shrink-0 mt-0.5">
                       <FileText size={13} className="text-primary/70" />
                     </div>
                     <div className="min-w-0 flex-1">
                       <p className="font-medium truncate">{r.document_title}</p>
-                      <p className="text-[11px] text-muted-foreground line-clamp-1 mt-0.5" dangerouslySetInnerHTML={{ __html: r.chunk_text }} />
+                      <p className="text-[11px] text-muted-foreground line-clamp-1 mt-0.5"><Excerpt text={r.chunk_text} /></p>
                     </div>
                     <ArrowRight size={13} className="text-muted-foreground shrink-0 mt-1" />
                   </Command.Item>
@@ -127,15 +164,13 @@ export function CommandPalette({ open, onClose }: Props) {
             )}
 
             {/* Navigation */}
-            <Command.Group heading={<GroupLabel>Navigate</GroupLabel>}>
-              {NAV_ITEMS.filter(item =>
-                !query || item.label.toLowerCase().includes(query.toLowerCase())
-              ).map(item => (
+            {navItems.length > 0 && <Command.Group heading={<GroupLabel>Navigate</GroupLabel>}>
+              {navItems.map(item => (
                 <Command.Item
                   key={item.to}
                   value={item.label}
                   onSelect={() => go(item.to)}
-                  className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm cursor-pointer hover:bg-accent/60 aria-selected:bg-accent/60 transition-colors mx-1"
+                  className={`items-center ${ROW}`}
                 >
                   <div className="w-7 h-7 rounded-lg bg-muted flex items-center justify-center shrink-0 text-muted-foreground">
                     {item.icon}
@@ -143,21 +178,21 @@ export function CommandPalette({ open, onClose }: Props) {
                   {item.label}
                 </Command.Item>
               ))}
-            </Command.Group>
+            </Command.Group>}
 
             {/* Actions */}
-            <Command.Group heading={<GroupLabel>Actions</GroupLabel>}>
+            {matches(themeLabel) && <Command.Group heading={<GroupLabel>Actions</GroupLabel>}>
               <Command.Item
                 value="toggle theme dark light mode"
                 onSelect={() => { toggle(); onClose() }}
-                className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm cursor-pointer hover:bg-accent/60 aria-selected:bg-accent/60 transition-colors mx-1"
+                className={`items-center ${ROW}`}
               >
                 <div className="w-7 h-7 rounded-lg bg-muted flex items-center justify-center shrink-0 text-muted-foreground">
                   {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
                 </div>
-                Switch to {theme === 'dark' ? 'light' : 'dark'} mode
+                {themeLabel}
               </Command.Item>
-            </Command.Group>
+            </Command.Group>}
           </Command.List>
 
           {/* Footer: keyboard hints, which mean nothing to a finger. */}

@@ -30,3 +30,14 @@ def test_raises_after_exhausting_attempts(monkeypatch):
 
     with pytest.raises(RuntimeError, match="boom"):
         with_retry(always_fails, attempts=2, base_delay=0.01)
+
+
+def test_a_retry_logs_why_the_provider_failed(monkeypatch, caplog):
+    monkeypatch.setattr("time.sleep", lambda _: None)
+
+    def limited():
+        raise RuntimeError("429 quota exceeded")
+
+    with pytest.raises(RuntimeError):
+        with_retry(limited, attempts=2, label="gemini.embeddings")
+    assert "429 quota exceeded" in caplog.text

@@ -4,7 +4,7 @@ from collections.abc import Callable
 from datetime import datetime
 from decimal import Decimal
 
-from app.schemas.document import BillField, BillReview, BillSourceLine
+from app.schemas.document import FIRST_BILL_DATE, LAST_BILL_DATE, BillField, BillReview, BillSourceLine
 
 _AMOUNT_LABEL = re.compile(r"^\s*(?:(?:total\s+)?amount\s+(?:due|payable)|(?:total|balance)\s+due)\b", re.I)
 _DATE_LABEL = re.compile(r"^\s*(?:(?:payment\s+)?due\s+date|pay(?:ment\s+due)?\s+by)\b", re.I)
@@ -30,9 +30,11 @@ def _date(text: str) -> str | None:
         formats.append("%d/%m/%Y")
     for fmt in formats:
         try:
-            return datetime.strptime(text, fmt).date().isoformat()
+            value = datetime.strptime(text, fmt).date()
         except ValueError:
             continue
+        # A year outside the range is a misread or a short year.
+        return value.isoformat() if FIRST_BILL_DATE <= value <= LAST_BILL_DATE else None
     return None
 
 

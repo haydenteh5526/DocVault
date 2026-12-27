@@ -77,14 +77,14 @@ async function goInApp(page: Page, path: string) {
 }
 
 // A deterministic, high-contrast PNG drawn in a separate page, so the page under test keeps its state.
-async function billImage(page: Page): Promise<Buffer> {
+async function billImage(page: Page, euros = '123.47'): Promise<Buffer> {
   const fixture = await page.context().newPage();
   try {
     await fixture.setViewportSize({ width: 1200, height: 500 });
     await fixture.setContent(`
       <main id="ocr-fixture" style="width:1100px;height:360px;padding:45px;background:#fff;color:#000;font:40px/1.5 Arial,sans-serif">
         Electricity bill<br>
-        Total amount due: EUR 123.47<br>
+        Total amount due: EUR ${euros}<br>
         Billing period: 1 October 2026 to 31 October 2026<br>
         Payment due date: 23 November 2026
       </main>
@@ -662,6 +662,58 @@ test.describe('Bill review and split', () => {
         }, conversationId);
       }
       if (documentId) await deleteDocument(page, documentId);
+    }
+  });
+
+  test('two bills with one title answer from their own chats, and a late reply stays with its bill', async ({ page }) => {
+    test.setTimeout(120_000);
+    const email = process.env.E2E_EMAIL;
+    const password = process.env.E2E_PASSWORD;
+    test.skip(!email || !password, 'CI seed credentials are required for this integration test');
+
+    const images = [await billImage(page, '45.00'), await billImage(page, '80.10')];
+    await signIn(page, email!, password!);
+    const headers = { Authorization: `Bearer ${await page.evaluate(() => localStorage.getItem('token'))}` };
+    const box = page.getByPlaceholder('Ask a question about this document...');
+    const facts = page.getByRole('region', { name: 'Bill facts' });
+    const openAsk = async (id: string) => {
+      await goInApp(page, `/app/documents/${id}`);
+      await page.getByRole('button', { name: 'Ask AI' }).click();
+      await expect(box).toBeEnabled();
+    };
+    const ids: string[] = [];
+    try {
+      for (const image of images) {
+        const id = await uploadBillImage(page, image, `playwright-same-title-${Date.now()}.png`);
+        ids.push(id);
+        await expect(page.getByRole('region', { name: 'Bill review' })).toBeVisible({ timeout: 30_000 });
+        expect((await page.request.patch(`/api/v1/documents/${id}`, { headers, data: { title: 'Same title bill' } })).ok()).toBe(true);
+      }
+      await page.reload();
+      const [first, second] = ids;
+
+      let release!: () => void;
+      const held = new Promise<void>(resolve => { release = resolve; });
+      await page.route('**/api/v1/conversations/*/messages', async route => { await held; await route.continue(); }, { times: 1 });
+      await openAsk(first);
+      const asked = page.waitForRequest(request => request.url().endsWith('/messages'));
+      await box.fill('How much is this bill?');
+      await box.press('Enter');
+      await asked;
+      await openAsk(second);
+      const late = page.waitForResponse(response => response.url().endsWith('/messages'));
+      release();
+      expect((await late).status()).toBe(200);
+      await box.fill('How much is this bill?');
+      await box.press('Enter');
+      await expect(facts).toContainText('€80.10', { timeout: 30_000 });
+      await expect(page.getByRole('main')).not.toContainText('€45.00');
+
+      await openAsk(first);
+      await expect(facts).toContainText('€45.00');
+      await expect(page.getByRole('main')).not.toContainText('€80.10');
+    } finally {
+      for (const id of ids) await deleteDocument(page, id);
     }
   });
 

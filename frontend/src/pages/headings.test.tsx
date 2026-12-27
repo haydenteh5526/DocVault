@@ -5,6 +5,7 @@ import { render, screen, cleanup } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ToastProvider } from '@/components/Toast'
+import { AuthProvider } from '@/lib/auth'
 import SearchPage from './Search'
 import ProfilePage from './Profile'
 
@@ -37,7 +38,7 @@ describe('one h1 on the pushed screens', () => {
   })
 
   it('Profile gains a heading for assistive technology only, so neither desktop nor phone shows a second title', async () => {
-    at(<ProfilePage />)
+    at(<AuthProvider><ProfilePage /></AuthProvider>)
     const heading = await screen.findByRole('heading', { level: 1, name: 'Profile' })
     expect(heading).toHaveClass('sr-only')
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)

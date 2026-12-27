@@ -180,10 +180,6 @@ async def run_selection(
     if tool == "get_bill_facts" and non_bill_scope:
         tool = "answer_from_documents"
 
-    if tool in NEEDS_BILL and not bills:
-        trace.append(TraceStep(kind="stopped", text="Stopped: I couldn't find a bill."))
-        return reply(NO_BILLS, "notice", reason="no_bills")
-
     if tool in NEEDS_BILL and non_bill_scope:
         trace.append(TraceStep(kind="stopped", text="Stopped: I couldn't use this document as a bill."))
         action = AssistantAction(
@@ -196,9 +192,13 @@ async def run_selection(
         )
         content = (
             f"{scope_title} is not one of the bills I can work with. "
-            "Ask about a bill by its name, or open the bill first."
+            "To ask about a bill, open it first."
         )
         return TurnResult(content=content, action=action, sources=[])
+
+    if tool in NEEDS_BILL and not bills:
+        trace.append(TraceStep(kind="stopped", text="Stopped: I couldn't find a bill."))
+        return reply(NO_BILLS, "notice", reason="no_bills")
 
     bill = resolve_bill(bills, selection.document_ref, scope_id, focus_id)
     if bill is None and tool in NEEDS_BILL:

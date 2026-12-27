@@ -13,6 +13,10 @@ class RequestIdFilter(logging.Filter):
 
 
 def configure_logging() -> None:
+    # Verification links and OAuth codes arrive in the query, which only Uvicorn's
+    # access line records. The request middleware still logs those requests by path.
+    logging.getLogger("uvicorn.access").addFilter(lambda record: "/api/v1/auth/" not in (line := record.getMessage()) or "?" not in line)
+
     handler = logging.StreamHandler(sys.stdout)
     handler.setFormatter(logging.Formatter(
         "%(asctime)s | %(levelname)-7s | req=%(request_id)s | %(name)s | %(message)s",
