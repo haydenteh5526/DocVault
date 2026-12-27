@@ -73,6 +73,17 @@ A generated test runs conversations over many pairs and triples of titles and ch
 
 Also fixed: "3 days", "a week", "2 please" and "on the day" as answers; "on the day it's due", "before due date", "in advance", "set up a reminder", "reminder for" and "remind me of" in requests; a full request in answer to "which bill?" keeps its days; a title such as "Monday bill" doesn't need "bill" twice; and a number that was rejected is forgotten when DocBot asks for days.
 
+**Revision 7, 28 December 2026.** Approved by the Architect after the fourth code re-check.
+
+- The question names the bill: "How many days before {title} is due should I remind you? It's due on {date}." A wrong pick then shows before the card.
+- The bill the router picked counts only if its title is written out in full or shares a word with the words the message names. Otherwise the panel's bill is used, then the last one talked about, or DocBot asks which. The router reads the month in "on 3 January" and in "May I" as a bill.
+- "Internet" and "broadband" are one kind of bill, and so are "phone" and "mobile". The reader and the rule share one table.
+- The everyday words that don't tell bills apart are taken from the reader's own shapes, so the two can't drift apart.
+- A list number is a choice, so the rule doesn't run on it.
+- While "which bill?" is open, a number is kept only from the reminder request it is about. Another tool or subject ends that request.
+- "Cancel the reminder", "never mind" and the like close a question about a reminder. DocBot says "OK, I won't prepare a reminder." The step is "Stopped: you cancelled this request."
+- The generated test also covers dates, "May I", the two pairs of kinds, titles with everyday words, other tools in between and the number on each card.
+
 ## Problem
 
 Settings lets the owner save how many days before a due date to be reminded. The daily check uses it. In the chat, "Remind me about the City electric bill" still asks "How many days before the due date should the reminder be?"
