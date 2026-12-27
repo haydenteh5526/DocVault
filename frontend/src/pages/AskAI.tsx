@@ -267,23 +267,22 @@ export default function AskAI() {
     if (view.current === mine) setIsPinned(newPinned)
   }
   // The app's own dialogs in place of window.prompt and window.confirm (Revision 5).
-  const [askText, renameDialog] = useTextPrompt()
+  const [askText, renameDialog, dismissRename] = useTextPrompt()
   const [confirm, confirmDialog, dismissConfirm] = useConfirm()
-  // An open delete question is about the chat it was asked in.
-  useEffect(() => { dismissConfirm() }, [conversationId, dismissConfirm])
+  // An open rename or delete question is about the chat it was asked in.
+  useEffect(() => { dismissRename(); dismissConfirm() }, [conversationId, dismissRename, dismissConfirm])
   async function renameCurrent() {
     if (!activeConversationId) return
     const mine = view.current
     const newTitle = await askText({ title: 'Rename conversation', label: 'Conversation title', value: conversationTitle, submitLabel: 'Save' })
-    if (newTitle) {
-      await renameConversation(activeConversationId, newTitle)
-      if (view.current === mine) setConversationTitle(newTitle)
-    }
+    if (!newTitle || view.current !== mine) return
+    await renameConversation(activeConversationId, newTitle)
+    if (view.current === mine) setConversationTitle(newTitle)
   }
   async function deleteCurrent() {
     if (!activeConversationId) return
     const mine = view.current
-    if (!(await confirm(CONFIRM_DELETE_CONVERSATION, 'Delete'))) return
+    if (!(await confirm(CONFIRM_DELETE_CONVERSATION, 'Delete')) || view.current !== mine) return
     await deleteConversation(activeConversationId)
     if (homeKey && sessionStorage.getItem(homeKey) === activeConversationId) sessionStorage.removeItem(homeKey)
     // The owner has opened another chat meanwhile: that one stays.
