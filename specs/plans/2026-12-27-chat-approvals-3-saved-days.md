@@ -77,7 +77,7 @@ Also fixed: "3 days", "a week", "2 please" and "on the day" as answers; "on the 
 
 - The question names the bill: "How many days before {title} is due should I remind you? It's due on {date}." A wrong pick then shows before the card.
 - The bill the router picked counts only if its title is written out in full or shares a word with the words the message names. Otherwise the panel's bill is used, then the last one talked about, or DocBot asks which. The router reads the month in "on 3 January" and in "May I" as a bill.
-- "Internet" and "broadband" are one kind of bill, and so are "phone" and "mobile". The reader and the rule share one table.
+- "Internet" and "broadband" are one kind of bill, and so are "phone" and "mobile". The reader and the rule share one table. The exact word comes first: they count as one kind only when no bill's title has the word the owner used. "The mobile bill" asks which bill when the last one was "Eir phone" and another is "Vodafone mobile". "Electric" and "electricity" stay one word.
 - The everyday words that don't tell bills apart are taken from the reader's own shapes, so the two can't drift apart.
 - A list number is a choice, so the rule doesn't run on it.
 - While "which bill?" is open, a number is kept only from the reminder request it is about. Another tool or subject ends that request.
