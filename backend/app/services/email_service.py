@@ -44,7 +44,7 @@ def _send(to_email: str, subject: str, html: str, fallback_url: str | None = Non
                 "to": [to_email],
                 "subject": subject,
                 "html": html,
-            }), label="resend.send")
+            }), label="resend.send", private=True)  # the body holds a sign-in link
             logger.info("Sent email to %s", to_email)
             return
         except Exception as e:  # noqa: BLE001
@@ -73,7 +73,8 @@ def _send(to_email: str, subject: str, html: str, fallback_url: str | None = Non
             logger.warning("SMTP failed (%s); email was not sent", type(e).__name__)
         return
 
-    logger.warning("Email delivery is not configured. No message was sent.")
+    # Development fallback when neither email provider is configured.
+    logger.info("EMAIL (dev) to=%s subject=%r url=%s", to_email, subject, fallback_url or "-")
 
 
 def _build_html(heading: str, message: str, button_text: str | None, button_url: str | None) -> str:

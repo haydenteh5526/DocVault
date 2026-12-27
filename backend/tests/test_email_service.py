@@ -69,14 +69,20 @@ def test_2fa_email_has_no_action_link(monkeypatch):
     assert "<a " not in calls[0][2]
 
 
-def test_development_fallback_never_logs_action_url(monkeypatch):
+def test_development_fallback_logs_action_url(monkeypatch):
     logger = _Logger()
     monkeypatch.setattr(email_service.settings, "RESEND_API_KEY", "")
     monkeypatch.setattr("app.logging_config.get_logger", lambda name: logger)
 
     email_service._send("person@example.com", "Subject", "<p>body</p>", "https://app.test/action")
 
-    assert "https://app.test/action" not in repr(logger.info_calls + logger.warning_calls)
+    assert logger.warning_calls == []
+    assert logger.info_calls == [(
+        "EMAIL (dev) to=%s subject=%r url=%s",
+        "person@example.com",
+        "Subject",
+        "https://app.test/action",
+    )]
 
 
 def test_provider_retry_does_not_log_message_contents(monkeypatch, caplog):
@@ -103,7 +109,7 @@ def test_resend_success_sends_expected_payload(monkeypatch):
     monkeypatch.setattr("app.logging_config.get_logger", lambda name: logger)
     monkeypatch.setattr(resend, "api_key", None)
     monkeypatch.setattr(resend.Emails, "send", lambda payload: payloads.append(payload))
-    monkeypatch.setattr("app.services.retry.with_retry", lambda operation, label: operation())
+    monkeypatch.setattr("app.services.retry.with_retry", lambda operation, **kwargs: operation())
 
     email_service._send("person@example.com", "Subject", "<p>body</p>", "secret-url")
 
@@ -123,7 +129,7 @@ def test_resend_failure_does_not_log_bearer_url(monkeypatch):
     monkeypatch.setattr(email_service.settings, "RESEND_API_KEY", "provider-key")
     monkeypatch.setattr("app.logging_config.get_logger", lambda name: logger)
 
-    def fail(operation, label):
+    def fail(operation, **kwargs):
         raise RuntimeError("provider unavailable")
 
     monkeypatch.setattr("app.services.retry.with_retry", fail)

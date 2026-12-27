@@ -562,10 +562,108 @@ async def test_account_validation_does_not_echo_credentials():
     assert all("input" not in error for error in response.json()["detail"])
 
 
-def test_access_logs_omit_account_query_strings():
+async def test_other_pages_keep_their_full_validation_errors(cleanup):
+    user_id, _ = await _make_user(verified=True)
+    cleanup.append(user_id)
+    async with _client() as client:
+        response = await client.post("/api/v1/housemates/", json={"label": 7}, follow_redirects=True,
+                                     headers={"Authorization": f"Bearer {create_access_token(user_id)}"})
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"] == ["body", "label"]
+    assert response.json()["detail"][0]["input"] == 7
+
+
+@pytest.mark.parametrize("path,kept", [
+    ("/api/v1/auth/verify?token=private", False),
+    ("/api/v1/auth/oauth/google/callback?code=private", False),
+    ("/api/v1/auth/login", True),
+    ("/api/v1/documents?page=2", True),
+])
+def test_access_logs_drop_only_account_lines_with_a_query(path, kept):
     import logging
 
     logger = logging.getLogger("uvicorn.access")
-    args = ("client", "GET", "/api/v1/auth/verify?token=private", "1.1", 200)
+    args = ("client", "GET", path, "1.1", 200)
     record = logger.makeRecord(logger.name, logging.INFO, "", 0, '%s - "%s %s HTTP/%s" %d', args, None)
-    assert not logger.filter(record) or "?" not in record.getMessage()
+    assert bool(logger.filter(record)) is kept
+
+
+async def test_database_errors_do_not_carry_account_values():
+    from sqlalchemy import text
+    from sqlalchemy.exc import DBAPIError
+
+    async with async_session() as db:
+        with pytest.raises(DBAPIError) as caught:
+            await db.execute(text("select 1 / 0 where :value <> ''"), {"value": "private-hash"})
+    assert "private-hash" not in str(caught.value)
+
+
+async def _google_sign_in(client):
+    return await client.get(
+        "/api/v1/auth/oauth/google/callback", params={"code": "c", "state": create_oauth_state()}, follow_redirects=False
+    )
+
+
+async def test_google_waits_for_a_registration_of_the_same_address_and_links_that_account(monkeypatch, cleanup):
+    """The registration has inserted its row but not committed, so Google's lookup finds nothing."""
+    import httpx
+
+    from tests.accounts import wait_until_blocked
+
+    email = f"race-{uuid.uuid4()}@example.com"
+    _FakeGoogle.email = email.upper()
+    async with _client() as client:
+        monkeypatch.setattr(httpx, "AsyncClient", _FakeGoogle)
+        async with async_session() as registering:
+            user = User(email=email, hashed_password=hash_password(PASSWORD), is_verified=False)
+            registering.add(user)
+            await registering.flush()
+            cleanup.append(user.id)
+            request = asyncio.create_task(_google_sign_in(client))
+            assert await wait_until_blocked(request, registering)
+            await registering.commit()
+        res = await request
+        assert "access_token=" in res.headers["location"]
+        assert (await _login(client, email)).status_code == 401
+    async with async_session() as db:
+        users = (await db.scalars(select(User).where(func.lower(User.email) == email))).all()
+    assert [(u.id, u.is_verified, u.token_version) for u in users] == [(user.id, True, 1)]
+
+
+async def test_legacy_accounts_stay_apart_in_google_two_factor_and_resend(sent, monkeypatch, cleanup):
+    import httpx
+
+    email = f"Robin-{uuid.uuid4()}@example.com"
+    secrets = {email: pyotp.random_base32(), email.lower(): pyotp.random_base32()}
+    users = {
+        spelling: User(email=spelling, hashed_password=hash_password(PASSWORD), is_verified=True, totp_secret=secret)
+        for spelling, secret in secrets.items()
+    }
+    async with async_session() as db:
+        db.add_all(users.values())
+        await db.commit()
+        cleanup.extend(user.id for user in users.values())
+
+    def owner(token):
+        return jwt.decode(token, settings.JWT_SECRET, algorithms=["HS256"])["sub"]
+
+    async with _client() as client:
+        for spelling, other in ((email, email.lower()), (email.lower(), email)):
+            def code(name):
+                return {"email": spelling, "password": PASSWORD, "code": pyotp.TOTP(secrets[name]).now()}
+
+            res = await client.post("/api/v1/auth/login/2fa", json=code(spelling))
+            assert owner(res.json()["access_token"]) == str(users[spelling].id)
+            assert (await client.post("/api/v1/auth/login/2fa", json=code(other))).status_code == 401
+            _FakeGoogle.email = spelling
+            with monkeypatch.context() as patched:
+                patched.setattr(httpx, "AsyncClient", _FakeGoogle)
+                res = await _google_sign_in(client)
+            token = res.headers["location"].split("access_token=")[1].split("&")[0]
+            assert owner(token) == str(users[spelling].id)
+        async with async_session() as db:
+            await db.execute(update(User).where(User.id.in_(cleanup)).values(is_verified=False))
+            await db.commit()
+        for spelling in secrets:
+            await client.post("/api/v1/auth/resend-verification", json={"email": spelling})
+            assert sent["verification"][-1][0] == spelling
