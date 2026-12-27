@@ -333,12 +333,21 @@ describe('DocBot at /app/ask', () => {
   })
 
   it('offers suggestions above the composer while the thread is empty; a tap only fills the field (plan PR 7)', async () => {
-    home(false)
+    const question = 'When is Synthetic broadband bill for the flat in Athlone due?'
+    home(false, overviewFixture({ suggestions: [{ label: 'When is Synthetic broadband bill for the flat i… due?', question }] }))
     const group = await screen.findByRole('group', { name: 'Suggestions' })
-    expect(group).toHaveClass('lg:hidden')
-    await userEvent.click(within(group).getByRole('button', { name: 'What needs my yes?' }))
-    expect(screen.getByPlaceholderText('Message DocBot')).toHaveValue('What needs my yes?')
+    expect(group).toHaveClass('lg:hidden', 'flex-wrap')
+    expect(group).not.toHaveClass('overflow-x-auto')
+    for (const button of within(group).getAllByRole('button')) expect(button).toHaveClass('min-h-11', 'max-w-full', 'wrap-anywhere')
+    await userEvent.click(within(group).getByRole('button', { name: 'When is Synthetic broadband bill for the flat i… due?' }))
+    expect(screen.getByPlaceholderText('Message DocBot')).toHaveValue(question)
     expect(screen.getByPlaceholderText('Message DocBot')).toHaveFocus()
+  })
+
+  it('offers no suggestions when the documents give it none', async () => {
+    home(false)
+    await screen.findByText('Ask anything about your documents')
+    expect(screen.queryByRole('group', { name: 'Suggestions' })).toBeNull()
   })
 
   it("is DocBot's thread, headed DocBot", async () => {

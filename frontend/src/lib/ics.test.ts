@@ -33,6 +33,20 @@ describe('buildICS', () => {
     expect(ics).toContain('Bosch\\, 2yr')
   })
 
+  it.each([['CRLF', '\r\n'], ['CR', '\r'], ['LF', '\n'], ['vertical tab', '\v'], ['form feed', '\f'], ['next line', '\u0085'], ['line separator', '\u2028'], ['paragraph separator', '\u2029']])(
+    'keeps a title and notes with a %s on their own line', (_, lineBreak) => {
+      const planted = `Kettle${lineBreak}END:VEVENT${lineBreak}ATTENDEE:x`
+      const ics = buildICS([{ id: 'abc', title: planted, expiry: '2027-03-15T00:00:00Z', notes: planted }])
+      expect(ics).toContain('SUMMARY:Warranty expires: Kettle\\nEND:VEVENT\\nATTENDEE:x\r\n')
+      expect(ics).toContain('DESCRIPTION:Kettle\\nEND:VEVENT\\nATTENDEE:x\r\n')
+      expect(ics.split(/\r\n|[\r\n\v\f\u0085\u2028\u2029]/).filter(line => /^(END:VEVENT|ATTENDEE)/.test(line))).toEqual(['END:VEVENT'])
+    })
+
+  it('escapes backslashes first, then semicolons and commas', () => {
+    const [event] = [{ id: 'abc', title: 'a\\b;c,d\\n', expiry: '2027-03-15T00:00:00Z' }]
+    expect(buildICS([event])).toContain('SUMMARY:Warranty expires: a\\\\b\\;c\\,d\\\\n\r\n')
+  })
+
   it('supports multiple events', () => {
     const ics = buildICS([
       events[0],

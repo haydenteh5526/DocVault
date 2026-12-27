@@ -61,6 +61,11 @@ class RecentDocument(BaseModel):
     outcome_label: str  # the chip text
 
 
+class Suggestion(BaseModel):
+    label: str  # the button's words, with a long title shortened
+    question: str  # what is sent, with the full title
+
+
 class OverviewOut(BaseModel):
     attention: list[AttentionItem]
     attention_count: int
@@ -70,3 +75,4 @@ class OverviewOut(BaseModel):
     counts: dict[str, int]  # {"total": n, "Bill": n, ...}: kinds with n > 0
     statuses: dict[uuid.UUID, DocumentStatus]  # every document of the owner
     processing: int  # documents pending or processing
+    suggestions: list[Suggestion]  # questions DocBot can answer from these documents

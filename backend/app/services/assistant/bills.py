@@ -20,6 +20,10 @@ class BillRef:
     title: str
 
 
+def number_bills(documents: list[Document]) -> list[BillRef]:
+    return [BillRef(ref=f"bill-{n}", document=d, title=d.title) for n, d in enumerate(documents[:MAX_BILLS], start=1)]
+
+
 async def owner_bills(db: AsyncSession, user_id: uuid.UUID) -> list[BillRef]:
     """Of the owner's 50 newest finished documents, those with a confirmed revision or bill candidates, newest first."""
     documents = (
@@ -48,7 +52,7 @@ async def owner_bills(db: AsyncSession, user_id: uuid.UUID) -> list[BillRef]:
         d for d in documents
         if d.id in confirmed or (reviews_bills(d.document_type) and extract_bill_review(d.raw_text) is not None)
     ]
-    return [BillRef(ref=f"bill-{n}", document=d, title=d.title) for n, d in enumerate(found[:MAX_BILLS], start=1)]
+    return number_bills(found)
 
 
 def resolve_bill(
