@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { formatBillDate } from '@/components/BillReview'
 import { ReminderCard } from '@/components/ReminderCard'
@@ -125,6 +125,13 @@ function DraftCard({ draft, evidence }: { draft: string; evidence: { line: numbe
   const id = useId()
   const [text, setText] = useState(draft)
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle')
+  const box = useRef<HTMLTextAreaElement>(null)
+  // The box is as tall as its text (`field-sizing-content`). This does it for browsers without that rule.
+  useLayoutEffect(() => {
+    if (!box.current || window.CSS?.supports?.('field-sizing', 'content')) return
+    box.current.style.height = 'auto'
+    box.current.style.height = `${box.current.scrollHeight + box.current.offsetHeight - box.current.clientHeight}px`
+  }, [text])
 
   async function copy() {
     try {
@@ -140,13 +147,14 @@ function DraftCard({ draft, evidence }: { draft: string; evidence: { line: numbe
       <label htmlFor={id} className="block text-xs text-muted-foreground">Draft to edit</label>
       <textarea
         id={id}
+        ref={box}
         value={text}
         onChange={e => {
           setText(e.target.value)
           setState('idle')
         }}
         rows={10}
-        className="w-full rounded-md border border-border bg-background p-2 text-sm"
+        className="field-sizing-content max-h-[60dvh] min-h-32 w-full rounded-md border border-border bg-background p-2 text-sm"
       />
       <div className="flex items-center gap-3">
         <Button type="button" variant="outline" size="sm" onClick={copy}>
