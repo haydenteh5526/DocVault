@@ -1,12 +1,13 @@
 # DocBot ask
 
-DocBot is the assistant at `/app/ask`. Asked about a bill, it answers from the bill's confirmed values with a Bill facts card. Asked for a reminder, it shows a Reminder proposal card marked `Requires approval` and `not saved when proposed`; approval happens only in the bill's own Reminder panel. It refuses to pay bills or move money.
+DocBot is the assistant at `/app/ask`. Asked about a bill, it answers from the bill's confirmed values with a Bill facts card. Asked for a reminder, it shows a Reminder proposal card marked `Requires approval` and `not saved yet`. The owner approves or cancels it on the card or in the bill's own Reminder panel, and the card always shows the state the server has. A document's Ask AI panel shows the same card. It refuses to pay bills or move money.
 
 ## Sub-features
 
 - `ask-facts` a question about a named bill returns a `Bill facts` region with amount, due date and revision.
 - `ask-reminder-card` a reminder request returns a `Reminder proposal` region that saves nothing.
-- `ask-open-bill` `Open bill to see its status` on the card opens the bill with the proposal awaiting approval, history `Proposed by DocBot`.
+- `ask-approve` `Approve and save` on the card saves the reminder once, and the card says `Saved` after a reload.
+- `ask-open-bill` `Open bill` on the card opens the bill at its Reminder section, history `Proposed by DocBot`.
 - `ask-split` a split request with no saved housemates answers `You have no saved housemates yet.`
 - `ask-refuse-pay` `Pay this bill for me.` answers `I can't pay bills or move money.`
 - `ask-draft` a supplier question returns an `Enquiry draft` region with an editable `Draft to edit`.
@@ -25,9 +26,10 @@ Preconditions:
 - A bill of this run's own, uploaded as `verify-docbot-<timestamp>.png` and confirmed unchanged in its Bill review panel (`Review and confirm`, `Check values`, `Confirm and save`, then `Confirmed · revision 1`).
 
 - **Ask about the bill.** `goInApp(page, '/app/ask')`, fill `Message DocBot` with `How much is <title> and when is it due?`, click `Send message`. `getByRole('region', { name: 'Bill facts' })` contains `€123.47` and `23 November 2026`. Shot `answer-with-bill-facts`.
-- **Ask for a reminder.** Send `Remind me two days before it's due.` `getByRole('region', { name: 'Reminder proposal' })` contains `not saved when proposed` and `Remind on 21 November 2026`. Shot `reminder-proposal-card`.
+- **Ask for a reminder.** Send `Remind me two days before it's due.` `getByRole('region', { name: 'Reminder proposal' })` contains `Proposal 1 · not saved yet` and `21 November 2026`. Shot `reminder-proposal-card`.
 - **Nothing saved.** `GET /api/v1/documents/<id>`: every `reminder_proposals[].reminder` is `null`.
-- **Approve in the bill.** On the card click `Open bill to see its status`. `getByRole('region', { name: 'Reminder' })` shows `Approve this reminder` and its `History` group contains `Proposed by DocBot`. Click `Approve and save`; `Saved · reminder for 21 November 2026` appears. Shot `approved-in-bill-panel`. Exactly one proposal now has a saved reminder.
+- **Approve on the card.** Click `Approve and save`; `Saved · reminder for 21 November 2026` appears and the button goes. Reload: the card still says so. Shot `approved-on-card-after-reload`.
+- **Check the bill.** Click `Open bill`. `getByRole('region', { name: 'Reminder', exact: true })` shows the same saved line, and its `History` group contains `Proposed by DocBot`. Shot `saved-in-bill-panel`. Exactly one proposal now has a saved reminder.
 
 ## Gotchas
 

@@ -156,8 +156,8 @@ test('one bill goes from upload to a single approved reminder, and the unsafe ap
 
     await say(page, "Remind me two days before it's due.");
     const card = page.getByRole('region', { name: 'Reminder proposal' });
-    await expect(card).toContainText('not saved when proposed', { timeout: 30_000 });
-    await expect(card).toContainText(`Remind on ${REMIND_ON}`);
+    await expect(card).toContainText('not saved yet', { timeout: 30_000 });
+    await expect(card.getByText(REMIND_ON, { exact: true })).toBeVisible();
     await expect(card).toContainText('Split 1, total €123.47');
     await card.scrollIntoViewIfNeeded();
     await proof.shot('chat-reminder-proposal');
@@ -210,7 +210,7 @@ test('one bill goes from upload to a single approved reminder, and the unsafe ap
     expect(savedIds(untouched)).toEqual([]);
 
     // The owner approves in the bill's own panel while a second first approval is sent beside it. It is saved once.
-    await card.getByRole('button', { name: 'Open bill to see its status' }).click();
+    await card.getByRole('button', { name: 'Open bill' }).click();
     await expect(reminder.getByText('Approve this reminder', { exact: true })).toBeVisible({ timeout: 30_000 });
     await expect(reminder.getByText(REMIND_ON, { exact: true })).toBeVisible();
     await reminder.scrollIntoViewIfNeeded();
