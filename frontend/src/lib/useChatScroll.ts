@@ -13,20 +13,29 @@ const NO_CARD: AssistantAction['kind'][] = ['answer', 'question', 'declined']
  * instead, so the owner reads the reply first, and what a card is about before reaching its buttons. A reopened chat
  * that does not fit ends at its last card or answer, with the steps below, so they never push a decision out of view.
  * Messages before `liveFrom` were loaded, not received.
- * Put `scroller` on the scrolling area, `newest` on the last message and `end` after it.
+ * Put `scroller` on the scrolling area (on a short screen the page around it scrolls instead, `.short-page` in phone.css), `newest` on the last message and `end` after it.
  */
+/** The height a message can be read in: the part of the scrolling area that nothing stays over. */
+function readableHeight(area: HTMLElement): number {
+  const page = area.closest<HTMLElement>('.short-page')
+  if (!page || getComputedStyle(page).overflowY !== 'auto') return area.clientHeight
+  const { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(page)
+  return page.clientHeight - (parseFloat(scrollPaddingTop) || 0) - (parseFloat(scrollPaddingBottom) || 0)
+}
+
 export function useChatScroll(messages: ChatMessage[], loading: boolean, liveFrom: number) {
   const scroller = useRef<HTMLDivElement>(null)
   const newest = useRef<HTMLDivElement>(null)
   const end = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (!end.current) return
+    // An empty chat stays at its top, where it says what to ask.
+    if (!end.current || !messages.length) return
     const behavior = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
     const last = messages[messages.length - 1]
     const reply = !loading && last?.role === 'assistant' ? last.action : null
     if (reply && newest.current && scroller.current) {
       const height = end.current.getBoundingClientRect().bottom - newest.current.getBoundingClientRect().top
-      if (height > scroller.current.clientHeight) {
+      if (height > readableHeight(scroller.current)) {
         const received = messages.length > liveFrom
         if (received && (!NO_CARD.includes(reply.kind) || reply.trace?.length)) {
           newest.current.scrollIntoView({ block: 'start', behavior })

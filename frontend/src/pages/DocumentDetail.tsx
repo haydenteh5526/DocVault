@@ -155,6 +155,22 @@ export default function DocumentDetail() {
     window.history.replaceState({}, '', `${window.location.pathname}?${params.toString()}`)
   }
 
+  const tabRow = useRef<HTMLDivElement>(null)
+  const loaded = doc !== null
+  useLayoutEffect(() => {
+    // With large text the row of tabs scrolls sideways, so the chosen one is brought into view.
+    const row = tabRow.current
+    const chosen = row?.querySelector('[aria-pressed="true"]')?.getBoundingClientRect()
+    if (row && chosen) {
+      const { left, width } = row.getBoundingClientRect()
+      row.scrollLeft += chosen.left + chosen.width / 2 - left - width / 2
+    }
+    // On a short screen the page scrolls as one, so another tab starts at its top, under the tabs.
+    const page = content.current?.parentElement
+    const passed = page ? page.getBoundingClientRect().top - content.current!.getBoundingClientRect().top : 0
+    if (page && passed > 0) page.scrollTop -= passed
+  }, [tab, loaded])
+
   // "Open bill" on a card in the Ask AI panel. This bill is already open, so its Summary tab is shown instead.
   const showReminder = useRef(false)
   useLayoutEffect(() => {
@@ -283,7 +299,7 @@ export default function DocumentDetail() {
 
   const kind = kindOf(doc.document_type)
   return (
-    <div className={`flex flex-col h-full bg-muted/10 ${isFailed ? 'overflow-y-auto' : 'overflow-hidden'}`}>
+    <div className={`short-page flex flex-col h-full bg-muted/10 ${isFailed ? 'overflow-y-auto' : 'overflow-hidden'}`}>
       {/* Hero Section */}
       <div className="group/hero relative shrink-0 bg-background px-4 pt-6 sm:px-8">
           {/* On a phone the title takes the full width and the actions wrap below it. */}
@@ -366,9 +382,9 @@ export default function DocumentDetail() {
       </div>
 
       {/* On a short screen the failure panel can otherwise squeeze the tabs and details out of view. */}
-      <div ref={content} className={`flex flex-1 flex-col ${isFailed ? 'min-h-96' : 'min-h-0'}`}>
+      <div ref={content} className={`short-flow flex flex-1 flex-col ${isFailed ? 'min-h-96' : 'min-h-0'}`}>
           {/* Tabs */}
-          <div className="flex shrink-0 gap-1 border-b border-border/40 bg-background px-4 pt-6 sm:px-8">
+          <div ref={tabRow} data-tabs className="short-top flex shrink-0 gap-1 border-b border-border/40 bg-background px-4 pt-6 sm:px-8">
             <TabButton active={tab === 'info'} onClick={() => setTab('info')} icon={<FileText size={14} />} label="Summary" />
             <TabButton active={tab === 'preview'} onClick={() => setTab('preview')} icon={<Eye size={14} />} label="Preview" />
             <TabButton active={tab === 'ask'} onClick={() => setTab('ask')} icon={<MessageSquare size={14} />} label="Ask AI" />
@@ -376,12 +392,12 @@ export default function DocumentDetail() {
 
       {/* Main Content Area */}
       {tab === 'ask' && (
-        <div className="flex-1 flex flex-col overflow-hidden">
+        <div className="short-flow flex-1 flex flex-col overflow-hidden">
           <DocumentChat key={doc.id} documentId={doc.id} documentTitle={doc.title} onOpenDocument={openFromCard} />
         </div>
       )}
       {/* Stays mounted while hidden so an unsaved bill correction survives a tab switch. */}
-      <div hidden={tab === 'ask'} className="flex-1 overflow-auto p-4 sm:p-8 relative">
+      <div hidden={tab === 'ask'} className="short-flow flex-1 overflow-auto p-4 sm:p-8 relative">
         <div className={`mx-auto space-y-6 pb-20 ${originalBeside ? 'max-w-[90rem]' : 'max-w-5xl'}`}>
 
       {tab === 'preview' && (
@@ -1159,9 +1175,9 @@ function DocumentChat({ documentId, documentTitle, onOpenDocument }: {
   }
 
   return (
-    <div className="h-full flex flex-col overflow-hidden">
+    <div className="short-flow h-full flex flex-col overflow-hidden">
       {/* Messages — scrollable area */}
-      <div ref={chat.scroller} className="relative flex-1 min-h-0 overflow-y-auto">
+      <div ref={chat.scroller} className="short-flow relative flex-1 min-h-0 overflow-y-auto">
         <div className="max-w-3xl mx-auto px-4 sm:px-6 py-6 space-y-6 min-h-full flex flex-col">
           {messages.length === 0 ? (
             <div className="flex-1 flex flex-col items-center justify-center text-center">
@@ -1216,7 +1232,7 @@ function DocumentChat({ documentId, documentTitle, onOpenDocument }: {
         </div>
         
         {/* Input bar — always visible at bottom */}
-        <div className="shrink-0 border-t border-border/40 bg-background p-4">
+        <div className="short-bottom shrink-0 border-t border-border/40 bg-background px-4 pt-4">
           <form onSubmit={handleSubmit} className="max-w-3xl mx-auto relative group flex items-end gap-2 bg-card border border-border/60 rounded-xl p-1.5 shadow-sm focus-within:border-foreground transition-all duration-300">
             <Input 
               ref={box}
@@ -1236,7 +1252,9 @@ function DocumentChat({ documentId, documentTitle, onOpenDocument }: {
               <Send size={15} />
             </Button>
           </form>
-          <p className="text-center text-xs text-muted-foreground mt-2">Answers are grounded in this document only</p>
+        </div>
+        <div className="shrink-0 bg-background px-4 pb-4">
+          <p className="text-center text-xs text-muted-foreground pt-2">Answers are grounded in this document only</p>
         </div>
     </div>
   )

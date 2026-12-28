@@ -218,6 +218,23 @@ describe('the focus ring fades in (plan PR 7, Revision 7)', () => {
   })
 })
 
+describe('a short screen scrolls a page as one', () => {
+  const phone = readFileSync('src/components/phone/phone.css', 'utf8')
+
+  it('means the same height in the styles and the scripts, measured in rem', () => {
+    expect(readFileSync('src/lib/useMediaQuery.ts', 'utf8')).toContain("SHORT = 'not all and (min-height: 40rem)'")
+    expect(phone).toMatch(/@media not all and \(min-height: 40rem\) \{\s*\.phone \.short-page \{ overflow-y: auto; \}\s*\.phone \.short-page \.short-flow \{ flex: 1 0 auto; height: auto; min-height: 0; overflow: visible; \}/)
+    expect(phone).toContain('@media (min-height: 20rem) and (not (min-height: 40rem)) {')
+  })
+
+  it('is one rule that the document page and DocBot share', () => {
+    for (const page of ['DocumentDetail', 'AskAI']) {
+      const source = readFileSync(`src/pages/${page}.tsx`, 'utf8')
+      for (const name of ['short-page', 'short-flow', 'short-bottom']) expect(source, `${page} ${name}`).toContain(name)
+    }
+  })
+})
+
 const pixelBreakpoint = /(?:\(\s*(?:min-|max-)?width\s*(?::|[<>]=?)\s*|\b(?:min|max)-\[)(639|640|767|768|1023|1024|1199|1200|1279|1280)px\b/gi
 
 it('detects Tailwind pixel variants as well as media queries', () => {

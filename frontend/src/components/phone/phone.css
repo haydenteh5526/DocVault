@@ -82,6 +82,28 @@
 ::view-transition-old(phone-navbar) { display: none; }
 ::view-transition-new(phone-navbar) { animation: none; }
 
+/*
+ * A short screen: under 40rem high, so larger text or a phone on its side makes a screen short.
+ * There, a page with a fixed top part and a scrolling part under it scrolls as one instead, or the part under it could
+ * end up with no height. .short-page is the page, .short-flow each part inside it that otherwise scrolls or fills by
+ * itself, .short-top the tabs that stay at the top once reached and .short-bottom the message box that stays above the
+ * bottom menu. The scroll padding keeps focus, deep links and new replies clear of those two.
+ */
+@media not all and (min-height: 40rem) {
+  .phone .short-page { overflow-y: auto; }
+  .phone .short-page .short-flow { flex: 1 0 auto; height: auto; min-height: 0; overflow: visible; }
+  .phone .short-page .short-top { padding-top: .5rem; }
+  .phone .short-page .short-bottom { padding-block: .5rem; }
+}
+/* With less than 20rem, those two would leave no room between them, so they scroll away too. */
+@media (min-height: 20rem) and (not (min-height: 40rem)) {
+  .phone .short-page { scroll-padding-top: calc(max(44px, 2.5rem) + 1rem); }
+  .phone .short-page:has(.short-bottom) { scroll-padding-bottom: calc(max(44px, 2.5rem) + 2.25rem); }
+  .phone .short-page .short-top, .phone .short-page .short-bottom { position: sticky; z-index: 20; background: var(--background); }
+  .phone .short-page .short-top { top: 0; }
+  .phone .short-page .short-bottom { bottom: 0; }
+}
+
 /* Sheets: rise on the spring, the dim fades, the exit eases out. */
 .phone .phone-sheet-root { position: fixed; inset: 0; z-index: 100; }
 .phone .phone-sheet-dim { position: absolute; inset: 0; background: rgba(0, 0, 0, .5); }

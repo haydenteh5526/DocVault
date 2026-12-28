@@ -13,7 +13,7 @@ import { ASSISTANT_NAME, chatTitle, CONFIRM_DELETE_CONVERSATION, NOT_FOUND_REPLY
 import { useDocBotActivity } from '@/lib/useDocBotActivity'
 import { markState } from '@/lib/attention'
 import { Dialog, DialogContent, DialogTitle, DialogClose, DialogPortal, DialogOverlay } from '@/components/ui/dialog'
-import { PHONE, WIDE, useMediaQuery } from '@/lib/useMediaQuery'
+import { PHONE, SHORT, WIDE, useMediaQuery } from '@/lib/useMediaQuery'
 import { setDocBotWorking } from '@/lib/docbotWorking'
 import { Sheet } from '@/components/phone/Sheet'
 import { useToast } from '@/components/Toast'
@@ -52,6 +52,7 @@ export default function AskAI() {
   const wide = useMediaQuery(WIDE)
   // On a phone, Activity and Recent chats live in the top bar's slot (Revision 3).
   const phone = useMediaQuery(PHONE)
+  const short = useMediaQuery(SHORT) && phone
   const [phoneBar, setPhoneBar] = useState<HTMLElement | null>(null)
   // Found before the first paint, so the buttons never flash in the page first.
   useLayoutEffect(() => { setPhoneBar(phone ? document.getElementById('phone-bar-slot') : null) }, [phone])
@@ -358,12 +359,16 @@ export default function AskAI() {
     return () => { observer.disconnect(); window.removeEventListener('resize', place); root.style.removeProperty('--toast-bottom') }
   }, [phone])
   const hasConversation = !!activeConversationId && messages.length > 0
+  // Chat first on a phone: ideas above the composer while the thread is empty. They only fill the field.
+  const ideas = messages.length === 0 && historyStatus === 'ready' && activity.suggestions.length > 0 && <div className={'flex flex-wrap gap-2 lg:hidden ' + (short ? 'mt-6' : 'mb-3')} aria-label="Suggestions" role="group">
+    {activity.suggestions.map(({ label, question }) => <button key={question} type="button" className="press min-h-11 max-w-full rounded-full border px-3 py-1 text-left text-sm text-muted-foreground wrap-anywhere" onClick={() => { setInput(question); textareaRef.current?.focus() }}>{label}</button>)}
+  </div>
   const activityExpanded = wide && hasActivity ? !hideRail : activityOpen
   const toggleActivity = () => wide && hasActivity ? setHideRail(!hideRail) : setActivityOpen(true)
 
   return (
     <div className="flex h-full min-w-0">
-    <div className="flex min-w-0 flex-1 flex-col h-full overflow-hidden relative">
+    <div className="short-page flex min-w-0 flex-1 flex-col h-full overflow-hidden relative">
       {/* Room for the conversation menu only when it shows; desktop keeps its space either way. */}
       {/* On a phone the top bar carries this header (Revision 3): the row folds away, its h1 stays for assistive technology, and its buttons move to the bar. */}
       <div className={`flex shrink-0 flex-wrap items-center gap-x-3 border-b px-4 py-2 max-lg:contents sm:px-8 lg:pr-14 ${activeConversationId && messages.length > 0 ? 'pr-12 sm:pr-14' : ''}`}>
@@ -428,7 +433,7 @@ export default function AskAI() {
       )}
 
       {/* Messages area */}
-      <div ref={chat.scroller} className={`flex-1 min-h-0 py-6 relative ${messages.length > 0 ? 'overflow-y-auto' : 'overflow-hidden'}`}>
+      <div ref={chat.scroller} className={`short-flow flex-1 min-h-0 py-6 relative ${messages.length > 0 ? 'overflow-y-auto' : 'overflow-hidden'}`}>
         {/* Top fade vignette */}
         <div className={`max-w-3xl mx-auto px-4 sm:px-8 space-y-6 ${messages.length === 0 ? 'h-full' : ''}`}>
         {historyStatus === 'failed' && <p role="alert">Could not load this conversation. <button className="underline" onClick={() => setRestoreAttempt(n => n + 1)}>Try again</button></p>}
@@ -443,6 +448,8 @@ export default function AskAI() {
             <p className="text-sm text-muted-foreground mt-2 max-w-sm leading-relaxed">
               Ask when a bill is due, check a source or propose a reminder.
             </p>
+            {/* On a short screen they scroll with the page, so the message box above the menu stays small. */}
+            {short && ideas}
           </div>
         )}
 
@@ -505,12 +512,9 @@ export default function AskAI() {
       </div>
 
       {/* Floating input bar */}
-      <div ref={composerBar} className="docbot-composer-bar shrink-0 px-4 sm:px-8 py-4">
+      <div ref={composerBar} className="docbot-composer-bar short-bottom shrink-0 px-4 sm:px-8 py-4">
         <form onSubmit={handleSubmit} className="max-w-3xl mx-auto">
-          {/* Chat first on a phone: ideas above the composer while the thread is empty. They only fill the field. */}
-          {messages.length === 0 && historyStatus === 'ready' && activity.suggestions.length > 0 && <div className="mb-3 flex flex-wrap gap-2 lg:hidden" aria-label="Suggestions" role="group">
-            {activity.suggestions.map(({ label, question }) => <button key={question} type="button" className="press min-h-11 max-w-full rounded-full border px-3 py-1 text-left text-sm text-muted-foreground wrap-anywhere" onClick={() => { setInput(question); textareaRef.current?.focus() }}>{label}</button>)}
-          </div>}
+          {!short && ideas}
           <div className="relative group">
             <div className="docbot-composer relative flex items-end gap-2 bg-card border border-input rounded-3xl p-2 focus-within:border-foreground transition-colors">
               <Link to="/app/upload" aria-label="Upload a document" className="grid size-10 shrink-0 place-items-center rounded-full"><Plus size={19}/></Link>

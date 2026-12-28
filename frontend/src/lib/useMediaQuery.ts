@@ -21,6 +21,8 @@ export const DESKTOP = '(min-width: 64rem)'
 export const PHONE = 'not all and ' + DESKTOP
 export const BILL_PREVIEW = '(min-width: 75rem)'
 export const WIDE = '(min-width: 80rem)'
+/** A phone layout this low scrolls a page as one (`.short-page` in phone.css). */
+export const SHORT = 'not all and (min-height: 40rem)'
 
 /** True on the phone layout. */
 export function usePhone(): boolean {
