@@ -86,6 +86,13 @@ it('hands a plain click on a document to the page, and leaves a click that opens
   expect(open).toHaveBeenCalledTimes(1)
 })
 
+it('gives the step that used the saved setting its own icon', () => {
+  const used: TraceStep = { kind: 'used_setting', text: 'Used your setting: remind 2 days before the due date.', documents: [] }
+  const { container } = render(<AssistantTrace trace={[read, used]} latest />)
+  expect(screen.getAllByRole('listitem')[1]).toHaveTextContent(used.text)
+  expect(container.querySelectorAll('li > svg')[1]).toHaveClass('lucide-settings')
+})
+
 it('is quieter than the answer above it', () => {
   const { container } = render(<AssistantTrace trace={[read]} latest />)
   expect(container.querySelector('details')).toHaveClass('text-xs', 'text-muted-foreground')

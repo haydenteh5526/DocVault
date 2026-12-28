@@ -23,13 +23,17 @@ from app.schemas.bill_split import BillSplitRequest
 from app.schemas.document import BillSourceLine
 from app.schemas.reminder import ReminderProposalRequest
 from app.services.assistant.bills import BillRef, resolve_bill
-from app.services.assistant.rules import named_bill
+from app.services.assistant.reminder_times import ASK, SETTING, read_answer, read_choice, read_reminder
+from app.services.assistant.rules import named_bill, read_list_number
+from app.services.assistant.which_bill import bill_for_reminder
 from app.services.bill_review import extract_bill_review
 from app.services.bill_revisions import latest_revision
 from app.services.bill_split import BillSplitConflict, preview_split
+from app.services.household import get_preferences_row
 from app.services.housemates import list_housemates
 from app.services.rag_service import ChatTurn, RAGResult, generate_rag_answer
 from app.services.reminders import ReminderConflict, current_request_numbers, propose_reminder
+from app.services.routines import days_before_due, irish_today
 
 NO_BILLS = "I can't find a bill in your documents yet. Upload one, then open it and confirm its values."
 NO_HOUSEMATES = "You have no saved housemates yet. Open the bill and add them in the Bill split panel."
@@ -119,6 +123,23 @@ def fmt_date(value: date) -> str:
     return f"{value.day} {value:%B} {value.year}"
 
 
+def _days_before(days: int) -> str:
+    return f"{days} day{'' if days == 1 else 's'} before"
+
+
+def _setting_step(setting: int, days: int, remind_on: date) -> TraceStep:
+    if days < setting:
+        text = (
+            f"Your setting is {_days_before(setting)}, but the bill is due sooner, "
+            f"so the reminder is for {fmt_date(remind_on)}."
+        )
+    elif days:
+        text = f"Used your setting: remind {_days_before(days)} the due date."
+    else:
+        text = "Used your setting: remind on the due date."
+    return TraceStep(kind="used_setting", text=text)
+
+
 def _euro(amount: str) -> str:
     return f"€{amount}"
 
@@ -153,7 +174,15 @@ async def run_selection(
     meta: SelectorMeta,
     scope_title: str | None = None,
     understood: TraceStep | None = None,
+    answers: str | None = None,
+    requests: list[str] | None = None,
+    others: list[BillRef] | None = None,
 ) -> TurnResult:
+    """`answers` is the `missing` value of the assistant's question, when this message answers one.
+
+    `requests` are the owner's earlier messages that "which bill?" was asked about, newest first.
+    `others` are the bills that a document's own chat can't move to.
+    """
     # A service conflict rolls the session back and expires loaded rows, so read the ids now.
     ids = {b.ref: b.document.id for b in bills}
     trace = [understood] if understood else []
@@ -201,6 +230,27 @@ async def run_selection(
         return reply(NO_BILLS, "notice", reason="no_bills")
 
     bill = resolve_bill(bills, selection.document_ref, scope_id, focus_id)
+    if tool == "propose_reminder":
+        # Without this, a message that names another bill could still get the last bill talked about.
+        chosen_by_number = answers == "which_bill" and read_list_number(question) is not None
+        if not (bill and chosen_by_number):
+            # A bill the question was about, or a local model's choice, isn't the router's pick.
+            is_pick = answers == "which_bill" or meta.selector == "rules"
+            picked = next((b for b in bills if is_pick and b.ref == selection.document_ref), None)
+            # While "which bill?" is open, only the answer to it gives a bill.
+            otherwise = resolve_bill(bills, None if is_pick else selection.document_ref, scope_id, focus_id)
+            still_open = answers == "which_bill" and len(bills) > 1
+            bill = bill_for_reminder(question, picked, None if still_open else otherwise, bills)
+        if bill and others:
+            # Another bill with this one's title can't be told apart from it, so it doesn't count.
+            apart = [other for other in others if other.title.casefold() != bill.title.casefold()]
+            if bill_for_reminder(question, None, bill, [bill, *apart]) != bill:
+                trace.append(TraceStep(kind="stopped", text="Stopped: you named another bill."))
+                return reply(
+                    f"This chat is only about {bill.title}. To set a reminder for another bill, open it first.",
+                    "notice",
+                    reason="other_bill",
+                )
     if bill is None and tool in NEEDS_BILL:
         titles = [b.title for b in bills]
         listing = "\n".join(f"{n}. {title}" for n, title in enumerate(titles, start=1))
@@ -360,14 +410,49 @@ async def run_selection(
     if tool == "propose_reminder":
         if revision is None:
             return not_confirmed()
-        if selection.days_before_due is None:
+        today = irish_today()
+        if revision.due_date < today:
+            trace.append(TraceStep(kind="stopped", text="Stopped: this bill is overdue."))
+            return reply(
+                f"{title} was due on {fmt_date(revision.due_date)}, "
+                "so the date for a reminder before it has already passed.",
+                "notice",
+                bill,
+                reason="overdue",
+            )
+        # The days come from the owner's own words, read whole, and never from the selection.
+        dates = (revision.due_date, revision.billing_period_start, revision.billing_period_end)
+        if answers == "how_many_days":
+            reading = read_answer(question, title, dates)
+        elif answers == "which_bill":
+            # The newest message that gives a time wins, so a number given with the bill replaces the request's.
+            for message in [question, *(requests or [])]:
+                reading = read_choice(message, title, dates)
+                if reading == ASK and message != question:
+                    # The request can itself be an answer, such as "2 days before the gas bill is due".
+                    reading = read_answer(message, title, dates)
+                if reading != SETTING:
+                    break
+        else:
+            reading = read_reminder(question, title, dates)
+        # After "which bill?" the selector is "pending", whoever made the first selection.
+        if reading == SETTING and meta.selector != "rules" and selection.days_before_due is not None:
+            reading = ASK  # the model saw a number that isn't in this message
+        days, setting = (reading if isinstance(reading, int) else None), None
+        if reading == SETTING:
+            preferences = await get_preferences_row(db, user_id)
+            if preferences is not None:
+                setting = preferences.reminder_days_before_due
+                days = days_before_due(setting, revision.due_date, today)
+        if days is None:
             trace.append(TraceStep(kind="asked", text="Asked how many days before the due date."))
             return reply(
-                "How many days before the due date should the reminder be?",
+                f"How many days before {title} is due should I remind you? It's due on {fmt_date(revision.due_date)}.",
                 "question",
                 bill,
                 missing="how_many_days",
-                pending=selection.model_copy(update={"document_ref": None}),
+                # A number that couldn't be used is forgotten: the next message gives the days.
+                pending=selection.model_copy(update={"document_ref": None, "days_before_due": None}),
             )
         numbers = await current_request_numbers(db, document_id)
         if numbers is None:
@@ -384,7 +469,7 @@ async def run_selection(
                 user_id,
                 ReminderProposalRequest(
                     action="bill_reminder",
-                    days_before_due=selection.days_before_due,
+                    days_before_due=days,
                     bill_revision=number,
                     bill_split=split_number,
                     base_proposal=proposal_number,
@@ -396,12 +481,13 @@ async def run_selection(
             if conflict.code == "proposal_pending":
                 return reply(PENDING, "notice", bill, reason="proposal_pending")
             return reply(CHANGED, "notice", bill, reason="changed")
+        if setting is not None:
+            trace.append(_setting_step(setting, days, proposal.details.remind_on))
         trace.append(TraceStep(
             kind="proposed", text=f"Prepared reminder proposal {proposal.proposal_number} for your approval."
         ))
         details = proposal.details
-        days = details.days_before_due
-        when = "on the day" if days == 0 else f"{days} day{'' if days == 1 else 's'} before"
+        when = "on the day" if days == 0 else _days_before(days)
         content = (
             f"I've prepared a reminder for {title} on {fmt_date(details.remind_on)}, {when} "
             f"{_euro(details.amount_due)} is due on {fmt_date(details.due_date)}. "

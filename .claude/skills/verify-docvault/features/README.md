@@ -42,7 +42,7 @@ Each feature page starts with an H1 title and one paragraph describing what the 
 - [Failed read](./failed-read.md) covers Try again on the document page, the Overview row and a two-tab conflict in Documents. Journey: `failed-read`.
 - [Documents list](./documents-list.md): the list and each row's actions (Open, Preview, Rename, Star, Read details again, Delete with Undo). Journey: `documents-list`.
 - [Library care](./library-care.md): refused uploads, files with no text, old links, stars and names, deletes on page close, folders and the bill a correction belongs to. Journey: `library-care`.
-- [DocBot ask](./docbot-ask.md): asking DocBot about a bill, and its reminder approval card, which saves nothing. Journey: `docbot-ask`.
+- [DocBot ask](./docbot-ask.md): asking DocBot about a bill, and its reminder approval card, which saves nothing. Journeys: `docbot-ask`, `docbot-saved-days`.
 - [Document chat](./document-chat.md): each document's own Ask AI chat, Recent chats and the full-year rule for bill dates. Journey: `document-chat`.
 - [Bill reminder approval](./bill-reminder.md): proposing a reminder in the bill's panel and saving it only on approval of that exact proposal. Journey: `bill-reminder`.
 - [Bill workflow](./bill-workflow.md): one bill from upload to a single approved reminder, with unsafe approvals refused (epic #4). Journey: `bill-workflow`.

@@ -1,7 +1,7 @@
 """Chat messages go through the assistant: tool selection, records, questions, fallbacks and storage."""
 import json
 import uuid
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from unittest.mock import Mock
 
 import pytest
@@ -60,6 +60,12 @@ def _stub_retrieval(monkeypatch):
         return RAGResult(STUB, [])
 
     monkeypatch.setattr("app.services.assistant.tools.generate_rag_answer", stub)
+
+
+@pytest.fixture(autouse=True)
+def _before_the_bills_are_due(monkeypatch):
+    """The bills here are due on 23 November 2026, and an overdue bill gets no reminder."""
+    monkeypatch.setattr("app.services.assistant.tools.irish_today", lambda: date(2026, 11, 10))
 
 
 @pytest.fixture
@@ -418,7 +424,7 @@ async def test_a_valid_model_selection_is_used_and_recorded(bill, monkeypatch):
     _fake_model(monkeypatch, (Selection(tool="propose_reminder", days_before_due=3), None))
     async with _client() as client:
         conversation = await _confirmed_chat(client, owner_id, document_id)
-        message = await _say(client, owner_id, conversation, "Anything the model likes")
+        message = await _say(client, owner_id, conversation, "Remind me 3 days before")
     action = message["action"]
     assert action["kind"] == "reminder_proposal"
     assert action["proposal"]["details"]["remind_on"] == "2026-11-20"
@@ -829,9 +835,10 @@ async def test_a_short_title_does_not_take_a_scoped_request(bill):
         message = await _say(
             client, owner_id, conversation, "Remind me two days before their due date", document_id
         )
-    assert message["action"]["kind"] == "reminder_proposal"
+    # "Their" isn't a word the reminder tool knows, so it asks, about the bill that is open.
+    assert message["action"]["missing"] == "how_many_days"
     assert message["action"]["document_id"] == str(document_id)
-    assert await _count(ReminderProposal, document_id) == 1 and await _count(ReminderProposal, eir) == 0
+    assert await _count(ReminderProposal, document_id) == 0 and await _count(ReminderProposal, eir) == 0
 
 
 async def test_trace_survives_reload_only_for_the_owner(bill):

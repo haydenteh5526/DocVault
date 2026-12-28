@@ -186,6 +186,9 @@ def named_bill(text: str, bills: list[BillRef]) -> str | None:
 
 def read_list_number(text: str) -> int | None:
     """A whole reply that is only a list number: `2`, `2.`, `the second`, `the first one`."""
+    text = text.strip()
+    if len(text) > 40:
+        return None  # longer than any list number, and slow to match when it is mostly spaces
     names = "|".join([*_NUMBERS, *_ORDINALS])
     match = re.fullmatch(rf"\s*(?:the )?(\d{{1,3}}|{names})(?: one)?\s*[.)]?\s*", _fold(text))
     if not match:

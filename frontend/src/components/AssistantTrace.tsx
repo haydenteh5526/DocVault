@@ -1,7 +1,7 @@
 import type { MouseEvent } from 'react'
 import {
   Ban, BellPlus, Calculator, ChevronDown, CircleHelp, CircleStop, Clipboard, ClipboardX,
-  FilePenLine, FileText, MessageSquare, PenLine, ReceiptText, Search,
+  FilePenLine, FileText, MessageSquare, PenLine, ReceiptText, Search, Settings,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import type { TraceStep } from '@/lib/api'
@@ -10,6 +10,7 @@ import { ASSISTANT_NAME } from '@/lib/assistant'
 const icons = {
   understood: MessageSquare,
   read_bill: ReceiptText,
+  used_setting: Settings,
   calculated: Calculator,
   proposed: BellPlus,
   drafted: FilePenLine,

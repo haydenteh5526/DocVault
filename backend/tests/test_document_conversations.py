@@ -137,6 +137,22 @@ async def test_naming_another_bill_never_leaves_the_chats_document(bills, monkey
     assert [title for _, title in offered[0]] == ["Bill"]
 
 
+async def test_a_reminder_for_another_bill_is_not_prepared_here(bills):
+    owner, _, first, second = bills
+    async with async_session() as db:
+        await db.execute(update(Document).where(Document.id == first).values(title="Vodafone"))
+        await db.execute(update(Document).where(Document.id == second).values(title="River gas bill"))
+        await db.commit()
+    chat = await owner.open(first)
+    before = await _rows(ReminderProposal)
+    for question in ("Remind me about the River gas bill 2 days before", "Remind me about the gas bill 2 days before"):
+        reply = await owner.say(chat, question)
+        assert reply["content"] == "This chat is only about Vodafone. To set a reminder for another bill, open it first."
+        assert (reply["action"]["reason"], reply["action"]["document_id"]) == ("other_bill", None)
+        assert reply["action"]["trace"][-1]["text"] == "Stopped: you named another bill."
+    assert await _rows(ReminderProposal) == before
+
+
 async def test_a_document_that_is_not_a_bill_keeps_its_own_chat(bills, monkeypatch):
     owner, _, first, _ = bills
     async with async_session() as db:
@@ -167,13 +183,14 @@ async def test_the_steps_in_a_documents_chat_name_only_that_document(bills, monk
 
     monkeypatch.setattr("app.services.assistant.tools.generate_rag_answer", answer)
     chat = await owner.open(first)
-    for question, step in [
-        ("Remind me two days before the Gas bill is due", "Read Bill, which had no confirmed values."),
-        ("What does the Gas bill say about pets?", "Searched this document: 1 passage."),
+    for question, step, linked in [
+        ("Remind me two days before the Gas bill is due", "Stopped: you named another bill.", []),
+        ("Remind me two days before this bill is due", "Read Bill, which had no confirmed values.", [str(first)]),
+        ("What does the Gas bill say about pets?", "Searched this document: 1 passage.", [str(first)]),
     ]:
         trace = (await owner.say(chat, question))["action"]["trace"]
         assert trace[1]["text"] == step
-        assert [doc["id"] for each in trace for doc in each["documents"]] == [str(first)]
+        assert [doc["id"] for each in trace for doc in each["documents"]] == linked
         assert "Gas" not in str(trace)
     async with async_session() as db:
         await db.execute(update(Document).where(Document.id == first).values(title="Lease", raw_text="Rent is due."))
