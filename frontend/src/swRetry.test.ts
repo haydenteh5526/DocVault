@@ -16,8 +16,8 @@ function worker(...network: unknown[]) {
     if (next instanceof Error) throw next
     return next
   })
-  const caches = { match: vi.fn(async (): Promise<unknown> => undefined), open: vi.fn() }
-  const self = { addEventListener: (name: string, listener: never) => { listeners[name] = listener }, location: { origin } }
+  const caches = { match: vi.fn(async (): Promise<unknown> => undefined), open: vi.fn(async () => ({ addAll: vi.fn(async () => {}) })) }
+  const self = { addEventListener: (name: string, listener: never) => { listeners[name] = listener }, location: { origin }, skipWaiting: vi.fn() }
   new Function('self', 'caches', 'fetch', source)(self, caches, fetchStub)
   function get(request: Record<string, unknown>) {
     let responded: Promise<unknown> | undefined
@@ -29,7 +29,7 @@ function worker(...network: unknown[]) {
     // Settled into a value, so a late failure is never unhandled.
     return responded?.then(value => ({ value }), (error: unknown) => ({ error }))
   }
-  return { get, fetchStub, caches }
+  return { get, fetchStub, caches, install: (event: Record<string, unknown>) => listeners.install({ waitUntil: () => {}, ...event }) }
 }
 
 describe('a script or style that cannot be fetched', () => {
@@ -97,6 +97,21 @@ describe('a script or style that cannot be fetched', () => {
     await vi.advanceTimersByTimeAsync(5000)
     expect(await result).toEqual({ value: 'shell' })
     expect(fetchStub).toHaveBeenCalledTimes(1)
+  })
+
+  it('sends API calls straight to the network, never twice, and still tries a page file twice', async () => {
+    const { get, fetchStub, install } = worker(first, file)
+    const addRoutes = vi.fn(async () => {})
+    install({ addRoutes })
+    expect(addRoutes).toHaveBeenCalledWith([{ condition: { urlPattern: '/api/*' }, source: 'network' }])
+    // A browser without that rule passes API calls to the worker, which leaves them alone.
+    for (const method of ['GET', 'POST', 'DELETE']) expect(get({ method, destination: '', url: `${origin}/api/v1/documents/1` })).toBeUndefined()
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(fetchStub).not.toHaveBeenCalled()
+    const result = get({})
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(await result).toEqual({ value: file })
+    expect(fetchStub).toHaveBeenCalledTimes(2)
   })
 
   it('never handles an API request or an upload', () => {

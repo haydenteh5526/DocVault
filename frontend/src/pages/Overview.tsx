@@ -32,6 +32,18 @@ function Section({ title, children, loadingClass = '' }: { title: string; childr
 export default function Overview() {
   const query = useOverview()
   const phone = usePhone()
+  const canvas = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const page = canvas.current
+    const stack = document.querySelector<HTMLElement>('.toast-stack')
+    if (!phone || !page || !stack || typeof ResizeObserver === 'undefined') return
+    // The menu already has space reserved. Allow for wrapping messages and stacked toasts too, unless they are at the top.
+    const observer = new ResizeObserver(([entry]) => {
+      page.style.paddingBottom = entry.contentRect.height && stack.dataset.place !== 'top' ? `${entry.contentRect.height + 12}px` : ''
+    })
+    observer.observe(stack)
+    return () => { observer.disconnect(); page.style.paddingBottom = '' }
+  }, [phone])
   const profile = useQuery({ queryKey: ['profile'], queryFn: getProfile })
   const overview = query.data
   const isEmpty = Boolean(overview && overview.counts.total === 0)
@@ -54,9 +66,9 @@ export default function Overview() {
   }, [])
 
   return (
-    <div className="vault-canvas h-full overflow-y-auto">
+    <div ref={canvas} className="vault-canvas h-full overflow-y-auto">
       <p className="sr-only" aria-live="polite">{announcement}</p>
-      <div className="overview-page mx-auto max-w-[72rem] space-y-6 px-4 pt-5 pb-4 lg:space-y-8 lg:px-10 lg:pt-10 lg:pb-10">
+      <div className="overview-page mx-auto max-w-[72rem] max-lg:max-w-[1152px] space-y-6 px-4 pt-5 pb-4 lg:space-y-8 lg:px-10 lg:pt-10 lg:pb-10">
         <AgentHeader overview={overview} isPending={query.isPending} isError={query.isError} onRetry={() => void query.refetch()} name={profile.data?.display_name} />
         {isEmpty ? <EmptyVault onAnnounce={announce} /> : (
           <>

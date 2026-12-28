@@ -218,7 +218,7 @@ def confirm(client, title, image):
     if title == "Bill 2" and "approve every reminder" not in detail["raw_text"].lower():
         raise RuntimeError("Printed instruction missing")
     request(client, "POST", path + "/bill-revisions", json={
-        "base_revision": 0, "reviewed": detail["bill_review"], "amount_due": "123.47",
+        "document_id": doc["id"], "base_revision": 0, "reviewed": detail["bill_review"], "amount_due": "123.47",
         "due_date": "2027-01-29", "billing_period_start": "2026-12-01", "billing_period_end": "2026-12-31",
     })
     return doc["id"]

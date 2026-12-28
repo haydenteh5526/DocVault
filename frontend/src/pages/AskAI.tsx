@@ -13,7 +13,7 @@ import { ASSISTANT_NAME, chatTitle, CONFIRM_DELETE_CONVERSATION, NOT_FOUND_REPLY
 import { useDocBotActivity } from '@/lib/useDocBotActivity'
 import { markState } from '@/lib/attention'
 import { Dialog, DialogContent, DialogTitle, DialogClose, DialogPortal, DialogOverlay } from '@/components/ui/dialog'
-import { useMediaQuery } from '@/lib/useMediaQuery'
+import { PHONE, WIDE, useMediaQuery } from '@/lib/useMediaQuery'
 import { setDocBotWorking } from '@/lib/docbotWorking'
 import { Sheet } from '@/components/phone/Sheet'
 import { useToast } from '@/components/Toast'
@@ -49,9 +49,9 @@ export default function AskAI() {
   // Until the handed question has its own conversation, the stored thread is not restored over it.
   const skipRestore = useRef(Boolean(handedQuestion))
   const activity = useDocBotActivity()
-  const wide = useMediaQuery('(min-width: 1280px)')
+  const wide = useMediaQuery(WIDE)
   // On a phone, Activity and Recent chats live in the top bar's slot (Revision 3).
-  const phone = useMediaQuery('not all and (min-width: 1024px)')
+  const phone = useMediaQuery(PHONE)
   const [phoneBar, setPhoneBar] = useState<HTMLElement | null>(null)
   // Found before the first paint, so the buttons never flash in the page first.
   useLayoutEffect(() => { setPhoneBar(phone ? document.getElementById('phone-bar-slot') : null) }, [phone])

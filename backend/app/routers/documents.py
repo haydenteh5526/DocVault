@@ -1,3 +1,4 @@
+import asyncio
 import uuid
 from datetime import datetime
 
@@ -5,6 +6,7 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request, Res
 from pydantic import BaseModel
 from sqlalchemy import delete as sa_delete
 from sqlalchemy import func, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -20,7 +22,9 @@ from app.schemas.document import (
     DocumentList,
     DocumentOut,
     DocumentUpdate,
+    FavouriteIn,
 )
+from app.schemas.names import DocumentTitle, title_from_file_name
 from app.schemas.reminder import ReminderApproval, ReminderProposalOut, ReminderProposalRequest
 from app.services import (
     document_processor,
@@ -31,6 +35,7 @@ from app.services.bill_review import extract_bill_review
 from app.services.bill_revisions import BillReviewConflict, latest_revision, save_revision
 from app.services.bill_split import BillSplitConflict, BillSplitInputError, latest_split, preview_split, save_split
 from app.services.key_dates import reviews_bills
+from app.services.readable_text import has_text
 from app.services.reminders import (
     ReminderConflict,
     ReminderNotFound,
@@ -53,25 +58,31 @@ class BulkCategoriseRequest(BaseModel):
     document_ids: list[uuid.UUID]
     category_id: uuid.UUID | None = None
 
-ALLOWED_TYPES = {"image/jpeg", "image/png", "image/webp", "application/pdf"}
+
+# The page keeps the same types, limit and words in frontend/src/lib/uploadRules.ts. Its test compares them.
+UPLOAD_EXTENSIONS = {"application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
 MAX_FILE_SIZE_MB = 20
 MAX_FILE_SIZE = MAX_FILE_SIZE_MB * 1024 * 1024
+TOO_LARGE = f"Too large. The limit is {MAX_FILE_SIZE_MB} MB."
+NOT_SUPPORTED = "Not supported. Use PDF, JPEG, PNG or WebP."
+EMPTY = "This file is empty."
 
 
-def _validate_file_content(file_bytes: bytes, content_type: str) -> None:
-    """Verify the bytes actually match the declared type.
+def _validate_file_content(file_bytes: bytes, content_type: str) -> str:
+    """Check the real content and return the type it is, which can differ from the declared one for an image.
 
     The client-supplied `content_type` is trivially spoofable, so we inspect the
     real content: PDFs must start with the %PDF magic number, and images must be
-    decodable by Pillow. Rejects mismatched or corrupt uploads with 400.
+    one of the accepted types and decodable by Pillow. Rejects mismatched or
+    corrupt uploads with 400.
     """
     if not file_bytes:
-        raise HTTPException(400, "Empty file")
+        raise HTTPException(400, EMPTY)
 
     if content_type == "application/pdf":
         if not file_bytes.startswith(b"%PDF"):
-            raise HTTPException(400, "File content is not a valid PDF")
-        return
+            raise HTTPException(400, NOT_SUPPORTED)
+        return content_type
 
     # Remaining allowed types are images — confirm Pillow can decode them.
     import io as _io
@@ -79,10 +90,12 @@ def _validate_file_content(file_bytes: bytes, content_type: str) -> None:
     from PIL import Image
 
     try:
-        with Image.open(_io.BytesIO(file_bytes)) as img:
+        with Image.open(_io.BytesIO(file_bytes), formats=("JPEG", "PNG", "WEBP")) as img:
             img.verify()
+            # Pillow calls a camera JPEG that holds a second picture "MPO".
+            return "image/jpeg" if img.format == "MPO" else f"image/{img.format.lower()}"
     except Exception:  # noqa: BLE001
-        raise HTTPException(400, "File content is not a valid image") from None
+        raise HTTPException(400, NOT_SUPPORTED) from None
 
 
 async def _process_inline(doc: Document, db: AsyncSession) -> None:
@@ -105,36 +118,61 @@ async def _process_inline(doc: Document, db: AsyncSession) -> None:
 @router.post("", response_model=DocumentOut, status_code=201)
 async def upload_document(
     file: UploadFile,
-    title: str | None = Form(None),
+    response: Response,
+    title: DocumentTitle | None = Form(None),
+    upload_id: uuid.UUID | None = Form(None),
     db: AsyncSession = Depends(get_db),
     user_id: uuid.UUID = Depends(get_current_user_id),
 ):
-    if file.content_type not in ALLOWED_TYPES:
-        raise HTTPException(400, f"File type {file.content_type} not allowed")
+    """Store a file. Sent again with the same `upload_id`, it returns the document stored the first time."""
+    if file.content_type not in UPLOAD_EXTENSIONS:
+        raise HTTPException(400, NOT_SUPPORTED)
+
+    # The answer to an earlier try can be lost after the file was stored. The owner is part of the id, so no two
+    # accounts can meet on one, whatever they send.
+    document_id = uuid.uuid5(user_id, str(upload_id)) if upload_id else uuid.uuid4()
+    if upload_id and (stored := await _find_doc(document_id, user_id, db)):
+        response.status_code = 200
+        return _to_response(stored)
 
     file_bytes = await file.read()
     if len(file_bytes) > MAX_FILE_SIZE:
-        raise HTTPException(413, f"File too large (max {MAX_FILE_SIZE_MB}MB)")
+        raise HTTPException(413, TOO_LARGE)
 
     # Defence in depth: validate the actual bytes, not just the declared type.
-    _validate_file_content(file_bytes, file.content_type)
+    content_type = _validate_file_content(file_bytes, file.content_type)
 
-    s3_key = storage_service.upload_file(
-        file_bytes, str(user_id), file.filename or "upload", file.content_type
+    # Stored as what the file is, whatever its name or the browser says: the page tells a PDF by it.
+    s3_key = await asyncio.to_thread(
+        storage_service.upload_file, file_bytes, str(user_id), f"upload.{UPLOAD_EXTENSIONS[content_type]}", content_type
     )
 
     # Create the document immediately in a pending state; heavy work (OCR, AI,
     # embeddings) runs in the background worker — or inline if no queue is available.
     doc = Document(
+        id=document_id,
         user_id=user_id,
-        title=title or file.filename or "Untitled",
+        title=title or title_from_file_name(file.filename or "Untitled"),
         s3_key_original=s3_key,
         file_size=len(file_bytes),
         processing_status="pending",
         processing_started_at=datetime.utcnow(),
     )
     db.add(doc)
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        # Another try of this file was saved first. Only the copy stored here goes.
+        await db.rollback()
+        try:
+            await asyncio.to_thread(storage_service.delete_file, s3_key)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Could not remove a second copy of document %s (%s)", document_id, type(exc).__name__)
+        stored = await _find_doc(document_id, user_id, db)
+        if stored is None:
+            raise
+        response.status_code = 200
+        return _to_response(stored)
     await db.refresh(doc)
 
     enqueued = await task_queue.enqueue_document_processing(str(doc.id))
@@ -287,6 +325,9 @@ async def get_document(document_id: uuid.UUID, db: AsyncSession = Depends(get_db
     proposals = await list_proposals(db, doc.id)
     return DocumentDetailOut(
         **_to_response(doc).model_dump(),
+        download_url=storage_service.get_presigned_url(
+            doc.s3_key_original, download_as=storage_service.download_name(doc.title, doc.s3_key_original)
+        ),
         bill_review=review,
         confirmed_bill=confirmed,
         bill_split=split,
@@ -514,26 +555,45 @@ async def refresh_document_details(
     return _to_response(doc)
 
 
+async def _delete_with_files(document_id: uuid.UUID, keys: tuple[str | None, ...], db: AsyncSession) -> None:
+    """Remove a document's files, then its row.
+
+    Files go first on purpose. A row whose files are gone can be deleted again, but a file whose row is gone would be
+    kept after the owner was told it was deleted.
+    """
+    for key in filter(None, keys):
+        await asyncio.to_thread(storage_service.delete_file, key)
+    await db.execute(sa_delete(Document).where(Document.id == document_id))
+    await db.commit()
+
+
 @router.delete("/{document_id}", status_code=204)
 async def delete_document(document_id: uuid.UUID, db: AsyncSession = Depends(get_db), user_id: uuid.UUID = Depends(get_current_user_id)):
     doc = await _get_doc_or_404(document_id, user_id, db)
-    storage_service.delete_file(doc.s3_key_original)
-    if doc.s3_key_thumbnail:
-        storage_service.delete_file(doc.s3_key_thumbnail)
-    await db.delete(doc)
-    await db.commit()
+    await _delete_with_files(doc.id, (doc.s3_key_original, doc.s3_key_thumbnail), db)
 
 
 @router.post("/bulk/delete", status_code=204)
 async def bulk_delete(req: BulkDeleteRequest, db: AsyncSession = Depends(get_db), user_id: uuid.UUID = Depends(get_current_user_id)):
-    result = await db.execute(select(Document).where(Document.id.in_(req.document_ids), Document.user_id == user_id))
-    docs = result.scalars().all()
-    for doc in docs:
-        storage_service.delete_file(doc.s3_key_original)
-        if doc.s3_key_thumbnail:
-            storage_service.delete_file(doc.s3_key_thumbnail)
-    await db.execute(sa_delete(Document).where(Document.id.in_([d.id for d in docs])))
-    await db.commit()
+    result = await db.execute(
+        select(Document.id, Document.s3_key_original, Document.s3_key_thumbnail)
+        .where(Document.id.in_(req.document_ids), Document.user_id == user_id)
+    )
+    failed = False
+    for document_id, *keys in result.all():
+        try:
+            await _delete_with_files(document_id, tuple(keys), db)
+        except Exception as exc:  # noqa: BLE001 - one document that can't be deleted must not keep the others
+            await db.rollback()
+            logger.warning("Could not delete document %s (%s)", document_id, type(exc).__name__)
+            failed = True
+            # Every other file would wait just as long, so the rest stay listed for another try.
+            if isinstance(exc, storage_service.UNREACHABLE):
+                break
+    if failed:
+        raise HTTPException(503, {
+            "code": "delete_incomplete", "message": "Some documents couldn't be deleted. Try again.",
+        })
 
 
 @router.post("/bulk/categorise")
@@ -556,9 +616,10 @@ async def share_document(document_id: uuid.UUID, expires_hours: int = 24, db: As
 
 
 @router.post("/{document_id}/favourite")
-async def toggle_favourite(document_id: uuid.UUID, db: AsyncSession = Depends(get_db), user_id: uuid.UUID = Depends(get_current_user_id)):
+async def set_favourite(document_id: uuid.UUID, wanted: FavouriteIn | None = None, db: AsyncSession = Depends(get_db), user_id: uuid.UUID = Depends(get_current_user_id)):
+    """Set the star to the state sent. Without one it switches, for clients from before the state was sent."""
     doc = await _get_doc_or_404(document_id, user_id, db)
-    doc.is_favourite = not doc.is_favourite
+    doc.is_favourite = wanted.is_favourite if wanted else not doc.is_favourite
     await db.commit()
     return {"is_favourite": doc.is_favourite}
 
@@ -613,10 +674,13 @@ async def find_similar_documents(document_id: uuid.UUID, limit: int = 5, db: Asy
 
 
 
-async def _get_doc_or_404(document_id: uuid.UUID, user_id: uuid.UUID, db: AsyncSession) -> Document:
+async def _find_doc(document_id: uuid.UUID, user_id: uuid.UUID, db: AsyncSession) -> Document | None:
     query = select(Document).where(Document.id == document_id, Document.user_id == user_id).options(selectinload(Document.tags))
-    result = await db.execute(query)
-    doc = result.scalar_one_or_none()
+    return (await db.execute(query)).scalar_one_or_none()
+
+
+async def _get_doc_or_404(document_id: uuid.UUID, user_id: uuid.UUID, db: AsyncSession) -> Document:
+    doc = await _find_doc(document_id, user_id, db)
     if not doc:
         raise HTTPException(404, "Document not found")
     return doc
@@ -632,6 +696,7 @@ def _to_response(doc: Document) -> DocumentOut:
         document_type=doc.document_type,
         category_id=doc.category_id,
         raw_text=doc.raw_text,
+        has_text=has_text(doc.raw_text),
         summary=doc.summary,
         file_size=doc.file_size,
         page_count=doc.page_count,

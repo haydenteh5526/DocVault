@@ -5,6 +5,7 @@ import { act, cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { overviewFixture } from '@/lib/overviewFixture'
+import { DESKTOP } from '@/lib/useMediaQuery'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import App from './App'
 
@@ -25,7 +26,7 @@ vi.mock('@/lib/api', async importOriginal => ({
 beforeEach(() => {
   broken.error = new TypeError(NOT_FETCHED)
   window.matchMedia = vi.fn((query: string) => ({
-    matches: query === '(min-width: 1024px)', media: query, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    matches: query === DESKTOP, media: query, addEventListener: vi.fn(), removeEventListener: vi.fn(),
   })) as unknown as typeof window.matchMedia
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })

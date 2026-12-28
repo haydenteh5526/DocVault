@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { bulkDeleteDocuments, deleteDocument, getCategories, createCategory, moveToCategory, askQuestion, deleteConversation, listConversations, renameConversation, togglePinConversation, shareDocument, detailMessage, forgotPassword, loginUser, renameDocument, resetPassword, verify2FA } from './api'
+import { addTagToDocument, createTag, removeTagFromDocument, askQuestion, listConversations, renameConversation, togglePinConversation, uploadDocument, bulkDeleteDocuments, deleteDocument, keepSignInFresh, sendDeletesOnClose, getCategories, createCategory, moveToCategory, deleteConversation, shareDocument, detailMessage, forgotPassword, loginUser, renameDocument, resetPassword, verify2FA } from './api'
 
 function reply(status: number, body: unknown) {
   return vi.fn().mockResolvedValue(
@@ -9,6 +9,24 @@ function reply(status: number, body: unknown) {
 }
 
 afterEach(() => vi.unstubAllGlobals())
+
+it('sends the upload id with the file', async () => {
+  const fetch = reply(200, { id: 'd1' })
+  vi.stubGlobal('fetch', fetch)
+  await uploadDocument(new File(['x'], 'bill.pdf', { type: 'application/pdf' }), 'u1')
+  expect(fetch.mock.calls[0][1].body.get('upload_id')).toBe('u1')
+  expect(fetch.mock.calls[0][1].body.get('file').name).toBe('bill.pdf')
+})
+
+it.each([
+  ['a tag', () => createTag('x')],
+  ['a tag on a document', () => addTagToDocument('d1', 't1')],
+  ['a tag taken off a document', () => removeTagFromDocument('d1', 't1')],
+  ['a chat title', () => renameConversation('c1', 'x')],
+])('does not count a refused change to %s as saved', async (_, change) => {
+  vi.stubGlobal('fetch', reply(422, { detail: [] }))
+  await expect(change()).rejects.toMatchObject({ status: 422 })
+})
 
 describe('account changes during a protected request', () => {
   const token = (sub: string) => `h.${btoa(JSON.stringify({ sub }))}.s`
@@ -55,6 +73,70 @@ describe('account changes during a protected request', () => {
     expect(fetch).toHaveBeenCalledTimes(3)
     expect(fetch.mock.calls[2][1].headers.Authorization).toBe('Bearer ' + next)
     expect(localStorage.getItem('refresh_token')).toBe('rotated')
+  })
+
+  const expiring = (sub: string, seconds: number) => `h.${btoa(JSON.stringify({ sub, exp: Math.floor(Date.now() / 1000) + seconds }))}.s`
+
+  it.each([[-1, 1], [20, 1], [600, 0]])('renews a sign-in with %i seconds left %i times', async (seconds, times) => {
+    localStorage.setItem('token', expiring('a1', seconds))
+    const next = expiring('a1', 900)
+    const fetch = vi.fn().mockResolvedValue(Response.json({ access_token: next, refresh_token: 'rotated' }))
+    vi.stubGlobal('fetch', fetch)
+    await keepSignInFresh()
+    expect(fetch).toHaveBeenCalledTimes(times)
+    if (times) expect(localStorage.getItem('token')).toBe(next)
+  })
+
+  it('leaves the session alone when a sign-in cannot be renewed early', async () => {
+    const old = expiring('a1', 20)
+    localStorage.setItem('token', old)
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('offline')))
+    await keepSignInFresh()
+    expect(localStorage.getItem('token')).toBe(old)
+    expect(window.location.href).toBe('/app')
+  })
+
+  it('sends the deletes of a closing page in one request that outlives it, once, even when refused', async () => {
+    const fetch = reply(401, {})
+    vi.stubGlobal('fetch', fetch)
+    expect(await sendDeletesOnClose(['d1', 'd2'])).toBe(false)
+    expect(fetch).toHaveBeenCalledTimes(1)
+    const [url, init] = fetch.mock.calls[0]
+    expect(url).toBe('/api/v1/documents/bulk/delete')
+    expect(init).toMatchObject({ method: 'POST', keepalive: true, headers: { Authorization: 'Bearer ' + token('a1') } })
+    expect(JSON.parse(init.body)).toEqual({ document_ids: ['d1', 'd2'] })
+    // A closing page must not sign the owner out.
+    expect(localStorage.getItem('refresh_token')).toBe('refresh-a1')
+    expect(window.location.href).toBe('/app')
+  })
+
+  it('sends the deletes with the token it has when the page closes during a renewal, and keeps the session', async () => {
+    const old = expiring('a1', 20)
+    localStorage.setItem('token', old)
+    const renewed = expiring('a1', 900)
+    let answer!: (value: Response) => void
+    const fetch = vi.fn((...[url]: [string, RequestInit?]) => url.endsWith('/auth/refresh')
+      ? new Promise<Response>(resolve => { answer = resolve })
+      : Promise.resolve(new Response(null, { status: 401 })))
+    vi.stubGlobal('fetch', fetch)
+    const renewing = keepSignInFresh()
+    // The old token has ended, so the server refuses the delete and the document stays.
+    expect(await sendDeletesOnClose(['d1'])).toBe(false)
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual(['/api/v1/auth/refresh', '/api/v1/documents/bulk/delete'])
+    expect(fetch.mock.calls[1][1]?.headers).toMatchObject({ Authorization: 'Bearer ' + old })
+    expect(localStorage.getItem('refresh_token')).toBe('refresh-a1')
+    expect(window.location.href).toBe('/app')
+    // Had the browser kept the page, the renewal would still count.
+    answer(Response.json({ access_token: renewed, refresh_token: 'rotated' }))
+    await renewing
+    expect(localStorage.getItem('token')).toBe(renewed)
+  })
+
+  it('lets a delete already on its way outlive the page', async () => {
+    const fetch = vi.fn().mockResolvedValue(new Response(null, { status: 204 }))
+    vi.stubGlobal('fetch', fetch)
+    await deleteDocument('d1')
+    expect(fetch.mock.calls[0][1]).toMatchObject({ method: 'DELETE', keepalive: true })
   })
 
   it('clears the session and redirects when its refresh token expires', async () => {

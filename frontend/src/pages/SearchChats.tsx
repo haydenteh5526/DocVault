@@ -1,3 +1,4 @@
+import { parseTimestamp } from '@/lib/dates'
 import { useState, useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { Search, MessageSquare, MoreHorizontal } from 'lucide-react'
@@ -7,6 +8,7 @@ import { useConfirm } from '@/components/ConfirmDialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useEntrance } from '@/lib/useEntrance'
 import { useToast } from '@/components/Toast'
+import { CHAT_TITLE_MAX } from '@/lib/nameLimits'
 import { Button } from '@/components/ui/button'
 import { usePhone } from '@/lib/useMediaQuery'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -22,7 +24,7 @@ export default function SearchChats() {
   const [attempt, setAttempt] = useState(0)
   const [editing, setEditing] = useState('')
   const [name, setName] = useState('')
-  const { toast } = useToast()
+  const { toast, clear } = useToast()
   const [confirm, confirmDialog] = useConfirm()
   const enter = useEntrance(loading ? undefined : filtered.map(c => c.id))
   // Rename moves focus into the title field, and the menu would take it back to its button while it closes.
@@ -59,13 +61,14 @@ export default function SearchChats() {
       }
       await load()
       setEditing('')
+      clear('chat-' + chat.id)
     } catch {
-      toast('Could not update the conversation.', 'error')
+      toast('Could not update the conversation.', 'error', { about: 'chat-' + chat.id })
     }
   }
 
   function formatDate(dateStr: string): string {
-    const date = new Date(dateStr.endsWith('Z') || dateStr.includes('+') ? dateStr : dateStr + 'Z')
+    const date = parseTimestamp(dateStr)
     const now = new Date()
     const diffDays = Math.floor((now.getTime() - date.getTime()) / (1000 * 60 * 60 * 24))
 
@@ -137,6 +140,7 @@ export default function SearchChats() {
                           id={'rename-' + conv.id}
                           className="w-full rounded-md border border-input bg-background px-2 py-1 text-sm"
                           aria-label="Conversation title"
+                          maxLength={CHAT_TITLE_MAX}
                           autoFocus
                           value={name}
                           onChange={e => setName(e.target.value)}
@@ -144,7 +148,7 @@ export default function SearchChats() {
                         />
                       </form>
                     ) : (
-                      <Link to={`/app/ask/${conv.id}`} className="min-w-0 flex-1 truncate py-2 text-sm font-medium hover:underline">
+                      <Link to={`/app/ask/${conv.id}`} className="min-w-0 flex-1 truncate py-2 text-sm font-medium hover:underline max-lg:min-h-[44px] max-lg:content-center">
                         {conv.is_pinned && <span aria-label="Pinned">★ </span>}{chatTitle(conv) || 'New conversation'}
                       </Link>
                     )}

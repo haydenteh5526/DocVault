@@ -1,3 +1,6 @@
+import re
+from urllib.parse import parse_qs, unquote, urlsplit
+
 import pytest
 
 from app.services import storage_service
@@ -110,7 +113,7 @@ def test_delete_file_deletes_requested_key(monkeypatch):
         def delete_object(self, **kwargs):
             calls.append(kwargs)
 
-    monkeypatch.setattr(storage_service, "get_s3_client", lambda: DeleteS3())
+    monkeypatch.setattr(storage_service, "get_s3_client", lambda **_: DeleteS3())
 
     storage_service.delete_file("users/u/receipt.pdf")
 
@@ -251,6 +254,103 @@ def test_ensure_bucket_exists_creates_missing_bucket(monkeypatch):
         ("head", {"Bucket": "documents"}),
         ("create", {"Bucket": "documents"}),
     ]
+
+
+@pytest.mark.parametrize(
+    ("title", "key", "expected"),
+    [
+        ("October electricity bill", "users/u/a.pdf", "October electricity bill.pdf"),
+        ("scan_001.PDF", "users/u/a.PDF", "scan_001.pdf"),
+        # The name follows the stored file, not a leftover extension in the title.
+        ("photo.png", "users/u/a.jpg", "photo.jpg"),
+        ("Version 2.1", "users/u/a.pdf", "Version 2.1.pdf"),
+        # An older upload can be stored under an extension that says nothing.
+        ("Lease", "users/u/a.bin", "Lease"),
+        ("Lease.pdf", "users/u/a.bin", "Lease.pdf"),
+        ('The "big" bill', "users/u/a.pdf", "The -big- bill.pdf"),
+        ("AC/DC \\ July: a|b?*<>", "users/u/a.pdf", "AC-DC - July- a-b----.pdf"),
+        ("../../etc/passwd", "users/u/a.pdf", "-..-etc-passwd.pdf"),
+        ("Bill\r\nSet-Cookie: x=1", "users/u/a.pdf", "Bill Set-Cookie- x=1.pdf"),
+        ("invoice\u202egpj.exe", "users/u/a.pdf", "invoicegpj.exe.pdf"),
+        ("Gas \U0001f525 bill €80", "users/u/a.webp", "Gas \U0001f525 bill €80.webp"),
+        ("...", "users/u/a.pdf", "document.pdf"),
+        ("  ", "users/u/a.pdf", "document.pdf"),
+    ],
+)
+def test_a_download_is_named_after_the_title(title, key, expected):
+    assert storage_service.download_name(title, key) == expected
+
+
+@pytest.mark.parametrize("character", ["a", "é", "\U0001f525"])
+def test_the_longest_title_still_fits_a_file_name(character):
+    name = storage_service.download_name(character * 255, "users/u/a.pdf")
+
+    assert name.endswith(character + ".pdf")
+    assert len(name.encode()) <= 255
+
+
+@pytest.mark.parametrize("title", ['A "quoted"; filename=x.exe', "Bill\r\nX-Evil: 1", "Gas \U0001f525 50% off", "a" * 255])
+def test_a_title_cannot_break_the_download_header(monkeypatch, title):
+    monkeypatch.setattr(storage_service.settings, "S3_PUBLIC_ENDPOINT", "http://public.test")
+    monkeypatch.setattr(storage_service.settings, "S3_ACCESS_KEY", "access")
+    monkeypatch.setattr(storage_service.settings, "S3_SECRET_KEY", "secret")
+
+    name = storage_service.download_name(title, "users/u/a.pdf")
+    url = storage_service.get_presigned_url("users/u/a.pdf", download_as=name)
+
+    [header] = parse_qs(urlsplit(url).query)["response-content-disposition"]
+    assert header.isascii() and header.isprintable()
+    [encoded] = re.fullmatch(r"attachment; filename=\"[^\"]+\.pdf\"; filename\*=UTF-8''([^\s;]+)", header).groups()
+    assert unquote(encoded) == name
+
+
+def test_a_link_to_look_at_does_not_ask_for_a_download(monkeypatch):
+    monkeypatch.setattr(storage_service.settings, "S3_PUBLIC_ENDPOINT", "http://public.test")
+    monkeypatch.setattr(storage_service.settings, "S3_ACCESS_KEY", "access")
+    monkeypatch.setattr(storage_service.settings, "S3_SECRET_KEY", "secret")
+
+    assert "response-content-disposition" not in storage_service.get_presigned_url("users/u/a.pdf")
+
+
+@pytest.mark.parametrize("code", ["NoSuchKey", "404"])
+def test_removing_an_object_that_is_already_gone_is_not_an_error(monkeypatch, code):
+    from botocore.exceptions import ClientError
+
+    class S3:
+        def delete_object(self, **kwargs):
+            raise ClientError({"Error": {"Code": code}}, "DeleteObject")
+
+    monkeypatch.setattr(storage_service, "get_s3_client", lambda **_: S3())
+    storage_service.delete_file("users/u/gone.pdf")
+
+
+def test_any_other_storage_error_is_raised(monkeypatch):
+    from botocore.exceptions import ClientError
+
+    class S3:
+        def delete_object(self, **kwargs):
+            raise ClientError({"Error": {"Code": "AccessDenied"}}, "DeleteObject")
+
+    monkeypatch.setattr(storage_service, "get_s3_client", lambda **_: S3())
+    with pytest.raises(ClientError):
+        storage_service.delete_file("users/u/file.pdf")
+
+
+def test_removing_a_file_gives_up_quickly_when_storage_does_not_answer(monkeypatch):
+    """The owner is waiting for the answer, once for every document they chose."""
+    configs = []
+
+    class S3:
+        def delete_object(self, **kwargs):
+            pass
+
+    monkeypatch.setattr(storage_service.boto3, "client", lambda name, **kwargs: configs.append(kwargs["config"]) or S3())
+    storage_service.delete_file("users/u/file.pdf")
+    storage_service.get_s3_client()
+    quick, usual = configs
+    assert (quick.connect_timeout, quick.read_timeout, quick.retries["total_max_attempts"]) == (3, 10, 2)
+    assert quick.signature_version == usual.signature_version == "s3v4"
+    assert usual.connect_timeout == 60
 
 
 def test_only_account_deletion_uses_short_storage_timeouts(monkeypatch):

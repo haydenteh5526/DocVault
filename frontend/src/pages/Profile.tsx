@@ -1,3 +1,4 @@
+import { parseTimestamp } from '@/lib/dates'
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Mail, Calendar, FileText, Star, FolderOpen } from 'lucide-react'
@@ -100,7 +101,7 @@ export default function ProfilePage() {
               {name.failed && <p role="alert" className="mt-2 text-sm text-destructive">{NAME_ERROR}</p>}
               <div className="flex items-center gap-4 mt-2 text-sm text-muted-foreground max-sm:flex-col max-sm:items-start max-sm:gap-1">
                 <span className="flex min-w-0 items-center gap-1.5 break-all"><Mail size={13} className="shrink-0" /> {profile.email}</span>
-                <span className="flex items-center gap-1.5"><Calendar size={13} /> Joined {new Date(profile.created_at).toLocaleDateString('en-IE', { month: 'long', year: 'numeric' })}</span>
+                <span className="flex items-center gap-1.5"><Calendar size={13} /> Joined {parseTimestamp(profile.created_at).toLocaleDateString('en-IE', { month: 'long', year: 'numeric' })}</span>
               </div>
             </div>
           </div>

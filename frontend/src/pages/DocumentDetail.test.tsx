@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
+import { describe, it, expect, vi, afterEach, beforeEach, onTestFinished } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { act, fireEvent, render, screen, cleanup, within, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -8,13 +8,17 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AuthProvider } from '@/lib/auth'
 import { ToastProvider } from '@/components/Toast'
 import {
+  addTagToDocument,
   createCategory,
+  createTag,
+  removeTagFromDocument,
   deleteDocument,
   ApiError,
   getCategories,
   getConversation,
   getDocument,
   getHousemates,
+  getTags,
   listConversations,
   moveToCategory,
   previewBillSplit,
@@ -32,8 +36,6 @@ import {
   createConversation,
   confirmBill,
   findSimilarDocuments,
-  createTag,
-  addTagToDocument,
   shareDocument,
 } from '@/lib/api'
 import { endSession } from '@/lib/session'
@@ -57,14 +59,15 @@ vi.mock('@/lib/api', async importOriginal => {
     createCategory: vi.fn(),
     moveToCategory: vi.fn(async () => undefined),
     getTags: vi.fn(async () => []),
+    createTag: vi.fn(async (name: string) => ({ id: 't-' + name, name, color: null })),
+    addTagToDocument: vi.fn(async () => undefined),
+    removeTagFromDocument: vi.fn(async () => undefined),
     findSimilarDocuments: vi.fn(async () => []),
     listConversations: vi.fn(async () => []),
     getConversation: vi.fn(async () => ({ messages: [] })),
     createConversation: vi.fn(async () => ({ id: 'c1' })),
     sendMessage: vi.fn(),
     askQuestion: vi.fn(),
-    createTag: vi.fn(),
-    addTagToDocument: vi.fn(async () => undefined),
     confirmBill: vi.fn(),
   }
 })
@@ -177,6 +180,8 @@ afterEach(() => {
   cleanup()
   forgetWaitingReplies()
   localStorage.clear()
+  // The page keeps its open tab in the address, which the next test would open on.
+  window.history.replaceState({}, '', '/')
   vi.clearAllMocks()
 })
 
@@ -186,6 +191,182 @@ async function splitAndSave(user: ReturnType<typeof userEvent.setup>) {
   await click(user, 'Calculate shares')
   await click(user, 'Save split')
 }
+
+describe('a document with no readable text', () => {
+  const blank = { ...bill('x', '0'), title: 'Blank page', raw_text: null, has_text: false, document_type: null, confirmed_bill: null }
+  const message = "No text was found in this file. You can view and download it, but search and DocBot can't use it. If it is a scan, try a clearer one."
+
+  it.each([null, '', ' \n '])('says so, with nothing to try again (%j)', async raw_text => {
+    vi.mocked(getDocument).mockResolvedValue({ ...blank, raw_text })
+    renderPage('/app/documents/x')
+    expect(await screen.findByText(message)).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+    expect(screen.queryByText('Extracted Text')).toBeNull()
+  })
+
+  it.each([
+    ['with text', { raw_text: 'Readable', has_text: true }],
+    ['still being read', { processing_status: 'processing' }],
+    ['that failed', { processing_status: 'failed' }],
+  ])('says nothing about a document %s', async (_, extra) => {
+    vi.mocked(getDocument).mockResolvedValue({ ...blank, ...extra })
+    renderPage('/app/documents/x')
+    await screen.findByRole('heading', { level: 1, name: 'Blank page' })
+    expect(screen.queryByText(message)).toBeNull()
+  })
+})
+
+describe('tags', () => {
+  const tagged = { ...bill('x', '0'), tags: [{ id: 't1', name: 'Gas', color: null }] }
+  const field = () => screen.getByPlaceholderText('Tag name…')
+
+  it('takes 50 characters, and keeps what was typed when a tag cannot be saved', async () => {
+    vi.mocked(getDocument).mockResolvedValue(tagged)
+    vi.mocked(createTag).mockRejectedValueOnce(new Error('offline'))
+    vi.mocked(addTagToDocument).mockRejectedValueOnce(new Error('offline'))
+    renderPage('/app/documents/x')
+    await userEvent.click(await screen.findByRole('button', { name: 'Add tag' }))
+    expect(field()).toHaveAttribute('maxlength', '50')
+    await userEvent.type(field(), 'Rent{Enter}')
+    expect(await screen.findByText('Could not add the tag. Try again.', { selector: 'p' })).toBeVisible()
+    await userEvent.type(field(), '{Enter}')
+    await waitFor(() => expect(addTagToDocument).toHaveBeenCalledOnce())
+    expect(screen.getAllByText('Could not add the tag. Try again.', { selector: 'p' })).toHaveLength(1)
+    expect(field()).toHaveValue('Rent')
+    expect(screen.queryByRole('button', { name: 'Remove Rent' })).toBeNull()
+    vi.mocked(getDocument).mockResolvedValue({ ...tagged, tags: [...tagged.tags, { id: 't-Rent', name: 'Rent', color: null }] })
+    await userEvent.type(field(), '{Enter}')
+    expect(await screen.findByRole('button', { name: 'Remove Rent' })).toBeVisible()
+    expect(screen.queryByText('Could not add the tag. Try again.', { selector: 'p' })).toBeNull()
+  })
+
+  it('is not hidden by an older read of the document that ends after it was saved', async () => {
+    const rent = { id: 't-Rent', name: 'Rent', color: null }
+    vi.mocked(getDocument).mockResolvedValueOnce(tagged)
+    const client = renderPage('/app/documents/x')
+    await userEvent.click(await screen.findByRole('button', { name: 'Add tag' }))
+    let finish!: () => void
+    vi.mocked(getDocument).mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve(tagged) }))
+      .mockResolvedValue({ ...tagged, tags: [...tagged.tags, rent] })
+    void client.invalidateQueries({ queryKey: ['document', 'x'] })
+    await userEvent.type(field(), 'Rent{Enter}')
+    await screen.findByRole('button', { name: 'Remove Rent' })
+    await act(async () => { finish() })
+    await waitFor(() => expect(client.isFetching({ queryKey: ['document', 'x'] })).toBe(0))
+    expect(screen.getByRole('button', { name: 'Remove Rent' })).toBeVisible()
+  })
+
+  it('wraps the longest name without spaces, on the document and in the choices', async () => {
+    const long = 'x'.repeat(50)
+    vi.mocked(getDocument).mockResolvedValue({ ...tagged, tags: [{ id: 't2', name: long, color: null }] })
+    vi.mocked(getTags).mockResolvedValueOnce([{ id: 't3', name: 'y'.repeat(50), color: null }])
+    renderPage('/app/documents/x')
+    expect(await screen.findByText(long)).toHaveClass('min-w-0', '[overflow-wrap:anywhere]')
+    await userEvent.click(screen.getByRole('button', { name: 'Add tag' }))
+    expect(screen.getByRole('button', { name: 'y'.repeat(50) })).toHaveClass('max-w-full', '[overflow-wrap:anywhere]')
+  })
+
+  it('keeps a tag that could not be removed', async () => {
+    vi.mocked(getDocument).mockResolvedValue(tagged)
+    vi.mocked(removeTagFromDocument).mockRejectedValueOnce(new Error('offline'))
+    renderPage('/app/documents/x')
+    await userEvent.click(await screen.findByRole('button', { name: 'Remove Gas' }))
+    expect(await screen.findByText('Could not remove the tag. Try again.', { selector: 'p' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Remove Gas' })).toBeVisible()
+  })
+})
+
+describe('opening the original', () => {
+  const NOTHING = 'Could not open the original. Try again.'
+  const at = (minutes: number, version: string, file = 'x.png') => ({
+    ...bill('x', '0'), confirmed_bill: null, document_type: 'manual', links_at: Date.now() - minutes * 60_000,
+    image_url: `https://storage.test/${file}?v=${version}`, download_url: `https://storage.test/${file}?download&v=${version}`,
+  }) as Document
+  let opened: string[]
+  beforeEach(() => {
+    opened = []
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { opened.push(this.href) })
+  })
+  afterEach(() => {
+    vi.mocked(HTMLAnchorElement.prototype.click).mockRestore()
+    vi.mocked(getDocument).mockReset()
+    window.history.replaceState(null, '', '/') // the page keeps its open tab in the address
+  })
+  const preview = () => userEvent.click(screen.getByRole('button', { name: 'Preview' }))
+  const download = async () => userEvent.click(await screen.findByRole('button', { name: 'Download' }))
+
+  it('uses a link younger than 10 minutes as it is', async () => {
+    vi.mocked(getDocument).mockResolvedValue(at(9, 'first'))
+    renderPage('/app/documents/x')
+    await download()
+    expect(opened).toEqual(['https://storage.test/x.png?download&v=first'])
+    await preview()
+    expect(screen.getByRole('img', { name: 'Bill x' })).toHaveAttribute('src', 'https://storage.test/x.png?v=first')
+    expect(getDocument).toHaveBeenCalledTimes(1)
+  })
+
+  it('asks for a new link when the one it has is older, and keeps the rest of the page', async () => {
+    vi.mocked(getDocument).mockResolvedValueOnce(at(11, 'first')).mockResolvedValue(at(0, 'second'))
+    const client = renderPage('/app/documents/x')
+    await screen.findByRole('button', { name: 'Download' })
+    client.setQueryData<Document>(['document', 'x'], old => old && { ...old, is_favourite: true })
+    await download()
+    await waitFor(() => expect(opened).toEqual(['https://storage.test/x.png?download&v=second']))
+    await preview()
+    expect(await screen.findByRole('img', { name: 'Bill x' })).toHaveAttribute('src', 'https://storage.test/x.png?v=second')
+    // The new link is kept, so the second use needs no request of its own.
+    expect(getDocument).toHaveBeenCalledTimes(2)
+    expect(client.getQueryData<Document>(['document', 'x'])?.is_favourite).toBe(true)
+  })
+
+  it('does not reload a preview that is already on screen', async () => {
+    vi.mocked(getDocument).mockResolvedValueOnce(at(9, 'first')).mockResolvedValue(at(0, 'second'))
+    const client = renderPage('/app/documents/x')
+    await screen.findByRole('button', { name: 'Download' })
+    await preview()
+    const image = screen.getByRole('img', { name: 'Bill x' })
+    await act(() => client.invalidateQueries({ queryKey: ['document', 'x'] }))
+    expect(client.getQueryData<Document>(['document', 'x'])?.image_url).toContain('second')
+    expect(screen.getByRole('img', { name: 'Bill x' })).toBe(image)
+    expect(image).toHaveAttribute('src', 'https://storage.test/x.png?v=first')
+  })
+
+  it('says so when a new link cannot be had, and tries again on request', async () => {
+    vi.mocked(getDocument).mockResolvedValueOnce(at(11, 'first')).mockRejectedValueOnce(new Error('offline'))
+      .mockRejectedValueOnce(new Error('offline')).mockResolvedValue(at(0, 'second'))
+    renderPage('/app/documents/x')
+    await download()
+    expect(await screen.findByText(NOTHING, { selector: 'p' })).toBeVisible()
+    expect(opened).toEqual([])
+    expect(screen.getByRole('button', { name: 'Download' })).toBeEnabled()
+    await preview()
+    const problem = await screen.findByText(NOTHING, { selector: '[role=alert] p' })
+    // The preview says it in place, so the message over it goes.
+    expect(document.querySelector('.toast-stack')).toBeEmptyDOMElement()
+    await userEvent.click(within(problem.closest<HTMLElement>('[role=alert]')!).getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByRole('img', { name: 'Bill x' })).toHaveAttribute('src', 'https://storage.test/x.png?v=second')
+    // The original is open, so the message from the failed download is no longer true.
+    expect(screen.queryByText(NOTHING, { selector: 'p' })).toBeNull()
+  })
+
+  it('takes the message away once a download works', async () => {
+    vi.mocked(getDocument).mockResolvedValueOnce(at(11, 'first')).mockRejectedValueOnce(new Error('offline')).mockResolvedValue(at(0, 'second'))
+    renderPage('/app/documents/x')
+    await download()
+    expect(await screen.findByText(NOTHING, { selector: 'p' })).toBeVisible()
+    await download()
+    await waitFor(() => expect(opened).toHaveLength(1))
+    expect(screen.queryByText(NOTHING, { selector: 'p' })).toBeNull()
+  })
+
+  it('shows a PDF stored with a capital extension as a PDF', async () => {
+    vi.mocked(getDocument).mockResolvedValue(at(0, 'first', 'x.PDF'))
+    renderPage('/app/documents/x')
+    await screen.findByRole('button', { name: 'Download' })
+    await preview()
+    expect(screen.getByTitle('Bill x')).toHaveAttribute('src', expect.stringContaining('x.PDF?v=first#page=1'))
+  })
+})
 
 describe('a failed read', () => {
   const failed = { ...bill('x', '0'), title: 'Blurry scan', raw_text: null, document_type: null, confirmed_bill: null, processing_status: 'failed' }
@@ -537,7 +718,7 @@ describe('DocumentDetail original beside the bill', () => {
   const original = () => screen.queryByRole('complementary', { name: 'Original bill' })
   function matchWidth(wide: boolean) {
     vi.stubGlobal('matchMedia', vi.fn((query: string) => ({
-      matches: wide && query.includes('1200px'),
+      matches: wide && query === '(min-width: 75rem)',
       media: query,
       addEventListener: vi.fn(),
       removeEventListener: vi.fn(),
@@ -545,7 +726,7 @@ describe('DocumentDetail original beside the bill', () => {
   }
   afterEach(() => vi.unstubAllGlobals())
 
-  it('shows the original page beside the bill panels at 1200 px and wider', async () => {
+  it('shows the original page beside the bill panels at 75rem and wider', async () => {
     matchWidth(true)
     vi.mocked(getDocument).mockResolvedValue({ ...bill('x', '123.47'), image_url: 'http://example.test/bill.png' })
     renderPage('/app/documents/x')
@@ -690,7 +871,7 @@ describe('DocumentDetail page head', () => {
     renderPage('/app/documents/x')
     const share = await screen.findByRole('button', { name: 'Share' })
     expect(share).toHaveClass('max-sm:size-11', 'max-sm:p-0')
-    expect(screen.getByRole('link', { name: 'Download' })).toHaveClass('max-sm:size-11', 'max-sm:p-0')
+    expect(screen.getByRole('button', { name: 'Download' })).toHaveClass('max-sm:size-11', 'max-sm:p-0')
     await user.click(share)
     await waitFor(() => expect(screen.getByRole('status', { name: 'Share link' })).toHaveTextContent('Link copied'))
   })
@@ -728,7 +909,7 @@ describe('DocumentDetail page head', () => {
     renderPage('/app/documents/x')
     await screen.findByRole('button', { name: 'Delete document' })
     expect(document.querySelectorAll('h1')).toHaveLength(1)
-    expect(document.querySelector('h1')).toHaveClass('max-lg:line-clamp-2', 'lg:truncate')
+    expect(document.querySelector('h1')).toHaveClass('max-lg:line-clamp-2', '[overflow-wrap:anywhere]', 'lg:truncate')
   })
 })
 
@@ -864,6 +1045,15 @@ describe('DocBot filing suggestion', () => {
     expect(screen.queryByText('Filed under bill.')).toBeNull()
   })
 
+  it('files into the folder of that name whatever its case, as a second one would be refused', async () => {
+    vi.mocked(getDocument).mockResolvedValue(bill('x', '45.00'))
+    vi.mocked(getCategories).mockResolvedValueOnce([{ id: 'f1', name: 'BILL' }])
+    renderPage('/app/documents/x')
+    await userEvent.click(await screen.findByRole('button', { name: 'File in bill' }))
+    await waitFor(() => expect(moveToCategory).toHaveBeenCalledWith('x', 'f1'))
+    expect(createCategory).not.toHaveBeenCalled()
+  })
+
   it('stops before creating a folder if the session changed during category lookup', async () => {
     vi.mocked(getDocument).mockResolvedValue(bill('x', '45.00'))
     vi.mocked(getCategories).mockImplementationOnce(async () => {
@@ -957,6 +1147,16 @@ describe("DocBot's cards in the Ask AI panel (chat approvals, PR 1)", () => {
   })
   const card = () => screen.findByRole('region', { name: 'Reminder proposal' })
   const reminder = () => screen.getByRole('region', { name: 'Reminder' })
+
+  it('keeps an Irish reminder current after midnight in Singapore', async () => {
+    vi.stubEnv('TZ', 'Asia/Singapore')
+    vi.setSystemTime(new Date('2026-11-22T00:30:00+08:00'))
+    onTestFinished(() => { vi.useRealTimers(); vi.unstubAllEnvs() })
+    vi.mocked(getDocument).mockResolvedValue({ ...bill('x', '123.47'), reminder_proposals: [proposal] })
+    renderPage('/app/documents/x')
+    await screen.findByText('Approve this reminder')
+    expect(within(reminder()).queryByText('This date has already passed.')).toBeNull()
+  })
 
   it('shows the card after a proposal, refreshes the bill and Overview, and opens the reminder on Summary', async () => {
     const user = userEvent.setup()
@@ -1596,6 +1796,33 @@ describe.each([
     const promise = new Promise<never>((yes, no) => { resolve = yes; reject = no })
     return { promise, resolve: (value: unknown) => act(async () => { resolve(value as never) }), reject: (error: Error) => act(async () => { reject(error) }) }
   }
+  it.each(['a link', 'an error'])('opens no download and says nothing when %s comes', async outcome => {
+    const opened = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    const original = { ...bill('x', '45.00'), image_url: 'https://storage.test/x.png?old' }
+    const waiting = later()
+    vi.mocked(getDocument).mockResolvedValueOnce(original).mockReturnValueOnce(waiting.promise)
+    renderPage('/app/documents/x')
+    await userEvent.click(await screen.findByRole('button', { name: 'Download' }))
+    change()
+    if (outcome === 'a link') await waiting.resolve({ ...original, download_url: 'https://storage.test/x.png?new', links_at: Date.now() })
+    else await waiting.reject(new Error('offline'))
+    expect(opened).not.toHaveBeenCalled()
+    expect(document.querySelector('.toast-stack')).toBeEmptyDOMElement()
+    opened.mockRestore()
+  })
+
+  it('opens no download from a page left open, though its link is still fresh', async () => {
+    const opened = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    vi.mocked(getDocument).mockResolvedValue({ ...bill('x', '45.00'), image_url: 'https://storage.test/x.png', download_url: 'https://storage.test/x.png?d', links_at: Date.now() })
+    renderPage('/app/documents/x')
+    const button = await screen.findByRole('button', { name: 'Download' })
+    change()
+    await userEvent.click(button)
+    await act(() => new Promise(resolve => setTimeout(resolve, 20)))
+    expect(opened).not.toHaveBeenCalled()
+    opened.mockRestore()
+  })
+
   async function ask() {
     const client = renderPage('/app/documents/x')
     await screen.findByRole('heading', { level: 1, name: 'Bill x' })

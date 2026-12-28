@@ -818,7 +818,7 @@ it('/app/ask restores the stored thread, keeps it after a temporary failure, and
 describe('DocBot at /app/ask', () => {
   function home(wide: boolean, data = overviewFixture()) {
     window.matchMedia = vi.fn((query: string) => ({
-      matches: query.includes('1280') ? wide : false,
+      matches: query === '(min-width: 80rem)' && wide,
       media: query,
       addEventListener: vi.fn(),
       removeEventListener: vi.fn(),
@@ -884,7 +884,7 @@ describe('DocBot at /app/ask', () => {
     expect(container.querySelectorAll('svg circle[fill="var(--vault-led-blue)"]')).toHaveLength(2)
   })
 
-  it('shows the keeping-track panel from 1280 px with only the groups that have data', async () => {
+  it('shows the keeping-track panel from 80rem with only the groups that have data', async () => {
     home(true)
     const panel = await screen.findByRole('complementary', { name: 'Activity' })
     expect(await within(panel).findByRole('heading', { name: 'Household' })).toBeInTheDocument()
@@ -903,7 +903,7 @@ describe('DocBot at /app/ask', () => {
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
   })
 
-  it('opens the same groups from the Activity button below 1280 px', async () => {
+  it('opens the same groups from the Activity button below 80rem', async () => {
     const user = userEvent.setup()
     home(false)
     await screen.findByRole('heading', { level: 1, name: 'DocBot' })
@@ -1228,7 +1228,7 @@ describe("DocBot's motion (plan PR 7, Revision 2)", () => {
   let reduce = false
   beforeEach(() => {
     reduce = false
-    window.matchMedia = vi.fn((query: string) => ({ matches: query.includes('reduced-motion') ? reduce : query.includes('min-width: 1024px') && !query.startsWith('not'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as unknown as typeof window.matchMedia
+    window.matchMedia = vi.fn((query: string) => ({ matches: query.includes('reduced-motion') ? reduce : query.includes('min-width: 64rem') && !query.startsWith('not'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as unknown as typeof window.matchMedia
   })
   afterEach(() => { window.matchMedia = media })
   function page(path = '/app/ask') {
@@ -1340,7 +1340,7 @@ describe("DocBot's motion (plan PR 7, Revision 2)", () => {
       unobserve() {}
       disconnect() {}
     } as unknown as typeof ResizeObserver
-    window.matchMedia = vi.fn((query: string) => ({ matches: query.startsWith('not all and (min-width: 1024px)'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as unknown as typeof window.matchMedia
+    window.matchMedia = vi.fn((query: string) => ({ matches: query.startsWith('not all and (min-width: 64rem)'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as unknown as typeof window.matchMedia
     page()
     await screen.findByPlaceholderText('Message DocBot')
     const bar = observed.find(el => el.classList.contains('docbot-composer-bar'))!

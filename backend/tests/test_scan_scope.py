@@ -122,6 +122,7 @@ async def test_a_confirmed_bill_keeps_its_review_whatever_its_kind_became():
         async with async_session() as db:
             doc = (await db.execute(select(Document).where(Document.id == document_id))).scalar_one()
             await save_revision(db, doc, BillConfirmation(
+                document_id=doc.id,
                 amount_due="123.47", due_date=date(2026, 11, 23), billing_period_start=date(2026, 10, 1),
                 billing_period_end=date(2026, 10, 31), reviewed=extract_bill_review(text), base_revision=0,
             ))

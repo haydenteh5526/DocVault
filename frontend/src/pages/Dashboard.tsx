@@ -1,3 +1,4 @@
+import { parseTimestamp } from '@/lib/dates'
 import { useOverview } from '@/lib/useOverview'
 import { needYourYes } from '@/lib/attention'
 import { useTransitionNavigate } from '@/lib/useTransitionNavigate'
@@ -6,19 +7,22 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { replaceEqualDeep, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '@/lib/auth'
 import { usePageSession } from '@/lib/session'
+import { changeFavourite, FAVOURITE_FAILED, patchDocument, refreshDocument } from '@/lib/documentCache'
 import { refreshDocuments } from '@/lib/refreshDocuments'
+import { holdDelete } from '@/lib/waitingDeletes'
 import { Trash2, FolderOpen, FolderPlus, Upload, Pencil, Star, Search } from 'lucide-react'
-import { DocumentStatus, statusLabel } from '@/components/DocumentStatus'
+import { DocumentStatus, hasNoText, NO_TEXT, statusLabel } from '@/components/DocumentStatus'
 import { DocumentRowMenu } from '@/components/DocumentRowMenu'
 import { FacetFilter } from '@/components/FacetFilter'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { useMediaQuery } from '@/lib/useMediaQuery'
+import { DOCUMENT_TABLE, WIDE, useMediaQuery } from '@/lib/useMediaQuery'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { ApiError, RETRY_FAILED_MESSAGE, retryDocumentProcessing, getDocuments, searchDocuments, deleteDocument, bulkDeleteDocuments, getCategories, createCategory, renameCategory, deleteCategory, moveToCategory, toggleFavourite, renameDocument, KINDS, type Document } from '@/lib/api'
+import { ApiError, RETRY_FAILED_MESSAGE, retryDocumentProcessing, getDocuments, searchDocuments, deleteDocument, keepSignInFresh, bulkDeleteDocuments, getCategories, createCategory, renameCategory, deleteCategory, moveToCategory, renameDocument, KINDS, type Document } from '@/lib/api'
 import { kindOf } from '@/lib/kinds'
 import { useConfirm } from '@/components/ConfirmDialog'
 import { useToast } from '@/components/Toast'
+import { FOLDER_NAME_MAX, TITLE_MAX } from '@/lib/nameLimits'
 const AnalyticsWidgets = lazy(() => import('@/components/AnalyticsWidgets').then(({ AnalyticsWidgets }) => ({ default: AnalyticsWidgets })))
 import { DocumentPreviewModal } from '@/components/DocumentPreviewModal'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -37,7 +41,7 @@ const deletesByList = new WeakMap<object, Map<string, Document | null>>()
 
 export default function Dashboard() {
   const [selected, setSelected] = useState<Set<string>>(new Set())
-  const shortHint = useMediaQuery('not all and (min-width: 1280px)')
+  const shortHint = !useMediaQuery(WIDE)
   const [creatingFolder, setCreatingFolder] = useState(false)
   const [newFolderName, setNewFolderName] = useState('')
   const [editingFolder, setEditingFolder] = useState<string | null>(null)
@@ -57,13 +61,13 @@ export default function Dashboard() {
     const kind = searchParams.get('type')
     return new Set(kind && KINDS.includes(kind) ? [kind] : [])
   })
-  const wide = useMediaQuery('(min-width: 768px)')
+  const wide = useMediaQuery(DOCUMENT_TABLE)
   const [previewDoc, setPreviewDoc] = useState<Document | null>(null)
   const [showAnalytics, setShowAnalytics] = useState(() => localStorage.getItem('docvault-analytics') === 'shown')
   const currentFolder = searchParams.get('folder')
   const navigate = useNavigate()
   const goTo = useTransitionNavigate()
-  const { toast } = useToast()
+  const { toast, clear } = useToast()
   const [confirm, confirmDialog] = useConfirm()
   const [deleting, setDeleting] = useState(false)
   const queryClient = useQueryClient()
@@ -163,7 +167,7 @@ export default function Dashboard() {
     docs.forEach(d => {
       const prev = prevStatusRef.current[d.id]
       if (prev && prev !== 'complete' && d.processing_status === 'complete') {
-        setAnnouncement(d.title + " is ready to review.")
+        setAnnouncement(d.title + (hasNoText(d) ? ': ' + NO_TEXT : " is ready to review."))
       }
       if (prev && prev !== 'failed' && d.processing_status === 'failed') {
         setAnnouncement(d.title + ": Could not read this file")
@@ -189,10 +193,35 @@ export default function Dashboard() {
       pending.delete(id)
       setDocs(docs => docs.some(d => d.id === id) ? docs : [...docs, latest])
     }
+    const deleted = () => {
+      pending.set(id, null)
+      void refreshDocuments(queryClient)
+      void queryClient.invalidateQueries({ queryKey: ['document', id] })
+      void queryClient.invalidateQueries({ queryKey: ['document-search'] })
+      void refreshWarranties()
+      void refreshOverview()
+    }
     let started = false
-    const timer = setTimeout(async () => {
+    const start = () => {
       started = true
+      clearTimeout(timer)
+      release()
       dismiss()
+    }
+    void keepSignInFresh()
+    // Closing or reloading the page ends Undo, so the delete is sent then rather than lost.
+    const release = holdDelete(id, {
+      current,
+      sending: start,
+      settled: ok => {
+        if (!current()) return
+        if (ok) return deleted()
+        restore()
+        void refreshDocuments(queryClient)
+      },
+    })
+    const timer = setTimeout(async () => {
+      start()
       if (!current()) return
       try {
         await deleteDocument(id)
@@ -200,26 +229,22 @@ export default function Dashboard() {
         if (!current()) return
         if (!(error instanceof ApiError && error.status === 404)) {
           restore()
-          toast('Failed to delete document', 'error')
+          toast('Failed to delete document', 'error', { about: 'delete-' + id })
           void refreshDocuments(queryClient)
           return
         }
-        toast('This document has already been deleted.', 'error')
+        toast('This document has already been deleted.', 'error', { about: 'delete-' + id })
       }
-      if (!current()) return
-      pending.set(id, null)
-      void refreshDocuments(queryClient)
-      void queryClient.invalidateQueries({ queryKey: ['document', id] })
-      void queryClient.invalidateQueries({ queryKey: ['document-search'] })
-      void refreshWarranties()
-      void refreshOverview()
+      if (current()) deleted()
     }, 5000)
     const dismiss = toast(`Deleting "${doc.title || 'Document'}"`, 'info', {
+      about: 'delete-' + id,
       action: {
         label: 'Undo',
         onClick: () => {
           if (started || !current()) return
           clearTimeout(timer)
+          release()
           restore()
           void refreshOverview()
         },
@@ -236,6 +261,9 @@ export default function Dashboard() {
     })
   }
 
+  const folderProblem = (error: unknown, fallback: string) =>
+    toast(error instanceof ApiError && error.code === 'folder_exists' ? error.message : fallback, 'error', { about: 'folder' })
+
   async function handleCreateFolder() {
     const name = newFolderName.trim()
     if (!name) return
@@ -244,25 +272,40 @@ export default function Dashboard() {
       setCats(cats => [...cats, cat])
       setCreatingFolder(false)
       setNewFolderName('')
-      toast(`Folder "${name}" created`)
-    } catch {
-      toast('Could not create folder. Try again.', 'error')
+      toast(`Folder "${name}" created`, 'success', { about: 'folder' })
+    } catch (error) {
+      folderProblem(error, 'Could not create folder. Try again.')
     }
   }
 
   async function handleRenameFolder(id: string) {
     const name = editFolderName.trim()
     if (!name) return
-    const updated = await renameCategory(id, name)
-    setCats(cats => cats.map(c => c.id === id ? updated : c))
-    setEditingFolder(null)
-    setEditFolderName('')
+    try {
+      const updated = await renameCategory(id, name)
+      setCats(cats => cats.map(c => c.id === id ? updated : c))
+      setEditingFolder(null)
+      setEditFolderName('')
+      clear('folder')
+    } catch (error) {
+      folderProblem(error, 'Could not rename folder. Try again.')
+    }
   }
 
-  async function handleDeleteFolder(e: React.MouseEvent, id: string) {
+  async function handleDeleteFolder(e: React.MouseEvent, { id, name }: { id: string; name: string }) {
     e.stopPropagation()
-    await deleteCategory(id)
+    const count = allDocs.filter(d => d.category_id === id).length
+    const stays = count === 0 ? '' : ` Its ${count} ${count === 1 ? 'document stays' : 'documents stay'} in your library.`
+    if (!(await confirm(`Delete the folder ${name}?${stays}`, 'Delete'))) return
+    try {
+      await deleteCategory(id)
+    } catch {
+      toast('Could not delete the folder. Try again.', 'error', { about: 'folder' })
+      return
+    }
+    clear('folder')
     setCats(cats => cats.filter(c => c.id !== id))
+    void queryClient.invalidateQueries({ queryKey: ['document'] })
     // Docs in this folder become uncategorised
     setDocs(docs => docs.map(d => d.category_id === id ? { ...d, category_id: null } : d))
     if (currentFolder === id) setSearchParams({})
@@ -286,26 +329,28 @@ export default function Dashboard() {
     const name = renameValue.trim()
     if (!name) {
       setRenamingDoc(null)
-      toast('Title cannot be blank.', 'error')
+      toast('Title cannot be blank.', 'error', { about: 'rename-' + docId })
       return
     }
     try {
       await renameDocument(docId, name)
       void refreshWarranties()
-      void refreshOverview()
-      setDocs(docs => docs.map(d => d.id === docId ? { ...d, title: name } : d))
+      patchDocument(queryClient, docId, { title: name })
+      refreshDocument(queryClient, docId)
       setRenamingDoc(null)
-      toast('Document renamed')
+      toast('Document renamed', 'success', { about: 'rename-' + docId })
     } catch (err) {
       setRenamingDoc(null)
-      toast(err instanceof Error ? err.message : 'Could not rename the document. Try again.', 'error')
+      toast(err instanceof Error ? err.message : 'Could not rename the document. Try again.', 'error', { about: 'rename-' + docId })
     }
   }
 
-  async function handleToggleFavourite(docId: string) {
-    const result = await toggleFavourite(docId)
-    setDocs(docs => docs.map(d => d.id === docId ? { ...d, is_favourite: result.is_favourite } : d))
-    void refreshOverview()
+  async function handleToggleFavourite(doc: Document) {
+    try {
+      await changeFavourite(queryClient, doc.id, !doc.is_favourite)
+    } catch {
+      toast(FAVOURITE_FAILED, 'error', { about: 'favourite-' + doc.id })
+    }
   }
 
   function handleDragOverFolder(e: React.DragEvent, folderId: string) {
@@ -321,9 +366,9 @@ export default function Dashboard() {
       setDocs(docs => docs.map(d => d.id === dragDocId ? { ...d, category_id: categoryId } : d))
       void refreshOverview()
       const folderName = folderId === '__root__' ? 'All Documents' : categories.find(c => c.id === folderId)?.name || 'folder'
-      toast(`Moved to ${folderName}`)
+      toast(`Moved to ${folderName}`, 'success', { about: 'move-' + dragDocId })
     } catch {
-      toast('Could not move document. Try again.', 'error')
+      toast('Could not move document. Try again.', 'error', { about: 'move-' + dragDocId })
     } finally {
       setDragDocId(null)
       setDragOverFolder(null)
@@ -362,7 +407,7 @@ export default function Dashboard() {
     const type = typeFacetOf(d)
     if (type) typeCounts.set(type, (typeCounts.get(type) ?? 0) + 1)
   }
-  const statusOptions = ['Needs confirming', 'Reminder awaiting approval', 'Split out of date', 'Confirmed', 'Ready', 'Reading the text', 'Could not read this file']
+  const statusOptions = ['Needs confirming', 'Reminder awaiting approval', 'Split out of date', 'Confirmed', 'Ready', NO_TEXT, 'Reading the text', 'Could not read this file']
     .map(value => ({ value, label: value, count: statusCounts.get(value) ?? 0 }))
 
   const docsInFolder = useMemo(() => {
@@ -378,7 +423,7 @@ export default function Dashboard() {
       let cmp = 0
       switch (sortKey) {
         case 'name': cmp = a.title.localeCompare(b.title); break
-        case 'date': cmp = new Date(a.created_at).getTime() - new Date(b.created_at).getTime(); break
+        case 'date': cmp = parseTimestamp(a.created_at).getTime() - parseTimestamp(b.created_at).getTime(); break
         case 'size': cmp = (a.file_size || 0) - (b.file_size || 0); break
         case 'type': cmp = (a.document_type || '').localeCompare(b.document_type || ''); break
       }
@@ -415,8 +460,12 @@ export default function Dashboard() {
       void refreshWarranties()
       void refreshOverview()
       toast(`${count} deleted`)
-    } catch {
-      toast('Could not delete the documents. Try again.', 'error')
+    } catch (error) {
+      toast(error instanceof ApiError && error.code === 'delete_incomplete' ? error.message : 'Could not delete the documents. Try again.', 'error')
+      // Some may have gone, even if the answer never came.
+      void refreshDocuments(queryClient)
+      void refreshWarranties()
+      void refreshOverview()
     } finally {
       setDeleting(false)
     }
@@ -446,24 +495,24 @@ export default function Dashboard() {
     return <DocumentRowMenu doc={doc}
       onPreview={() => setPreviewDoc(doc)}
       onRename={() => { setRenamingDoc(doc.id); setRenameValue(doc.title) }}
-      onToggleFavourite={() => void handleToggleFavourite(doc.id)}
+      onToggleFavourite={() => void handleToggleFavourite(doc)}
       onDelete={() => void handleDelete(doc.id)} />
   }
 
   function titleBlock(doc: Document, stacked: boolean) {
     return <div className="min-w-0 flex-1">
-      {renamingDoc === doc.id ? <form onSubmit={e => {e.preventDefault();void handleRenameDoc(doc.id)}}><Input id={'rename-' + doc.id} aria-label="Document title" autoFocus value={renameValue} onChange={e => setRenameValue(e.target.value)} onKeyDown={e => {if(e.key === 'Escape')setRenamingDoc(null)}}/></form> :
+      {renamingDoc === doc.id ? <form onSubmit={e => {e.preventDefault();void handleRenameDoc(doc.id)}}><Input id={'rename-' + doc.id} aria-label="Document title" maxLength={TITLE_MAX} autoFocus value={renameValue} onChange={e => setRenameValue(e.target.value)} onKeyDown={e => {if(e.key === 'Escape')setRenamingDoc(null)}}/></form> :
         <Link to={'/app/documents/' + doc.id} className={'font-medium hover:underline ' + (stacked ? 'flex min-h-11 min-w-0 items-center' : 'block content-center text-[15px] max-lg:min-h-11 pointer-coarse:min-h-11')} title={doc.title} onClick={e => {if (viewMode === 'grid' && e.detail > 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
           e.preventDefault()
           clearTimeout(titleClick.current)
           if (e.detail === 1) titleClick.current = setTimeout(() => goTo('/app/documents/' + doc.id), 300)
-        }}} onDoubleClick={e => {if(viewMode === 'grid'){e.preventDefault();clearTimeout(titleClick.current);setRenamingDoc(doc.id);setRenameValue(doc.title)}}}><span className={stacked ? 'truncate max-lg:whitespace-normal max-lg:line-clamp-2' : 'line-clamp-2 leading-5 [overflow-wrap:anywhere] xl:block xl:truncate'}><Highlight text={doc.title} query={query}/></span></Link>}
+        }}} onDoubleClick={e => {if(viewMode === 'grid'){e.preventDefault();clearTimeout(titleClick.current);setRenamingDoc(doc.id);setRenameValue(doc.title)}}}><span className={stacked ? 'truncate max-lg:whitespace-normal max-lg:line-clamp-2 max-lg:[overflow-wrap:anywhere]' : 'line-clamp-2 leading-5 [overflow-wrap:anywhere] xl:block xl:truncate'}><Highlight text={doc.title} query={query}/></span></Link>}
       {query && excerpts.get(doc.id) && <p className="truncate text-sm text-muted-foreground"><Highlight text={excerpts.get(doc.id)!} query={query}/></p>}
     </div>
   }
 
   const retryButton = (doc: Document) => doc.processing_status === 'failed' && <button className="text-sm underline pointer-coarse:min-h-11" onClick={() => void retryProcessing(doc.id)}>Try again</button>
-  const dateOf = (doc: Document) => new Date(doc.created_at).toLocaleDateString('en-IE',{day:'numeric',month:'short',year:'numeric'})
+  const dateOf = (doc: Document) => parseTimestamp(doc.created_at).toLocaleDateString('en-IE',{day:'numeric',month:'short',year:'numeric'})
   const rowDrag = (doc: Document) => ({ draggable: true, onDragStart: () => handleDragStart(doc.id), onDragEnd: () => {setDragDocId(null);setDragOverFolder(null)} })
 
   // The rows fade up once, on this visit's first load (plan PR 7, Revision 2).
@@ -512,10 +561,10 @@ export default function Dashboard() {
           <div className={panel + ' p-2'}>
             <button className="block w-full rounded-md px-2 py-2 text-left text-sm hover:bg-accent" onClick={() => setSearchParams({})} onDragOver={e => e.preventDefault()} onDrop={() => void handleDropOnFolder('__root__')}>All Documents</button>
             {categories.map(cat => <div key={cat.id} className={'flex items-center gap-1 rounded-md px-2 py-1 ' + (cat.id === dragOverFolder ? 'bg-accent' : '')} onDragOver={e => handleDragOverFolder(e,cat.id)} onDragLeave={() => setDragOverFolder(null)} onDrop={() => void handleDropOnFolder(cat.id)}>
-              {editingFolder === cat.id ? <form onSubmit={e => { e.preventDefault(); void handleRenameFolder(cat.id) }}><Input aria-label="Folder name" autoFocus value={editFolderName} onChange={e => setEditFolderName(e.target.value)}/></form> : <>
-                <button className="flex min-w-0 flex-1 items-center gap-2 text-left text-sm [overflow-wrap:anywhere]" onClick={() => setSearchParams({folder:cat.id})}><FolderOpen size={15}/>{cat.name}</button>
+              {editingFolder === cat.id ? <form onSubmit={e => { e.preventDefault(); void handleRenameFolder(cat.id) }}><Input aria-label="Folder name" maxLength={FOLDER_NAME_MAX} autoFocus value={editFolderName} onChange={e => setEditFolderName(e.target.value)}/></form> : <>
+                <button className="flex min-w-0 flex-1 items-center gap-2 text-left text-sm" title={cat.name} aria-label={cat.name} onClick={() => setSearchParams({folder:cat.id})}><FolderOpen size={15} className="shrink-0"/><span className="line-clamp-2 min-w-0 [overflow-wrap:anywhere]">{cat.name}</span></button>
                 <button aria-label={'Rename folder ' + cat.name} onClick={() => { setEditingFolder(cat.id); setEditFolderName(cat.name) }}><Pencil size={14}/></button>
-                <button aria-label={'Delete folder ' + cat.name} onClick={e => void handleDeleteFolder(e,cat.id)}><Trash2 size={14}/></button>
+                <button aria-label={'Delete folder ' + cat.name} onClick={e => void handleDeleteFolder(e,cat)}><Trash2 size={14}/></button>
               </>}
             </div>)}
             <button className="mt-1 flex items-center gap-2 px-2 py-2 text-sm" onClick={e => { e.currentTarget.closest('details')!.open = false; setCreatingFolder(true) }}><FolderPlus size={15}/>New Folder</button>
@@ -535,7 +584,7 @@ export default function Dashboard() {
       {visibleSelection.size > 0 && <div className="flex flex-wrap items-center gap-2 max-lg:basis-full pointer-coarse:[&_button]:min-h-11"><span className="whitespace-nowrap text-sm">{visibleSelection.size} selected</span><Button size="sm" variant="destructive" disabled={deleting} onClick={handleBulkDelete}>Delete selected</Button><Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>Clear selection</Button></div>}
     </div>
     {creatingFolder && <form className="my-3 flex flex-wrap gap-2" onSubmit={e => {e.preventDefault(); void handleCreateFolder()}}>
-      <Input aria-label="Folder name" placeholder="Folder name..." value={newFolderName} onChange={e => setNewFolderName(e.target.value)} autoFocus/>
+      <Input aria-label="Folder name" maxLength={FOLDER_NAME_MAX} placeholder="Folder name..." value={newFolderName} onChange={e => setNewFolderName(e.target.value)} autoFocus/>
       <Button disabled={!newFolderName.trim()}>Create</Button><Button type="button" variant="ghost" onClick={() => setCreatingFolder(false)}>Cancel</Button>
     </form>}
     {loading && <div role="status" className="divide-y border-y">

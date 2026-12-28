@@ -65,6 +65,9 @@ async def _conflict(db: AsyncSession, code: str, message: str) -> BillReviewConf
 
 
 async def save_revision(db: AsyncSession, doc: Document, confirmation: BillConfirmation) -> BillRevisionOut:
+    if confirmation.document_id != doc.id:
+        raise await _conflict(db, "document_mismatch", "This correction was made on another bill.")
+
     # Lock the document row so a concurrent confirmation or transcript edit waits for this one.
     locked = await lock_document(db, doc.id)
 

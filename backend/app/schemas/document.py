@@ -5,6 +5,7 @@ from typing import Annotated
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.schemas.bill_split import BillSplitOut
+from app.schemas.names import DocumentTitle
 from app.schemas.reminder import ReminderProposalOut
 
 # A bill's dates. "27" typed as a year is the year 27, which looks right on the page and hides the bill.
@@ -29,6 +30,8 @@ class DocumentOut(BaseModel):
     document_type: str | None = None
     category_id: uuid.UUID | None = None
     raw_text: str | None = None
+    # False when nothing in the text can be read. The page and the overview follow the same rule.
+    has_text: bool = True
     summary: str | None = None
     file_size: int | None = None
     page_count: int = 1
@@ -44,7 +47,7 @@ class DocumentOut(BaseModel):
 
 
 class DocumentUpdate(BaseModel):
-    title: str | None = None
+    title: DocumentTitle | None = None
     brand: str | None = None
     model: str | None = None
     document_type: str | None = None
@@ -56,10 +59,13 @@ class DocumentUpdate(BaseModel):
     def title_is_not_blank(cls, value: str | None) -> str | None:
         if value is None:
             return None
-        stripped = value.strip()
-        if not stripped:
+        if not value:
             raise ValueError("Title cannot be blank.")
-        return stripped
+        return value
+
+
+class FavouriteIn(BaseModel):
+    is_favourite: bool
 
 
 class BillSourceLine(BaseModel):
@@ -80,6 +86,8 @@ class BillReview(BaseModel):
 
 
 class BillConfirmation(BaseModel):
+    # The bill the owner was looking at. Two bills with the same fields unread have identical reviews.
+    document_id: uuid.UUID
     # EUR amount as a decimal string with exactly two decimals, stored as integer cents.
     amount_due: str = Field(pattern=r"^[0-9]{1,7}\.[0-9]{2}$")
     due_date: BillDate
@@ -110,6 +118,8 @@ class BillRevisionOut(BaseModel):
 
 
 class DocumentDetailOut(DocumentOut):
+    # Saves the original under the document's title. `image_url` shows it.
+    download_url: str | None = None
     bill_review: BillReview | None = None
     confirmed_bill: BillRevisionOut | None = None
     bill_split: BillSplitOut | None = None

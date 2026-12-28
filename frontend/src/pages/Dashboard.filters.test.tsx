@@ -3,13 +3,14 @@ import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { render, screen, cleanup, within, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router-dom'
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { getDocuments, getOverview, deleteDocument, toggleFavourite, type Document, type DocumentStatusInfo } from '@/lib/api'
+import { getDocuments, getOverview, deleteDocument, setFavourite, renameDocument, getDocument, type Document, type DocumentStatusInfo } from '@/lib/api'
 import { attentionFixture, overviewFixture, statusFixture } from '@/lib/overviewFixture'
 import { ToastProvider } from '@/components/Toast'
 import { DocumentStatus, statusLabel } from '@/components/DocumentStatus'
 import Dashboard from './Dashboard'
+import DocumentDetail from './DocumentDetail'
 
 vi.mock('@/lib/api', async importOriginal => {
   const actual = await importOriginal<typeof import('@/lib/api')>()
@@ -21,7 +22,11 @@ vi.mock('@/lib/api', async importOriginal => {
     searchDocuments: vi.fn(async () => ({ results: [] })),
     getCategories: vi.fn(async () => []),
     deleteDocument: vi.fn(async () => undefined),
-    toggleFavourite: vi.fn(async () => ({ is_favourite: true })),
+    setFavourite: vi.fn(async (_id: string, is_favourite: boolean) => ({ is_favourite })),
+    renameDocument: vi.fn(),
+    getDocument: vi.fn(),
+    getTags: vi.fn(async () => []),
+    findSimilarDocuments: vi.fn(async () => ({ similar: [] })),
   }
 })
 vi.mock('@/lib/auth', async importOriginal => ({
@@ -72,8 +77,8 @@ overview.statuses.b2 = statusFixture('Reminder awaiting approval', 'attention')
 
 function mediaAt(width: number) {
   window.matchMedia = vi.fn((query: string) => {
-    const min = /min-width:\s*(\d+)px/.exec(query)
-    const wide = min ? width >= Number(min[1]) : false
+    const min = /min-width:\s*(\d+)(px|rem)/.exec(query)
+    const wide = min ? width >= Number(min[1]) * (min[2] === 'rem' ? 16 : 1) : false
     return {
       matches: query.startsWith('not all and') ? !wide : wide, media: query,
       addEventListener: vi.fn(), removeEventListener: vi.fn(), addListener: vi.fn(), removeListener: vi.fn(),
@@ -263,7 +268,80 @@ describe('the row menu', () => {
     renderDashboard()
     await openMenu(user, 'Kettle receipt')
     await user.click(await screen.findByRole('menuitem', { name: 'Remove star' }))
-    await waitFor(() => expect(toggleFavourite).toHaveBeenCalledWith('r1'))
+    await waitFor(() => expect(setFavourite).toHaveBeenCalledWith('r1', false))
+  })
+
+  it('puts the star back and says so when the change fails', async () => {
+    const user = userEvent.setup()
+    vi.mocked(getDocuments).mockResolvedValue({ documents: [records.r1], total: 1 })
+    vi.mocked(setFavourite).mockRejectedValueOnce(new Error('offline'))
+    renderDashboard()
+    await openMenu(user, 'Kettle receipt')
+    await user.click(await screen.findByRole('menuitem', { name: 'Star' }))
+    expect(await screen.findByText('Could not update favourites. Try again.', { selector: 'p' })).toBeVisible()
+    expect(screen.queryByText('Starred')).toBeNull()
+  })
+
+  describe('and the document page', () => {
+    let saved: Document
+    function renderBoth(at: string) {
+      saved = records.r1
+      vi.mocked(getDocuments).mockImplementation(async () => ({ documents: [saved], total: 1 }))
+      vi.mocked(getDocument).mockImplementation(async () => saved)
+      vi.mocked(setFavourite).mockImplementation(async (_, is_favourite) => { saved = { ...saved, is_favourite }; return { is_favourite } })
+      vi.mocked(renameDocument).mockImplementation(async (_, title) => { saved = { ...saved, title }; return saved })
+      render(
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } })}>
+          <ToastProvider>
+            <MemoryRouter initialEntries={[at]}>
+              <Link to="/app/documents">to the list</Link><Link to="/app/documents/r1">to the page</Link>
+              <Routes>
+                <Route path="/app/documents" element={<Dashboard />} />
+                <Route path="/app/documents/:id" element={<DocumentDetail />} />
+              </Routes>
+            </MemoryRouter>
+          </ToastProvider>
+        </QueryClientProvider>,
+      )
+      const user = userEvent.setup()
+      return { user, go: (where: 'list' | 'page') => user.click(screen.getByRole('link', { name: 'to the ' + where })) }
+    }
+
+    it('agree about a star and a name changed in the list', async () => {
+      const { user, go } = renderBoth('/app/documents/r1')
+      await screen.findByRole('heading', { level: 1, name: 'Kettle receipt' })
+      await go('list')
+      await openMenu(user, 'Kettle receipt')
+      await user.click(await screen.findByRole('menuitem', { name: 'Star' }))
+      await openMenu(user, 'Kettle receipt')
+      await user.click(await screen.findByRole('menuitem', { name: 'Rename' }))
+      await user.clear(screen.getByLabelText('Document title'))
+      await user.type(screen.getByLabelText('Document title'), 'Kettle, 2026{Enter}')
+      await screen.findByRole('link', { name: 'Kettle, 2026' })
+      await go('page')
+      // Straight away, not only once the page has loaded again.
+      expect(screen.getByRole('heading', { level: 1, name: 'Kettle, 2026' })).toBeVisible()
+      expect(screen.getByRole('button', { name: 'Remove from favourites' })).toBeVisible()
+    })
+
+    it('agree about a star changed on the page', async () => {
+      const { user, go } = renderBoth('/app/documents')
+      await screen.findByRole('link', { name: 'Kettle receipt' })
+      await go('page')
+      await user.click(await screen.findByRole('button', { name: 'Add to favourites' }))
+      expect(await screen.findByText('Added to favourites', { selector: 'p' })).toBeVisible()
+      expect(setFavourite).toHaveBeenCalledWith('r1', true)
+      await go('list')
+      expect(screen.getByText('Starred')).toBeInTheDocument()
+    })
+
+    it('put a star back on the page and say so when the change fails', async () => {
+      const { user } = renderBoth('/app/documents/r1')
+      vi.mocked(setFavourite).mockRejectedValueOnce(new Error('offline'))
+      await user.click(await screen.findByRole('button', { name: 'Add to favourites' }))
+      expect(await screen.findByText('Could not update favourites. Try again.', { selector: 'p' })).toBeVisible()
+      expect(screen.getByRole('button', { name: 'Add to favourites' })).toBeVisible()
+    })
   })
 
   it('removes the row on Delete and offers Undo, as it did before', async () => {

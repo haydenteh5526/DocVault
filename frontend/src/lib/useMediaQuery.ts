@@ -15,8 +15,12 @@ export function useMediaQuery(query: string): boolean {
   return matches
 }
 
-/** Below 1024 px: the phone layout, chosen by width only (plan PR 7, M6). */
-export const PHONE = 'not all and (min-width: 1024px)'
+/** Keep layout switches in step with the browser's default text size. */
+export const DOCUMENT_TABLE = '(min-width: 48rem)'
+export const DESKTOP = '(min-width: 64rem)'
+export const PHONE = 'not all and ' + DESKTOP
+export const BILL_PREVIEW = '(min-width: 75rem)'
+export const WIDE = '(min-width: 80rem)'
 
 /** True on the phone layout. */
 export function usePhone(): boolean {

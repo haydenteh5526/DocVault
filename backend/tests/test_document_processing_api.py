@@ -217,3 +217,64 @@ async def test_two_retries_at_once_start_one_read(monkeypatch):
         assert queued == [str(document_id)]
     finally:
         await delete_users(owner_id, other_id)
+
+
+PDF = b"%PDF-1.4 synthetic"
+
+
+@pytest.mark.parametrize(
+    ("name", "content", "content_type", "status", "detail"),
+    [
+        ("bill.pdf", PDF.ljust(20 * 1024 * 1024 + 1), "application/pdf", 413, "Too large. The limit is 20 MB."),
+        ("moving.gif", b"GIF89a", "image/gif", 400, "Not supported. Use PDF, JPEG, PNG or WebP."),
+        ("fake.png", b"plain text", "image/png", 400, "Not supported. Use PDF, JPEG, PNG or WebP."),
+        ("bill.pdf", PDF, "text/plain", 400, "Not supported. Use PDF, JPEG, PNG or WebP."),
+        ("empty.pdf", b"", "application/pdf", 400, "This file is empty."),
+    ],
+)
+async def test_a_refused_file_says_why_and_is_not_stored(monkeypatch, name, content, content_type, status, detail):
+    def _never(*args):
+        raise AssertionError("a refused file must not be stored")
+
+    monkeypatch.setattr(storage_service, "upload_file", _never)
+    owner_id, other_id, existing_id = await create_users_and_document()
+    try:
+        async with _client() as client:
+            response = await client.post(
+                "/api/v1/documents", headers=_auth(owner_id), files={"file": (name, content, content_type)},
+            )
+        assert (response.status_code, response.json()["detail"]) == (status, detail)
+        async with async_session() as db:
+            assert (await db.execute(select(Document.id).where(Document.user_id == owner_id))).scalars().all() == [existing_id]
+    finally:
+        await delete_users(owner_id, other_id)
+
+
+async def test_a_file_of_exactly_20_mb_with_the_wrong_extension_is_accepted(monkeypatch, enqueued, broken_processing):
+    stored = []
+    monkeypatch.setattr(storage_service, "upload_file", lambda *args: stored.append(args) or "users/test/scan.pdf")
+    owner_id, other_id, _ = await create_users_and_document()
+    try:
+        async with _client() as client:
+            response = await client.post(
+                "/api/v1/documents", headers=_auth(owner_id),
+                files={"file": ("scan.dat", PDF.ljust(20 * 1024 * 1024), "application/pdf")},
+            )
+        assert response.status_code == 201
+        # The file is stored under the extension of what it is, so the page can tell a PDF from an image.
+        assert [args[2:] for args in stored] == [("upload.pdf", "application/pdf")]
+    finally:
+        await delete_users(owner_id, other_id)
+
+
+async def test_the_document_page_gets_a_link_that_downloads_under_the_title():
+    owner_id, other_id, document_id = await create_users_and_document(raw_text="Some text")
+    try:
+        async with _client() as client:
+            detail = (await client.get(f"/api/v1/documents/{document_id}", headers=_auth(owner_id))).json()
+            other = await client.get(f"/api/v1/documents/{document_id}", headers=_auth(other_id))
+        assert "filename%3D%22Owner%20only.pdf%22" in detail["download_url"]
+        assert "content-disposition" not in detail["image_url"]
+        assert other.status_code == 404
+    finally:
+        await delete_users(owner_id, other_id)

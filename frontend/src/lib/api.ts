@@ -1,4 +1,4 @@
-import { accountIdFromToken, currentSession, endSession, type Session } from './session'
+import { accountIdFromToken, currentSession, endSession, tokenExpiry, type Session } from './session'
 
 const BASE = '/api/v1'
 
@@ -49,6 +49,16 @@ async function tryRefresh(session: Session): Promise<boolean> {
 }
 
 /**
+ * Renew an access token that ends within a minute. A closing page can send a request but can't wait to renew a token
+ * first, so this is called when something is put off that may have to be sent then. A failure changes nothing.
+ */
+export async function keepSignInFresh(): Promise<void> {
+  const session = currentSession()
+  const expiry = tokenExpiry(localStorage.getItem('token'))
+  if (session.accountId && expiry !== null && expiry - Date.now() < 60_000) await tryRefresh(session)
+}
+
+/**
  * Authenticated fetch with transparent token refresh. On a 401 it attempts a
  * single silent refresh using the stored refresh token, then retries the
  * original request once. If refresh fails, the session is cleared and the user
@@ -85,6 +95,8 @@ export interface Document {
   document_type: string | null
   category_id: string | null
   raw_text: string | null
+  /** False when the server found nothing to read in `raw_text`. */
+  has_text?: boolean
   bill_review?: BillReview | null
   confirmed_bill?: BillRevision | null
   bill_split?: BillSplit | null
@@ -92,6 +104,10 @@ export interface Document {
   summary: string | null
   file_size: number | null
   image_url: string | null
+  /** Saves the original under the document's title. Only a document's own page gets one. */
+  download_url?: string | null
+  /** When this page asked for the two links above, in milliseconds. They stop working after 15 minutes. */
+  links_at?: number
   processing_status?: string
   is_favourite?: boolean
   tags?: Tag[]
@@ -122,6 +138,8 @@ export interface BillRevision {
 }
 
 export interface BillConfirmation {
+  /** The bill the correction was made on. The server refuses it for any other. */
+  document_id: string
   amount_due: string
   due_date: string
   billing_period_start: string
@@ -421,12 +439,14 @@ export async function resendVerification(email: string): Promise<{ message: stri
   return res.json()
 }
 
-export async function uploadDocument(file: File, title?: string): Promise<Document> {
+/** Every try of one file sends the same `uploadId`, so a try whose answer was lost doesn't store the file again. */
+export async function uploadDocument(file: File, uploadId: string): Promise<Document> {
   const form = new FormData()
   form.append('file', file)
-  if (title) form.append('title', title)
+  form.append('upload_id', uploadId)
   const res = await authorizedFetch(`${BASE}/documents`, { method: 'POST', body: form })
-  if (!res.ok) throw new Error(await res.text())
+  // uploadFailure (uploadRules.ts) words a refusal that gives no reason.
+  if (!res.ok) throw await apiErrorFrom(res, '')
   return res.json()
 }
 
@@ -436,9 +456,11 @@ export async function getDocuments(categoryId?: string): Promise<{ documents: Do
   // (The backend still supports skip/limit for future server-side pagination.)
   const params = new URLSearchParams({ limit: '1000' })
   if (categoryId) params.set('category_id', categoryId)
+  const links_at = Date.now()
   const res = await authorizedFetch(`${BASE}/documents?${params.toString()}`)
   if (!res.ok) throw await apiErrorFrom(res, 'Could not load documents')
-  return res.json()
+  const data = await res.json()
+  return { ...data, documents: data.documents.map((doc: Document) => ({ ...doc, links_at })) }
 }
 
 export async function exportDocuments(format: 'json' | 'csv'): Promise<void> {
@@ -473,9 +495,10 @@ export async function refreshDocumentDetails(id: string): Promise<Document> {
 }
 
 export async function getDocument(id: string): Promise<Document> {
+  const links_at = Date.now()
   const res = await authorizedFetch(`${BASE}/documents/${id}`)
   if (!res.ok) throw await apiErrorFrom(res, 'Could not load document')
-  return res.json()
+  return { ...await res.json(), links_at }
 }
 
 /** Build an ApiError from a failed response, reading the reason code from a `{code, message}` detail. */
@@ -627,7 +650,8 @@ export async function cancelReminder(documentId: string, proposalId: string): Pr
 }
 
 export async function deleteDocument(id: string): Promise<void> {
-  const res = await authorizedFetch(`${BASE}/documents/${id}`, { method: 'DELETE' })
+  // The owner can no longer undo it, so it goes through even if the page is closed now.
+  const res = await authorizedFetch(`${BASE}/documents/${id}`, { method: 'DELETE', keepalive: true })
   if (!res.ok) throw await apiErrorFrom(res, 'Failed to delete document')
 }
 
@@ -636,8 +660,27 @@ export async function bulkDeleteDocuments(documentIds: string[]): Promise<void> 
   if (!res.ok) throw await apiErrorFrom(res, 'Could not delete the documents. Try again.')
 }
 
-export async function toggleFavourite(id: string): Promise<{ is_favourite: boolean }> {
-  const res = await authorizedFetch(`${BASE}/documents/${id}/favourite`, { method: 'POST' })
+/**
+ * Delete documents as the page closes. It is one request, because a browser limits how many can outlive a page, and it
+ * never renews or ends the session: the page may be gone before an answer comes. True once they are deleted.
+ */
+export async function sendDeletesOnClose(documentIds: string[]): Promise<boolean> {
+  const res = await currentSession().keep(fetch(`${BASE}/documents/bulk/delete`, {
+    method: 'POST',
+    keepalive: true,
+    headers: { ...getHeaders(), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ document_ids: documentIds }),
+  }))
+  return res.ok
+}
+
+export async function setFavourite(id: string, isFavourite: boolean): Promise<{ is_favourite: boolean }> {
+  const res = await authorizedFetch(`${BASE}/documents/${id}/favourite`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ is_favourite: isFavourite }),
+  })
+  if (!res.ok) throw await apiErrorFrom(res, 'Could not update favourites')
   return res.json()
 }
 
@@ -686,11 +729,13 @@ export async function createCategory(name: string): Promise<{ id: string; name: 
 
 export async function renameCategory(id: string, name: string): Promise<{ id: string; name: string }> {
   const res = await authorizedFetch(`${BASE}/categories/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) })
+  if (!res.ok) throw await apiErrorFrom(res, 'Could not rename folder.')
   return res.json()
 }
 
 export async function deleteCategory(id: string): Promise<void> {
-  await authorizedFetch(`${BASE}/categories/${id}`, { method: 'DELETE' })
+  const res = await authorizedFetch(`${BASE}/categories/${id}`, { method: 'DELETE' })
+  if (!res.ok) throw await apiErrorFrom(res, 'Could not delete the folder.')
 }
 
 export async function moveToCategory(documentId: string, categoryId: string | null): Promise<void> {
@@ -752,7 +797,7 @@ export type UpcomingKind = 'bill_due' | 'renewal' | 'contract_end' | 'warranty_e
 export type StatusTone = 'neutral' | 'attention' | 'danger'
 export type RecentOutcome =
   | 'processing' | 'failed' | 'due_date_flagged' | 'bill_confirmed'
-  | 'warranty_added' | 'renewal_found' | 'term_end_found' | 'ready'
+  | 'warranty_added' | 'renewal_found' | 'term_end_found' | 'no_text' | 'ready'
 
 export interface SourceLine {
   line: number
@@ -844,6 +889,7 @@ export async function getTags(): Promise<Tag[]> {
 
 export async function createTag(name: string, color?: string): Promise<Tag> {
   const res = await authorizedFetch(`${BASE}/tags`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, color }) })
+  if (!res.ok) throw await apiErrorFrom(res, 'Could not create the tag.')
   return res.json()
 }
 
@@ -852,11 +898,13 @@ export async function deleteTag(tagId: string): Promise<void> {
 }
 
 export async function addTagToDocument(documentId: string, tagId: string): Promise<void> {
-  await authorizedFetch(`${BASE}/tags/documents/${documentId}/tags/${tagId}`, { method: 'PUT' })
+  const res = await authorizedFetch(`${BASE}/tags/documents/${documentId}/tags/${tagId}`, { method: 'PUT' })
+  if (!res.ok) throw await apiErrorFrom(res, 'Could not add the tag.')
 }
 
 export async function removeTagFromDocument(documentId: string, tagId: string): Promise<void> {
-  await authorizedFetch(`${BASE}/tags/documents/${documentId}/tags/${tagId}`, { method: 'DELETE' })
+  const res = await authorizedFetch(`${BASE}/tags/documents/${documentId}/tags/${tagId}`, { method: 'DELETE' })
+  if (!res.ok) throw await apiErrorFrom(res, 'Could not remove the tag.')
 }
 
 // === Version history ===
