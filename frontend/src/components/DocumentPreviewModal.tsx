@@ -88,7 +88,7 @@ function PreviewBody({ doc, onClose, onOpen }: { doc: Document; onClose: () => v
     <>
         {/* Header */}
         <div className="flex items-center gap-3 px-5 py-4 border-b border-border/40 shrink-0">
-          <div className="w-9 h-9 rounded-xl bg-red-500/10 flex items-center justify-center shrink-0">
+          <div className="w-9 h-9 narrow:hidden rounded-xl bg-red-500/10 flex items-center justify-center shrink-0">
             <FileText size={17} className="text-red-600" />
           </div>
           <div className="flex-1 min-w-0">
@@ -145,7 +145,7 @@ function PreviewBody({ doc, onClose, onOpen }: { doc: Document; onClose: () => v
 
               {/* Text/metadata pane */}
               <div className="p-4 space-y-4">
-                <dl className="grid grid-cols-[6rem_1fr] gap-x-4 gap-y-2 text-sm">
+                <dl className="grid grid-cols-[6rem_1fr] narrow:grid-cols-1 gap-x-4 gap-y-2 text-sm">
                   {doc.brand && (
                     <>
                       <dt className="text-muted-foreground text-xs">Brand</dt>
@@ -183,7 +183,7 @@ function PreviewBody({ doc, onClose, onOpen }: { doc: Document; onClose: () => v
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-4 border-t border-border/40 flex gap-2 justify-end shrink-0 bg-muted/10">
+        <div className="px-5 py-4 border-t border-border/40 flex flex-wrap gap-2 justify-end shrink-0 bg-muted/10">
           <Button variant="ghost" size="sm" onClick={onClose}>Close</Button>
           <Button
             size="sm"

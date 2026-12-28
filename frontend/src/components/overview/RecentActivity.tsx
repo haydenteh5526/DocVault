@@ -22,7 +22,7 @@ export function RecentActivity({ items }: { items: RecentDocument[] }) {
         {items.map(item => (
           <li key={item.id} {...enter(item.id)}>
             <Link to={`/app/documents/${item.id}`} state={{ from: 'overview' }}
-              className="press flex h-8 w-fit max-w-full items-center gap-2 rounded-full border border-[var(--vault-hairline)] px-3 text-[0.8125rem] hover:border-[var(--vault-well-edge-focus)]">
+              className="press flex h-8 narrow:h-auto narrow:min-h-8 narrow:flex-wrap narrow:rounded-2xl narrow:py-1 w-fit max-w-full items-center gap-2 rounded-full border border-[var(--vault-hairline)] px-3 text-[0.8125rem] hover:border-[var(--vault-well-edge-focus)]">
               <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${dot(item.outcome, still)}`} />
               <span className="truncate" title={item.title}>{item.title}</span>
               <span className="text-[var(--vault-muted)]">·</span>

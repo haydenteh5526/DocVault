@@ -333,7 +333,7 @@ export function BillSplitPanel({
           split={session.preview}
           totalLine={`Contributions total €${session.preview.total}, the confirmed amount.`}
         />
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button size="sm" onClick={save} disabled={busy === 'save' || blocked !== null}>Save split</Button>
           <Button
             size="sm"
@@ -413,7 +413,7 @@ export function BillSplitPanel({
         </div>
         <div className="space-y-2">
           <label htmlFor={nameId} className="text-sm text-muted-foreground">Add a housemate</label>
-          <form className="flex gap-2" onSubmit={addName}>
+          <form className="flex narrow:flex-wrap gap-2" onSubmit={addName}>
             <Input id={nameId} value={newName} onChange={event => setNewName(event.target.value)} />
             <Button type="submit" size="sm" variant="outline" disabled={busy === 'add'}>Add</Button>
           </form>
@@ -425,7 +425,7 @@ export function BillSplitPanel({
             : 'Shares follow days at home. Leftover cents go to the largest fractional remainders, with ties in the order shown.'}
         </p>
         {daysProblem && <p role="alert" className="text-sm text-destructive">{daysProblem}</p>}
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button
             size="sm"
             onClick={calculate}
@@ -482,7 +482,7 @@ export function BillSplitPanel({
   }
 
   return (
-    <section aria-labelledby="bill-split-heading" className="min-w-0 rounded-lg border bg-card p-4 sm:p-5 space-y-4">
+    <section aria-labelledby="bill-split-heading" className="min-w-0 rounded-lg border bg-card p-4 narrow:p-3 sm:p-5 space-y-4">
       <h3 id="bill-split-heading" ref={headingRef} tabIndex={-1} className="font-semibold">Bill split</h3>
       {body}
       {message && (
@@ -519,7 +519,7 @@ function SharesView({ split, totalLine }: { split: BillSplitPreview; totalLine: 
       <ol className="list-decimal space-y-1 pl-6 text-sm">
         {split.shares.map(share => (
           <li key={share.housemate_id}>
-            <span className="inline-flex w-full max-w-xs justify-between gap-4">
+            <span className="inline-flex narrow:flex-wrap w-full max-w-xs justify-between gap-4">
               <span>{share.label}{share.days_home != null && `, ${share.days_home} days at home`}</span>
               <span className="font-semibold">€{share.amount}</span>
             </span>

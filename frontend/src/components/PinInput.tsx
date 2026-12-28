@@ -41,7 +41,7 @@ export function PinInput({ value, onChange, length = 6, autoFocus }: { value: st
   }
 
   return (
-    <div className="flex gap-2 justify-center">
+    <div className="flex gap-2 narrow:gap-1 justify-center">
       {Array.from({ length }).map((_, i) => (
         <input
           key={i}
@@ -54,7 +54,7 @@ export function PinInput({ value, onChange, length = 6, autoFocus }: { value: st
           onChange={(e) => setDigit(i, e.target.value)}
           onKeyDown={(e) => handleKeyDown(i, e)}
           onPaste={handlePaste}
-          className="w-11 h-13 text-center text-xl font-semibold rounded-lg border border-input bg-background focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary transition-all duration-150 h-12"
+          className="w-11 narrow:w-auto narrow:min-w-0 narrow:flex-1 narrow:px-0 narrow:text-base h-13 text-center text-xl font-semibold rounded-lg border border-input bg-background focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary transition-all duration-150 h-12"
         />
       ))}
     </div>

@@ -716,3 +716,31 @@
 .terminal-card:focus-visible {
   outline-offset: -2px;
 }
+/* Large text on a phone: the longest line still fits, and rows wrap or stack. */
+@media not all and (min-width: 20rem) {
+  .landing-hero h1 {
+    font-size: min(2.6rem, 13vw);
+  }
+  .docbot-site .poster-nav {
+    height: auto;
+    min-height: 60px;
+    flex-wrap: wrap;
+    padding-block: 8px;
+  }
+  .own-documents ul {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .own-documents li:nth-child(even) {
+    border-left: 0;
+  }
+  .own-documents li:nth-child(2) {
+    border-top: 1px solid var(--border);
+  }
+  .docbot-site h2 {
+    font-size: min(1.9rem, 11vw);
+    overflow-wrap: anywhere;
+  }
+  .landing-footer nav {
+    flex-wrap: wrap;
+  }
+}

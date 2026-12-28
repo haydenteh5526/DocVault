@@ -15,10 +15,16 @@ const NO_CARD: AssistantAction['kind'][] = ['answer', 'question', 'declined']
  * Messages before `liveFrom` were loaded, not received.
  * Put `scroller` on the scrolling area (on a short screen the page around it scrolls instead, `.short-page` in phone.css), `newest` on the last message and `end` after it.
  */
+/** On a short screen, the page that scrolls in place of the chat's own area. */
+function shortPage(area: HTMLElement | null): HTMLElement | null {
+  const page = area?.closest<HTMLElement>('.short-page')
+  return page && getComputedStyle(page).overflowY === 'auto' ? page : null
+}
+
 /** The height a message can be read in: the part of the scrolling area that nothing stays over. */
 function readableHeight(area: HTMLElement): number {
-  const page = area.closest<HTMLElement>('.short-page')
-  if (!page || getComputedStyle(page).overflowY !== 'auto') return area.clientHeight
+  const page = shortPage(area)
+  if (!page) return area.clientHeight
   const { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(page)
   return page.clientHeight - (parseFloat(scrollPaddingTop) || 0) - (parseFloat(scrollPaddingBottom) || 0)
 }
@@ -28,8 +34,8 @@ export function useChatScroll(messages: ChatMessage[], loading: boolean, liveFro
   const newest = useRef<HTMLDivElement>(null)
   const end = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    // An empty chat stays at its top, where it says what to ask.
-    if (!end.current || !messages.length) return
+    // On a short screen an empty chat stays at the page's top, where it says what to ask.
+    if (!end.current || (!messages.length && shortPage(scroller.current))) return
     const behavior = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
     const last = messages[messages.length - 1]
     const reply = !loading && last?.role === 'assistant' ? last.action : null

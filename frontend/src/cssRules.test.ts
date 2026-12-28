@@ -118,7 +118,7 @@ describe('motion tokens and the phone layout (plan PR 7, Revisions 2 and 3)', ()
   })
 
   it('keeps sheets a readable width on wide phones and fades a list that runs on', () => {
-    expect(phone).toMatch(/\.phone \.phone-sheet \{[^}]*max-width: 560px; margin-inline: auto;/)
+    expect(phone).toMatch(/\.phone \.phone-sheet \{[^}]*max-width: 35rem; margin-inline: auto;/)
     expect(phone).toMatch(/\.phone \.phone-sheet-body \{[^}]*padding-bottom: 28px;[^}]*-webkit-mask-image: linear-gradient\(to bottom, #000 calc\(100% - 24px\), transparent\);[^}]*mask-image/)
   })
 
@@ -269,7 +269,7 @@ function fixedTextSizes(source: string): string[] {
       ...line.matchAll(/\bfont-?[sS]ize=(["'{]+\d[\d.]*(?:px)?["'}]+)/g),
     ]
     // A floor in px under a size in rem still grows with the text.
-    return sizes.map(match => match[1].trim()).filter(size => !/^max\(\d+px, [\d.]+rem\)$/.test(size))
+    return sizes.map(match => match[1].trim()).filter(size => !/^max\(\d+px, (?:[\d.]+rem|min\([\d.]+rem, [\d.]+vw\))\)$/.test(size))
   })
 }
 
@@ -281,6 +281,7 @@ describe('text follows the size set in the browser', () => {
     expect(fixedTextSizes("style={{ fontSize: 12 }} tick={{ fontSize: '0.75rem' }}")).toEqual(['12'])
     expect(fixedTextSizes('<text fontSize="9">')).toEqual(['"9"'])
     expect(fixedTextSizes('input { font-size: max(16px, 1rem); }')).toEqual([])
+    expect(fixedTextSizes('input { font-size: max(16px, min(1rem, 7vw)); }')).toEqual([])
     expect(fixedTextSizes('/* picture text: engraved on the door */\n.a { font-size: 9px; }')).toEqual([])
   })
 

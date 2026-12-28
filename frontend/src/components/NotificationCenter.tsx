@@ -95,7 +95,7 @@ export function NotificationCenter() {
       >
         <Bell size={18} />
         {count > 0 && (
-          <span key={pops} data-badge className={'absolute top-1 right-1 w-4 h-4 rounded-full bg-primary text-primary-foreground text-[0.5625rem] font-bold flex items-center justify-center' + (rose ? ' bell-badge-pop' : '')}>
+          <span /* picture text: a count drawn on the bell, which it would cover if it grew further; the button's name has it too */ key={pops} data-badge className={'absolute top-1 right-1 size-[min(1rem,20px)] rounded-full bg-primary text-primary-foreground text-[min(0.5625rem,12px)] font-bold flex items-center justify-center' + (rose ? ' bell-badge-pop' : '')}>
             {count > 9 ? '9+' : count}
           </span>
         )}

@@ -128,7 +128,7 @@ export function CommandPalette({ open, onClose }: Props) {
               onValueChange={setQuery}
               placeholder="Search documents or type a command…"
               data-focus-ring="container"
-              className="flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+              className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
               autoFocus
             />
             {searching && <Loader2 size={14} className="animate-spin text-muted-foreground shrink-0" />}
@@ -150,7 +150,7 @@ export function CommandPalette({ open, onClose }: Props) {
                     onSelect={() => go(`/app/documents/${r.document_id}`)}
                     className={`items-start ${ROW}`}
                   >
-                    <div className="w-7 h-7 rounded-lg bg-primary/[0.08] flex items-center justify-center shrink-0 mt-0.5">
+                    <div className="w-7 h-7 narrow:hidden rounded-lg bg-primary/[0.08] flex items-center justify-center shrink-0 mt-0.5">
                       <FileText size={13} className="text-primary/70" />
                     </div>
                     <div className="min-w-0 flex-1">

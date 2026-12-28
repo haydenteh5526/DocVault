@@ -61,11 +61,11 @@ export default function ForgotPassword() {
             <Button variant="outline" className="w-full h-10 mt-8" asChild>
               <Link to="/login">Back to sign in</Link>
             </Button>
-            <div className="mt-4 flex items-center justify-center gap-4">
+            <div className="mt-4 flex narrow:flex-wrap items-center justify-center gap-4">
               <button type="button" className="safe-text-action" onClick={resend} disabled={loading || remaining > 0}>
                 {remaining > 0 ? `Resend link in ${remaining}s` : 'Resend link'}
               </button>
-              <span aria-hidden="true" className="text-xs text-muted-foreground">·</span>
+              <span aria-hidden="true" className="narrow:hidden text-xs text-muted-foreground">·</span>
               <button type="button" className="safe-text-action" onClick={() => { setSent(false); setResendNote(''); setError('') }}>
                 Try a different email
               </button>

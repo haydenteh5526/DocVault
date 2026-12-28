@@ -61,17 +61,17 @@ export default function Settings({ initialTab }: { initialTab?: Tab }) {
   // Below 1024 px the sidebar becomes a row of three tabs over one column, under the sheet's title, shown as Notifications shows its own.
   if (phone) return (
     <div className="flex h-full w-full flex-col">
-      <p className="mb-4 px-4 font-semibold tracking-tight">Settings</p>
-      <div role="tablist" aria-label="Settings sections" onKeyDown={onTabKey} className="mx-4 grid shrink-0 grid-cols-3 gap-1 rounded-lg bg-muted/50 p-1">
+      <p className="mb-4 px-4 narrow:px-[16px] font-semibold tracking-tight">Settings</p>
+      <div role="tablist" aria-label="Settings sections" onKeyDown={onTabKey} className="mx-4 narrow:mx-[16px] grid shrink-0 grid-cols-3 gap-1 rounded-lg bg-muted/50 p-1">
         {sections.map(([id, label]) => (
           <button key={id} type="button" role="tab" id={'settings-tab-' + id} aria-selected={tab === id} aria-controls="settings-panel"
             tabIndex={tab === id ? 0 : -1} onClick={() => setTab(id)}
-            className={`min-h-11 min-w-0 wrap-anywhere rounded-md text-sm max-[20rem]:text-[.625rem] max-[13rem]:text-[.5625rem] max-[12rem]:text-[.46875rem] font-medium transition-colors ${tab === id ? 'bg-background text-foreground shadow-sm ring-1 ring-border' : 'text-muted-foreground'}`}>
+            className={`min-h-11 min-w-0 wrap-anywhere rounded-md text-sm narrow:text-[min(.625rem,5vw)] font-medium transition-colors ${tab === id ? 'bg-background text-foreground shadow-sm ring-1 ring-border' : 'text-muted-foreground'}`}>
             {label}
           </button>
         ))}
       </div>
-      <div role="tabpanel" id="settings-panel" aria-labelledby={'settings-tab-' + tab} className="flex-1 overflow-auto p-4">
+      <div role="tabpanel" id="settings-panel" aria-labelledby={'settings-tab-' + tab} className="flex-1 overflow-auto p-4 narrow:px-[16px]">
         {content}
       </div>
     </div>
@@ -335,7 +335,7 @@ function HousemateList() {
       </div>
       <div className="mt-4 space-y-2">
         <label htmlFor={nameId} className="text-sm text-muted-foreground">Add a housemate</label>
-        <form className="flex gap-2" onSubmit={add}>
+        <form className="flex narrow:flex-wrap gap-2" onSubmit={add}>
           <Input id={nameId} value={newName} onChange={event => setNewName(event.target.value)} />
           <Button type="submit" size="sm" variant="outline" disabled={adding}>Add</Button>
         </form>

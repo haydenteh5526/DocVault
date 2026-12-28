@@ -106,17 +106,17 @@ export default function UploadPage() {
     } finally { uploading.current = false; setBusy(false) }
   }
 
-  return <div className="mx-auto h-full max-w-3xl overflow-y-auto px-4 py-6 sm:px-8 sm:py-9">
+  return <div className="mx-auto h-full max-w-3xl overflow-y-auto px-4 narrow:px-[16px] py-6 sm:px-8 sm:py-9">
     <h1 className="text-2xl font-semibold tracking-tight max-lg:sr-only lg:text-3xl">Upload Documents</h1>
     <p className="mt-2 text-sm text-muted-foreground">Drag multiple files or choose from your device</p>
     <p role="status" aria-live="polite" className="sr-only">{queueResult}</p>
-    {!finished && <section className={'mt-6 rounded-lg border-2 border-dashed px-4 py-10 text-center ' + (dragging ? 'border-primary bg-muted' : 'border-input')}
+    {!finished && <section className={'mt-6 rounded-lg border-2 border-dashed px-4 narrow:px-2 py-10 text-center ' + (dragging ? 'border-primary bg-muted' : 'border-input')}
       onDragOver={e => {e.preventDefault();setDragging(true)}} onDragLeave={() => setDragging(false)}
       onDrop={e => {e.preventDefault();setDragging(false);choose(e.dataTransfer.files)}}>
       <UploadIcon size={28} className="mx-auto mb-3"/>
       <h2 className="text-xl font-semibold">{dragging ? 'Release to upload' : 'Drop your documents here'}</h2>
       <p className="mt-1 text-sm text-muted-foreground">PDF, JPEG, PNG or WebP</p>
-      <div className="mt-5 flex justify-center gap-2">
+      <div className="mt-5 flex narrow:flex-wrap justify-center gap-2">
         <input ref={fileInput} type="file" hidden accept={UPLOAD_ACCEPT} multiple onChange={e => {choose(e.target.files);e.target.value=''}}/>
         <Button variant="outline" onClick={() => fileInput.current?.click()}>Choose files</Button>
         <input ref={cameraInput} type="file" hidden accept="image/*" capture="environment" onChange={e => {choose(e.target.files);e.target.value=''}}/>
@@ -130,8 +130,8 @@ export default function UploadPage() {
       <ul className="divide-y rounded-lg border px-3">{queue.map(item => <li key={item.id} className="flex flex-wrap items-center gap-3 py-3 text-sm">
         <FileText size={17} className="shrink-0"/>
         {/* A reason takes the line under the name, so neither is cut short on a phone. */}
-        <div className={'flex min-w-0 flex-1 ' + (item.failure ? 'flex-col gap-0.5' : 'items-center gap-3')}>
-          <span className={'min-w-0 truncate' + (item.failure ? '' : ' flex-1')} title={item.file.name}>{item.file.name}</span>
+        <div className={'flex min-w-0 flex-1 ' + (item.failure ? 'flex-col gap-0.5' : 'items-center gap-3 narrow:flex-wrap')}>
+          <span className={'min-w-0 truncate' + (item.failure ? '' : ' flex-1 narrow:basis-full')} title={item.file.name}>{item.file.name}</span>
           <span aria-live="polite" className={item.failure ? 'text-destructive' : 'shrink-0'}>{item.failure ? item.failure.message : item.status === 'uploading' ? 'Uploading' : item.status === 'done' ? 'Uploaded' : Math.ceil(item.file.size / 1024) + ' KB'}</span>
         </div>
         {item.failure?.retry && <Button disabled={busy} size="sm" variant="outline" onClick={() => void send([item])}>Try again</Button>}

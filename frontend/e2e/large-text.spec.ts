@@ -1,0 +1,228 @@
+import { chromium, expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
+import { submitSignIn } from './signInSubmit';
+
+// The browser's own text size at 200%, on small screens. It has to be a launch setting: CSS on the page doesn't change
+// what rem means in a media query. Needs a disposable stack and a verified synthetic account (E2E_EMAIL, E2E_PASSWORD).
+const textSize = (px: number) => `--blink-settings=defaultFontSize=${px}`;
+test.use({ launchOptions: { args: [textSize(32)] } });
+
+const screens = [{ width: 320, height: 700 }, { width: 390, height: 844 }, { width: 1366, height: 768 }];
+let token = '';
+let bill = '';
+let chat = '';
+
+const headers = () => ({ Authorization: `Bearer ${token}` });
+
+async function signInOnce(request: APIRequestContext) {
+  const signIn = () => request.post('/api/v1/auth/login', { data: { email: process.env.E2E_EMAIL, password: process.env.E2E_PASSWORD } });
+  let response = await signIn();
+  // The API allows 10 sign-ins a minute, so wait it out once.
+  if (response.status() === 429) {
+    test.setTimeout(150_000);
+    await new Promise(r => setTimeout(r, (Number(response.headers()['retry-after']) || 61) * 1000));
+    response = await signIn();
+  }
+  expect(response.status(), 'sign-in').toBe(200);
+  token = (await response.json()).access_token;
+}
+
+async function open(page: Page, path: string) {
+  await page.addInitScript(value => {
+    localStorage.setItem('token', value);
+    localStorage.setItem('docvault-onboarding-done', '1');
+    localStorage.setItem('docvault-first-upload', '1');
+  }, token);
+  await page.goto(path);
+  await page.locator('main').waitFor({ state: 'attached' });
+}
+
+/** Scrolls a control into view as focus would, then checks that a press in its middle reaches it, not a bar over it. */
+async function expectUsable(control: Locator) {
+  await control.evaluate(el => el.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
+  await expect.poll(() => control.evaluate(el => {
+    const box = el.getBoundingClientRect();
+    const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+    const sideways = el.closest('[data-tabs]');
+    return { inside: (box.left >= 0 && box.right <= innerWidth) || !!sideways, hit: !!hit && (el.contains(hit) || hit.contains(el)) };
+  }), { message: String(control) }).toEqual({ inside: true, hit: true });
+}
+
+/** Controls and scrolling areas that run past the right or left edge. Tables, code and the tab row may scroll in their own box. */
+async function tooWide(page: Page) {
+  return page.evaluate(() => {
+    const found: string[] = [];
+    const name = (el: Element) => (el.getAttribute('aria-label') || el.textContent || el.className.toString()).trim().slice(0, 40);
+    const root = document.documentElement;
+    if (root.scrollWidth > innerWidth) found.push(`page +${root.scrollWidth - innerWidth}`);
+    for (const el of document.querySelectorAll('*')) {
+      if (el.closest('[data-tabs], table, pre') || !el.clientWidth) continue;
+      if (/auto|scroll/.test(getComputedStyle(el).overflowX) && el.scrollWidth > el.clientWidth + 1) found.push(`${el.tagName}.${el.className} +${el.scrollWidth - el.clientWidth}`);
+    }
+    for (const el of document.querySelectorAll('button, a[href], input, select, textarea, summary')) {
+      const box = el.getBoundingClientRect();
+      if (!box.width || getComputedStyle(el).visibility === 'hidden' || el.closest('[data-tabs], .skip-link, .sr-only, [aria-hidden="true"]')) continue;
+      if (box.left < -1 || box.right > innerWidth + 1) found.push(`${name(el)} ${Math.round(box.left)} to ${Math.round(box.right)}`);
+      if (el.matches('button') && el.scrollWidth > el.clientWidth + 1) found.push(`label of ${name(el)} +${el.scrollWidth - el.clientWidth}`);
+    }
+    return found;
+  });
+}
+
+test.beforeAll(async ({ request, browser }) => {
+  await signInOnce(request);
+  const page = await browser.newPage();
+  await page.setContent('<main style="width:1100px;padding:45px;background:#fff;color:#000;font:40px/1.5 Arial,sans-serif">Electricity bill<br>Total amount due: EUR 123.47<br>Billing period: 1 October 2026 to 31 October 2026<br>Payment due date: 23 November 2026</main>');
+  const buffer = await page.locator('main').screenshot();
+  await page.close();
+  const uploaded = await request.post('/api/v1/documents', { headers: headers(), multipart: { file: { name: `large-text-${Date.now()}.png`, mimeType: 'image/png', buffer } } });
+  expect(uploaded.status()).toBe(201);
+  bill = (await uploaded.json()).id;
+  await expect.poll(async () => (await (await request.get(`/api/v1/documents/${bill}`, { headers: headers() })).json()).processing_status, { timeout: 25_000 }).toBe('complete');
+  chat = (await (await request.post('/api/v1/conversations', { headers: headers(), data: { title: 'Large text' } })).json()).id;
+  for (const question of ['How much is this bill?', 'Draft an enquiry about this bill']) {
+    expect((await request.post(`/api/v1/conversations/${chat}/messages`, { headers: headers(), data: { question, document_id: bill } })).ok()).toBe(true);
+  }
+});
+
+test.afterAll(async ({ request }) => {
+  if (chat) await request.delete(`/api/v1/conversations/${chat}`, { headers: headers() });
+  if (bill) await request.delete(`/api/v1/documents/${bill}`, { headers: headers() });
+});
+
+for (const viewport of screens) {
+  test.describe(`text at 200%, ${viewport.width}×${viewport.height}`, () => {
+    test.use({ viewport });
+
+    test('every tab of a bill opens, and its last control can be reached and used', async ({ page }) => {
+      await open(page, `/app/documents/${bill}`);
+      await page.getByRole('heading', { name: 'Bill review' }).waitFor();
+      const tabs = page.locator('[data-tabs] button');
+      await expect(tabs).toHaveCount(3);
+      const labels = await tabs.evaluateAll(all => all.map(el => el.getBoundingClientRect()).map(({ left, right }) => ({ left, right })));
+      for (let i = 1; i < labels.length; i++) expect(labels[i].left, 'tabs overlap').toBeGreaterThanOrEqual(labels[i - 1].right - 1);
+
+      const addTag = page.getByRole('button', { name: 'Add tag' });
+      await expectUsable(addTag);
+      await addTag.click();
+      await expect(page.getByPlaceholder('Tag name…')).toBeFocused();
+      // The tabs stay at the top once reached, so another tab is one press away from anywhere in the page.
+      for (const name of ['Preview', 'Ask AI', 'Summary']) {
+        const tab = tabs.filter({ hasText: name });
+        await expectUsable(tab);
+        await tab.click();
+        await expect(tab).toHaveAttribute('aria-pressed', 'true');
+        // The chosen tab is in view in its own row.
+        const box = (await tab.boundingBox())!;
+        expect(box.x).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+        expect(await tooWide(page), name).toEqual([]);
+        if (name === 'Preview') await expectUsable(page.getByRole('main').locator('img').last());
+        if (name === 'Ask AI') await expectUsable(page.getByPlaceholder('Ask a question about this document...'));
+      }
+      const review = page.getByRole('button', { name: 'Review and confirm' });
+      await expectUsable(review);
+      await review.click();
+      const check = page.getByRole('button', { name: 'Check values' });
+      await expectUsable(check);
+      expect(await tooWide(page), 'correcting the values').toEqual([]);
+      await check.click();
+      await expectUsable(page.getByRole('button', { name: 'Confirm and save' }));
+      expect(await tooWide(page), 'comparing the values').toEqual([]);
+    });
+
+    test('a question about a bill can be asked and its answer read', async ({ page }) => {
+      await open(page, `/app/documents/${bill}?tab=ask`);
+      const box = page.getByPlaceholder('Ask a question about this document...');
+      const replies = page.locator('[data-message]');
+      await expectUsable(box);
+      const before = await replies.count();
+      await box.fill('How much is this bill?');
+      await box.press('Enter');
+      await expect(replies).toHaveCount(before + 2, { timeout: 20_000 });
+      await expect(box).toBeEnabled();
+      const last = replies.last();
+      // The end of the answer clears the message box, and the box clears the bottom menu.
+      await expect.poll(() => last.evaluate(el => {
+        const end = el.getBoundingClientRect().bottom;
+        const form = document.querySelector('main form:has([type="submit"])')!.getBoundingClientRect();
+        const menu = document.querySelector('.phone-tabbar')!.getBoundingClientRect();
+        el.lastElementChild!.scrollIntoView({ block: 'end' });
+        return { answer: end <= form.top + 1, box: form.bottom <= menu.top + 1 };
+      })).toEqual({ answer: true, box: true });
+      // There is room to read it in.
+      const room = await page.evaluate(() => document.querySelector('main form:has([type="submit"])')!.getBoundingClientRect().top - document.querySelector('[data-tabs]')!.getBoundingClientRect().bottom);
+      expect(room).toBeGreaterThan(3 * 32);
+    });
+
+    test("DocBot's message box keeps room for its text, and its last reply can be read", async ({ page }) => {
+      await open(page, `/app/ask/${chat}`);
+      const box = page.getByLabel('Message DocBot');
+      await expect(page.locator('[data-message]')).toHaveCount(4);
+      await expectUsable(box);
+      expect((await box.boundingBox())!.width).toBeGreaterThanOrEqual(viewport.width < 640 ? 200 : 320);
+      expect((await box.boundingBox())!.height).toBeLessThan(5 * 32);
+      await expectUsable(page.getByRole('button', { name: 'Copy draft' }));
+      await expectUsable(page.getByRole('link', { name: 'Upload a document' }));
+      expect(await tooWide(page)).toEqual([]);
+      const list = await page.evaluate(() => document.querySelector('.docbot-composer')!.getBoundingClientRect().top - document.querySelector('.phone-navbar')!.getBoundingClientRect().bottom);
+      expect(list, 'room for the messages').toBeGreaterThan(viewport.height > 600 ? 5 * 32 : 0);
+    });
+
+    test('sign-in works', async ({ page }) => {
+      test.setTimeout(120_000);
+      await page.goto('/login');
+      const email = page.getByPlaceholder('name@example.com');
+      await expectUsable(email);
+      expect(await tooWide(page), 'email').toEqual([]);
+      await email.fill(process.env.E2E_EMAIL!);
+      await expectUsable(page.getByRole('button', { name: /Continue with Email/i }));
+      await page.getByRole('button', { name: /Continue with Email/i }).click();
+      await page.getByPlaceholder('Password').fill(process.env.E2E_PASSWORD!);
+      expect(await tooWide(page), 'password').toEqual([]);
+      await expectUsable(page.getByRole('button', { name: 'Sign in', exact: true }));
+      await submitSignIn(page);
+      await expect(page.getByRole('heading', { level: 1, name: /^Good (morning|afternoon|evening)/ })).toBeVisible({ timeout: 10_000 });
+    });
+
+    test('no page is wider than the screen', async ({ page }) => {
+      test.setTimeout(90_000);
+      const paths = ['/app', '/app/documents', '/app/upload', '/app/search', '/app/warranties', '/app/ask', '/app/chats', '/app/profile', '/app/settings', `/app/documents/${bill}`, '/app/documents/00000000-0000-4000-8000-000000000000'];
+      for (const path of paths) {
+        await open(page, path);
+        await page.waitForLoadState('networkidle');
+        expect(await tooWide(page), path).toEqual([]);
+      }
+      await page.evaluate(() => localStorage.clear());
+      const visitor = await page.context().browser()!.newPage({ viewport, baseURL: test.info().project.use.baseURL });
+      for (const path of ['/register', '/forgot-password', '/reset-password?token=none', '/verify?token=none', '/auth/callback']) {
+        await visitor.goto(path);
+        await visitor.locator('h1').first().waitFor();
+        await visitor.waitForLoadState('networkidle');
+        expect(await tooWide(visitor), path).toEqual([]);
+      }
+      await visitor.close();
+    });
+  });
+}
+
+test('a document scrolls as one page only on a short screen, which follows the text size', async ({ baseURL }) => {
+  const scrolls = async (px: number, width: number, height: number) => {
+    const browser = await chromium.launch({ args: [textSize(px)] });
+    try {
+      const page = await browser.newPage({ baseURL, viewport: { width, height } });
+      await open(page, `/app/documents/${bill}`);
+      await page.getByRole('heading', { name: 'Bill review' }).waitFor();
+      return await page.locator('.short-page').evaluate(el => getComputedStyle(el).overflowY === 'auto');
+    } finally {
+      await browser.close();
+    }
+  };
+  const seen: Record<string, boolean> = {};
+  for (const [px, width, height] of [[16, 320, 700], [16, 390, 844], [16, 844, 390], [16, 1366, 768], [24, 320, 700], [24, 390, 844]]) {
+    seen[`${width}×${height} at ${px / 16 * 100}%`] = await scrolls(px, width, height);
+  }
+  expect(seen).toEqual({
+    '320×700 at 100%': false, '390×844 at 100%': false, '844×390 at 100%': true, '1366×768 at 100%': false,
+    '320×700 at 150%': true, '390×844 at 150%': true,
+  });
+});

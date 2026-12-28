@@ -33,7 +33,7 @@ export function AgentHeader({ overview, isPending, isError, onRetry, name, now }
       <div className="flex items-center justify-between gap-4">
         <div className="flex min-w-0 items-center gap-3">
           <DocBotMark variant="head" size={28} state={overview ? markState(led) : 'idle'} />
-          <span className="inline-flex h-6 max-w-full items-center gap-2 rounded-full border border-[var(--vault-hairline)] px-2.5">
+          <span className="inline-flex h-6 narrow:h-auto narrow:min-h-6 narrow:rounded-2xl max-w-full items-center gap-2 rounded-full border border-[var(--vault-hairline)] px-2.5">
             <StatusLed state={led} />
             <span className="truncate text-[0.6875rem] font-bold uppercase tracking-[.24em] text-[var(--vault-ink-2)]">{pill}</span>
           </span>

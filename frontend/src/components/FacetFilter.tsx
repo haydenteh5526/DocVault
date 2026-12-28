@@ -43,7 +43,7 @@ export function FacetFilter({ label, options, selected, onChange }: {
           </>}
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="max-h-[var(--radix-dropdown-menu-content-available-height)] min-w-52 max-w-[calc(100vw-1rem)] overflow-y-auto [overflow-wrap:anywhere]">
+      <DropdownMenuContent align="start" className="max-h-[var(--radix-dropdown-menu-content-available-height)] min-w-[min(13rem,calc(100vw-1rem))] max-w-[calc(100vw-1rem)] overflow-y-auto [overflow-wrap:anywhere]">
         {options.filter(option => option.count > 0).map(option => (
           <DropdownMenuCheckboxItem
             key={option.value}

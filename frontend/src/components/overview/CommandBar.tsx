@@ -22,7 +22,7 @@ export function CommandBar({ calm, suggestions = [] }: { calm?: boolean; suggest
 
   return (
     <div className={calm ? 'pb-6' : undefined}>
-      <form onSubmit={onSubmit} className="vault-well flex min-h-[52px] items-center gap-3 rounded-2xl py-1 pl-4 pr-1 lg:pr-2">
+      <form onSubmit={onSubmit} className="vault-well flex min-h-[52px] items-center gap-3 narrow:gap-2 rounded-2xl py-1 pl-4 narrow:pl-2 pr-1 lg:pr-2">
         <DocBotMark variant="head" size={16} state="idle" />
         <input
           type="text"
@@ -46,7 +46,7 @@ export function CommandBar({ calm, suggestions = [] }: { calm?: boolean; suggest
       </form>
       {suggestions.length > 0 && <div role="group" aria-label="Suggestions" className="mt-3 flex flex-wrap gap-2">
         {suggestions.map(({ label, question }) => (
-          <button key={question} type="button" onClick={() => send(question)} className="press inline-flex max-w-full items-center text-left wrap-anywhere rounded-full border border-[var(--vault-hairline)] px-3 text-[0.8125rem] text-[var(--vault-ink-2)] hover:border-[var(--vault-well-edge-focus)] hover:text-[var(--vault-ink)] lg:h-7">
+          <button key={question} type="button" onClick={() => send(question)} className="press inline-flex max-w-full items-center text-left wrap-anywhere rounded-full border border-[var(--vault-hairline)] px-3 narrow:rounded-2xl narrow:py-1.5 text-[0.8125rem] text-[var(--vault-ink-2)] hover:border-[var(--vault-well-edge-focus)] hover:text-[var(--vault-ink)] lg:h-7">
             {label}
           </button>
         ))}

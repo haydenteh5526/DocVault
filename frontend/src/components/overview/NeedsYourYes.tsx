@@ -12,7 +12,7 @@ import { useToast } from '@/components/Toast'
 import { Skeleton } from '@/components/ui/skeleton'
 import { StatusLed } from '../vault/StatusLed'
 
-const ACTION = 'press inline-flex min-h-11 w-full shrink-0 items-center justify-center whitespace-nowrap rounded-[6px] border border-[var(--vault-hairline)] px-4 py-2 text-sm font-medium text-[var(--vault-ink)] hover:border-[var(--vault-well-edge-focus)] lg:w-auto'
+const ACTION = 'press inline-flex min-h-11 w-full shrink-0 items-center justify-center whitespace-nowrap narrow:whitespace-normal narrow:text-center rounded-[6px] border border-[var(--vault-hairline)] px-4 py-2 text-sm font-medium text-[var(--vault-ink)] hover:border-[var(--vault-well-edge-focus)] lg:w-auto'
 const stripKey = (item: AttentionItem) => `${item.kind}-${item.document_id}-${item.proposal_id ?? ''}`
 const ledger = (text: string) => <span className="vault-ledger whitespace-nowrap">{text}</span>
 

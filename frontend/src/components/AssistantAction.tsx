@@ -170,7 +170,7 @@ function DraftCard({ draft, evidence }: { draft: string; evidence: { line: numbe
         rows={10}
         className="field-sizing-content max-h-[60dvh] min-h-32 w-full rounded-md border border-border bg-background p-2 text-sm"
       />
-      <div className="flex items-center gap-3">
+      <div className="flex narrow:flex-wrap items-center gap-3">
         <Button type="button" variant="outline" size="sm" onClick={copy}>
           {state === 'copied' ? 'Copied' : 'Copy draft'}
         </Button>

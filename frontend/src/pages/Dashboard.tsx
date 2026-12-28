@@ -506,7 +506,7 @@ export default function Dashboard() {
           e.preventDefault()
           clearTimeout(titleClick.current)
           if (e.detail === 1) titleClick.current = setTimeout(() => goTo('/app/documents/' + doc.id), 300)
-        }}} onDoubleClick={e => {if(viewMode === 'grid'){e.preventDefault();clearTimeout(titleClick.current);setRenamingDoc(doc.id);setRenameValue(doc.title)}}}><span className={stacked ? 'truncate max-lg:whitespace-normal max-lg:line-clamp-2 max-lg:[overflow-wrap:anywhere]' : 'line-clamp-2 leading-5 [overflow-wrap:anywhere] xl:block xl:truncate'}><Highlight text={doc.title} query={query}/></span></Link>}
+        }}} onDoubleClick={e => {if(viewMode === 'grid'){e.preventDefault();clearTimeout(titleClick.current);setRenamingDoc(doc.id);setRenameValue(doc.title)}}}><span className={stacked ? 'truncate max-lg:whitespace-normal max-lg:line-clamp-2 narrow:line-clamp-none max-lg:[overflow-wrap:anywhere]' : 'line-clamp-2 leading-5 [overflow-wrap:anywhere] xl:block xl:truncate'}><Highlight text={doc.title} query={query}/></span></Link>}
       {query && excerpts.get(doc.id) && <p className="truncate text-sm text-muted-foreground"><Highlight text={excerpts.get(doc.id)!} query={query}/></p>}
     </div>
   }
@@ -525,9 +525,9 @@ export default function Dashboard() {
   const panel = 'absolute inset-x-0 top-full z-20 mt-1 max-h-[min(20rem,60dvh)] overflow-y-auto rounded-lg border bg-popover shadow-md md:left-auto md:w-56'
   const filtered = query !== '' || statusFacet.size > 0 || typeFacet.size > 0 || fileFilter !== 'all'
 
-  return <div className="mx-auto h-full max-w-6xl overflow-y-auto px-4 py-6 sm:px-8 sm:py-9 lg:max-xl:px-4">
+  return <div className="mx-auto h-full max-w-6xl overflow-y-auto px-4 narrow:px-[16px] py-6 sm:px-8 sm:py-9 lg:max-xl:px-4">
     <header className="mb-6 flex flex-wrap items-end justify-between gap-3">
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 narrow:basis-full">
         <h1 className="break-words text-2xl font-semibold tracking-tight max-lg:sr-only lg:text-3xl">{currentCategoryName || 'Documents'}</h1>
         <div className="mt-1 flex min-h-5 flex-wrap items-center gap-x-1.5 text-sm text-muted-foreground max-lg:min-h-11 max-sm:min-h-16">
           {loading ? <Skeleton className="h-5 w-40"/> : (!error || docsQuery.data) && <>
@@ -537,7 +537,7 @@ export default function Dashboard() {
             {!error && attentionCount > 0 && <span className="inline-flex items-center gap-1.5">
               <span aria-hidden="true" className="max-sm:hidden">·</span>
               <Link to="/app" className="inline-flex items-center gap-1.5 font-medium text-attention hover:underline max-lg:min-h-11">
-                <span aria-hidden="true" className="size-1.5 rounded-full bg-[var(--vault-led-amber)]"/>
+                <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-[var(--vault-led-amber)]"/>
                 {needYourYes(attentionCount)}
               </Link>
             </span>}
@@ -562,7 +562,7 @@ export default function Dashboard() {
             <button className="block w-full rounded-md px-2 py-2 text-left text-sm hover:bg-accent" onClick={() => setSearchParams({})} onDragOver={e => e.preventDefault()} onDrop={() => void handleDropOnFolder('__root__')}>All Documents</button>
             {categories.map(cat => <div key={cat.id} className={'flex items-center gap-1 rounded-md px-2 py-1 ' + (cat.id === dragOverFolder ? 'bg-accent' : '')} onDragOver={e => handleDragOverFolder(e,cat.id)} onDragLeave={() => setDragOverFolder(null)} onDrop={() => void handleDropOnFolder(cat.id)}>
               {editingFolder === cat.id ? <form onSubmit={e => { e.preventDefault(); void handleRenameFolder(cat.id) }}><Input aria-label="Folder name" maxLength={FOLDER_NAME_MAX} autoFocus value={editFolderName} onChange={e => setEditFolderName(e.target.value)}/></form> : <>
-                <button className="flex min-w-0 flex-1 items-center gap-2 text-left text-sm" title={cat.name} aria-label={cat.name} onClick={() => setSearchParams({folder:cat.id})}><FolderOpen size={15} className="shrink-0"/><span className="line-clamp-2 min-w-0 [overflow-wrap:anywhere]">{cat.name}</span></button>
+                <button className="flex min-w-0 flex-1 items-center gap-2 text-left text-sm" title={cat.name} aria-label={cat.name} onClick={() => setSearchParams({folder:cat.id})}><FolderOpen size={15} className="shrink-0"/><span className="line-clamp-2 narrow:line-clamp-none min-w-0 [overflow-wrap:anywhere]">{cat.name}</span></button>
                 <button aria-label={'Rename folder ' + cat.name} onClick={() => { setEditingFolder(cat.id); setEditFolderName(cat.name) }}><Pencil size={14}/></button>
                 <button aria-label={'Delete folder ' + cat.name} onClick={e => void handleDeleteFolder(e,cat)}><Trash2 size={14}/></button>
               </>}
@@ -623,7 +623,7 @@ export default function Dashboard() {
       </TableRow>)}</TableBody>
     </Table>) : <ul className={viewMode === 'grid' ? 'grid gap-3 sm:grid-cols-2 xl:grid-cols-3' : 'divide-y border-y'}>
       {docsInFolder.map(doc => <li key={doc.id} {...rowDrag(doc)} style={enter(doc.id).style}
-        className={(viewMode === 'grid' ? 'rounded-lg border bg-card p-4' : 'px-2 py-1') + ' flex min-h-11 items-start gap-2 transition-colors duration-150 hover:bg-accent/50 ' + (enter(doc.id).className ?? '')}>
+        className={(viewMode === 'grid' ? 'rounded-lg border bg-card p-4' : 'px-2 narrow:px-0 py-1') + ' flex min-h-11 items-start gap-2 transition-colors duration-150 hover:bg-accent/50 ' + (enter(doc.id).className ?? '')}>
         {/* On a phone an invisible area gives the box a 44 px target without moving the row. */}
         <label className="relative mt-3.5 flex shrink-0 max-lg:before:absolute max-lg:before:-inset-y-4 max-lg:before:-left-6 max-lg:before:-right-2 max-lg:before:content-['']"><input type="checkbox" aria-label={'Select ' + doc.title} checked={selected.has(doc.id)} onChange={() => toggleSelect(doc.id)} /></label>
         <div className="min-w-0 flex-1">

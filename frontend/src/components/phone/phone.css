@@ -39,7 +39,7 @@
 /* Keep pushed titles and DocBot's status inside the space left by the buttons. */
 .phone .phone-navbar-title > :first-child { font-size: min(1rem, 16cqi); }
 .phone .phone-navbar-title > :nth-child(2) { font-size: min(.75rem, 10cqi); }
-.phone .phone-navbar [data-badge] { width: 1rem; height: 1rem; top: 4px; right: 4px; }
+.phone .phone-navbar [data-badge] { top: 4px; right: 4px; }
 .phone .phone-navbar-trailing { display: flex; flex-shrink: 0; align-items: center; }
 .phone .phone-icon-button { display: inline-flex; min-width: 44px; min-height: 44px; align-items: center; justify-content: center; border-radius: 9999px; }
 /* DocBot's composer: one line of text sits centred in the 44 px field. */
@@ -82,12 +82,19 @@
 ::view-transition-old(phone-navbar) { display: none; }
 ::view-transition-new(phone-navbar) { animation: none; }
 
+/* With large text a line that would be cut short wraps instead, so it can be read. */
+@media not all and (min-width: 20rem) {
+  .phone .truncate:not(.phone-navbar-title *) { white-space: normal; overflow-wrap: anywhere; }
+  .phone .overview-page .whitespace-nowrap { white-space: normal; }
+}
+
 /*
  * A short screen: under 40rem high, so larger text or a phone on its side makes a screen short.
  * There, a page with a fixed top part and a scrolling part under it scrolls as one instead, or the part under it could
  * end up with no height. .short-page is the page, .short-flow each part inside it that otherwise scrolls or fills by
  * itself, .short-top the tabs that stay at the top once reached and .short-bottom the message box that stays above the
- * bottom menu. The scroll padding keeps focus, deep links and new replies clear of those two.
+ * bottom menu. The scroll padding keeps focus, deep links and new replies clear of those two. DocBot's box grows, so its
+ * page measures it as --message-box.
  */
 @media not all and (min-height: 40rem) {
   .phone .short-page { overflow-y: auto; }
@@ -98,7 +105,7 @@
 /* With less than 20rem, those two would leave no room between them, so they scroll away too. */
 @media (min-height: 20rem) and (not (min-height: 40rem)) {
   .phone .short-page { scroll-padding-top: calc(max(44px, 2.5rem) + 1rem); }
-  .phone .short-page:has(.short-bottom) { scroll-padding-bottom: calc(max(44px, 2.5rem) + 2.25rem); }
+  .phone .short-page:has(.short-bottom) { scroll-padding-bottom: var(--message-box, calc(max(44px, 2.5rem) + 2.25rem)); }
   .phone .short-page .short-top, .phone .short-page .short-bottom { position: sticky; z-index: 20; background: var(--background); }
   .phone .short-page .short-top { top: 0; }
   .phone .short-page .short-bottom { bottom: 0; }
@@ -109,7 +116,7 @@
 .phone .phone-sheet-dim { position: absolute; inset: 0; background: rgba(0, 0, 0, .5); }
 .phone .phone-sheet {
   /* It runs 40 px past the bottom edge, so the spring's settle never shows a gap beneath it; on wide phones it stays a readable width. */
-  position: absolute; inset-inline: 0; bottom: -40px; max-width: 560px; margin-inline: auto; display: flex; flex-direction: column; overflow: hidden;
+  position: absolute; inset-inline: 0; bottom: -40px; max-width: 35rem; margin-inline: auto; display: flex; flex-direction: column; overflow: hidden;
   border-radius: 16px 16px 0 0; padding-bottom: calc(env(safe-area-inset-bottom) + 40px);
   box-shadow: 0 -8px 32px rgba(0, 0, 0, .25);
   transition: transform var(--dur-slow) var(--ease-spring);

@@ -351,7 +351,10 @@ export default function AskAI() {
     if (!bar || typeof ResizeObserver === 'undefined') return
     const root = document.documentElement
     // From the viewport's bottom to the composer's top, plus 12 px on phones and 16 px on desktop (Revisions 6 and 7).
-    const place = () => root.style.setProperty('--toast-bottom', `${Math.round(window.innerHeight - bar.getBoundingClientRect().top) + (phone ? 12 : 16)}px`)
+    const place = () => {
+      root.style.setProperty('--toast-bottom', `${Math.round(window.innerHeight - bar.getBoundingClientRect().top) + (phone ? 12 : 16)}px`)
+      bar.parentElement?.style.setProperty('--message-box', `${bar.offsetHeight}px`)
+    }
     const observer = new ResizeObserver(place)
     observer.observe(bar)
     window.addEventListener('resize', place)
@@ -435,7 +438,7 @@ export default function AskAI() {
       {/* Messages area */}
       <div ref={chat.scroller} className={`short-flow flex-1 min-h-0 py-6 relative ${messages.length > 0 ? 'overflow-y-auto' : 'overflow-hidden'}`}>
         {/* Top fade vignette */}
-        <div className={`max-w-3xl mx-auto px-4 sm:px-8 space-y-6 ${messages.length === 0 ? 'h-full' : ''}`}>
+        <div className={`max-w-3xl mx-auto px-4 narrow:px-[16px] sm:px-8 space-y-6 ${messages.length === 0 ? 'h-full' : ''}`}>
         {historyStatus === 'failed' && <p role="alert">Could not load this conversation. <button className="underline" onClick={() => setRestoreAttempt(n => n + 1)}>Try again</button></p>}
         {historyStatus === 'loading' && <p role="status">Loading conversation…</p>}
         {/* Empty state */}
@@ -512,11 +515,11 @@ export default function AskAI() {
       </div>
 
       {/* Floating input bar */}
-      <div ref={composerBar} className="docbot-composer-bar short-bottom shrink-0 px-4 sm:px-8 py-4">
+      <div ref={composerBar} className="docbot-composer-bar short-bottom shrink-0 px-4 narrow:px-[16px] sm:px-8 py-4">
         <form onSubmit={handleSubmit} className="max-w-3xl mx-auto">
           {!short && ideas}
           <div className="relative group">
-            <div className="docbot-composer relative flex items-end gap-2 bg-card border border-input rounded-3xl p-2 focus-within:border-foreground transition-colors">
+            <div className="docbot-composer relative flex narrow:flex-wrap items-end gap-2 bg-card border border-input rounded-3xl p-2 focus-within:border-foreground transition-colors">
               <Link to="/app/upload" aria-label="Upload a document" className="grid size-10 shrink-0 place-items-center rounded-full"><Plus size={19}/></Link>
               <textarea
                 ref={textareaRef}
@@ -527,9 +530,9 @@ export default function AskAI() {
                 disabled={loading || historyStatus !== 'ready'}
                 rows={1}
                 data-focus-ring="container"
-                className="min-w-0 flex-1 resize-none bg-transparent px-3 py-2 text-sm focus:outline-none max-h-40 leading-relaxed placeholder:text-muted-foreground"
+                className="min-w-0 flex-1 narrow:order-first narrow:basis-full resize-none bg-transparent px-3 py-2 text-sm focus:outline-none max-h-40 leading-relaxed placeholder:text-muted-foreground"
               />
-              <div className="relative group/btn shrink-0">
+              <div className="relative group/btn shrink-0 narrow:ml-auto">
                 <Button
                   type="submit"
                   size="icon"
