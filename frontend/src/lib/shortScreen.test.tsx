@@ -53,6 +53,56 @@ describe('whether a screen is short', () => {
     expect(shown()).toBe('short')
   })
 
+  it.each([
+    ['removed', (field: HTMLTextAreaElement) => field.remove()],
+    ['disabled', (field: HTMLTextAreaElement) => { field.disabled = true }],
+    ['made read-only', (field: HTMLTextAreaElement) => { field.readOnly = true }],
+  ])('decides a waiting height when the field is %s, which no event reports', (_, end) => {
+    size(390, 844)
+    render(<Shell />)
+    const field = document.body.appendChild(document.createElement('textarea'))
+    act(() => field.focus())
+    size(390, 508)
+    settle()
+    expect(shown()).toBe('tall')
+    act(() => end(field))
+    act(() => { vi.advanceTimersByTime(300) })
+    expect(shown()).toBe('tall')
+    settle()
+    expect(shown()).toBe('short')
+  })
+
+  it('goes on waiting when focus moves to another field', () => {
+    size(390, 844)
+    render(<Shell />)
+    act(() => screen.getByLabelText('Box').focus())
+    size(390, 508)
+    const other = document.body.appendChild(document.createElement('input'))
+    act(() => other.focus())
+    settle()
+    expect(shown()).toBe('tall')
+  })
+
+  it('checks nothing while nothing waits', () => {
+    size(390, 844)
+    render(<Shell />)
+    settle()
+    expect(vi.getTimerCount()).toBe(0)
+    act(() => screen.getByLabelText('Box').focus())
+    settle()
+    expect(vi.getTimerCount()).toBe(0)
+    size(390, 508)
+    settle()
+    expect(vi.getTimerCount()).toBe(1)
+    // The keyboard closed, and the height is what it was.
+    size(390, 844)
+    settle()
+    expect(vi.getTimerCount()).toBe(0)
+    size(390, 508)
+    cleanup()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
   it('keeps the bars in place on a short screen too', () => {
     text = 32
     size(390, 844)
