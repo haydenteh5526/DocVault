@@ -73,13 +73,16 @@ def test_ollama_response_without_vector_raises(monkeypatch, body):
 @pytest.mark.parametrize("error", [httpx.ConnectError("refused"), httpx.ReadTimeout("timed out")])
 def test_unreachable_ollama_raises_an_embedding_error(monkeypatch, error):
     written = _ollama_answers(monkeypatch, httpx.Response(200))
+    calls = []
 
     def _fail(*args, **kwargs):
+        calls.append(kwargs["timeout"])
         raise error
 
     monkeypatch.setattr(httpx, "post", _fail)
     with pytest.raises(embedding_service.EmbeddingError, match=type(error).__name__):
-        embedding_service.get_embeddings(["some text"])
+        embedding_service.get_embedding("some text")
+    assert calls == [30]
     assert embedding_service._cache == {}
     assert written == []
 
@@ -90,3 +93,21 @@ def test_ollama_response_that_is_not_json_raises_an_embedding_error(monkeypatch)
         embedding_service.get_embeddings(["some text"])
     assert embedding_service._cache == {}
     assert written == []
+
+
+def test_one_retry_for_the_whole_document(monkeypatch):
+    written = _ollama_answers(monkeypatch, httpx.Response(200))
+    calls = []
+
+    def post(url, *, json, timeout):
+        calls.append(json["prompt"])
+        if len(calls) != 2:
+            raise httpx.ReadTimeout("unavailable")
+        return httpx.Response(200, json={"embedding": [0.5]})
+
+    monkeypatch.setattr(httpx, "post", post)
+    monkeypatch.setattr("time.sleep", lambda _: None)
+    with pytest.raises(embedding_service.EmbeddingError, match="ReadTimeout"):
+        embedding_service.get_embeddings(["first", "second"], retry_ollama=True)
+    assert calls == ["first", "first", "second"]
+    assert not written and not embedding_service._cache

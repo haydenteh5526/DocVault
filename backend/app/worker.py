@@ -23,7 +23,7 @@ logger = get_logger("worker")
 
 async def process_document_task(ctx: dict, document_id: str) -> None:
     logger.info("Worker picked up document %s", document_id)
-    await process_document(document_id)
+    await process_document(document_id, retry_ollama=True)
 
 
 async def warranty_expiry_cron(ctx: dict) -> None:

@@ -7,6 +7,7 @@ import asyncio
 import re
 import uuid
 from datetime import datetime
+from functools import partial
 
 from sqlalchemy import select, update
 
@@ -167,7 +168,7 @@ async def _abandon(db, doc_id: uuid.UUID) -> None:
             logger.warning("Could not clean up after document %s (%s)", doc_id, type(e).__name__)
 
 
-async def process_document(document_id: str | uuid.UUID) -> None:
+async def process_document(document_id: str | uuid.UUID, *, retry_ollama: bool = False) -> None:
     """Run the full processing pipeline for a document and update its status."""
     doc_id = uuid.UUID(str(document_id))
     async with async_session() as db:
@@ -189,7 +190,10 @@ async def process_document(document_id: str | uuid.UUID) -> None:
             if raw_text:
                 summary = await _summary_for(raw_text, metadata)
                 chunks = chunking_service.chunk_text(raw_text)
-                embeddings = await asyncio.to_thread(embedding_service.get_embeddings, [c["text"] for c in chunks])
+                embed = embedding_service.get_embeddings
+                if retry_ollama:
+                    embed = partial(embed, retry_ollama=True)
+                embeddings = await asyncio.to_thread(embed, [c["text"] for c in chunks])
 
             # Load the document again, locked, so changes made during the read are kept. A second read of it waits
             # here, then replaces these chunks instead of adding its own beside them.

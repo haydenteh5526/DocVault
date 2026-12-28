@@ -215,6 +215,55 @@ async def test_process_document_preserves_title_and_existing_warranty(monkeypatc
     assert not any(isinstance(item, Warranty) for item in database.added)
 
 
+@pytest.mark.parametrize("worker_job, failures, expected_calls, status", [
+    (True, [httpx.ReadTimeout], ["one", "two", "two", "three"], "complete"),
+    (True, [httpx.ConnectError], ["one", "two", "two", "three"], "complete"),
+    (True, [httpx.ReadTimeout, httpx.ConnectError], ["one", "two", "two"], "failed"),
+    (True, [httpx.ReadError], ["one", "two"], "failed"),
+    (False, [httpx.ReadTimeout], ["one", "two"], "failed"),
+])
+async def test_only_the_worker_retries_a_transient_ollama_failure(monkeypatch, worker_job, failures, expected_calls, status):
+    from app import worker
+    from app.dependencies import async_session
+    from app.models.base import Document
+    from app.services import cache, embedding_service
+    from tests.accounts import create_users_and_document, delete_users
+
+    calls, delays = [], []
+    chunks = [{"text": text, "section_title": None} for text in ("one", "two", "three")]
+
+    def post(url, *, json, timeout):
+        assert timeout == 30
+        calls.append(json["prompt"])
+        if 2 <= len(calls) <= len(failures) + 1:
+            raise failures[len(calls) - 2]("unavailable")
+        return httpx.Response(200, json={"embedding": [0.5]})
+
+    monkeypatch.setattr(settings, "EMBEDDING_PROVIDER", "ollama")
+    monkeypatch.setattr(embedding_service, "_cache", {})
+    monkeypatch.setattr(cache, "_memory", {})
+    monkeypatch.setattr(cache, "_get_redis", lambda: None)
+    monkeypatch.setattr(httpx, "post", post)
+    monkeypatch.setattr(retry.time, "sleep", delays.append)
+    monkeypatch.setattr(document_processor.storage_service, "download_file", lambda key: (b"x", "application/pdf"))
+    monkeypatch.setattr(document_processor, "_run_ocr_and_metadata", lambda *args: ("synthetic bill", _metadata()))
+    monkeypatch.setattr(document_processor.chunking_service, "chunk_text", lambda text: chunks)
+    owner_id, other_id, document_id = await create_users_and_document(processing_status="pending")
+    try:
+        job = worker.process_document_task({}, str(document_id)) if worker_job else document_processor.process_document(document_id)
+        if status == "failed":
+            with pytest.raises(embedding_service.EmbeddingError):
+                await job
+        else:
+            await job
+        async with async_session() as db:
+            assert (await db.get(Document, document_id)).processing_status == status
+        assert calls == expected_calls
+        assert delays == ([0.5] if expected_calls.count("two") == 2 else [])
+    finally:
+        await delete_users(owner_id, other_id)
+
+
 async def test_process_document_marks_failure_in_fresh_transaction(monkeypatch):
     from app.dependencies import async_session
     from app.models.base import Document

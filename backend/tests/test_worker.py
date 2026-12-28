@@ -16,14 +16,14 @@ from app.services.routines import RoutineReport
 async def test_process_document_task_delegates_document_id(monkeypatch):
     processed = []
 
-    async def fake_process_document(document_id):
-        processed.append(document_id)
+    async def fake_process_document(document_id, *, retry_ollama):
+        processed.append((document_id, retry_ollama))
 
     monkeypatch.setattr(worker, "process_document", fake_process_document)
 
     await worker.process_document_task({}, "document-123")
 
-    assert processed == ["document-123"]
+    assert processed == [("document-123", True)]
 
 
 @pytest.mark.asyncio

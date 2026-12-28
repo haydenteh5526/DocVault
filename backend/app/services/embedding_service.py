@@ -3,6 +3,7 @@ import hashlib
 import httpx
 
 from app.config import settings
+from app.services.retry import with_retry
 
 EMBEDDING_DIM = 1536
 
@@ -43,7 +44,7 @@ def _select_provider() -> str:
     return "none"
 
 
-def get_embeddings(texts: list[str]) -> list[list[float]]:
+def get_embeddings(texts: list[str], *, retry_ollama: bool = False) -> list[list[float]]:
     """Generate embeddings via the configured provider. Caches by content hash."""
     if not texts:
         return []
@@ -69,7 +70,7 @@ def get_embeddings(texts: list[str]) -> list[list[float]]:
     if uncached_texts:
         provider = _select_provider()
         if provider == "ollama":
-            fresh = _ollama_embeddings(uncached_texts)
+            fresh = _ollama_embeddings(uncached_texts, retry_ollama)
         elif provider == "gemini":
             fresh = _gemini_embeddings(uncached_texts)
         else:
@@ -91,8 +92,6 @@ def _gemini_embeddings(texts: list[str]) -> list[list[float]]:
     import time
 
     from google import genai
-
-    from app.services.retry import with_retry
 
     client = genai.Client(api_key=settings.GEMINI_API_KEY)
 
@@ -124,24 +123,36 @@ def _gemini_embeddings(texts: list[str]) -> list[list[float]]:
     return embeddings
 
 
-def _ollama_embeddings(texts: list[str]) -> list[list[float]]:
-    results = []
-    for text in texts:
-        try:
-            resp = httpx.post(f"{settings.OLLAMA_URL}/api/embeddings", json={
-                "model": "nomic-embed-text", "prompt": text
-            }, timeout=30)
-        except httpx.HTTPError as e:
-            raise EmbeddingError(f"Ollama embeddings request failed ({type(e).__name__})") from e
-        if resp.status_code != 200:
-            raise EmbeddingError(f"Ollama embeddings returned HTTP {resp.status_code}")
-        try:
-            body = resp.json()
-        except ValueError as e:
-            raise EmbeddingError("Ollama embeddings response was not valid JSON") from e
-        embedding = body.get("embedding") if isinstance(body, dict) else None
-        if not isinstance(embedding, list) or not embedding:
-            raise EmbeddingError("Ollama embeddings returned no vector")
-        # Pad/truncate to EMBEDDING_DIM
-        results.append((embedding + [0.0] * EMBEDDING_DIM)[:EMBEDDING_DIM])
+def _ollama_embeddings(texts: list[str], retry_ollama: bool) -> list[list[float]]:
+    results: list[list[float]] = []
+
+    def remaining() -> None:
+        # One retry per job, starting at the failed chunk even on a long document.
+        while len(results) < len(texts):
+            results.append(_ollama_embedding(texts[len(results)]))
+
+    try:
+        if retry_ollama:
+            with_retry(remaining, attempts=2, retry_on=(httpx.TimeoutException, httpx.ConnectError),
+                       label="ollama.embeddings", private=True)
+        else:
+            remaining()
+    except httpx.HTTPError as e:
+        raise EmbeddingError(f"Ollama embeddings request failed ({type(e).__name__})") from e
     return results
+
+
+def _ollama_embedding(text: str) -> list[float]:
+    resp = httpx.post(f"{settings.OLLAMA_URL}/api/embeddings", json={
+        "model": "nomic-embed-text", "prompt": text
+    }, timeout=30)
+    if resp.status_code != 200:
+        raise EmbeddingError(f"Ollama embeddings returned HTTP {resp.status_code}")
+    try:
+        body = resp.json()
+    except ValueError as e:
+        raise EmbeddingError("Ollama embeddings response was not valid JSON") from e
+    embedding = body.get("embedding") if isinstance(body, dict) else None
+    if not isinstance(embedding, list) or not embedding:
+        raise EmbeddingError("Ollama embeddings returned no vector")
+    return (embedding + [0.0] * EMBEDDING_DIM)[:EMBEDDING_DIM]
