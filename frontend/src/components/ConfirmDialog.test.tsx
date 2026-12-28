@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import '@testing-library/jest-dom/vitest'
-import { render, screen, cleanup, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, cleanup, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
+import { endSession } from '@/lib/session'
 import { useConfirm, useTextPrompt } from './ConfirmDialog'
 
 const QUESTION = "Delete this conversation? This can't be undone."
@@ -132,5 +133,48 @@ describe('Rename with a text field instead of window.prompt (plan PR 7, Revision
     await waitFor(() => expect(within(sheet).getByRole('textbox', { name: 'Conversation title' })).toHaveFocus())
     await user.click(within(sheet).getByRole('button', { name: 'Save' }))
     expect(await screen.findByText('Answer: Bills')).toBeInTheDocument()
+  })
+})
+
+describe.each([1366, 390])('a question whose session ends (%i px)', width => {
+  const token = `h.${btoa(JSON.stringify({ sub: 'a1' }))}.s`
+  // The same person signing in again, which only the session can tell apart.
+  const signInAgain = () => { endSession(); localStorage.removeItem('token'); localStorage.setItem('token', token) }
+  beforeEach(() => { mediaAt(width); localStorage.setItem('token', token) })
+  afterEach(() => localStorage.clear())
+  const phone = width === 390
+
+  it('answers no to Delete', async () => {
+    render(<ConfirmHarness/>)
+    await userEvent.click(screen.getByRole('button', { name: 'Delete chat' }))
+    signInAgain()
+    await userEvent.click(within(screen.getByRole(phone ? 'dialog' : 'alertdialog')).getByRole('button', { name: 'Delete' }))
+    expect(await screen.findByText('Answer: false')).toBeInTheDocument()
+  })
+
+  it('answers nothing to Save', async () => {
+    render(<RenameHarness/>)
+    await userEvent.click(screen.getByRole('button', { name: 'Rename chat' }))
+    signInAgain()
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByText('Answer: null')).toBeInTheDocument()
+  })
+
+  // On desktop the answer is given at once, so there is no wait for the session to end in.
+  if (phone) it('answers no and nothing when it ends while the sheet is closing', async () => {
+    render(<><ConfirmHarness/><RenameHarness/></>)
+    await userEvent.click(screen.getByRole('button', { name: 'Delete chat' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }))
+    expect(screen.getAllByText('Answer: none')).toHaveLength(2)
+    signInAgain()
+    expect(await screen.findByText('Answer: false')).toBeInTheDocument()
+    cleanup()
+
+    render(<RenameHarness/>)
+    await userEvent.click(screen.getByRole('button', { name: 'Rename chat' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(screen.getByText('Answer: none')).toBeInTheDocument()
+    signInAgain()
+    expect(await screen.findByText('Answer: null')).toBeInTheDocument()
   })
 })

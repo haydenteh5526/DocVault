@@ -482,6 +482,17 @@ describe('deleting selected documents', () => {
     return user
   }
 
+  it('deletes nothing when the owner signs out and in again with the question open', async () => {
+    const user = await selectBoth()
+    await user.click(screen.getByRole('button', { name: 'Delete selected' }))
+    const ask = await screen.findByRole('alertdialog')
+    endSession()
+    await user.click(within(ask).getByRole('button', { name: 'Delete' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    await act(() => new Promise(resolve => setTimeout(resolve, 20)))
+    expect(bulkDeleteDocuments).not.toHaveBeenCalled()
+  })
+
   it('cancels without deleting anything', async () => {
     const user = await selectBoth()
     await user.click(screen.getByRole('button', { name: 'Delete selected' }))

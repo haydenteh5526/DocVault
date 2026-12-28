@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { CHAT_TITLE_MAX } from '@/lib/nameLimits'
 import { usePhone } from '@/lib/useMediaQuery'
+import { usePageSession } from '@/lib/session'
 import { ActionSheet } from './phone/ActionSheet'
 import { Sheet } from './phone/Sheet'
 import { afterSheetCloses } from './phone/sheetStack'
@@ -15,9 +16,11 @@ const panel = 'fixed inset-x-4 top-[20%] z-[110] mx-auto max-w-sm rounded-2xl bo
  * The app's own yes-or-no question, in place of window.confirm (plan PR 7, Revision 5): a small dialog on desktop,
  * an action sheet with a destructive choice and Cancel on a phone. `confirm` answers true only for that choice.
  * `dismiss` closes an open question and answers false, for when what it asks about is no longer on screen.
+ * A question belongs to the page's session. Once that has ended, every answer is false.
  */
 export function useConfirm(): [(message: string, confirmLabel?: string) => Promise<boolean>, ReactNode, () => void] {
   const phone = usePhone()
+  const session = usePageSession()
   const [ask, setAsk] = useState<{ message: string; label: string } | null>(null)
   // The last question stays on screen while the sheet slides away.
   const shown = useRef({ message: '', label: 'Delete' })
@@ -32,7 +35,7 @@ export function useConfirm(): [(message: string, confirmLabel?: string) => Promi
     const resolve = answer.current
     answer.current = null
     setAsk(null)
-    resolve?.(yes)
+    resolve?.(yes && session.isCurrent())
   }
   const dismiss = useCallback(() => {
     answer.current?.(false)
@@ -62,10 +65,12 @@ type TextAsk = { title: string; label: string; value: string; submitLabel?: stri
 /**
  * The app's own text question, in place of window.prompt (plan PR 7, Revision 5): a dialog on desktop, a sheet that
  * fits its content on a phone. Answers the trimmed text, or null when cancelled. `dismiss` closes an open question and
- * answers null, for when what it asks about is no longer on screen.
+ * answers null, for when what it asks about is no longer on screen. Once the page's session has ended, every answer is
+ * null.
  */
 export function useTextPrompt(): [(ask: TextAsk) => Promise<string | null>, ReactNode, () => void] {
   const phone = usePhone()
+  const session = usePageSession()
   const [ask, setAsk] = useState<TextAsk | null>(null)
   const [text, setText] = useState('')
   const shown = useRef<TextAsk>({ title: '', label: '', value: '' })
@@ -83,8 +88,10 @@ export function useTextPrompt(): [(ask: TextAsk) => Promise<string | null>, Reac
     setAsk(null)
     if (!resolve) return
     // On a phone the sheet gives back its history entry before the answer is acted on.
-    if (phone) void afterSheetCloses().then(() => resolve(value))
-    else resolve(value)
+    // The session can end during that wait, so it is checked when the answer is given.
+    const give = () => resolve(session.isCurrent() ? value : null)
+    if (phone) void afterSheetCloses().then(give)
+    else give()
   }
   const dismiss = useCallback(() => {
     answer.current?.(null)
