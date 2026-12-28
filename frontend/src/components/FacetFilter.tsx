@@ -52,7 +52,7 @@ export function FacetFilter({ label, options, selected, onChange }: {
             onSelect={event => event.preventDefault()}
           >
             {option.label}
-            <span className="ml-auto pl-4 text-xs tabular-nums text-muted-foreground">{option.count}</span>
+            <span className="ml-auto pl-4 narrow:pl-0 text-xs tabular-nums text-muted-foreground">{option.count}</span>
           </DropdownMenuCheckboxItem>
         ))}
         {count > 0 && <>

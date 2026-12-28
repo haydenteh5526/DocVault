@@ -271,7 +271,7 @@ export default function AuthPage({ mode = 'login' }: { mode?: 'login' | 'registe
                   <label htmlFor="auth-email" className="block text-sm font-medium">Email address</label>
                   <Input id="auth-email" autoComplete="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@example.com" required className="h-11" />
                   <Button type="submit" className="w-full h-11 bg-primary border-0 text-primary-foreground transition-all duration-200">
-                    <Mail size={15} className="mr-2" /> Continue with Email
+                    <Mail size={15} className="mr-2 narrow:hidden" /> Continue with Email
                   </Button>
                   {googleEnabled && (
                     <>

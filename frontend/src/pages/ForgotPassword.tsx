@@ -94,7 +94,7 @@ export default function ForgotPassword() {
               />
               {error && <p className="text-sm text-destructive">{error}</p>}
               <Button type="submit" className="w-full h-11 bg-primary border-0 text-primary-foreground" disabled={loading}>
-                {loading ? <Loader2 size={16} className="animate-spin" /> : <><Mail size={15} className="mr-2" /> Send reset link</>}
+                {loading ? <Loader2 size={16} className="animate-spin" /> : <><Mail size={15} className="mr-2 narrow:hidden" /> Send reset link</>}
               </Button>
             </form>
           </>

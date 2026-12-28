@@ -726,6 +726,7 @@
     min-height: 60px;
     flex-wrap: wrap;
     padding-block: 8px;
+    background-color: var(--background);
   }
   .own-documents ul {
     grid-template-columns: minmax(0, 1fr);
