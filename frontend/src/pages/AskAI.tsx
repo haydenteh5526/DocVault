@@ -31,6 +31,7 @@ import { useReturnFocus } from '@/lib/useReturnFocus'
 import { readWithWaiting, trackReply, type ChatMessage } from '@/lib/waitingReplies'
 import { ApiError, askQuestion, getConversation, createConversation, sendMessage as sendConversationMessage, deleteConversation, renameConversation, togglePinConversation } from '@/lib/api'
 
+const foundNothing = (reply: ChatMessage) => reply.content.trim() === NOT_FOUND_REPLY
 
 export default function AskAI() {
   const {accountId} = useAuth()
@@ -470,14 +471,14 @@ export default function AskAI() {
               {/* Citation pills */}
               {msg.sources && msg.sources.length > 0 && (
                 <div className="mt-2.5 flex flex-wrap gap-1.5">
-                  <span className="text-[10px] text-muted-foreground mr-0.5 self-center">{msg.content.trim() === NOT_FOUND_REPLY ? 'Looked in:' : 'Sources:'}</span>
+                  <span className="text-xs text-muted-foreground mr-0.5 self-center">{foundNothing(msg) ? 'Looked in:' : 'Sources:'}</span>
                   {msg.sources.map((s, j) => (
                     <button
                       key={j}
                       onClick={() => navigate(`/app/documents/${s.document_id}`)}
                       className="inline-flex items-center gap-1.5 text-[11px] text-foreground bg-muted hover:bg-accent border border-border rounded-md pl-2 pr-2.5 py-1 transition-colors duration-150"
                     >
-                      <span className="text-left"><span className="block"><FileText size={11} className="inline"/> {s.document_title}{s.line_start && <span className="font-mono"> · line {s.line_start}{s.line_end && s.line_end !== s.line_start ? '–'+s.line_end : ''}</span>}</span>{s.chunk_text && <mark className="bg-mark text-mark-text">{s.chunk_text}</mark>}</span>
+                      <span className="text-left"><span className="block"><FileText size={11} className="inline"/> {s.document_title}{s.line_start && <span className="font-mono"> · line {s.line_start}{s.line_end && s.line_end !== s.line_start ? '–'+s.line_end : ''}</span>}</span>{s.chunk_text && (foundNothing(msg) ? <span className="text-muted-foreground">{s.chunk_text}</span> : <mark className="bg-mark text-mark-text">{s.chunk_text}</mark>)}</span>
                     </button>
                   ))}
                 </div>

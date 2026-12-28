@@ -1398,8 +1398,10 @@ describe('the chat page fixes', () => {
       open()
       await ask()
       await answer(content)
-      expect(screen.getByText(label)).toBeInTheDocument()
+      expect(screen.getByText(label)).toHaveClass('text-xs')
       expect(screen.queryByText(other)).toBeNull()
+      // A highlighted passage looks like the answer, so there is none when nothing was found.
+      expect(screen.getByText(source.chunk_text).closest('mark') !== null).toBe(label === 'Sources:')
     })
 
   it('gives focus back to the message box after a reply', async () => {
