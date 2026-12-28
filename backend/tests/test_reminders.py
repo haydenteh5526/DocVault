@@ -2,6 +2,7 @@
 
 import asyncio
 import copy
+import re
 import uuid
 from datetime import date
 
@@ -409,6 +410,31 @@ async def _proposed(client, owner_id, document_id, with_split=False, amount="123
 
 async def _stored(document_id, number=1):
     return next(row for row in await _rows(ReminderProposal, document_id) if row.proposal_number == number)
+
+
+async def test_reopening_old_text_keeps_the_confirmed_bill_split_and_reminder(bill, monkeypatch):
+    owner_id, _, document_id = bill
+    async with async_session() as db:
+        await db.execute(update(Document).where(Document.id == document_id).values(raw_text=BILL + "\nPay by post"))
+        await db.commit()
+
+    async with _client() as client:
+        # Save the snapshot as the previous parser saw it, including the payment instructions.
+        with monkeypatch.context() as old:
+            old.setattr("app.services.bill_review._DATE_LABEL", re.compile(r"Payment due date|Pay by"))
+            revision = await _confirm(client, document_id, owner_id, due_date="2026-11-25")
+        assert revision["evidence"]["due_date"]["value"] is None
+        ids = await _housemates(client, owner_id, *FOUR)
+        split = await _split(client, document_id, owner_id, ids)
+        proposal = (await _propose(client, document_id, owner_id, bill_split=1)).json()
+        saved = (await _approve(client, document_id, owner_id, proposal)).json()
+        assert saved["status"] == "saved"
+
+        detail = (await _get(client, document_id, owner_id)).json()
+        assert detail["bill_review"]["due_date"]["value"] == "2026-11-23"
+        assert detail["confirmed_bill"] == revision
+        assert detail["bill_split"] == split and not split["stale"]
+        assert detail["reminder_proposals"] == [saved] and saved["inputs_changed"] is None
 
 
 @pytest.mark.asyncio

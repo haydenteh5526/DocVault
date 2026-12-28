@@ -6,9 +6,26 @@ from decimal import Decimal
 
 from app.schemas.document import FIRST_BILL_DATE, LAST_BILL_DATE, BillField, BillReview, BillSourceLine
 
-_AMOUNT_LABEL = re.compile(r"^\s*(?:(?:total\s+)?amount\s+(?:due|payable)|(?:total|balance)\s+due)\b", re.I)
-_DATE_LABEL = re.compile(r"^\s*(?:(?:payment\s+)?due\s+date|pay(?:ment\s+due)?\s+by)\b", re.I)
-_PERIOD_LABEL = re.compile(r"^\s*(?:billing|statement|supply)\s+period\b", re.I)
+# Exclude explanatory sentences only when they contain no possible figure or field separator.
+_AMOUNT_LABEL = re.compile(
+    r"^\s*(?:(?:total\s+)?amount\s+(?:due|payable)|(?:total|balance)\s+due)\b"
+    r"(?!\s+(?:by\s+direct\s+debit|on\s+your\s+next\s+bill)\b[^\d:€$£]*$)", re.I,
+)
+_PERIOD_LABEL = re.compile(
+    r"^\s*(?:billing|statement|supply)\s+period\b(?!\s+changes\b[^\d:]*$)", re.I,
+)
+# "Pay by" also introduces payment methods. Check the start of the value, never a later
+# phone number or date. Leave ambiguous dates, weekdays and OCR mistakes for the owner.
+_DATE_START = (
+    r"\d|[OI][\dOI][./-]|(?:today|tomorrow|mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|"
+    r"thu(?:rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?|jan(?:uary)?|feb(?:ruary)?|"
+    r"mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|"
+    r"oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b"
+)
+_DATE_LABEL = re.compile(
+    r"^\s*(?:(?:payment\s+)?due\s+date\b|payment\s+due\s+by\b|"
+    rf"pay(?:ment)?\s+by\b(?=\s*(?::\s*)?(?:{_DATE_START})))", re.I,
+)
 # The labelled lines that make a document with the word bill, invoice or statement a bill.
 BILL_LABELS = (_AMOUNT_LABEL, _DATE_LABEL, _PERIOD_LABEL)
 _NUMBER = r"(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{2})?"

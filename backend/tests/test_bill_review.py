@@ -65,6 +65,48 @@ def test_unclear_dates_retain_evidence_without_guessing(entry):
     assert review.amount_due.value is None and not review.amount_due.sources
 
 
+@pytest.mark.parametrize("line", [
+    "Pay by direct debit, online or at any post office.", "Pay by card online",
+    "Pay by phone on 1800 123 456", "Pay by post", "Payment by direct debit",
+    "Pay by: bank transfer", "Pay by card before 9 January 2027",
+])
+def test_payment_methods_are_not_due_date_sources(line):
+    due = "Payment due date: 8 January 2027"
+    assert extract_bill_review(f"Bill\n{line}") is None
+    field = extract_bill_review(f"Bill\n{due}\n{line}").due_date
+    assert field.value == "2027-01-08"
+    assert [(s.line, s.text) for s in field.sources] == [(2, due)]
+
+
+@pytest.mark.parametrize("line, expected", [
+    ("Pay by 8 January 2027", "2027-01-08"),
+    ("Payment by 8 January 2027", "2027-01-08"),
+    ("Pay by: 08/01/2027", None),
+    ("Pay by: O8/O1/2O27", None),
+    ("Pay by January 8, 2027", None),
+    ("Pay by Friday 8 January 2027", None),
+    ("Payment by 31 February 2027", None),
+    ("Pay by 9 January 2027", None),
+    ("Due date: illegible", None),
+    ("Payment due by direct debit", None),
+])
+def test_deadlines_keep_both_sources_and_only_agreeing_dates_fill_the_field(line, expected):
+    due = "Payment due date: 8 January 2027"
+    field = extract_bill_review(f"Bill\n{due}\n{line}").due_date
+    assert field.value == expected
+    assert [s.text for s in field.sources] == [due, line]
+
+
+@pytest.mark.parametrize("line", [
+    "Total due by direct debit", "Balance due on your next bill",
+    "Billing period changes will appear on your next bill.",
+])
+def test_explanations_do_not_hide_the_amount_or_period(line):
+    bill = "Bill\nAmount due: EUR 50.00\nBilling period: 2026-12-01 to 2026-12-31"
+    assert extract_bill_review(f"{bill}\n{line}") == extract_bill_review(bill)
+    assert extract_bill_review(f"Bill\n{line}") is None
+
+
 @pytest.mark.parametrize("entry", ["Amount due: $12.00", "Amount due: -12.00 EUR",
                                     "Amount due: EUR 12.00\nBalance due: EUR 10.00"])
 def test_unsupported_or_conflicting_amounts_remain_unresolved(entry):
