@@ -17,8 +17,8 @@ const NO_CARD: AssistantAction['kind'][] = ['answer', 'question', 'declined']
  */
 /** On a short screen, the page that scrolls in place of the chat's own area. */
 function shortPage(area: HTMLElement | null): HTMLElement | null {
-  const page = area?.closest<HTMLElement>('.short-page')
-  return page && getComputedStyle(page).overflowY === 'auto' ? page : null
+  // The shell's own decision: a document that could not be read scrolls its page on any screen.
+  return area?.closest<HTMLElement>('.short-screen .short-page') ?? null
 }
 
 /** The height a message can be read in: the part of the scrolling area that nothing stays over. */
