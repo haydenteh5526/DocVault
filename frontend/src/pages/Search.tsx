@@ -106,8 +106,8 @@ function AccountSearch() {
             </p>
 
             {/* A keyboard hint means nothing to a finger, so phones leave it out (design review L2). */}
-            <div className="flex items-center gap-2 mt-5 text-[11px] text-muted-foreground max-lg:hidden">
-              <kbd className="px-2 py-1 rounded-md bg-muted/40 border border-border/50 text-[13px] font-medium">⌘K</kbd>
+            <div className="flex items-center gap-2 mt-5 text-[0.6875rem] text-muted-foreground max-lg:hidden">
+              <kbd className="px-2 py-1 rounded-md bg-muted/40 border border-border/50 text-[0.8125rem] font-medium">⌘K</kbd>
               <span>to search from anywhere</span>
             </div>
           </div>
@@ -181,7 +181,7 @@ function AccountSearch() {
                           <div className="flex items-center gap-2">
                             <h3 className="text-sm font-semibold"><Link className="hover:underline" to={'/app/documents/' + r.document_id + '?q=' + encodeURIComponent(query)}>{r.document_title}</Link></h3>
                             {r.similarity !== undefined && (
-                              <span className="text-[13px] font-medium text-foreground px-1.5 py-0.5 rounded-full bg-primary/[0.06] shrink-0">
+                              <span className="text-[0.8125rem] font-medium text-foreground px-1.5 py-0.5 rounded-full bg-primary/[0.06] shrink-0">
                                 {Math.round(r.similarity * 100)}% match
                               </span>
                             )}

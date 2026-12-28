@@ -165,7 +165,7 @@
 /* Phone fields at 16 px, so iOS Safari does not zoom in when one takes focus. Unlayered, so it wins over text-sm; fields
    already larger (text-lg) keep their size. */
 @media not all and (min-width: 64rem) {
-  input:not([type='checkbox']):not([type='radio']):not(.text-lg), textarea, select { font-size: 16px; }
+  input:not([type='checkbox']):not([type='radio']):not(.text-lg), textarea, select { font-size: max(16px, 1rem); }
 }
 
 /* Focus fade (plan PR 7, Revision 7): the ring is drawn on ::after and fades in by opacity. Its outline follows the

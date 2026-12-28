@@ -19,7 +19,7 @@ export function AssistantActionCard({ action, onOpenDocument }: Props) {
   return (
     <div className="mt-2.5 space-y-1.5">
       {body}
-      {withoutModel && <p className="text-[11px] text-muted-foreground">Handled without the language model.</p>}
+      {withoutModel && <p className="text-[0.6875rem] text-muted-foreground">Handled without the language model.</p>}
     </div>
   )
 }

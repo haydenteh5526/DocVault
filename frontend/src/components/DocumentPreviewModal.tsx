@@ -93,7 +93,7 @@ function PreviewBody({ doc, onClose, onOpen }: { doc: Document; onClose: () => v
           </div>
           <div className="flex-1 min-w-0">
             <h3 className="text-sm font-semibold truncate">{doc.title}</h3>
-            {subtitle && <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{subtitle}</p>}
+            {subtitle && <p className="mt-0.5 truncate text-[0.6875rem] text-muted-foreground">{subtitle}</p>}
           </div>
           <button
             onClick={onClose}
@@ -166,15 +166,15 @@ function PreviewBody({ doc, onClose, onOpen }: { doc: Document; onClose: () => v
 
                 {isGeneratedSummary(doc.summary) && summaryOverview(doc.summary) !== null && (
                   <div>
-                    <p className="text-[10px] text-muted-foreground uppercase tracking-wider font-medium mb-1.5">Summary</p>
-                    <p className="text-[12px] text-foreground/80 leading-relaxed line-clamp-4">{summaryOverview(doc.summary)}</p>
+                    <p className="text-[0.625rem] text-muted-foreground uppercase tracking-wider font-medium mb-1.5">Summary</p>
+                    <p className="text-[0.75rem] text-foreground/80 leading-relaxed line-clamp-4">{summaryOverview(doc.summary)}</p>
                   </div>
                 )}
 
                 {!isGeneratedSummary(doc.summary) && doc.raw_text && !hasNoText(doc) && (
                   <div>
-                    <p className="text-[10px] text-muted-foreground uppercase tracking-wider font-medium mb-1.5">Extracted text</p>
-                    <p className="text-[12px] text-foreground/70 leading-relaxed line-clamp-5 font-mono">{doc.raw_text.slice(0, 300)}{doc.raw_text.length > 300 ? '…' : ''}</p>
+                    <p className="text-[0.625rem] text-muted-foreground uppercase tracking-wider font-medium mb-1.5">Extracted text</p>
+                    <p className="text-[0.75rem] text-foreground/70 leading-relaxed line-clamp-5 font-mono">{doc.raw_text.slice(0, 300)}{doc.raw_text.length > 300 ? '…' : ''}</p>
                   </div>
                 )}
               </div>

@@ -35,7 +35,7 @@ export function AgentHeader({ overview, isPending, isError, onRetry, name, now }
           <DocBotMark variant="head" size={28} state={overview ? markState(led) : 'idle'} />
           <span className="inline-flex h-6 max-w-full items-center gap-2 rounded-full border border-[var(--vault-hairline)] px-2.5">
             <StatusLed state={led} />
-            <span className="truncate text-[11px] font-bold uppercase tracking-[.24em] text-[var(--vault-ink-2)]">{pill}</span>
+            <span className="truncate text-[0.6875rem] font-bold uppercase tracking-[.24em] text-[var(--vault-ink-2)]">{pill}</span>
           </span>
         </div>
         {desktop && !isEmpty && (
@@ -46,11 +46,11 @@ export function AgentHeader({ overview, isPending, isError, onRetry, name, now }
       </div>
 
       <div>
-        <h1 className="break-words [overflow-wrap:anywhere] text-[26px] font-semibold leading-tight tracking-[-0.025em] text-[var(--vault-ink)] lg:text-[30px]">{greeting(today, name)}</h1>
+        <h1 className="break-words [overflow-wrap:anywhere] text-[1.625rem] font-semibold leading-tight tracking-[-0.025em] text-[var(--vault-ink)] lg:text-[1.875rem]">{greeting(today, name)}</h1>
         {!isEmpty && (
           <div className="mt-2 min-h-[52px]">
             {showError ? (
-              <div role="alert" className="flex flex-wrap items-center gap-3 text-[15px] text-[var(--vault-ink-2)]">
+              <div role="alert" className="flex flex-wrap items-center gap-3 text-[0.9375rem] text-[var(--vault-ink-2)]">
                 <p>Could not load your overview.</p>
                 <button type="button" onClick={onRetry} className="press rounded-md border border-[var(--vault-hairline)] px-3 py-1.5 text-sm font-medium text-[var(--vault-ink)] hover:border-[var(--vault-well-edge-focus)]">Try again</button>
               </div>
@@ -60,7 +60,7 @@ export function AgentHeader({ overview, isPending, isError, onRetry, name, now }
                 <Skeleton className="h-3 w-52 max-w-[75%]" />
               </div>
             ) : brief && (
-              <div className="vault-brief-enter break-words [overflow-wrap:anywhere] space-y-0.5 text-[15px] leading-relaxed text-[var(--vault-ink-2)]">
+              <div className="vault-brief-enter break-words [overflow-wrap:anywhere] space-y-0.5 text-[0.9375rem] leading-relaxed text-[var(--vault-ink-2)]">
                 <p>{ledgerLine(brief.line1)}</p>
                 {brief.line2 && <p>{ledgerLine(brief.line2)}</p>}
               </div>

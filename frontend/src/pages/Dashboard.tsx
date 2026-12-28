@@ -502,7 +502,7 @@ export default function Dashboard() {
   function titleBlock(doc: Document, stacked: boolean) {
     return <div className="min-w-0 flex-1">
       {renamingDoc === doc.id ? <form onSubmit={e => {e.preventDefault();void handleRenameDoc(doc.id)}}><Input id={'rename-' + doc.id} aria-label="Document title" maxLength={TITLE_MAX} autoFocus value={renameValue} onChange={e => setRenameValue(e.target.value)} onKeyDown={e => {if(e.key === 'Escape')setRenamingDoc(null)}}/></form> :
-        <Link to={'/app/documents/' + doc.id} className={'font-medium hover:underline ' + (stacked ? 'flex min-h-11 min-w-0 items-center' : 'block content-center text-[15px] max-lg:min-h-11 pointer-coarse:min-h-11')} title={doc.title} onClick={e => {if (viewMode === 'grid' && e.detail > 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+        <Link to={'/app/documents/' + doc.id} className={'font-medium hover:underline ' + (stacked ? 'flex min-h-11 min-w-0 items-center' : 'block content-center text-[0.9375rem] max-lg:min-h-11 pointer-coarse:min-h-11')} title={doc.title} onClick={e => {if (viewMode === 'grid' && e.detail > 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
           e.preventDefault()
           clearTimeout(titleClick.current)
           if (e.detail === 1) titleClick.current = setTimeout(() => goTo('/app/documents/' + doc.id), 300)
@@ -631,7 +631,7 @@ export default function Dashboard() {
             {doc.is_favourite && <><Star size={14} className="shrink-0 fill-current text-muted-foreground" aria-hidden="true"/><span className="sr-only">Starred</span></>}
             {titleBlock(doc, true)}
           </div>
-          <p className="text-[13px] text-muted-foreground">{doc.document_type && <><span>{doc.document_type}</span> · </>}<time dateTime={doc.created_at}>{dateOf(doc)}</time></p>
+          <p className="text-[0.8125rem] text-muted-foreground">{doc.document_type && <><span>{doc.document_type}</span> · </>}<time dateTime={doc.created_at}>{dateOf(doc)}</time></p>
           <div className="mb-1 mt-1 flex flex-wrap items-center gap-2"><DocumentStatus doc={doc} status={statusOf(doc)}/>{retryButton(doc)}</div>
         </div>
         {rowMenu(doc)}

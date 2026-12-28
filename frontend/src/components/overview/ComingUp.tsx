@@ -16,11 +16,11 @@ function LedgerRow({ item }: { item: UpcomingItem }) {
       <time dateTime={item.date} className="vault-ledger whitespace-nowrap pt-3 leading-6">{fmtWeekdayDate(item.date)}</time>
       <div className="relative grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-y-1 border-l border-[var(--vault-hairline)] py-3 pl-4">
         <span aria-hidden className="absolute top-[21.5px] -left-[3px] size-[5px] rounded-full bg-[var(--vault-muted)] group-hover:bg-[var(--vault-ink)]" />
-        <span className="text-[15px] font-medium leading-6 [overflow-wrap:anywhere] group-hover:underline group-hover:underline-offset-4 max-sm:col-span-full">{item.title}</span>
+        <span className="text-[0.9375rem] font-medium leading-6 [overflow-wrap:anywhere] group-hover:underline group-hover:underline-offset-4 max-sm:col-span-full">{item.title}</span>
         {item.amount_due && <span className="vault-ledger col-start-2 row-start-2 pl-2 sm:row-start-1">€{item.amount_due}</span>}
-        <div className="col-start-1 row-start-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-[var(--vault-ink-2)]">
+        <div className="col-start-1 row-start-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.8125rem] text-[var(--vault-ink-2)]">
           {details[item.kind]}
-          <span className={`shrink-0 rounded-full border border-[var(--vault-hairline)] px-2 text-[11px] font-medium uppercase leading-[18px] tracking-[.06em] whitespace-nowrap ${confirmed ? 'text-[var(--vault-confirmed)]' : ''}`}>
+          <span className={`shrink-0 rounded-full border border-[var(--vault-hairline)] px-2 text-[0.6875rem] font-medium uppercase leading-[1.125rem] tracking-[.06em] whitespace-nowrap ${confirmed ? 'text-[var(--vault-confirmed)]' : ''}`}>
             {saved ? 'Saved' : confirmed ? 'Confirmed' : 'From document'}
           </span>
         </div>
@@ -33,7 +33,7 @@ function LedgerRow({ item }: { item: UpcomingItem }) {
 export function ComingUp({ items, next }: { items: UpcomingItem[]; next: UpcomingItem | null }) {
   const enter = useEntrance(items.map(rowKey))
   if (!items.length) return (
-    <div className="space-y-2 text-[15px] text-[var(--vault-ink-2)]">
+    <div className="space-y-2 text-[0.9375rem] text-[var(--vault-ink-2)]">
       <p>No due dates, renewals or warranty ends in the next 60 days.</p>
       {next && (
         <Link to={`/app/documents/${next.document_id}`} state={{ from: 'overview' }}

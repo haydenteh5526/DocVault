@@ -183,11 +183,11 @@ describe('the 7b motion (plan PR 7, Revision 2 table)', () => {
 })
 
 describe('phone fields (PR 7b, design review M7)', () => {
-  it('sets text fields to 16 px below 1024 px, outside any layer, so iOS does not zoom on focus', () => {
-    expect(index).toMatch(/@media not all and \(min-width: 64rem\) \{\s*input:not\(\[type='checkbox'\]\):not\(\[type='radio'\]\):not\(\.text-lg\), textarea, select \{ font-size: 16px; \}\s*\}/)
+  it('sets text fields to 16 px or the browser\'s larger text below 1024 px, outside any layer, so iOS does not zoom on focus', () => {
+    expect(index).toMatch(/@media not all and \(min-width: 64rem\) \{\s*input:not\(\[type='checkbox'\]\):not\(\[type='radio'\]\):not\(\.text-lg\), textarea, select \{ font-size: max\(16px, 1rem\); \}\s*\}/)
   })
   it('leaves a field that is already larger, the Profile name at text-lg, at its own size (code review round 2)', () => {
-    expect(index).toContain(":not(.text-lg), textarea, select { font-size: 16px; }")
+    expect(index).toContain(":not(.text-lg), textarea, select { font-size: max(16px, 1rem); }")
   })
 })
 
@@ -237,4 +237,42 @@ it('keeps app layout queries in step with the rem breakpoints', () => {
     }
   }
   expect(offenders).toEqual([])
+})
+
+/** Text sizes that ignore the browser's own text size: a px size in a class, a CSS rule or an inline style. */
+function fixedTextSizes(source: string): string[] {
+  const lines = source.split(/\r?\n/)
+  return lines.flatMap((line, i) => {
+    // Text drawn as part of a picture stays in proportion to it. The comment must say so.
+    if (/\/\* picture text: \S.*\*\//.test(line) || /^\s*\/\* picture text: \S.*\*\/\s*$/.test(lines[i - 1] ?? '')) return []
+    const sizes = [
+      ...line.matchAll(/\btext-\[(?:length:)?([^\]]*\dpx[^\]]*)\]/g),
+      ...line.matchAll(/(?<![\w-])font(?:-size)?:\s*([^;}]*\dpx[^;}]*)/g),
+      ...line.matchAll(/\bfontSize:\s*(\d[\d.]*|['"][^'"]*\dpx[^'"]*['"])/g),
+      ...line.matchAll(/\bfont-?[sS]ize=(["'{]+\d[\d.]*(?:px)?["'}]+)/g),
+    ]
+    // A floor in px under a size in rem still grows with the text.
+    return sizes.map(match => match[1].trim()).filter(size => !/^max\(\d+px, [\d.]+rem\)$/.test(size))
+  })
+}
+
+describe('text follows the size set in the browser', () => {
+  it('finds a fixed size in a class, a rule or an inline style', () => {
+    expect(fixedTextSizes('<p className="lg:text-[30px] text-[0.8125rem] w-[20px]">')).toEqual(['30px'])
+    expect(fixedTextSizes('.a { font-size: 13px; line-height: 20px; }')).toEqual(['13px'])
+    expect(fixedTextSizes('.a { font-size: clamp(16px, 1.4vw, 1.2rem); }')).toEqual(['clamp(16px, 1.4vw, 1.2rem)'])
+    expect(fixedTextSizes("style={{ fontSize: 12 }} tick={{ fontSize: '0.75rem' }}")).toEqual(['12'])
+    expect(fixedTextSizes('<text fontSize="9">')).toEqual(['"9"'])
+    expect(fixedTextSizes('input { font-size: max(16px, 1rem); }')).toEqual([])
+    expect(fixedTextSizes('/* picture text: engraved on the door */\n.a { font-size: 9px; }')).toEqual([])
+  })
+
+  it('has no fixed text size in src', () => {
+    const offenders: string[] = []
+    for (const file of readdirSync('src', { recursive: true, encoding: 'utf8' })) {
+      if (!/\.(?:css|[jt]sx?)$/.test(file) || file.includes('.test.')) continue
+      for (const size of fixedTextSizes(readFileSync('src/' + file, 'utf8'))) offenders.push(file.replace(/\\/g, '/') + ' ' + size)
+    }
+    expect(offenders).toEqual([])
+  })
 })

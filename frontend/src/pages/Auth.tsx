@@ -346,7 +346,7 @@ export default function AuthPage({ mode = 'login' }: { mode?: 'login' | 'registe
                 </form>
               )}
 
-              <p className="text-center text-[11px] text-muted-foreground mt-8">
+              <p className="text-center text-[0.6875rem] text-muted-foreground mt-8">
                 By continuing, you agree to our Terms of Service and Privacy Policy.
               </p>
             </>

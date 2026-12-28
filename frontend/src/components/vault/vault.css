@@ -43,7 +43,7 @@ html.dark .vault-well[data-dragging="true"] { background: color-mix(in srgb, var
 html:not(.dark) .vault-key { color: #FFFFFF; background: #18181B; }
 html:not(.dark) .vault-key:hover { background: #27272A; }
 
-.vault-ledger { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; font-size: 13px; }
+.vault-ledger { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; font-size: 0.8125rem; }
 .vault-send-dot { opacity: 1; transform: scale(1); }
 .vault-send:disabled .vault-send-dot { opacity: .35; transform: scale(.94); }
 

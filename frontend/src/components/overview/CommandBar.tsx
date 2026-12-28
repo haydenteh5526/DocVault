@@ -46,7 +46,7 @@ export function CommandBar({ calm, suggestions = [] }: { calm?: boolean; suggest
       </form>
       {suggestions.length > 0 && <div role="group" aria-label="Suggestions" className="mt-3 flex flex-wrap gap-2">
         {suggestions.map(({ label, question }) => (
-          <button key={question} type="button" onClick={() => send(question)} className="press inline-flex max-w-full items-center text-left wrap-anywhere rounded-full border border-[var(--vault-hairline)] px-3 text-[13px] text-[var(--vault-ink-2)] hover:border-[var(--vault-well-edge-focus)] hover:text-[var(--vault-ink)] lg:h-7">
+          <button key={question} type="button" onClick={() => send(question)} className="press inline-flex max-w-full items-center text-left wrap-anywhere rounded-full border border-[var(--vault-hairline)] px-3 text-[0.8125rem] text-[var(--vault-ink-2)] hover:border-[var(--vault-well-edge-focus)] hover:text-[var(--vault-ink)] lg:h-7">
             {label}
           </button>
         ))}

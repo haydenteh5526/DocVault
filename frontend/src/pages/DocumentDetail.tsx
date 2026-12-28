@@ -500,24 +500,24 @@ export default function DocumentDetail() {
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                     {doc.document_type && (
                       <div className="rounded-lg bg-muted/30 p-3">
-                        <p className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1">Type</p>
+                        <p className="text-[0.625rem] uppercase tracking-wider text-muted-foreground mb-1">Type</p>
                         <p className="text-sm font-semibold">{doc.document_type}</p>
                       </div>
                     )}
                     {doc.brand && (
                       <div className="rounded-lg bg-muted/30 p-3">
-                        <p className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1">Brand</p>
+                        <p className="text-[0.625rem] uppercase tracking-wider text-muted-foreground mb-1">Brand</p>
                         <p className="text-sm font-semibold">{doc.brand}</p>
                       </div>
                     )}
                     {doc.model && (
                       <div className="rounded-lg bg-muted/30 p-3">
-                        <p className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1">Model</p>
+                        <p className="text-[0.625rem] uppercase tracking-wider text-muted-foreground mb-1">Model</p>
                         <p className="text-sm font-semibold">{doc.model}</p>
                       </div>
                     )}
                     <div className="rounded-lg bg-muted/30 p-3">
-                      <p className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1">File size</p>
+                      <p className="text-[0.625rem] uppercase tracking-wider text-muted-foreground mb-1">File size</p>
                       <p className="text-sm font-semibold">{formatFileSize(doc.file_size)}</p>
                     </div>
                   </div>
@@ -725,7 +725,7 @@ function TabButton({ active, onClick, icon, label }: { active: boolean; onClick:
 }
 
 function Badge({ children, variant = 'secondary', className = '' }: { children: React.ReactNode, variant?: 'secondary' | 'outline', className?: string }) {
-  const base = "inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition-colors"
+  const base = "inline-flex items-center rounded-full px-2.5 py-0.5 text-[0.6875rem] font-semibold transition-colors"
   const variants = {
     secondary: "bg-secondary text-secondary-foreground hover:bg-secondary/80 border border-transparent",
     outline: "border border-border/60 text-foreground"
@@ -901,7 +901,7 @@ function RelatedDocuments({ documentId }: { documentId: string }) {
               <FileText size={15} className="text-primary/60 shrink-0" />
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-medium truncate">{doc.title}</p>
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-[0.6875rem] text-muted-foreground">
                   {doc.brand && `${doc.brand} · `}{doc.document_type || 'Document'} · {Math.round(doc.similarity * 100)}% similar
                 </p>
               </div>
@@ -1062,7 +1062,7 @@ function RichSummary({ summary, onTopicClick }: { summary: string; onTopicClick?
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {parsed.specifications.map((spec, i) => (
                 <div key={i} className="rounded-lg bg-blue-500/[0.04] border border-blue-500/10 px-3 py-2.5">
-                  <p className="text-[10px] uppercase tracking-wider text-blue-600/60 dark:text-blue-400/60 mb-0.5">{spec.label}</p>
+                  <p className="text-[0.625rem] uppercase tracking-wider text-blue-600/60 dark:text-blue-400/60 mb-0.5">{spec.label}</p>
                   <p className="text-sm font-semibold text-foreground/90">{spec.value}</p>
                 </div>
               ))}

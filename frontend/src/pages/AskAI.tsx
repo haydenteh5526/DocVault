@@ -476,7 +476,7 @@ export default function AskAI() {
                     <button
                       key={j}
                       onClick={() => navigate(`/app/documents/${s.document_id}`)}
-                      className="inline-flex items-center gap-1.5 text-[11px] text-foreground bg-muted hover:bg-accent border border-border rounded-md pl-2 pr-2.5 py-1 transition-colors duration-150"
+                      className="inline-flex items-center gap-1.5 text-[0.6875rem] text-foreground bg-muted hover:bg-accent border border-border rounded-md pl-2 pr-2.5 py-1 transition-colors duration-150"
                     >
                       <span className="text-left"><span className="block"><FileText size={11} className="inline"/> {s.document_title}{s.line_start && <span className="font-mono"> · line {s.line_start}{s.line_end && s.line_end !== s.line_start ? '–'+s.line_end : ''}</span>}</span>{s.chunk_text && (foundNothing(msg) ? <span className="text-muted-foreground">{s.chunk_text}</span> : <mark className="bg-mark text-mark-text">{s.chunk_text}</mark>)}</span>
                     </button>
