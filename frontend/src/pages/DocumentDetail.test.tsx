@@ -1321,6 +1321,7 @@ describe("a document's own chat", () => {
 
     it('draws focus once, on the border around the message box', async () => {
       renderPage('/app/documents/x')
+      await screen.findByText('Topic of x')
       await askTab()
       const input = await box()
       expect(input).toHaveAttribute('data-focus-ring', 'container')
