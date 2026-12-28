@@ -155,6 +155,22 @@ export default function DocumentDetail() {
     window.history.replaceState({}, '', `${window.location.pathname}?${params.toString()}`)
   }
 
+  const tabRow = useRef<HTMLDivElement>(null)
+  const loaded = doc !== null
+  useLayoutEffect(() => {
+    // With large text the row of tabs scrolls sideways, so the chosen one is brought into view.
+    const row = tabRow.current
+    const chosen = row?.querySelector('[aria-pressed="true"]')?.getBoundingClientRect()
+    if (row && chosen) {
+      const { left, width } = row.getBoundingClientRect()
+      row.scrollLeft += chosen.left + chosen.width / 2 - left - width / 2
+    }
+    // On a short screen the page scrolls as one, so another tab starts at its top, under the tabs.
+    const page = content.current?.parentElement
+    const passed = page ? page.getBoundingClientRect().top - content.current!.getBoundingClientRect().top : 0
+    if (page && passed > 0) page.scrollTop -= passed
+  }, [tab, loaded])
+
   // "Open bill" on a card in the Ask AI panel. This bill is already open, so its Summary tab is shown instead.
   const showReminder = useRef(false)
   useLayoutEffect(() => {
@@ -174,11 +190,11 @@ export default function DocumentDetail() {
 
   if (notFound) {
     return (
-      <div className="flex flex-col items-center justify-center h-full text-center p-8">
-        <FileText size={48} className="text-muted-foreground/20 mb-4" />
+      <div className="flex flex-col items-center justify-center-safe h-full overflow-y-auto text-center p-8">
+        <FileText size={48} className="shrink-0 text-muted-foreground/20 mb-4" />
         <h3 className="text-lg font-semibold text-foreground/80">Document not found</h3>
         <p className="text-sm text-muted-foreground mt-1">This document may have been deleted or you don't have access.</p>
-        <button onClick={() => navigate(-1)} className="mt-6 px-5 py-2.5 rounded-lg bg-primary text-primary-foreground text-sm font-medium transition-colors">
+        <button onClick={() => navigate(-1)} className="mt-6 shrink-0 px-5 py-2.5 rounded-lg bg-primary text-primary-foreground text-sm font-medium transition-colors">
           Go back
         </button>
       </div>
@@ -283,9 +299,9 @@ export default function DocumentDetail() {
 
   const kind = kindOf(doc.document_type)
   return (
-    <div className={`flex flex-col h-full bg-muted/10 ${isFailed ? 'overflow-y-auto' : 'overflow-hidden'}`}>
+    <div className={`short-page flex flex-col h-full bg-muted/10 ${isFailed ? 'overflow-y-auto' : 'overflow-hidden'}`}>
       {/* Hero Section */}
-      <div className="group/hero relative shrink-0 bg-background px-4 pt-6 sm:px-8">
+      <div className="group/hero relative shrink-0 bg-background px-4 narrow:px-[16px] pt-6 sm:px-8">
           {/* On a phone the title takes the full width and the actions wrap below it. */}
           <div className="flex items-start gap-5 max-lg:flex-wrap max-lg:gap-y-3">
             <Button variant="ghost" size="icon" onClick={() => fromOverview ? navigate('/app') : navigate(-1)} className="shrink-0 rounded-full hover:bg-accent max-lg:hidden" aria-label={fromOverview ? 'Back to Overview' : 'Go back'}>
@@ -308,7 +324,7 @@ export default function DocumentDetail() {
                 <span className="text-foreground/70 truncate">{doc.title}</span>
               </div>
               <div className="flex items-center gap-3">
-                <h1 ref={titleHeading} tabIndex={-1} className="text-2xl font-semibold tracking-tight text-foreground/90 max-lg:line-clamp-2 [overflow-wrap:anywhere] lg:truncate">{doc.title}</h1>
+                <h1 ref={titleHeading} tabIndex={-1} className="text-2xl font-semibold tracking-tight text-foreground/90 max-lg:line-clamp-2 narrow:line-clamp-none [overflow-wrap:anywhere] lg:truncate">{doc.title}</h1>
                 {doc.is_favourite && <Star className="h-5 w-5 text-amber-500 fill-amber-500 shrink-0" />}
               </div>
               
@@ -329,7 +345,7 @@ export default function DocumentDetail() {
               </Button>
               {doc.image_url && (
                 // On the smallest phones Download and Share are the same 44 px circle.
-                <Button variant="outline" size="sm" className="h-9 rounded-full max-sm:size-11 max-sm:p-0" disabled={downloading} onClick={() => void handleDownload()}>
+                <Button variant="outline" size="sm" className="h-9 rounded-full max-sm:size-11 max-sm:p-0 narrow:size-11 narrow:p-0" disabled={downloading} onClick={() => void handleDownload()}>
                   {/* Icon-only on the smallest phones, so the actions keep one line; the label is still read out. */}
                   <Download size={14} className="sm:mr-1.5" /> <span className="max-sm:sr-only">Download</span>
                 </Button>
@@ -366,9 +382,9 @@ export default function DocumentDetail() {
       </div>
 
       {/* On a short screen the failure panel can otherwise squeeze the tabs and details out of view. */}
-      <div ref={content} className={`flex flex-1 flex-col ${isFailed ? 'min-h-96' : 'min-h-0'}`}>
+      <div ref={content} className={`short-flow flex flex-1 flex-col ${isFailed ? 'min-h-96' : 'min-h-0'}`}>
           {/* Tabs */}
-          <div className="flex shrink-0 gap-1 border-b border-border/40 bg-background px-4 pt-6 sm:px-8">
+          <div ref={tabRow} data-tabs className="short-top flex shrink-0 gap-1 border-b border-border/40 bg-background px-4 narrow:px-[16px] narrow:overflow-x-auto pt-6 sm:px-8">
             <TabButton active={tab === 'info'} onClick={() => setTab('info')} icon={<FileText size={14} />} label="Summary" />
             <TabButton active={tab === 'preview'} onClick={() => setTab('preview')} icon={<Eye size={14} />} label="Preview" />
             <TabButton active={tab === 'ask'} onClick={() => setTab('ask')} icon={<MessageSquare size={14} />} label="Ask AI" />
@@ -376,12 +392,12 @@ export default function DocumentDetail() {
 
       {/* Main Content Area */}
       {tab === 'ask' && (
-        <div className="flex-1 flex flex-col overflow-hidden">
+        <div className="short-flow flex-1 flex flex-col overflow-hidden">
           <DocumentChat key={doc.id} documentId={doc.id} documentTitle={doc.title} onOpenDocument={openFromCard} />
         </div>
       )}
       {/* Stays mounted while hidden so an unsaved bill correction survives a tab switch. */}
-      <div hidden={tab === 'ask'} className="flex-1 overflow-auto p-4 sm:p-8 relative">
+      <div hidden={tab === 'ask'} className="short-flow flex-1 overflow-auto p-4 narrow:px-[16px] sm:p-8 relative">
         <div className={`mx-auto space-y-6 pb-20 ${originalBeside ? 'max-w-[90rem]' : 'max-w-5xl'}`}>
 
       {tab === 'preview' && (
@@ -497,27 +513,27 @@ export default function DocumentDetail() {
                   <h3 className="text-sm font-semibold mb-4 text-foreground/80 flex items-center gap-2">
                     <Info size={15} className="text-primary" /> Key Information
                   </h3>
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                  <div className="grid grid-cols-2 narrow:grid-cols-1 md:grid-cols-4 gap-4">
                     {doc.document_type && (
                       <div className="rounded-lg bg-muted/30 p-3">
-                        <p className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1">Type</p>
+                        <p className="text-[0.625rem] uppercase tracking-wider text-muted-foreground mb-1">Type</p>
                         <p className="text-sm font-semibold">{doc.document_type}</p>
                       </div>
                     )}
                     {doc.brand && (
                       <div className="rounded-lg bg-muted/30 p-3">
-                        <p className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1">Brand</p>
+                        <p className="text-[0.625rem] uppercase tracking-wider text-muted-foreground mb-1">Brand</p>
                         <p className="text-sm font-semibold">{doc.brand}</p>
                       </div>
                     )}
                     {doc.model && (
                       <div className="rounded-lg bg-muted/30 p-3">
-                        <p className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1">Model</p>
+                        <p className="text-[0.625rem] uppercase tracking-wider text-muted-foreground mb-1">Model</p>
                         <p className="text-sm font-semibold">{doc.model}</p>
                       </div>
                     )}
                     <div className="rounded-lg bg-muted/30 p-3">
-                      <p className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1">File size</p>
+                      <p className="text-[0.625rem] uppercase tracking-wider text-muted-foreground mb-1">File size</p>
                       <p className="text-sm font-semibold">{formatFileSize(doc.file_size)}</p>
                     </div>
                   </div>
@@ -536,12 +552,12 @@ export default function DocumentDetail() {
                 <Card className="border-border">
                   <CardContent className="p-6">
                     <details open={!!highlightTerm}>
-                      <summary className="max-lg:min-h-[44px] text-sm font-semibold text-foreground/80 cursor-pointer flex items-center gap-2 select-none">
+                      <summary className="max-lg:min-h-[44px] text-sm font-semibold text-foreground/80 cursor-pointer flex narrow:flex-wrap items-center gap-2 select-none">
                         <FileText size={15} className="text-primary" /> Extracted Text
                         <span className="text-xs text-muted-foreground font-normal ml-2">({doc.raw_text.split(/\s+/).length.toLocaleString()} words)</span>
                       </summary>
                       <div className="mt-4 max-h-[50vh] overflow-auto rounded-lg bg-muted/20 p-4">
-                        <pre className="text-sm leading-7 font-[system-ui] whitespace-pre-wrap">{highlightMatches(doc.raw_text, highlightTerm)}</pre>
+                        <pre className="text-sm leading-7 font-[system-ui] whitespace-pre-wrap narrow:wrap-anywhere">{highlightMatches(doc.raw_text, highlightTerm)}</pre>
                       </div>
                     </details>
                   </CardContent>
@@ -671,7 +687,7 @@ function FilingSuggestion({ doc, content }: { doc: Document; content: React.RefO
           <p className="min-w-0 flex-1 text-sm text-[var(--vault-ink-2)] max-sm:min-w-[calc(100%-3rem)]">
             I can file this under <strong className="font-semibold text-[var(--vault-ink)]">{type}</strong> for you.
           </p>
-          <div className="flex shrink-0 items-center gap-2 max-sm:w-full">
+          <div className="flex shrink-0 items-center gap-2 max-sm:w-full narrow:flex-wrap">
             <button type="button" disabled={disabled} onClick={() => void handleFile()} className="press inline-flex min-h-11 items-center justify-center rounded-full bg-[var(--vault-ink)] px-3.5 text-xs font-medium text-[var(--vault-canvas)] hover:opacity-90 disabled:opacity-50 lg:min-h-9">{filing ? 'Filing…' : `File in ${type}`}</button>
             <button type="button" disabled={disabled} onClick={handleDismiss} className="press inline-flex min-h-11 items-center justify-center rounded-full px-3 text-xs font-medium text-[var(--vault-ink-2)] hover:bg-accent/50 hover:text-[var(--vault-ink)] disabled:opacity-50 lg:min-h-9">Not now</button>
           </div>
@@ -709,7 +725,7 @@ function formatFileSize(bytes: number | null): string {
 
 function TabButton({ active, onClick, icon, label }: { active: boolean; onClick: () => void; icon: React.ReactNode; label: string }) {
   return (
-    <button aria-pressed={active} onClick={onClick} className="relative px-5 py-2.5 text-sm font-semibold transition-colors duration-200 group flex items-center gap-2 whitespace-nowrap max-sm:px-3">
+    <button aria-pressed={active} onClick={onClick} className="relative px-5 py-2.5 text-sm font-semibold transition-colors duration-200 group flex items-center gap-2 whitespace-nowrap max-sm:px-3 narrow:shrink-0">
       <span className={`relative z-10 flex items-center gap-2 ${active ? 'text-foreground' : 'text-muted-foreground group-hover:text-foreground/80'}`}>
         <span className={active ? 'text-primary' : ''}>{icon}</span>
         {label}
@@ -725,7 +741,7 @@ function TabButton({ active, onClick, icon, label }: { active: boolean; onClick:
 }
 
 function Badge({ children, variant = 'secondary', className = '' }: { children: React.ReactNode, variant?: 'secondary' | 'outline', className?: string }) {
-  const base = "inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition-colors"
+  const base = "inline-flex items-center rounded-full px-2.5 py-0.5 text-[0.6875rem] font-semibold transition-colors"
   const variants = {
     secondary: "bg-secondary text-secondary-foreground hover:bg-secondary/80 border border-transparent",
     outline: "border border-border/60 text-foreground"
@@ -806,7 +822,7 @@ function TagEditor({ doc, onChange }: { doc: Document; onChange: (tags: Tag[]) =
             onBlur={() => { if (!input.trim()) setAdding(false) }}
             placeholder="Tag name…"
             maxLength={TAG_NAME_MAX}
-            className="h-7 w-32 text-xs"
+            className="h-7 w-32 max-w-full text-xs"
           />
         ) : (
           <button onClick={() => setAdding(true)} className="inline-flex items-center gap-1 rounded-full border border-dashed border-border px-2.5 py-1 text-xs text-muted-foreground hover:text-foreground hover:border-foreground/40 transition-colors">
@@ -854,7 +870,7 @@ function ShareButton({ documentId }: { documentId: string }) {
   }
 
   return (<>
-    <Button variant="outline" size="sm" onClick={handleShare} disabled={loading} className="h-9 rounded-full bg-background/50 hover:bg-background shadow-sm hover:shadow transition-all sm:w-24 max-sm:size-11 max-sm:p-0 max-sm:bg-background">
+    <Button variant="outline" size="sm" onClick={handleShare} disabled={loading} className="h-9 rounded-full bg-background/50 hover:bg-background shadow-sm hover:shadow transition-all sm:w-24 max-sm:size-11 max-sm:p-0 narrow:size-11 narrow:p-0 max-sm:bg-background">
       {copied ? <><Check size={14} className="sm:mr-1.5 text-green-600" /> <span className="max-sm:sr-only">Copied</span></> : <><Share2 size={14} className="sm:mr-1.5" /> <span className="max-sm:sr-only">Share</span></>}
     </Button>
     {/* Said aloud too, since on a phone the button only swaps its icon. */}
@@ -901,7 +917,7 @@ function RelatedDocuments({ documentId }: { documentId: string }) {
               <FileText size={15} className="text-primary/60 shrink-0" />
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-medium truncate">{doc.title}</p>
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-[0.6875rem] text-muted-foreground">
                   {doc.brand && `${doc.brand} · `}{doc.document_type || 'Document'} · {Math.round(doc.similarity * 100)}% similar
                 </p>
               </div>
@@ -1021,7 +1037,7 @@ function RichSummary({ summary, onTopicClick }: { summary: string; onTopicClick?
                   <button
                     key={i}
                     onClick={() => onTopicClick?.(topic)}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-primary/[0.06] border border-primary/10 px-3 py-1.5 text-xs font-medium text-primary/90 hover:bg-primary/[0.12] hover:border-primary/25 transition-colors cursor-pointer"
+                    className="inline-flex max-w-full items-center gap-1.5 narrow:wrap-anywhere narrow:rounded-2xl rounded-full bg-primary/[0.06] border border-primary/10 px-3 py-1.5 text-xs font-medium text-primary/90 hover:bg-primary/[0.12] hover:border-primary/25 transition-colors cursor-pointer"
                   >
                     <Hash size={10} className="opacity-50" />
                     {topic}
@@ -1041,7 +1057,7 @@ function RichSummary({ summary, onTopicClick }: { summary: string; onTopicClick?
               </h4>
               <div className="space-y-2">
                 {parsed.quick_facts.map((fact, i) => (
-                  <div key={i} className="flex items-center justify-between py-1.5 border-b border-border/30 last:border-0">
+                  <div key={i} className="flex narrow:flex-wrap items-center justify-between py-1.5 border-b border-border/30 last:border-0">
                     <span className="text-xs text-muted-foreground">{fact.label}</span>
                     <span className="text-xs font-semibold text-foreground/90">{fact.value}</span>
                   </div>
@@ -1062,7 +1078,7 @@ function RichSummary({ summary, onTopicClick }: { summary: string; onTopicClick?
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {parsed.specifications.map((spec, i) => (
                 <div key={i} className="rounded-lg bg-blue-500/[0.04] border border-blue-500/10 px-3 py-2.5">
-                  <p className="text-[10px] uppercase tracking-wider text-blue-600/60 dark:text-blue-400/60 mb-0.5">{spec.label}</p>
+                  <p className="text-[0.625rem] uppercase tracking-wider text-blue-600/60 dark:text-blue-400/60 mb-0.5">{spec.label}</p>
                   <p className="text-sm font-semibold text-foreground/90">{spec.value}</p>
                 </div>
               ))}
@@ -1097,7 +1113,7 @@ function RichSummary({ summary, onTopicClick }: { summary: string; onTopicClick?
 function WritingDots() {
   return (
     <div data-writing aria-hidden="true" className="flex gap-3">
-      <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center">
+      <div className="narrow:hidden w-8 h-8 rounded-full bg-primary flex items-center justify-center">
         <Bot size={14} className="text-primary-foreground" />
       </div>
       <div className="flex items-center gap-1.5 bg-card border border-border rounded-2xl rounded-bl-md px-5 py-4 shadow-sm">
@@ -1159,10 +1175,10 @@ function DocumentChat({ documentId, documentTitle, onOpenDocument }: {
   }
 
   return (
-    <div className="h-full flex flex-col overflow-hidden">
+    <div className="short-flow h-full flex flex-col overflow-hidden">
       {/* Messages — scrollable area */}
-      <div ref={chat.scroller} className="relative flex-1 min-h-0 overflow-y-auto">
-        <div className="max-w-3xl mx-auto px-4 sm:px-6 py-6 space-y-6 min-h-full flex flex-col">
+      <div ref={chat.scroller} className="short-flow relative flex-1 min-h-0 overflow-y-auto">
+        <div className="max-w-3xl mx-auto px-4 narrow:px-[16px] sm:px-6 py-6 space-y-6 min-h-full flex flex-col">
           {messages.length === 0 ? (
             <div className="flex-1 flex flex-col items-center justify-center text-center">
               <div className="relative w-20 h-20 mb-4">
@@ -1179,7 +1195,7 @@ function DocumentChat({ documentId, documentTitle, onOpenDocument }: {
               <Fragment key={msg.id ?? i}>
               <div ref={i === messages.length - 1 ? chat.newest : undefined} data-message className={`flex scroll-mt-4 gap-3 ${msg.role === 'user' ? 'justify-end' : ''}`}>
                 {msg.role === 'assistant' && (
-                  <div className="flex-shrink-0 w-8 h-8 rounded-full bg-primary flex items-center justify-center">
+                  <div className="narrow:hidden flex-shrink-0 w-8 h-8 rounded-full bg-primary flex items-center justify-center">
                     <Bot size={14} className="text-primary-foreground" />
                   </div>
                 )}
@@ -1200,7 +1216,7 @@ function DocumentChat({ documentId, documentTitle, onOpenDocument }: {
                 <AssistantTrace trace={msg.action?.trace} latest={i === latestReply} onOpenDocument={onOpenDocument} />
                 </div>
                 {msg.role === 'user' && (
-                  <div className="flex-shrink-0 w-8 h-8 rounded-full bg-secondary flex items-center justify-center shadow-sm">
+                  <div className="narrow:hidden flex-shrink-0 w-8 h-8 rounded-full bg-secondary flex items-center justify-center shadow-sm">
                     <User size={14} className="text-secondary-foreground" />
                   </div>
                 )}
@@ -1216,7 +1232,7 @@ function DocumentChat({ documentId, documentTitle, onOpenDocument }: {
         </div>
         
         {/* Input bar — always visible at bottom */}
-        <div className="shrink-0 border-t border-border/40 bg-background p-4">
+        <div className="short-bottom shrink-0 border-t border-border/40 bg-background px-4 narrow:px-[16px] pt-4">
           <form onSubmit={handleSubmit} className="max-w-3xl mx-auto relative group flex items-end gap-2 bg-card border border-border/60 rounded-xl p-1.5 shadow-sm focus-within:border-foreground transition-all duration-300">
             <Input 
               ref={box}
@@ -1225,18 +1241,20 @@ function DocumentChat({ documentId, documentTitle, onOpenDocument }: {
               onChange={(e) => setInput(e.target.value)} 
               placeholder="Ask a question about this document..." 
               disabled={loading} 
-              className="border-0 shadow-none focus-visible:outline-none focus-visible:ring-0 h-10 px-3" 
+              className="border-0 shadow-none focus-visible:outline-none focus-visible:ring-0 h-10 px-3 narrow:px-1.5" 
             />
             <Button 
               type="submit" 
               size="icon" 
-              className="h-10 w-10 rounded-lg bg-primary  shrink-0 transition-all  disabled:opacity-40 disabled:shadow-none" 
+              className="h-10 w-10 narrow:size-[44px] narrow:self-center rounded-lg bg-primary  shrink-0 transition-all  disabled:opacity-40 disabled:shadow-none" 
               disabled={loading || !input.trim()}
             >
               <Send size={15} />
             </Button>
           </form>
-          <p className="text-center text-xs text-muted-foreground mt-2">Answers are grounded in this document only</p>
+        </div>
+        <div className="shrink-0 bg-background px-4 pb-4">
+          <p className="text-center text-xs text-muted-foreground pt-2">Answers are grounded in this document only</p>
         </div>
     </div>
   )

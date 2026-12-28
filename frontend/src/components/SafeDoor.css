@@ -292,6 +292,18 @@
   .safe-hardware .vault-door, .safe-handle { width: 64px; height: 64px; }
 }
 
+/* ---------- Large text on a phone: rows that fit only at the normal size wrap. ---------- */
+@media not all and (min-width: 20rem) {
+  .safe-main { grid-template-columns: minmax(0, 1fr); }
+  .safe-bezel { flex-wrap: wrap; gap: 8px 16px; }
+  .safe-bezel-link { margin-left: auto; }
+  .safe-status-label { letter-spacing: .12em; }
+  .safe-console, .safe-interior { overflow-wrap: anywhere; }
+  .safe-stage h1 { font-size: min(1.5rem, 10vw); }
+  /* The slots' letters are wider than the app's, so their hints stay a little smaller. */
+  .safe-console input::placeholder { font-size: min(1rem, 4.8vw); }
+}
+
 /* ---------- Reduced motion: no swing, scale, turn, spin or shake. The state changes at once; the interior fades in briefly. ---------- */
 .safe-still .safe-world, .safe-still .safe-door, .safe-still .safe-bolt, .safe-still .safe-led-body, .safe-still .safe-handle-lever, .safe-still .safe-chamber::before { transition: none !important; animation: none !important; }
 .safe-still .safe-interior { transition: opacity .15s linear !important; animation: none !important; }

@@ -19,7 +19,7 @@ export function meetsPasswordRules(password: string): boolean {
 /** A compact live checklist under a new-password field. */
 export function PasswordRules({ password }: { password: string }) {
   return (
-    <ul className="mt-2 space-y-0.5 text-[11px]" aria-label="Password rules">
+    <ul className="mt-2 space-y-0.5 text-[0.6875rem]" aria-label="Password rules">
       {PASSWORD_RULES.map(rule => <PasswordReq key={rule.label} met={rule.test(password)}>{rule.label}</PasswordReq>)}
     </ul>
   )

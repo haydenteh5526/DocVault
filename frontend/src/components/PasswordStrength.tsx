@@ -13,7 +13,7 @@ export function PasswordStrength({ password }: { password: string }) {
           }`} />
         ))}
       </div>
-      <p className={`text-[11px] transition-colors duration-200 ${
+      <p className={`text-[0.6875rem] transition-colors duration-200 ${
         strength.score <= 1 ? 'text-red-500' : strength.score <= 2 ? 'text-yellow-600' : strength.score <= 3 ? 'text-blue-600' : 'text-green-600'
       }`}>
         {strength.label}

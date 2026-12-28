@@ -10,6 +10,7 @@ import { SettingsOverlay } from './components/SettingsOverlay'
 import { Skeleton } from './components/ui/skeleton'
 import { useVaultEntrance } from './lib/vaultEntrance'
 import { PHONE, useMediaQuery } from './lib/useMediaQuery'
+import { ScreenHeightContext, useShortScreen } from './lib/shortScreen'
 import './components/phone/phone.css'
 // Route pages are code-split so the initial bundle (landing + auth) stays small;
 // each page loads on demand behind the <Suspense> boundary below.
@@ -95,6 +96,8 @@ function AppShell() {
   const [paletteOpen, setPaletteOpen] = useState(false)
   const entrance = useVaultEntrance()
   const phone = useMediaQuery(PHONE)
+  const measured = useShortScreen()
+  const height = phone ? measured : 'tall'
   useEffect(() => {
     function key(e: KeyboardEvent) {
       if ((e.metaKey || e.ctrlKey) && e.key === 'k') { e.preventDefault(); setPaletteOpen(o => !o) }
@@ -104,7 +107,8 @@ function AppShell() {
     return () => document.removeEventListener('keydown', key)
   }, [])
   return (
-    <div className={`flex h-dvh min-w-0 flex-col bg-background lg:flex-row ${phone ? 'phone ' : ''}${entrance}`}>
+    <ScreenHeightContext.Provider value={height}>
+    <div className={`flex h-dvh min-w-0 flex-col bg-background lg:flex-row ${phone ? 'phone ' : ''}${height === 'tall' ? '' : height === 'short' ? 'short-screen ' : 'short-screen low-screen '}${entrance}`}>
       <a className="skip-link" href="#content">Skip to content</a>
       <AppNav openSettings={() => setSettingsOpen(true)} openSearch={() => setPaletteOpen(true)} />
       <main id="content" tabIndex={-1} className={'vault-room flex min-h-0 min-w-0 flex-1 flex-col' + (phone ? ' phone-main' : '')}>
@@ -136,6 +140,7 @@ function AppShell() {
       {/* Settings: the centred dialog on desktop, a large sheet on a phone */}
       <SettingsOverlay open={settingsOpen} phone={phone} onClose={() => setSettingsOpen(false)} />
     </div>
+    </ScreenHeightContext.Provider>
   )
 }
 

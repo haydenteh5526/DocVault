@@ -163,16 +163,16 @@ function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: (id: string)
   }
 
   return (
-    <div data-toast={toast.id} className={'pointer-events-auto flex items-center gap-3 bg-background border border-border/60 shadow-lg rounded-xl px-4 py-3 lg:min-w-[280px] max-w-sm' + (still ? '' : ' toast-enter')}>
+    <div data-toast={toast.id} className={'pointer-events-auto flex narrow:flex-wrap items-center gap-3 bg-background border border-border/60 shadow-lg rounded-xl px-4 py-3 lg:min-w-[280px] max-w-sm' + (still ? '' : ' toast-enter')}>
       {icons[toast.type]}
-      <p className="text-sm flex-1 wrap-anywhere">{toast.message}</p>
+      <p className="text-sm flex-1 narrow:basis-[calc(100%-2rem)] wrap-anywhere">{toast.message}</p>
       {toast.action && (
-        <button onClick={() => { toast.action!.onClick(); onDismiss(toast.id) }} className="-my-3 min-h-11 shrink-0 rounded-lg px-3 text-xs font-medium text-primary hover:underline">
+        <button onClick={() => { toast.action!.onClick(); onDismiss(toast.id) }} className="-my-3 narrow:my-0 narrow:ml-auto min-h-11 shrink-0 rounded-lg px-3 text-xs font-medium text-primary hover:underline">
           {toast.action.label}
         </button>
       )}
       {/* 44 px targets that keep the toast's height: the negative margins take back the extra (design review M3). */}
-      <button onClick={() => onDismiss(toast.id)} aria-label="Dismiss" className="-my-3 -mr-3 flex size-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground transition-colors">
+      <button onClick={() => onDismiss(toast.id)} aria-label="Dismiss" className="-my-3 narrow:my-0 narrow:first-of-type:ml-auto -mr-3 flex size-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground transition-colors">
         <X size={14} />
       </button>
     </div>

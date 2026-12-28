@@ -59,7 +59,7 @@ export function DocumentRowMenu({ doc, onPreview, onRename, onToggleFavourite, o
   // With no text there are no details to read.
   const canReadAgain = doc.processing_status === 'complete' && !hasNoText(doc)
   const [sheetOpen, setSheetOpen] = useState(false)
-  const trigger = <Button variant="ghost" size="icon" className="pointer-coarse:size-11" aria-label={'Actions for ' + doc.title}
+  const trigger = <Button variant="ghost" size="icon" className="pointer-coarse:size-11 narrow:size-[44px]" aria-label={'Actions for ' + doc.title}
     aria-haspopup={phone ? 'dialog' : undefined} onClick={phone ? () => setSheetOpen(true) : undefined}>
     <MoreHorizontal size={18} aria-hidden="true" />
   </Button>

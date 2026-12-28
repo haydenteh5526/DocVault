@@ -63,7 +63,7 @@ function AccountSearch() {
   }, [query, attempt, accountId, session])
 
   return (
-    <div className="p-4 sm:p-8 max-w-3xl mx-auto h-full overflow-y-auto">
+    <div className="p-4 narrow:px-[16px] sm:p-8 max-w-3xl mx-auto h-full overflow-y-auto">
       {/* Header */}
       <div className="mb-8">
         {/* The one h1; on a phone the top bar shows the title (plan PR 7, Task 5). */}
@@ -76,14 +76,14 @@ function AccountSearch() {
         <div className="relative group">
 
           <div className="relative bg-card border border-border/50 rounded-xl shadow-sm group-focus-within:shadow-lg group-focus-within:border-primary/30 transition-all duration-300">
-            <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground group-focus-within:text-primary transition-colors duration-300" />
+            <Search className="narrow:hidden absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground group-focus-within:text-primary transition-colors duration-300" />
             <Input
               aria-label="Search documents"
               ref={inputRef}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={phone ? 'Search or ask a question' : 'Search by keyword, meaning, or ask a question...'}
-              className="pl-12 pr-12 h-13 bg-transparent border-0 shadow-none text-base focus-visible:ring-0 placeholder:text-muted-foreground"
+              className="pl-12 pr-12 narrow:pl-3 narrow:pr-[6rem] narrow:placeholder-shown:pr-2 h-13 bg-transparent border-0 shadow-none text-base focus-visible:ring-0 placeholder:text-muted-foreground"
               autoFocus={!phone}
             />
             {loading && <div className="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 border-2 border-primary border-t-transparent rounded-full animate-spin" />}
@@ -106,8 +106,8 @@ function AccountSearch() {
             </p>
 
             {/* A keyboard hint means nothing to a finger, so phones leave it out (design review L2). */}
-            <div className="flex items-center gap-2 mt-5 text-[11px] text-muted-foreground max-lg:hidden">
-              <kbd className="px-2 py-1 rounded-md bg-muted/40 border border-border/50 text-[13px] font-medium">⌘K</kbd>
+            <div className="flex items-center gap-2 mt-5 text-[0.6875rem] text-muted-foreground max-lg:hidden">
+              <kbd className="px-2 py-1 rounded-md bg-muted/40 border border-border/50 text-[0.8125rem] font-medium">⌘K</kbd>
               <span>to search from anywhere</span>
             </div>
           </div>
@@ -172,16 +172,16 @@ function AccountSearch() {
                   >
 
 
-                    <CardContent className="p-5 relative z-10">
+                    <CardContent className="p-5 narrow:px-2 relative z-10">
                       <div className="flex items-start gap-3.5">
-                        <div className="w-10 h-10 rounded-lg bg-primary/[0.06] flex items-center justify-center flex-shrink-0 mt-0.5 group-hover:bg-primary/10 transition-colors">
+                        <div className="w-10 h-10 narrow:hidden rounded-lg bg-primary/[0.06] flex items-center justify-center flex-shrink-0 mt-0.5 group-hover:bg-primary/10 transition-colors">
                           <FileText size={16} className="text-foreground group-hover:text-primary/80 transition-colors" />
                         </div>
                         <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2">
+                          <div className="flex narrow:flex-wrap items-center gap-2">
                             <h3 className="text-sm font-semibold"><Link className="hover:underline" to={'/app/documents/' + r.document_id + '?q=' + encodeURIComponent(query)}>{r.document_title}</Link></h3>
                             {r.similarity !== undefined && (
-                              <span className="text-[13px] font-medium text-foreground px-1.5 py-0.5 rounded-full bg-primary/[0.06] shrink-0">
+                              <span className="text-[0.8125rem] font-medium text-foreground px-1.5 py-0.5 rounded-full bg-primary/[0.06] shrink-0">
                                 {Math.round(r.similarity * 100)}% match
                               </span>
                             )}

@@ -199,7 +199,7 @@ export function BillReviewPanel({ documentId, review, confirmed, processing = fa
   }
 
   return (
-    <section aria-labelledby="bill-review-heading" className="min-w-0 rounded-lg border bg-card p-4 sm:p-5 space-y-4">
+    <section aria-labelledby="bill-review-heading" className="min-w-0 rounded-lg border bg-card p-4 narrow:p-3 sm:p-5 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 id="bill-review-heading" tabIndex={-1} className="text-xl font-semibold tracking-tight">Bill review</h3>
         <Button variant="outline" size="sm" onClick={onViewOriginal}>View original bill</Button>
@@ -283,7 +283,7 @@ function EditView({ review, draft, onChange, error, onCheck, onCancel }: {
   )
   return (
     <>
-      <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="grid gap-5 narrow:grid-cols-[minmax(0,1fr)] sm:grid-cols-2 xl:grid-cols-3">
         <div className="space-y-2">
           <label htmlFor={`${id}-amount`} className="text-sm text-muted-foreground">Amount due (€)</label>
           {field('amount', { type: 'text', inputMode: 'decimal' })}
@@ -302,7 +302,7 @@ function EditView({ review, draft, onChange, error, onCheck, onCancel }: {
           <Evidence sources={review.billing_period.sources} />
         </div>
       </div>
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Button size="sm" onClick={onCheck}>Check values</Button>
         <Button size="sm" variant="outline" onClick={onCancel}>Cancel</Button>
       </div>
@@ -328,7 +328,7 @@ function CompareView({ review, draft, saving, error, onConfirm, onBack }: {
         <CompareField label="Billing period" value={period} candidate={review.billing_period.value} display={formatPeriod} />
       </dl>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Button size="sm" onClick={onConfirm} disabled={saving}>Confirm and save</Button>
         <Button size="sm" variant="outline" onClick={onBack} disabled={saving}>Back</Button>
       </div>

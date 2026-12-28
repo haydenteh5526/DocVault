@@ -80,7 +80,7 @@ export default function SearchChats() {
 
   return (
     <div className="flex flex-col h-full overflow-y-auto">
-      <div className="max-w-2xl mx-auto w-full px-6 pt-10 pb-6 max-lg:px-4 max-lg:pt-4">
+      <div className="max-w-2xl mx-auto w-full px-6 pt-10 pb-6 max-lg:px-4 narrow:px-[16px] max-lg:pt-4">
         {/* On a phone the top bar shows the title (plan PR 7, Task 5). */}
         <h1 className="mb-4 text-3xl font-semibold tracking-tight max-lg:sr-only">Recent chats</h1>
         <div className="relative">
@@ -92,14 +92,14 @@ export default function SearchChats() {
             placeholder="Search chats"
             aria-label="Search chats"
             autoFocus={!phone}
-            className="w-full h-12 pl-12 pr-4 text-base bg-muted/30 border border-border rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-ring placeholder:text-muted-foreground"
+            className="w-full h-12 pl-12 pr-4 narrow:pl-[62px] narrow:pr-2 text-base bg-muted/30 border border-border rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-ring placeholder:text-muted-foreground"
           />
         </div>
       </div>
 
       {/* Conversations list */}
       <div className="flex-1 overflow-auto">
-        <div className="max-w-2xl mx-auto w-full px-6 pb-8 max-lg:px-4">
+        <div className="max-w-2xl mx-auto w-full px-6 pb-8 max-lg:px-4 narrow:px-[16px]">
           {loading ? (
             <div role="status">
               <span className="sr-only">Loading chats…</span>
@@ -133,7 +133,7 @@ export default function SearchChats() {
                 {filtered.map(conv => {
                   const entering = enter(conv.id)
                   return (
-                  <li key={conv.id} style={entering.style} className={'flex min-h-12 items-center justify-between gap-3 px-2 py-1 max-lg:px-0 transition-colors hover:bg-accent/50 ' + (entering.className ?? '')}>
+                  <li key={conv.id} style={entering.style} className={'flex narrow:flex-wrap min-h-12 items-center justify-between gap-3 narrow:gap-y-0 px-2 py-1 max-lg:px-0 transition-colors hover:bg-accent/50 ' + (entering.className ?? '')}>
                     {editing === conv.id ? (
                       <form className="flex-1" onSubmit={e => { e.preventDefault(); if (name.trim()) void change(conv, 'rename') }}>
                         <input
@@ -148,11 +148,11 @@ export default function SearchChats() {
                         />
                       </form>
                     ) : (
-                      <Link to={`/app/ask/${conv.id}`} className="min-w-0 flex-1 truncate py-2 text-sm font-medium hover:underline max-lg:min-h-[44px] max-lg:content-center">
+                      <Link to={`/app/ask/${conv.id}`} className="min-w-0 flex-1 narrow:basis-full truncate py-2 text-sm font-medium hover:underline max-lg:min-h-[44px] max-lg:content-center">
                         {conv.is_pinned && <span aria-label="Pinned">★ </span>}{chatTitle(conv) || 'New conversation'}
                       </Link>
                     )}
-                    <div className="flex shrink-0 items-center gap-1">
+                    <div className="flex shrink-0 items-center gap-1 narrow:w-full narrow:justify-between">
                       <span className="text-xs text-muted-foreground">{formatDate(conv.updated_at || conv.created_at)}</span>
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>

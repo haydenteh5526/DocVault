@@ -28,7 +28,7 @@ export default function Warranties() {
   }
 
   return (
-    <div className="p-4 sm:p-8 max-w-4xl mx-auto h-full overflow-y-auto">
+    <div className="p-4 narrow:px-[16px] sm:p-8 max-w-4xl mx-auto h-full overflow-y-auto">
       {/* Header */}
       <div className="mb-8">
         {/* While loading, phones hold the calendar button's row open, so the list does not drop when it arrives. */}
@@ -95,14 +95,14 @@ export default function Warranties() {
               >
 
                 
-                <CardContent className="flex flex-wrap items-center gap-3 p-3">
-                  <div className={`w-12 h-12 rounded-xl border flex items-center justify-center shrink-0 transition-colors ${status.bg} ${status.color}`}>
+                <CardContent className="flex flex-wrap items-center gap-3 p-3 narrow:px-2">
+                  <div className={`w-12 h-12 narrow:hidden rounded-xl border flex items-center justify-center shrink-0 transition-colors ${status.bg} ${status.color}`}>
                     <ShieldCheck size={20} />
                   </div>
                   
                   {/* On phones the title takes the row and the status wraps under it (PR 7b proof). The 3.75rem here and ml-15 on the
                       status row are the 48 px icon plus the 12 px gap, so the status lines up under the title. */}
-                  <div className="flex-1 min-w-0 max-sm:basis-[calc(100%-3.75rem)]">
+                  <div className="flex-1 min-w-0 max-sm:basis-[calc(100%-3.75rem)] narrow:basis-full">
                     <Link to={'/app/documents/' + w.document_id} className="block truncate font-semibold hover:underline max-lg:min-h-[44px] max-lg:content-center">{w.document_title}</Link>
                     <div className="flex min-w-0 items-center gap-2 mt-1 max-sm:flex-wrap max-sm:gap-y-0.5">
                       <p className="text-sm text-muted-foreground">
@@ -118,7 +118,7 @@ export default function Warranties() {
                     </div>
                   </div>
                   
-                  <div className="flex items-center gap-4 shrink-0 min-[360px]:max-sm:ml-15 max-sm:min-w-0 max-sm:flex-1 max-sm:shrink max-sm:gap-3">
+                  <div className="flex items-center gap-4 shrink-0 min-[360px]:max-sm:ml-15 narrow:ml-0 max-sm:min-w-0 max-sm:flex-1 max-sm:shrink max-sm:gap-3">
                     {w.expiry_date && (
                       <button
                         onClick={(e) => { e.stopPropagation(); downloadICS(`warranty-${w.document_title}.ics`, [{ id: w.id, title: w.document_title, expiry: w.expiry_date!, notes: w.notes }]) }}
@@ -129,7 +129,7 @@ export default function Warranties() {
                         <CalendarPlus size={16} />
                       </button>
                     )}
-                    <div className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold border ${status.bg} ${status.color}`}>
+                    <div className={`inline-flex items-center gap-1.5 whitespace-nowrap narrow:whitespace-normal narrow:rounded-2xl rounded-full px-3 py-1 text-xs font-semibold border ${status.bg} ${status.color}`}>
                       {status.icon} {status.label}
                     </div>
                     <ChevronRight size={18} className="shrink-0 text-muted-foreground group-hover:text-amber-500/60 transition-colors max-sm:ml-auto" />

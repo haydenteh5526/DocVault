@@ -65,10 +65,10 @@ export function AnalyticsWidgets({ docs, categories }: Props) {
         <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-4">Upload activity</p>
         <ResponsiveContainer width="100%" height={120}>
           <BarChart data={uploadTrend} barSize={20}>
-            <XAxis dataKey="month" tick={{ fontSize: 11, fill: 'var(--color-muted-foreground)' }} axisLine={false} tickLine={false} />
+            <XAxis dataKey="month" tick={{ fontSize: '0.6875rem', fill: 'var(--color-muted-foreground)' }} axisLine={false} tickLine={false} />
             <YAxis hide allowDecimals={false} />
             <Tooltip
-              contentStyle={{ background: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 8, fontSize: 12 }}
+              contentStyle={{ background: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 8, fontSize: '0.75rem' }}
               cursor={{ fill: 'oklch(0.55 0.22 264 / 0.06)' }}
             />
             <Bar dataKey="count" name="Documents" fill="oklch(0.55 0.22 264)" radius={[4, 4, 0, 0]} />
@@ -87,7 +87,7 @@ export function AnalyticsWidgets({ docs, categories }: Props) {
                 <Pie data={categoryData} cx="50%" cy="50%" innerRadius={28} outerRadius={44} paddingAngle={3} dataKey="value">
                   {categoryData.map((_, i) => <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />)}
                 </Pie>
-                <Tooltip contentStyle={{ background: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 8, fontSize: 11 }} />
+                <Tooltip contentStyle={{ background: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 8, fontSize: '0.6875rem' }} />
               </PieChart>
             </ResponsiveContainer>
           ) : (
@@ -100,7 +100,7 @@ export function AnalyticsWidgets({ docs, categories }: Props) {
           <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-3">Storage</p>
           <div className="space-y-2">
             <p className="text-2xl font-bold tracking-tight">{formatBytes(totalBytes)}</p>
-            <p className="text-[11px] text-muted-foreground">
+            <p className="text-[0.6875rem] text-muted-foreground">
               across {docs.length} file{docs.length !== 1 ? 's' : ''}
               {docs.length > 0 && <> · {formatBytes(Math.round(totalBytes / docs.length))} avg</>}
             </p>
