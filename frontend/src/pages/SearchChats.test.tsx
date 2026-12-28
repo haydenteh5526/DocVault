@@ -52,6 +52,19 @@ afterEach(() => {
 })
 
 describe('Recent chats', () => {
+  it('says so when the chats cannot be loaded, and Try again loads them', async () => {
+    vi.mocked(listConversations).mockRejectedValueOnce(new Error('offline')).mockRejectedValueOnce(new Error('offline'))
+    renderPage()
+    expect((await screen.findByText('Could not load your chats.')).closest('[role=alert]')).not.toBeNull()
+    expect(screen.queryByText('Loading chats…')).toBeNull()
+    expect(screen.queryByText('No conversations yet')).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    await waitFor(() => expect(listConversations).toHaveBeenCalledTimes(2))
+    await userEvent.click(await screen.findByRole('button', { name: 'Try again' }))
+    expect(await screen.findByText('When is my bill due')).toBeInTheDocument()
+    expect(screen.queryByText('Could not load your chats.')).toBeNull()
+  })
+
   it('is headed "Recent chats", shown on desktop and read out but not shown on a phone, where the top bar has it (plan PR 7, Task 5)', async () => {
     renderPage()
     const heading = await screen.findByRole('heading', { level: 1, name: 'Recent chats' })
