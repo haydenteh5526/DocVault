@@ -55,8 +55,10 @@ describe('a session', () => {
  */
 const PUBLIC = ['getAuthProviders', 'registerUser', 'verifyEmail', 'loginUser', 'verify2FA', 'forgotPassword', 'resetPassword', 'resendVerification']
 const NOT_REQUESTS = ['ApiError', 'AuthError', 'detailMessage']
+/** Only renews a token that is about to end, through the refresh tested below, so it is not a request every time. */
+const RENEWAL = ['keepSignInFresh']
 const calls = Object.entries(api as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>)
-  .filter(([name, value]) => typeof value === 'function' && ![...PUBLIC, ...NOT_REQUESTS].includes(name))
+  .filter(([name, value]) => typeof value === 'function' && ![...PUBLIC, ...NOT_REQUESTS, ...RENEWAL].includes(name))
 
 describe('every signed-in request', () => {
   it('is found by this test', () => {

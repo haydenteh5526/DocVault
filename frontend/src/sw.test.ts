@@ -56,6 +56,16 @@ function loadWorker(options: { cached?: unknown; network?: 'ok' | 'fails' | 'err
 }
 
 describe('service worker', () => {
+  it.each(['works', 'fails', 'is missing'])('sends API requests past itself, and installs even if that %s', async support => {
+    const worker = loadWorker()
+    const waits: Promise<unknown>[] = []
+    const addRoutes = vi.fn(async (): Promise<void> => { if (support === 'fails') throw new TypeError('not supported') })
+    worker.listeners.install({ waitUntil: (value: Promise<unknown>) => { waits.push(value) }, ...(support !== 'is missing' && { addRoutes }) })
+    await Promise.all(waits)
+    expect(worker.cache.addAll).toHaveBeenCalledOnce()
+    if (support !== 'is missing') expect(addRoutes).toHaveBeenCalledWith([{ condition: { urlPattern: '/api/*' }, source: 'network' }])
+  })
+
   it('asks the network before the cache for a page navigation, and stores the response', async () => {
     const worker = loadWorker({ cached: { stale: true } })
     const { result } = await worker.request({ url: 'https://docvault.test/app/documents', mode: 'navigate' })

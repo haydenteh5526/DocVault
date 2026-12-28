@@ -28,7 +28,7 @@ export function ActionSheet({ open, onClose, title, warning = false, actions, on
     onClose()
   }
   return <Sheet open={open} onClose={() => after(onDismiss)} label={title} detent="fit">
-    <p className={'mb-2 px-4 text-sm font-medium ' + (warning ? 'text-foreground' : 'truncate text-muted-foreground')}>{title}</p>
+    <p className={'mb-2 px-4 text-sm font-medium ' + (warning ? 'text-foreground [overflow-wrap:anywhere]' : 'truncate text-muted-foreground')}>{title}</p>
     <Section>
       {actions.map(action => <Row key={action.label} title={action.label} destructive={action.destructive}
         disabled={action.disabled} onSelect={() => after(action.onSelect)}/>)}

@@ -62,7 +62,7 @@ const env = {
 
 const playwright = path.join(FRONTEND, 'node_modules', '@playwright', 'test', 'cli.js');
 const cli = [playwright, 'test', '--config', path.join(SKILL_DIR, 'playwright.verify.config.ts'),
-  ...projects.flatMap(p => ['--project', p]), ...journeys.map(j => `${j}.journey.ts`)];
+  ...projects.map(p => `--project=${p}`), ...journeys.map(j => `${j}.journey.ts`)];
 console.log(`Driving ${project} at ${env.E2E_BASE_URL}; evidence: ${path.relative(REPO, evidence)}`);
 const result = spawnSync(process.execPath, cli, { cwd: FRONTEND, env, stdio: 'inherit' });
 console.log(`${result.status === 0 ? 'PASS' : 'FAIL'} evidence: ${path.relative(REPO, evidence)}`);

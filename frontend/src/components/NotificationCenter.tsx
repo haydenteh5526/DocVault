@@ -8,6 +8,7 @@ import { attentionReasonText, attentionTarget, needYourYes } from '@/lib/attenti
 import { relativeTime } from '@/lib/format'
 import { usePhone } from '@/lib/useMediaQuery'
 import { useReducedMotion } from '@/lib/useReducedMotion'
+import { NO_TEXT } from './DocumentStatus'
 import { Sheet } from './phone/Sheet'
 import { Row, Section } from './phone/GroupedList'
 import { afterSheetCloses } from './phone/sheetStack'
@@ -19,6 +20,7 @@ const LEGACY_WARRANTY_KEY = 'docvault-warranty-checked'
 function recentState(doc: RecentDocument) {
   if (doc.processing_status === 'failed') return 'Could not read this file'
   if (doc.processing_status === 'pending' || doc.processing_status === 'processing') return 'Reading the text'
+  if (doc.outcome === 'no_text') return NO_TEXT
   return 'Ready'
 }
 

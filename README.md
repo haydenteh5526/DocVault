@@ -232,7 +232,7 @@ DocVault/
 | GET | `/api/v1/documents` | List your documents |
 | POST | `/api/v1/documents` | Upload a document for processing |
 | GET | `/api/v1/documents/{document_id}` | Get document details and bill candidates when available |
-| POST | `/api/v1/documents/{document_id}/bill-revisions` | Save owner-confirmed bill values as a new revision |
+| POST | `/api/v1/documents/{document_id}/bill-revisions` | Save owner-confirmed bill values as a new revision, for the `document_id` they were read from |
 | GET | `/api/v1/housemates` | List your saved housemate names |
 | POST | `/api/v1/housemates` | Save a housemate name (up to 12, no duplicates) |
 | DELETE | `/api/v1/housemates/{housemate_id}` | Remove a housemate name |

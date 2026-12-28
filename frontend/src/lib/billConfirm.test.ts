@@ -10,6 +10,7 @@ vi.mock('./api', async (importOriginal) => ({
 
 const field = { value: null, sources: [] }
 const body: BillConfirmation = {
+  document_id: 'doc-1',
   amount_due: '125.00',
   due_date: '2026-11-23',
   billing_period_start: '2026-10-01',

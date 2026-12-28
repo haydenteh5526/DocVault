@@ -3,8 +3,12 @@ import { describe, it, expect, afterEach, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { render, screen, cleanup, fireEvent } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import type { Document } from '@/lib/api'
+import { getDocument, type Document } from '@/lib/api'
 import { DocumentPreviewModal } from './DocumentPreviewModal'
+
+vi.mock('@/lib/api', async importOriginal => ({
+  ...await importOriginal<typeof import('@/lib/api')>(), getDocument: vi.fn(),
+}))
 
 afterEach(cleanup)
 
@@ -29,6 +33,7 @@ function show(overrides: Partial<Document>) {
     image_url: null,
     processing_status: 'complete',
     created_at: '2026-11-11T10:00:00',
+    links_at: Date.now(),
     ...overrides,
   } as Document
   return render(
@@ -63,6 +68,23 @@ describe('DocumentPreviewModal', () => {
     expect(screen.queryByText('Extracted text')).toBeNull()
     expect(screen.getByText('Brand')).toBeInTheDocument()
     expect(screen.getByText('Type')).toBeInTheDocument()
+  })
+})
+
+describe('a quick preview opened long after the list loaded', () => {
+  const old = { links_at: Date.now() - 11 * 60_000, image_url: 'https://storage.test/old.png' }
+
+  it('asks for a new link first', async () => {
+    vi.mocked(getDocument).mockResolvedValueOnce({ image_url: 'https://storage.test/new.png', links_at: Date.now() } as Document)
+    show(old)
+    expect(screen.queryByAltText('October bill')).toBeNull()
+    expect(await screen.findByAltText('October bill')).toHaveAttribute('src', 'https://storage.test/new.png')
+  })
+
+  it('says so when a new link cannot be had', async () => {
+    vi.mocked(getDocument).mockRejectedValueOnce(new Error('offline'))
+    show(old)
+    expect(await screen.findByText('Could not open the original. Try again.')).toBeVisible()
   })
 })
 

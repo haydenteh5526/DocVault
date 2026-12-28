@@ -16,6 +16,7 @@ const CONFLICT_MESSAGES: Record<string, string> = {
     'The bill text changed while you were reviewing. Nothing was saved. The values below come from the updated text.',
   revision_changed:
     'Another confirmation was saved while you were reviewing. Nothing was saved. The latest confirmed values are shown below.',
+  document_mismatch: 'This correction was made on another bill. Nothing was saved.',
   no_bill_review: 'This document no longer produces a bill review. Nothing was saved.',
 }
 const DEFAULT_CONFLICT_MESSAGE =
@@ -36,12 +37,14 @@ interface FieldError {
 
 /** What the owner reviewed when editing started; the save is bound to it. */
 interface Session {
+  documentId: string
   review: BillReview
   baseRevision: number
   step: 'edit' | 'compare'
 }
 
-export function BillReviewPanel({ review, confirmed, processing = false, onViewOriginal, onConfirm, onRefresh }: {
+export function BillReviewPanel({ documentId, review, confirmed, processing = false, onViewOriginal, onConfirm, onRefresh }: {
+  documentId: string
   review: BillReview | null
   confirmed: BillRevision | null
   processing?: boolean
@@ -71,7 +74,7 @@ export function BillReviewPanel({ review, confirmed, processing = false, onViewO
           end: confirmed.billing_period_end,
         }
       : { amount: review.amount_due.value ?? '', dueDate: review.due_date.value ?? '', start, end })
-    setSession({ review: structuredClone(review), baseRevision: confirmed?.revision_number ?? 0, step: 'edit' })
+    setSession({ documentId, review: structuredClone(review), baseRevision: confirmed?.revision_number ?? 0, step: 'edit' })
     setValidationError(null)
     setSaveError(null)
     setConflict(null)
@@ -112,6 +115,7 @@ export function BillReviewPanel({ review, confirmed, processing = false, onViewO
     setSaveError(null)
     try {
       await onConfirm({
+        document_id: session.documentId,
         amount_due: draft.amount,
         due_date: draft.dueDate,
         billing_period_start: draft.start,
@@ -129,6 +133,9 @@ export function BillReviewPanel({ review, confirmed, processing = false, onViewO
         // The document was refetched before this rejection, so the props are fresh.
         setSession(null)
         setConflict((error.code && CONFLICT_MESSAGES[error.code]) || DEFAULT_CONFLICT_MESSAGE)
+      } else if (error instanceof ApiError && error.status === 422) {
+        // The values were checked here first, so the server has been updated since this page was loaded.
+        setSaveError('Reload the page, then confirm again.')
       } else {
         setSaveError('Could not save. Try again.')
       }

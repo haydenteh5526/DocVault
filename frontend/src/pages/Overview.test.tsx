@@ -116,6 +116,23 @@ afterEach(() => {
 })
 
 describe('Overview (4b-1)', () => {
+  it.each([['bottom', '64px'], ['top', '']])('leaves room at its end on a phone only for messages at the bottom (%s)', (place, room) => {
+    setViewport(390)
+    let resized!: ResizeObserverCallback
+    vi.stubGlobal('ResizeObserver', class { constructor(notify: ResizeObserverCallback) { resized = notify } observe() {} disconnect() {} })
+    onTestFinished(() => { vi.unstubAllGlobals() })
+    vi.mocked(getOverview).mockResolvedValue(overviewFixture())
+    renderOverview()
+    const stack = document.querySelector<HTMLElement>('.toast-stack')!
+    const page = document.querySelector<HTMLElement>('.vault-canvas')!
+    const show = (height: number) => resized([{ target: stack, contentRect: { height } } as unknown as ResizeObserverEntry], {} as ResizeObserver)
+    stack.dataset.place = place
+    show(52)
+    expect(page.style.paddingBottom).toBe(room)
+    show(0)
+    expect(page.style.paddingBottom).toBe('')
+  })
+
   it('caps wide phone layouts at the normal desktop width', () => {
     vi.mocked(getOverview).mockResolvedValue(overviewFixture())
     renderOverview()
@@ -624,7 +641,7 @@ describe('Overview (4b-2): Needs your yes, EmptyVault and calm state', () => {
     const choose = screen.getByRole('button', { name: 'Choose files' })
     expect(choose).toHaveClass('vault-key', 'min-h-11', 'press')
     const input = container.querySelector('input[type="file"]') as HTMLInputElement
-    expect(input).toHaveAttribute('accept', 'image/*,.pdf')
+    expect(input).toHaveAttribute('accept', 'application/pdf,image/jpeg,image/png,image/webp,.pdf')
     expect(input).toHaveAttribute('multiple')
 
     const zone = choose.closest('section')!

@@ -153,10 +153,12 @@
 @keyframes vaultEntrance { from { opacity: 0; transform: scale(.97); } }
 
 /* Toasts (plan PR 7, Revisions 6 and 7): clear of DocBot's composer, and 12 px above the bottom menu on phones. */
-.toast-stack { position: fixed; z-index: 100; right: 24px; bottom: var(--toast-bottom, 24px); display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+.toast-stack { position: fixed; z-index: 100; right: 24px; bottom: var(--toast-bottom, 24px); display: flex; flex-direction: column-reverse; gap: 8px; pointer-events: none; }
 @media not all and (min-width: 64rem) {
   /* Above whichever is higher: the bottom menu, or DocBot's composer when its page sets --toast-bottom (Revision 7). */
   .toast-stack { left: 16px; right: 16px; bottom: max(calc(var(--phone-tabbar-height, 0px) + 12px), var(--toast-bottom, 0px)); }
+  /* Out of the way of a control at the bottom that was just used. */
+  .toast-stack[data-place='top'] { bottom: auto; top: calc(var(--phone-navbar-height, 0px) + 12px); flex-direction: column; }
   .toast-stack > * { width: 100%; max-width: 24rem; margin-inline: auto; min-width: 0; }
 }
 

@@ -1,18 +1,28 @@
 import { useState } from 'react'
 
-/** The account id is the access token's `sub` claim. Returns null for a missing or malformed token. */
-export function accountIdFromToken(token: string | null): string | null {
+function claimsOf(token: string | null): { sub?: unknown; exp?: unknown } | null {
   if (!token) return null
   try {
     const payload = token.split('.')[1]
     if (!payload) return null
     const base64 = payload.replace(/-/g, '+').replace(/_/g, '/')
     const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4)
-    const sub = (JSON.parse(atob(padded)) as { sub?: unknown } | null)?.sub
-    return typeof sub === 'string' && sub !== '' ? sub : null
+    return JSON.parse(atob(padded)) as { sub?: unknown; exp?: unknown } | null
   } catch {
     return null
   }
+}
+
+/** The account id is the access token's `sub` claim. Returns null for a missing or malformed token. */
+export function accountIdFromToken(token: string | null): string | null {
+  const sub = claimsOf(token)?.sub
+  return typeof sub === 'string' && sub !== '' ? sub : null
+}
+
+/** When the access token ends, in milliseconds, or null if it doesn't say. */
+export function tokenExpiry(token: string | null): number | null {
+  const exp = claimsOf(token)?.exp
+  return typeof exp === 'number' ? exp * 1000 : null
 }
 
 /** One signed-in stretch of one account, from its sign-in to its sign-out, in every tab of this browser. */

@@ -1,24 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
-import { account, api, deleteDocument, evidence, expect, goInApp, signIn, skipOnboarding, test, textImage, uploadThroughPage, waitProcessed } from './support';
-
-// Only control services from this checkout's disposable run.
-function verificationContainer(service: 'worker' | 'storage') {
-  const root = path.resolve(__dirname, '../../../..');
-  const run = /^verify-([a-z0-9-]+)-1@example\.com$/.exec(account().email)?.[1];
-  if (!run) throw new Error('Expected the disposable verification account');
-  const checkout = createHash('sha256').update(root.toLowerCase()).digest('hex').slice(0, 6);
-  const project = `dvverify-${run}-${checkout}`;
-  const state = JSON.parse(readFileSync(path.join(root, 'evaluation/visual-proof/.stacks', project + '.json'), 'utf8'));
-  expect(state.project).toBe(project);
-  expect(process.env.E2E_BASE_URL).toBe(`http://127.0.0.1:${state.ports.web}`);
-  const id = execFileSync('docker', ['ps', '--filter', `label=com.docker.compose.project=${project}`,
-    '--filter', `label=com.docker.compose.service=${service}`, '--format', '{{.ID}}'], { encoding: 'utf8' }).trim();
-  expect(id).toMatch(/^[a-f0-9]{12}$/);
-  return id;
-}
+import { api, deleteDocument, evidence, expect, goInApp, signIn, skipOnboarding, test, textImage, uploadThroughPage, verificationContainer, waitProcessed } from './support';
 
 test('a failed read can be retried and a second tab sees the read in progress', async ({ page }) => {
   const worker = verificationContainer('worker');

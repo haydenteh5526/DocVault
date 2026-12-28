@@ -10,6 +10,7 @@ from sqlalchemy.orm import selectinload
 
 from app.dependencies import get_current_user_id, get_db
 from app.models.base import Conversation, ConversationMessage, Document
+from app.schemas.names import ChatTitle
 from app.services.assistant.turn import run_turn
 
 router = APIRouter()
@@ -19,12 +20,12 @@ router = APIRouter()
 
 
 class ConversationCreate(BaseModel):
-    title: str | None = None
+    title: ChatTitle | None = None
     document_id: uuid.UUID | None = None
 
 
 class ConversationUpdate(BaseModel):
-    title: str | None = None
+    title: ChatTitle | None = None
     is_pinned: bool | None = None
 
 

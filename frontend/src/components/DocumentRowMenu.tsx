@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useTransitionNavigate } from '@/lib/useTransitionNavigate'
 import { refreshDocumentDetails, type Document } from '@/lib/api'
+import { hasNoText } from '@/components/DocumentStatus'
 import { useToast } from '@/components/Toast'
 import { usePhone } from '@/lib/useMediaQuery'
 import { ActionSheet, type SheetAction } from '@/components/phone/ActionSheet'
@@ -55,6 +56,8 @@ export function DocumentRowMenu({ doc, onPreview, onRename, onToggleFavourite, o
     onRename()
   }
   const phone = usePhone()
+  // With no text there are no details to read.
+  const canReadAgain = doc.processing_status === 'complete' && !hasNoText(doc)
   const [sheetOpen, setSheetOpen] = useState(false)
   const trigger = <Button variant="ghost" size="icon" className="pointer-coarse:size-11" aria-label={'Actions for ' + doc.title}
     aria-haspopup={phone ? 'dialog' : undefined} onClick={phone ? () => setSheetOpen(true) : undefined}>
@@ -68,7 +71,7 @@ export function DocumentRowMenu({ doc, onPreview, onRename, onToggleFavourite, o
       { label: 'Preview', onSelect: onPreview },
       { label: 'Rename', onSelect: () => { onRename(); requestAnimationFrame(() => document.getElementById('rename-' + doc.id)?.focus()) } },
       { label: doc.is_favourite ? 'Remove star' : 'Star', onSelect: onToggleFavourite },
-      ...(doc.processing_status === 'complete' ? [{ label: reading ? 'Reading details…' : 'Read details again', disabled: reading, onSelect: () => void readAgain() }] : []),
+      ...(canReadAgain ? [{ label: reading ? 'Reading details…' : 'Read details again', disabled: reading, onSelect: () => void readAgain() }] : []),
       { label: 'Delete', destructive: true, onSelect: onDelete },
     ]
     return <>{trigger}<ActionSheet open={sheetOpen} onClose={() => setSheetOpen(false)} title={doc.title} actions={actions}/></>
@@ -89,7 +92,7 @@ export function DocumentRowMenu({ doc, onPreview, onRename, onToggleFavourite, o
         <DropdownMenuItem onSelect={onPreview}>Preview</DropdownMenuItem>
         <DropdownMenuItem onSelect={rename}>Rename</DropdownMenuItem>
         <DropdownMenuItem onSelect={onToggleFavourite}>{doc.is_favourite ? 'Remove star' : 'Star'}</DropdownMenuItem>
-        {doc.processing_status === 'complete' && (
+        {canReadAgain && (
           <DropdownMenuItem disabled={reading} onSelect={() => void readAgain()}>
             {reading ? 'Reading details…' : 'Read details again'}
           </DropdownMenuItem>

@@ -24,6 +24,7 @@ from app.services import (
     warranty_extraction,
 )
 from app.services.key_dates import LEGACY_GUESS_LABELS
+from app.services.readable_text import has_text
 
 logger = get_logger("processor")
 
@@ -96,6 +97,8 @@ def _run_ocr_and_metadata(file_bytes: bytes, content_type: str) -> tuple[str, ob
         else file_bytes
     )
     raw_text = ocr_service.extract_text(processed, content_type)
+    if not has_text(raw_text):
+        raw_text = ""
     metadata = categorisation_service.categorise_document(raw_text)
     return raw_text, metadata
 
@@ -203,9 +206,10 @@ async def process_document(document_id: str | uuid.UUID) -> None:
             # Don't auto-assign category — keep document at root.
             # The detected document_type is stored as metadata for the user to see.
             doc.raw_text = raw_text or None
-            _apply_details(doc, raw_text, metadata)
+            # A summary of text that is no longer there goes too. Everything else a blank read leaves alone.
+            doc.summary = summary
             if raw_text:
-                doc.summary = summary
+                _apply_details(doc, raw_text, metadata)
 
             existing = (await db.execute(select(DocChunk).where(DocChunk.document_id == doc.id))).scalars().all()
             for c in existing:
@@ -249,7 +253,7 @@ async def refresh_details(document_id: uuid.UUID) -> None:
     doc_id = uuid.UUID(str(document_id))
     async with async_session() as db:
         raw_text = (await db.execute(select(Document.raw_text).where(Document.id == doc_id))).scalar_one_or_none()
-    if not raw_text:
+    if not has_text(raw_text):
         return
 
     # The model call happens before the row is locked, so an owner's edit is never held up by it.
@@ -260,7 +264,7 @@ async def refresh_details(document_id: uuid.UUID) -> None:
         doc = (await db.execute(
             select(Document).where(Document.id == doc_id).with_for_update()
         )).scalar_one_or_none()
-        if not doc or not doc.raw_text:
+        if not doc or not has_text(doc.raw_text):
             return
         _apply_details(doc, doc.raw_text, metadata)
         if summary:

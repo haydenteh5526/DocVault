@@ -4,7 +4,10 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import type { Document } from '@/lib/api'
+import { isPdfLink, ORIGINAL_FAILED, useOriginalLink } from '@/lib/originalLink'
 import { isGeneratedSummary, summaryOverview } from '@/lib/summary'
+import { hasNoText } from './DocumentStatus'
+import { useToast } from './Toast'
 import { usePhone } from '@/lib/useMediaQuery'
 import { Sheet } from './phone/Sheet'
 import { afterSheetCloses } from './phone/sheetStack'
@@ -68,13 +71,16 @@ function CentredPreview({ doc, onClose }: { doc: Document; onClose: () => void }
 }
 
 function PreviewBody({ doc, onClose, onOpen }: { doc: Document; onClose: () => void; onOpen: (path: string) => void }) {
-  const isPdf = doc.image_url?.toLowerCase().includes('.pdf')
+  const isPdf = isPdfLink(doc.image_url)
+  // The list can have been open for longer than its links last.
+  const { url, failed, retry } = useOriginalLink(doc)
+  const { clear } = useToast()
   const isProcessing = doc.processing_status && doc.processing_status !== 'complete' && doc.processing_status !== 'failed'
   // An image's pane shows only once the image has loaded, and one that cannot load takes its pane with it, so no empty
   // band ever shows (design review L1 and round 2). The hidden pane still loads the image.
   const [image, setImage] = useState<'loading' | 'loaded' | 'broken'>('loading')
   const isImage = Boolean(doc.image_url) && !isPdf
-  const paneHidden = isImage && image !== 'loaded'
+  const paneHidden = isImage && !failed && image !== 'loaded'
   const showPane = !(isImage && image === 'broken')
   const subtitle = [doc.brand, doc.document_type].filter(Boolean).join(' · ')
 
@@ -116,12 +122,17 @@ function PreviewBody({ doc, onClose, onOpen }: { doc: Document; onClose: () => v
                       <FileText size={32} className="mr-2 opacity-40" />
                       PDF document
                     </div>
-                  ) : (
+                  ) : failed ? (
+                    <div role="alert" className="flex h-56 flex-col items-center justify-center gap-3 rounded-lg bg-muted/50 p-4 text-center">
+                      <p className="text-sm font-medium">{ORIGINAL_FAILED}</p>
+                      <Button variant="outline" size="sm" className="pointer-coarse:min-h-11" onClick={retry}>Try again</Button>
+                    </div>
+                  ) : url && (
                     <img
-                      src={doc.image_url}
+                      src={url}
                       alt={doc.title}
                       className="w-full rounded-lg object-contain max-h-56 bg-muted/30"
-                      onLoad={() => setImage('loaded')}
+                      onLoad={() => { setImage('loaded'); clear('original-' + doc.id) }}
                       onError={() => setImage('broken')}
                     />
                   )
@@ -160,7 +171,7 @@ function PreviewBody({ doc, onClose, onOpen }: { doc: Document; onClose: () => v
                   </div>
                 )}
 
-                {!isGeneratedSummary(doc.summary) && doc.raw_text && (
+                {!isGeneratedSummary(doc.summary) && doc.raw_text && !hasNoText(doc) && (
                   <div>
                     <p className="text-[10px] text-muted-foreground uppercase tracking-wider font-medium mb-1.5">Extracted text</p>
                     <p className="text-[12px] text-foreground/70 leading-relaxed line-clamp-5 font-mono">{doc.raw_text.slice(0, 300)}{doc.raw_text.length > 300 ? '…' : ''}</p>

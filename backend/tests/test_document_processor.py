@@ -80,6 +80,15 @@ def test_run_ocr_and_metadata_preprocesses_images(monkeypatch):
     assert calls == [(b"processed", "image/png")]
 
 
+def test_a_scan_with_only_spaces_counts_as_no_text(monkeypatch):
+    read = []
+    monkeypatch.setattr(document_processor.ocr_service, "extract_text", lambda value, mime: " \n\t \f ")
+    monkeypatch.setattr(document_processor.categorisation_service, "categorise_document", lambda text: read.append(text))
+
+    assert document_processor._run_ocr_and_metadata(b"%PDF", "application/pdf") == ("", None)
+    assert read == [""]
+
+
 def test_run_ocr_and_metadata_does_not_preprocess_pdf(monkeypatch):
     monkeypatch.setattr(
         document_processor.image_processing,
@@ -1176,5 +1185,89 @@ async def test_a_document_deleted_during_the_read_is_left_deleted(monkeypatch):
         await document_processor.process_document(document_id)
         async with async_session() as db:
             assert await db.get(Document, document_id) is None
+    finally:
+        await delete_users(owner_id, other_id)
+
+
+@pytest.mark.parametrize("blank", ["", " \n " * 1000])
+async def test_a_blank_reread_clears_the_summary_and_nothing_the_owner_has(monkeypatch, blank):
+    from datetime import date, datetime
+
+    from sqlalchemy import select
+
+    from app.dependencies import async_session
+    from app.models.base import BillRevision, Document
+    from tests.accounts import create_users_and_document, delete_users
+
+    monkeypatch.setattr(document_processor.storage_service, "download_file", lambda key: (b"%PDF", "application/pdf"))
+    monkeypatch.setattr(document_processor.ocr_service, "extract_text", lambda value, mime: blank)
+    owner_id, other_id, document_id = await create_users_and_document(raw_text="Old text")
+    kept = {"title": "Boiler.pdf", "document_type": "Monthly bill", "brand": "Acme", "model": "B2", "is_favourite": True}
+    try:
+        async with async_session() as db:
+            doc = await db.get(Document, document_id)
+            doc.summary = "An old generated summary."
+            for field, value in kept.items():
+                setattr(doc, field, value)
+            db.add(Warranty(document_id=document_id, expiry_date=datetime(2028, 1, 8), notes="Mine"))
+            db.add(BillRevision(document_id=document_id, revision_number=1, amount_due_cents=4500,
+                                due_date=date(2027, 1, 10), billing_period_start=date(2026, 12, 1),
+                                billing_period_end=date(2026, 12, 31), evidence={}))
+            await db.commit()
+        await document_processor.process_document(document_id)
+        async with async_session() as db:
+            doc = await db.get(Document, document_id)
+            assert (doc.processing_status, doc.raw_text, doc.summary) == ("complete", None, None)
+            assert {field: getattr(doc, field) for field in kept} == kept
+            warranty = (await db.execute(select(Warranty).where(Warranty.document_id == document_id))).scalar_one()
+            assert (str(warranty.expiry_date)[:10], warranty.notes) == ("2028-01-08", "Mine")
+            revision = (await db.execute(select(BillRevision).where(BillRevision.document_id == document_id))).scalar_one()
+            assert revision.amount_due_cents == 4500
+    finally:
+        await delete_users(owner_id, other_id)
+
+
+@pytest.mark.parametrize("blank", [None, "", " \n " * 1000, "\u00a0\ufeff"], ids=["none", "empty", "spaces", "other spaces"])
+async def test_refresh_details_reads_nothing_from_blank_text(monkeypatch, blank):
+    from app.dependencies import async_session
+    from app.models.base import Document
+    from tests.accounts import create_users_and_document, delete_users
+
+    read = []
+    monkeypatch.setattr(document_processor.categorisation_service, "categorise_document", lambda text: read.append(text))
+    owner_id, other_id, document_id = await create_users_and_document(raw_text=blank)
+    try:
+        async with async_session() as db:
+            doc = await db.get(Document, document_id)
+            doc.title, doc.document_type = "Boiler.pdf", "Monthly bill"
+            await db.commit()
+        await document_processor.refresh_details(document_id)
+        assert read == []
+        async with async_session() as db:
+            doc = await db.get(Document, document_id)
+            assert (doc.title, doc.document_type) == ("Boiler.pdf", "Monthly bill")
+    finally:
+        await delete_users(owner_id, other_id)
+
+
+async def test_refresh_details_changes_nothing_when_the_text_went_blank_meanwhile(monkeypatch):
+    from app.dependencies import async_session
+    from app.models.base import Document
+    from tests.accounts import create_users_and_document, delete_users
+
+    owner_id, other_id, document_id = await create_users_and_document(raw_text="Electricity bill")
+
+    async def _goes_blank(raw_text, metadata):
+        async with async_session() as db:
+            (await db.get(Document, document_id)).raw_text = " \n "
+            await db.commit()
+        return "A summary of text that is gone."
+
+    monkeypatch.setattr(document_processor.categorisation_service, "categorise_document", lambda text: _metadata())
+    monkeypatch.setattr(document_processor, "_summary_for", _goes_blank)
+    try:
+        await document_processor.refresh_details(document_id)
+        async with async_session() as db:
+            assert (await db.get(Document, document_id)).summary is None
     finally:
         await delete_users(owner_id, other_id)

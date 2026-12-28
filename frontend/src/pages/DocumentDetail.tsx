@@ -11,10 +11,13 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent } from '@/components/ui/card'
-import { getDocument, shareDocument, findSimilarDocuments, getTags, createTag, addTagToDocument, removeTagFromDocument, deleteDocument, toggleFavourite, listConversations, getConversation, getCategories, createCategory, moveToCategory, type Document, type Tag, type SimilarDocument } from '@/lib/api'
+import { getDocument, shareDocument, findSimilarDocuments, getTags, createTag, addTagToDocument, removeTagFromDocument, deleteDocument, listConversations, getConversation, getCategories, createCategory, moveToCategory, type Document, type Tag, type SimilarDocument } from '@/lib/api'
 import { useToast } from '@/components/Toast'
+import { TAG_NAME_MAX } from '@/lib/nameLimits'
 import { DocBotMark } from '@/components/DocBotMark'
 import { ReadFailed } from '@/components/ReadFailed'
+import { hasNoText } from '@/components/DocumentStatus'
+import { freshLinks, isPdfLink, ORIGINAL_FAILED, useOriginalLink, type OriginalLinks } from '@/lib/originalLink'
 import { StatusLed } from '@/components/vault/StatusLed'
 import { BillReviewPanel } from '@/components/BillReview'
 import { BillSplitPanel } from '@/components/BillSplit'
@@ -30,6 +33,7 @@ import { AssistantTrace } from '@/components/AssistantTrace'
 import { refreshBillData, storeHousemates, storeSavedSplit } from '@/lib/billSplit'
 import { useAuth } from '@/lib/auth'
 import { usePageSession } from '@/lib/session'
+import { changeFavourite, FAVOURITE_FAILED, patchDocument, refreshDocument } from '@/lib/documentCache'
 import { refreshDocuments } from '@/lib/refreshDocuments'
 import { isGeneratedSummary } from '@/lib/summary'
 import { useHousemates } from '@/lib/housemates'
@@ -99,8 +103,8 @@ export default function DocumentDetail() {
   const highlightTerm = searchParams.get('q')
   const initialTab = (['preview', 'info', 'ask'].includes(searchParams.get('tab') || '') ? searchParams.get('tab') : 'info') as 'preview' | 'info' | 'ask'
   const [tab, setTabState] = useState<'preview' | 'info' | 'ask'>(initialTab)
-  const stablePreview = useRef<{ documentId: string; url: string } | null>(null)
-  const { toast } = useToast()
+  const [downloading, setDownloading] = useState(false)
+  const { toast, clear } = useToast()
   const content = useRef<HTMLDivElement>(null)
   const wide = useMediaQuery(BILL_PREVIEW)
   const [retried, setRetried] = useState(false)
@@ -167,12 +171,6 @@ export default function DocumentDetail() {
     if (!here) navigate(`/app/documents/${documentId}?tab=info${section === 'reminder' ? '#bill-reminder-heading' : ''}`)
   }
 
-  // Keep the first image_url we get stable so preview doesn't re-load on polls
-  if (doc?.image_url && stablePreview.current?.documentId !== doc.id) {
-    stablePreview.current = { documentId: doc.id, url: doc.image_url }
-  }
-  const originalUrl = doc && stablePreview.current?.documentId === doc.id ? stablePreview.current.url : null
-
   if (notFound) {
     return (
       <div className="flex flex-col items-center justify-center h-full text-center p-8">
@@ -199,10 +197,9 @@ export default function DocumentDetail() {
 
   const isFailed = status === 'failed'
   const isProcessing = status && status !== 'complete' && !isFailed
-  const isPdf = doc.image_url?.includes('.pdf')
   const isBill = !!(doc.bill_review || doc.confirmed_bill)
   // At 75rem and wider the original page sits beside the bill panels, so every value can be checked against it.
-  const originalBeside = wide && isBill && !!originalUrl
+  const originalBeside = wide && isBill && !!doc.image_url
 
   async function confirmBill(body: BillConfirmation) {
     const documentId = doc!.id
@@ -215,6 +212,32 @@ export default function DocumentDetail() {
         if (!fresh?.bill_review && !fresh?.confirmed_bill) toast(error.message, 'error')
       }
       throw error
+    }
+  }
+
+  const documentId = doc.id
+  // The original can be opened. Only the links are stored: what the owner changed meanwhile stays.
+  const storeLinks = (links: OriginalLinks) => {
+    clear('original-' + documentId)
+    queryClient.setQueryData<Document>(['document', documentId], old => old && { ...old, ...links })
+  }
+
+  async function handleDownload() {
+    setDownloading(true)
+    try {
+      // The file belongs to whoever is signed in when the button is pressed, so it never opens after that ends.
+      const links = await session.keep(freshLinks(doc!, 'download_url'))
+      storeLinks(links)
+      // The server signed this link to save the file under its title, so the page stays where it is.
+      const a = document.createElement('a')
+      a.href = links.download_url!
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+    } catch {
+      toast(ORIGINAL_FAILED, 'error', { about: 'original-' + documentId })
+    } finally {
+      setDownloading(false)
     }
   }
 
@@ -249,13 +272,11 @@ export default function DocumentDetail() {
 
   async function handleToggleFavourite() {
     if (!doc) return
-    const nextState = !doc.is_favourite
-    setDoc({ ...doc, is_favourite: nextState })
     try {
-      await toggleFavourite(doc.id)
-      toast(nextState ? 'Added to favourites' : 'Removed from favourites', 'success')
+      const saved = await changeFavourite(queryClient, doc.id, !doc.is_favourite)
+      if (saved !== null) toast(saved ? 'Added to favourites' : 'Removed from favourites', 'success', { about: 'favourite-' + doc.id })
     } catch {
-      setDoc({ ...doc, is_favourite: !nextState }) // revert on error
+      toast(FAVOURITE_FAILED, 'error', { about: 'favourite-' + doc.id })
     }
   }
 
@@ -286,7 +307,7 @@ export default function DocumentDetail() {
                 <span className="text-foreground/70 truncate">{doc.title}</span>
               </div>
               <div className="flex items-center gap-3">
-                <h1 ref={titleHeading} tabIndex={-1} className="text-2xl font-semibold tracking-tight text-foreground/90 max-lg:line-clamp-2 lg:truncate">{doc.title}</h1>
+                <h1 ref={titleHeading} tabIndex={-1} className="text-2xl font-semibold tracking-tight text-foreground/90 max-lg:line-clamp-2 [overflow-wrap:anywhere] lg:truncate">{doc.title}</h1>
                 {doc.is_favourite && <Star className="h-5 w-5 text-amber-500 fill-amber-500 shrink-0" />}
               </div>
               
@@ -305,13 +326,11 @@ export default function DocumentDetail() {
               <Button variant="ghost" size="icon" className="h-9 w-9 rounded-full hover:bg-amber-500/10" onClick={handleToggleFavourite} aria-label={doc.is_favourite ? 'Remove from favourites' : 'Add to favourites'}>
                 <Star size={16} className={doc.is_favourite ? 'fill-amber-500 text-amber-500' : 'text-muted-foreground'} />
               </Button>
-              {originalUrl && (
+              {doc.image_url && (
                 // On the smallest phones Download and Share are the same 44 px circle.
-                <Button variant="outline" size="sm" className="h-9 rounded-full max-sm:size-11 max-sm:p-0" asChild>
-                  <a href={originalUrl} download={doc.title} target="_blank" rel="noopener noreferrer">
-                    {/* Icon-only on the smallest phones, so the actions keep one line; the label is still read out. */}
-                    <Download size={14} className="sm:mr-1.5" /> <span className="max-sm:sr-only">Download</span>
-                  </a>
+                <Button variant="outline" size="sm" className="h-9 rounded-full max-sm:size-11 max-sm:p-0" disabled={downloading} onClick={() => void handleDownload()}>
+                  {/* Icon-only on the smallest phones, so the actions keep one line; the label is still read out. */}
+                  <Download size={14} className="sm:mr-1.5" /> <span className="max-sm:sr-only">Download</span>
                 </Button>
               )}
               <ShareButton key={doc.id} documentId={doc.id} />
@@ -325,6 +344,11 @@ export default function DocumentDetail() {
           {isFailed && (
             <ReadFailed key={doc.id} doc={doc} failedAgain={retried}
               onAnnounce={setAnnouncement} onRetried={onRetried} />
+          )}
+          {hasNoText(doc) && (
+            <p className="mt-5 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+              No text was found in this file. You can view and download it, but search and DocBot can't use it. If it is a scan, try a clearer one.
+            </p>
           )}
           {isProcessing && (
             <div role="status" ref={readingBanner} tabIndex={-1} className="mt-5 rounded-xl border border-primary/20 bg-primary/[0.04] p-4 flex items-center gap-4">
@@ -363,8 +387,8 @@ export default function DocumentDetail() {
         <div className="">
         <Card className="border-border overflow-hidden">
           <CardContent className="p-0 bg-background/50">
-            {originalUrl ? (
-              <OriginalPage key={doc.id} url={originalUrl} isPdf={!!isPdf} title={doc.title} />
+            {doc.image_url ? (
+              <OriginalPage key={doc.id} doc={doc} onNewLinks={storeLinks} />
             ) : (
               <div className="h-[60vh] flex flex-col items-center justify-center text-muted-foreground bg-muted/10">
                 <FileText size={48} className="mb-4 opacity-20" />
@@ -384,6 +408,7 @@ export default function DocumentDetail() {
           {(doc.bill_review || doc.confirmed_bill) && (
             <BillReviewPanel
               key={`review-${doc.id}`}
+              documentId={doc.id}
               review={doc.bill_review ?? null}
               confirmed={doc.confirmed_bill ?? null}
               processing={!!isProcessing}
@@ -496,13 +521,17 @@ export default function DocumentDetail() {
                     </div>
                   </div>
                   <div className="mt-4">
-                    <TagEditor key={doc.id} doc={doc} onChange={setDoc} />
+                    <TagEditor key={doc.id} doc={doc} onChange={tags => {
+                      patchDocument(queryClient, documentId, { tags })
+                      // A read that began before the change must not put the old tags back.
+                      refreshDocument(queryClient, documentId)
+                    }} />
                   </div>
                 </CardContent>
               </Card>
 
               {/* Extracted Text (expandable) */}
-              {doc.raw_text && (
+              {doc.raw_text && !hasNoText(doc) && (
                 <Card className="border-border">
                   <CardContent className="p-6">
                     <details open={!!highlightTerm}>
@@ -519,15 +548,15 @@ export default function DocumentDetail() {
               )}
 
               {/* Related Documents */}
-              {doc.raw_text && (
+              {doc.raw_text && !hasNoText(doc) && (
                 <RelatedDocuments key={doc.id} documentId={doc.id} />
               )}
             </>
           )}
         </div>
-        {originalBeside && originalUrl && (
+        {originalBeside && (
           <aside aria-label="Original bill" className="sticky top-0 max-h-[calc(100vh-12rem)] overflow-auto rounded-lg border bg-card">
-            <OriginalPage key={doc.id} url={originalUrl} isPdf={!!isPdf} title={doc.title} />
+            <OriginalPage key={doc.id} doc={doc} onNewLinks={storeLinks} />
           </aside>
         )}
         </div>
@@ -604,7 +633,7 @@ function FilingSuggestion({ doc, content }: { doc: Document; content: React.RefO
     setMinHeight(strip.current?.getBoundingClientRect().height)
     setPhase('filing')
     try {
-      const existing = (await getCategories()).find(c => c.name === type)
+      const existing = (await getCategories()).find(c => c.name.trim().toLowerCase() === type.toLowerCase())
       if (!current()) return
       const cat = existing ?? await createCategory(type)
       if (!current()) return
@@ -651,11 +680,22 @@ function FilingSuggestion({ doc, content }: { doc: Document; content: React.RefO
   )
 }
 
-function OriginalPage({ url, isPdf, title }: { url: string; isPdf: boolean; title: string }) {
-  if (isPdf) return <PdfViewer url={url} title={title} />
+function OriginalPage({ doc, onNewLinks }: { doc: Document; onNewLinks: (links: OriginalLinks) => void }) {
+  const { url, failed, retry } = useOriginalLink(doc, onNewLinks)
+  const { clear } = useToast()
+  // The page says so here, with a button, so a message about a failed download would only cover it.
+  useEffect(() => { if (failed) clear('original-' + doc.id) }, [failed, clear, doc.id])
+  if (failed) return (
+    <div role="alert" className="flex h-[60vh] flex-col items-center justify-center gap-3 p-4 text-center">
+      <p className="text-sm font-medium">{ORIGINAL_FAILED}</p>
+      <Button variant="outline" size="sm" className="pointer-coarse:min-h-11" onClick={retry}>Try again</Button>
+    </div>
+  )
+  if (!url) return <div role="status" className="p-4"><span className="sr-only">Opening the original…</span><Skeleton className="h-[60vh]" /></div>
+  if (isPdfLink(url)) return <PdfViewer url={url} title={doc.title} />
   return (
     <div className="flex items-center justify-center p-4 bg-muted/30">
-      <img src={url} alt={title} className="max-w-full max-h-[75vh] rounded-md border" />
+      <img src={url} alt={doc.title} className="max-w-full max-h-[75vh] rounded-md border" />
     </div>
   )
 }
@@ -692,34 +732,51 @@ function Badge({ children, variant = 'secondary', className = '' }: { children: 
   return <span className={`${base} ${variants[variant]} ${className}`}>{children}</span>
 }
 
-function TagEditor({ doc, onChange }: { doc: Document; onChange: (d: Document) => void }) {
+function TagEditor({ doc, onChange }: { doc: Document; onChange: (tags: Tag[]) => void }) {
   const session = usePageSession()
   const [allTags, setAllTags] = useState<Tag[]>([])
   const [input, setInput] = useState('')
   const [adding, setAdding] = useState(false)
   const docTags = doc.tags || []
+  const { toast, clear } = useToast()
+  const changed = (tags: Tag[]) => { clear('tags-' + doc.id); onChange(tags) }
+  const ADD_FAILED = 'Could not add the tag. Try again.'
 
   useEffect(() => { getTags().then(setAllTags) }, [])
 
   async function attach(tag: Tag) {
-    await addTagToDocument(doc.id, tag.id)
-    onChange({ ...doc, tags: [...docTags, tag] })
+    try {
+      await addTagToDocument(doc.id, tag.id)
+      changed([...docTags, tag])
+    } catch {
+      toast(ADD_FAILED, 'error', { about: 'tags-' + doc.id })
+    }
   }
 
   async function detach(tag: Tag) {
-    await removeTagFromDocument(doc.id, tag.id)
-    onChange({ ...doc, tags: docTags.filter(t => t.id !== tag.id) })
+    try {
+      await removeTagFromDocument(doc.id, tag.id)
+      changed(docTags.filter(t => t.id !== tag.id))
+    } catch {
+      toast('Could not remove the tag. Try again.', 'error', { about: 'tags-' + doc.id })
+    }
   }
 
   async function createAndAttach() {
     const name = input.trim()
     if (!name) return
-    const tag = await createTag(name)
-    if (!session.isCurrent()) return
-    setAllTags(prev => (prev.some(t => t.id === tag.id) ? prev : [...prev, tag]))
-    if (!docTags.some(t => t.id === tag.id)) {
-      await addTagToDocument(doc.id, tag.id)
-      onChange({ ...doc, tags: [...docTags, tag] })
+    try {
+      const tag = await createTag(name)
+      if (!session.isCurrent()) return
+      setAllTags(prev => (prev.some(t => t.id === tag.id) ? prev : [...prev, tag]))
+      if (!docTags.some(t => t.id === tag.id)) {
+        await addTagToDocument(doc.id, tag.id)
+        changed([...docTags, tag])
+      }
+    } catch {
+      // What was typed stays, so it can be sent again.
+      toast(ADD_FAILED, 'error', { about: 'tags-' + doc.id })
+      return
     }
     setInput('')
     setAdding(false)
@@ -734,9 +791,9 @@ function TagEditor({ doc, onChange }: { doc: Document; onChange: (d: Document) =
       </div>
       <div className="flex flex-wrap gap-1.5 items-center">
         {docTags.map(tag => (
-          <span key={tag.id} className="inline-flex items-center gap-1 rounded-full bg-primary/[0.08] px-2.5 py-1 text-xs font-medium text-primary">
-            {tag.name}
-            <button onClick={() => detach(tag)} className="hover:text-destructive" aria-label={`Remove ${tag.name}`}><X size={12} /></button>
+          <span key={tag.id} className="inline-flex max-w-full items-center gap-1 rounded-2xl bg-primary/[0.08] px-2.5 py-1 text-xs font-medium text-primary">
+            <span className="min-w-0 [overflow-wrap:anywhere]">{tag.name}</span>
+            <button onClick={() => detach(tag)} className="shrink-0 hover:text-destructive" aria-label={`Remove ${tag.name}`}><X size={12} /></button>
           </span>
         ))}
         {adding ? (
@@ -747,6 +804,7 @@ function TagEditor({ doc, onChange }: { doc: Document; onChange: (d: Document) =
             onKeyDown={e => { if (e.key === 'Enter') createAndAttach(); if (e.key === 'Escape') { setAdding(false); setInput('') } }}
             onBlur={() => { if (!input.trim()) setAdding(false) }}
             placeholder="Tag name…"
+            maxLength={TAG_NAME_MAX}
             className="h-7 w-32 text-xs"
           />
         ) : (
@@ -758,7 +816,7 @@ function TagEditor({ doc, onChange }: { doc: Document; onChange: (d: Document) =
       {adding && available.length > 0 && (
         <div className="flex flex-wrap gap-1.5 mt-2">
           {available.map(tag => (
-            <button key={tag.id} onClick={() => attach(tag)} className="rounded-full bg-muted px-2.5 py-1 text-xs text-muted-foreground hover:bg-primary/[0.08] hover:text-primary transition-colors">
+            <button key={tag.id} onClick={() => attach(tag)} className="max-w-full rounded-2xl bg-muted px-2.5 py-1 text-left text-xs [overflow-wrap:anywhere] text-muted-foreground hover:bg-primary/[0.08] hover:text-primary transition-colors">
               {tag.name}
             </button>
           ))}
