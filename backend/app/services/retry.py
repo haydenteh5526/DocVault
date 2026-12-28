@@ -9,7 +9,7 @@ T = TypeVar("T")
 
 
 def with_retry(fn: Callable[[], T], *, attempts: int = 3, base_delay: float = 0.5, label: str = "operation",
-               private: bool = False) -> T:
+               private: bool = False, retry_on: tuple[type[Exception], ...] = (Exception,)) -> T:
     """Run fn with exponential backoff. Raises the last exception if all attempts fail.
 
     `private` logs only the kind of error, for calls whose errors can quote what was sent.
@@ -18,7 +18,7 @@ def with_retry(fn: Callable[[], T], *, attempts: int = 3, base_delay: float = 0.
     for attempt in range(1, attempts + 1):
         try:
             return fn()
-        except Exception as e:  # noqa: BLE001 - we re-raise after retries
+        except retry_on as e:
             last_exc = e
             if attempt == attempts:
                 break

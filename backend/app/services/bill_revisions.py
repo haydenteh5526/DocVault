@@ -71,10 +71,11 @@ async def save_revision(db: AsyncSession, doc: Document, confirmation: BillConfi
     # Lock the document row so a concurrent confirmation or transcript edit waits for this one.
     locked = await lock_document(db, doc.id)
 
-    review = extract_bill_review(locked.raw_text) if locked.processing_status == "complete" else None
+    current = await _current_revision_number(db, locked.id)
+    review = extract_bill_review(locked.raw_text, confirmed=current > 0) if locked.processing_status == "complete" else None
     if review is None:
         raise await _conflict(db, "no_bill_review", "This document no longer produces a bill review.")
-    if await _current_revision_number(db, locked.id) != confirmation.base_revision:
+    if current != confirmation.base_revision:
         raise await _conflict(db, "revision_changed", "Another confirmation was saved while you were reviewing.")
     if review != confirmation.reviewed:
         raise await _conflict(db, "transcript_changed", "The bill text changed while you were reviewing.")
