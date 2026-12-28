@@ -1,0 +1,125 @@
+// @vitest-environment jsdom
+import { act, cleanup, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useShortScreen } from './shortScreen'
+
+let text = 16
+const realStyle = window.getComputedStyle.bind(window)
+
+function size(width: number, height: number, outer: [number, number] = [0, 0]) {
+  Object.assign(window, { innerWidth: width, innerHeight: height, outerWidth: outer[0], outerHeight: outer[1] })
+  act(() => { window.dispatchEvent(new Event('resize')) })
+}
+const settle = () => act(() => { vi.advanceTimersByTime(600) })
+const shown = () => screen.getByTestId('shell').textContent
+
+function Shell() {
+  return <div><output data-testid="shell">{useShortScreen()}</output><textarea aria-label="Box" /><input type="checkbox" aria-label="Tick" /><button>Idea</button></div>
+}
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  text = 16
+  vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => el === document.documentElement ? { fontSize: text + 'px' } as CSSStyleDeclaration : realStyle(el, pseudo))
+})
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); document.body.innerHTML = '' })
+
+describe('whether a screen is short', () => {
+  it.each([
+    [390, 844, 16, 'tall'], [320, 700, 16, 'tall'], [320, 640, 16, 'tall'], [320, 639, 16, 'short'], [320, 568, 16, 'short'], [844, 390, 16, 'short'],
+    [390, 844, 24, 'short'], [390, 844, 32, 'short'], [844, 390, 32, 'low'],
+  ])('%i×%i with %i px text is %s', (width, height, px, expected) => {
+    text = px
+    size(width, height)
+    render(<Shell />)
+    expect(shown()).toBe(expected)
+  })
+
+  it('does not change with the height while a field has focus, and does once the field and the height are done', () => {
+    size(390, 844)
+    render(<Shell />)
+    act(() => screen.getByLabelText('Box').focus())
+    size(390, 508)
+    settle()
+    expect(shown()).toBe('tall')
+    act(() => screen.getByLabelText('Box').blur())
+    // The keyboard is still closing.
+    act(() => { vi.advanceTimersByTime(300) })
+    size(390, 844)
+    settle()
+    expect(shown()).toBe('tall')
+    size(390, 508)
+    settle()
+    expect(shown()).toBe('short')
+  })
+
+  it('keeps the bars in place on a short screen too', () => {
+    text = 32
+    size(390, 844)
+    render(<Shell />)
+    act(() => screen.getByLabelText('Box').focus())
+    size(390, 508)
+    settle()
+    expect(shown()).toBe('short')
+  })
+
+  it('follows the width and the text size at once, even while a field has focus, without counting the keyboard', () => {
+    size(390, 844)
+    render(<Shell />)
+    act(() => screen.getByLabelText('Box').focus())
+    size(390, 508)
+    text = 24
+    size(390, 508)
+    expect(shown()).toBe('short')
+    text = 16
+    size(390, 508)
+    expect(shown()).toBe('tall')
+    size(844, 200)
+    expect(shown()).toBe('low')
+  })
+
+  it('never changes under a finger', () => {
+    size(390, 844)
+    render(<Shell />)
+    act(() => screen.getByLabelText('Box').focus())
+    size(390, 508)
+    act(() => { window.dispatchEvent(new Event('pointerdown')); screen.getByText('Idea').focus() })
+    settle()
+    expect(shown()).toBe('tall')
+    act(() => { window.dispatchEvent(new Event('pointerup')) })
+    size(390, 844)
+    settle()
+    expect(shown()).toBe('tall')
+  })
+
+  it('starts from the height without the keyboard when the browser gives it', () => {
+    document.body.innerHTML = '<input id="early">'
+    document.getElementById('early')!.focus()
+    size(390, 508, [390, 844])
+    render(<Shell />)
+    expect(shown()).toBe('tall')
+  })
+
+  it('otherwise stays as it is until the field loses focus', () => {
+    document.body.innerHTML = '<input id="early">'
+    document.getElementById('early')!.focus()
+    size(390, 508, [390, 508])
+    render(<Shell />)
+    expect(shown()).toBe('short')
+    size(390, 844, [390, 844])
+    settle()
+    expect(shown()).toBe('short')
+    act(() => document.getElementById('early')!.blur())
+    settle()
+    expect(shown()).toBe('tall')
+  })
+
+  it('does not count a tick box as a field that opens the keyboard', () => {
+    size(390, 844)
+    render(<Shell />)
+    act(() => screen.getByLabelText('Tick').focus())
+    size(390, 508)
+    settle()
+    expect(shown()).toBe('short')
+  })
+})

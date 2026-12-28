@@ -22,11 +22,11 @@ function shortPage(area: HTMLElement | null): HTMLElement | null {
 }
 
 /** The height a message can be read in: the part of the scrolling area that nothing stays over. */
-function readableHeight(area: HTMLElement): number {
+function readableHeight(area: HTMLElement, message: HTMLElement): number {
   const page = shortPage(area)
   if (!page) return area.clientHeight
-  const { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(page)
-  return page.clientHeight - (parseFloat(scrollPaddingTop) || 0) - (parseFloat(scrollPaddingBottom) || 0)
+  const { scrollMarginTop, scrollMarginBottom } = getComputedStyle(message)
+  return page.clientHeight - (parseFloat(scrollMarginTop) || 0) - (parseFloat(scrollMarginBottom) || 0)
 }
 
 export function useChatScroll(messages: ChatMessage[], loading: boolean, liveFrom: number) {
@@ -43,7 +43,7 @@ export function useChatScroll(messages: ChatMessage[], loading: boolean, liveFro
       const reply = !loading && last?.role === 'assistant' ? last.action : null
       if (reply && newest.current && scroller.current) {
         const height = end.current.getBoundingClientRect().bottom - newest.current.getBoundingClientRect().top
-        if (height > readableHeight(scroller.current)) {
+        if (height > readableHeight(scroller.current, newest.current)) {
           const received = messages.length > liveFrom
           if (received && (!NO_CARD.includes(reply.kind) || reply.trace?.length)) {
             newest.current.scrollIntoView({ block: 'start', behavior })

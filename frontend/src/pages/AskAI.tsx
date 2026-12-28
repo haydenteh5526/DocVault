@@ -13,7 +13,8 @@ import { ASSISTANT_NAME, chatTitle, CONFIRM_DELETE_CONVERSATION, NOT_FOUND_REPLY
 import { useDocBotActivity } from '@/lib/useDocBotActivity'
 import { markState } from '@/lib/attention'
 import { Dialog, DialogContent, DialogTitle, DialogClose, DialogPortal, DialogOverlay } from '@/components/ui/dialog'
-import { PHONE, SHORT, WIDE, useMediaQuery } from '@/lib/useMediaQuery'
+import { useScreenHeight } from '@/lib/shortScreen'
+import { PHONE, WIDE, useMediaQuery } from '@/lib/useMediaQuery'
 import { setDocBotWorking } from '@/lib/docbotWorking'
 import { Sheet } from '@/components/phone/Sheet'
 import { useToast } from '@/components/Toast'
@@ -52,7 +53,7 @@ export default function AskAI() {
   const wide = useMediaQuery(WIDE)
   // On a phone, Activity and Recent chats live in the top bar's slot (Revision 3).
   const phone = useMediaQuery(PHONE)
-  const short = useMediaQuery(SHORT) && phone
+  const short = useScreenHeight() !== 'tall'
   const [phoneBar, setPhoneBar] = useState<HTMLElement | null>(null)
   // Found before the first paint, so the buttons never flash in the page first.
   useLayoutEffect(() => { setPhoneBar(phone ? document.getElementById('phone-bar-slot') : null) }, [phone])
@@ -519,8 +520,8 @@ export default function AskAI() {
         <form onSubmit={handleSubmit} className="max-w-3xl mx-auto">
           {!short && ideas}
           <div className="relative group">
-            <div className="docbot-composer relative flex narrow:flex-wrap items-end gap-2 bg-card border border-input rounded-3xl p-2 focus-within:border-foreground transition-colors">
-              <Link to="/app/upload" aria-label="Upload a document" className="grid size-10 shrink-0 place-items-center rounded-full"><Plus size={19}/></Link>
+            <div className="docbot-composer relative flex narrow:flex-wrap items-end gap-2 narrow:gap-y-1 bg-card border border-input rounded-3xl p-2 narrow:p-1 focus-within:border-foreground transition-colors">
+              <Link to="/app/upload" aria-label="Upload a document" className="grid size-10 narrow:size-[44px] shrink-0 place-items-center rounded-full"><Plus size={19}/></Link>
               <textarea
                 ref={textareaRef}
                 value={input}
@@ -537,7 +538,7 @@ export default function AskAI() {
                   type="submit"
                   size="icon"
                   aria-label="Send message"
-                  className="relative h-10 w-10 rounded-full transition-colors duration-150 disabled:opacity-40"
+                  className="relative h-10 w-10 narrow:size-[44px] rounded-full transition-colors duration-150 disabled:opacity-40"
                   disabled={loading || historyStatus !== 'ready' || !input.trim()}
                 >
                   <Send size={15} />

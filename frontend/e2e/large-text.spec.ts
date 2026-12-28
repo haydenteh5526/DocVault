@@ -10,6 +10,8 @@ const screens = [{ width: 320, height: 700 }, { width: 390, height: 844 }, { wid
 let token = '';
 let bill = '';
 let chat = '';
+// The bill's own chat, in its Ask AI tab.
+let own = '';
 
 const headers = () => ({ Authorization: `Bearer ${token}` });
 
@@ -82,10 +84,12 @@ test.beforeAll(async ({ request, browser }) => {
   for (const question of ['How much is this bill?', 'Draft an enquiry about this bill']) {
     expect((await request.post(`/api/v1/conversations/${chat}/messages`, { headers: headers(), data: { question, document_id: bill } })).ok()).toBe(true);
   }
+  own = (await (await request.post('/api/v1/conversations', { headers: headers(), data: { title: 'Its own chat', document_id: bill } })).json()).id;
+  expect((await request.post(`/api/v1/conversations/${own}/messages`, { headers: headers(), data: { question: 'How much is this bill?', document_id: bill } })).ok()).toBe(true);
 });
 
 test.afterAll(async ({ request }) => {
-  if (chat) await request.delete(`/api/v1/conversations/${chat}`, { headers: headers() });
+  for (const id of [chat, own]) if (id) await request.delete(`/api/v1/conversations/${id}`, { headers: headers() });
   if (bill) await request.delete(`/api/v1/documents/${bill}`, { headers: headers() });
 });
 
@@ -135,6 +139,7 @@ for (const viewport of screens) {
       const box = page.getByPlaceholder('Ask a question about this document...');
       const replies = page.locator('[data-message]');
       await expectUsable(box);
+      await expect(replies.nth(1)).toBeVisible();
       const before = await replies.count();
       await box.fill('How much is this bill?');
       await box.press('Enter');
@@ -205,11 +210,107 @@ for (const viewport of screens) {
   });
 }
 
-test("a reopened chat ends at its last card, above the message box, even when the card's font arrives late", async ({ baseURL, request }) => {
-  // The document's own chat, with a card that quotes the bill in a font only it uses. At this width, a line that names
+/** What must not change when a phone's keyboard opens and closes. */
+async function layout(page: Page) {
+  return page.evaluate(() => {
+    const active = document.activeElement as HTMLInputElement;
+    return {
+      // What scrolls and what stays put, read from the page itself.
+      scrolls: [...document.querySelectorAll('.short-page, .short-flow')].map(el => getComputedStyle(el).overflowY).join(' '),
+      sticks: [...document.querySelectorAll('.short-top, .short-bottom')].map(el => getComputedStyle(el).position).join(' '),
+      focus: active.getAttribute('aria-label') || active.placeholder,
+      text: active.value,
+      scrolled: [...document.querySelectorAll('main, main *')].filter(el => el.scrollTop > 0 && el.tagName !== 'TEXTAREA').map(el => [el.className.toString().slice(0, 40), el.scrollTop] as const),
+      ideas: [...document.querySelectorAll('[aria-label="Suggestions"] button')].map(el => `${el.textContent} ${Math.round(el.getBoundingClientRect().top)}`),
+    };
+  });
+}
+
+for (const percent of [100, 200]) {
+  for (const viewport of [{ width: 390, height: 844 }, { width: 320, height: 700 }]) {
+    test(`the keyboard changes nothing while the owner types, ${viewport.width}×${viewport.height} at ${percent}%`, async ({ baseURL }) => {
+      test.setTimeout(90_000);
+      const browser = await chromium.launch({ args: [textSize(16 * percent / 100)] });
+      try {
+        const context = await browser.newContext({ baseURL, viewport, reducedMotion: 'reduce', hasTouch: true });
+        // DocBot suggests questions about confirmed bills only, so they are given here.
+        await context.route('**/api/v1/overview', async route => {
+          const response = await route.fetch();
+          await route.fulfill({ response, json: { ...await response.json(), suggestions: [{ label: 'When is the bill due?', question: 'When is the bill due?' }, { label: 'How much is it?', question: 'How much is it?' }] } });
+        });
+        const fields: [string, string, (page: Page) => Promise<Locator>][] = [
+          ['DocBot, a chat', `/app/ask/${chat}`, async page => {
+            await expect(page.locator('[data-message]')).toHaveCount(4);
+            await page.waitForTimeout(500);
+            // In the middle of the conversation, where it could move either way.
+            await page.evaluate(() => { for (const el of document.querySelectorAll('main *')) if (el.tagName !== 'TEXTAREA' && el.scrollTop > 0) el.scrollTop /= 2; });
+            return page.getByLabel('Message DocBot');
+          }],
+          ['DocBot, empty', '/app/ask', async page => {
+            await page.getByRole('group', { name: 'Suggestions' }).waitFor();
+            return page.getByLabel('Message DocBot');
+          }],
+          ['Ask AI', `/app/documents/${bill}?tab=ask`, async page => {
+            await page.locator('[data-message]').nth(1).waitFor();
+            await page.waitForTimeout(500);
+            return page.getByPlaceholder('Ask a question about this document...');
+          }],
+          ['a tag', `/app/documents/${bill}`, async page => {
+            await page.getByRole('button', { name: 'Add tag' }).click();
+            const tag = page.getByPlaceholder('Tag name…');
+            // High enough that the keyboard doesn't cover it. Otherwise the browser scrolls to show it, as it should.
+            await tag.evaluate(el => el.scrollIntoView({ block: 'start' }));
+            return tag;
+          }],
+        ];
+        for (const [name, path, find] of fields) {
+          const page = await context.newPage();
+          await open(page, path);
+          const field = await find(page);
+          await page.waitForLoadState('networkidle');
+          // In view first, as for a finger.
+          await field.evaluate(el => { el.scrollIntoView({ block: 'nearest' }); (el as HTMLElement).focus({ preventScroll: true }); });
+          await page.waitForTimeout(700);
+          const before = await layout(page);
+          expect(before.sticks.includes('sticky'), name).toBe(percent === 200);
+          const ideas = await page.getByRole('group', { name: 'Suggestions' }).elementHandle({ timeout: 1 }).catch(() => null);
+
+          await page.setViewportSize({ width: viewport.width, height: viewport.height - 336 });
+          await page.waitForTimeout(700);
+          const same = ({ scrolls, sticks, focus }: typeof before) => ({ scrolls, sticks, focus });
+          expect(same(await layout(page)), `${name}, keyboard open`).toEqual(same(before));
+          await page.keyboard.type('water');
+          await page.waitForTimeout(700);
+          const typing = await layout(page);
+          expect({ ...same(typing), text: typing.text }, `${name}, typing`).toEqual({ ...same(before), text: 'water' });
+          // What is typed can be read. At the normal size a document's fixed top part can take all the height, as it always has.
+          if (percent === 200) expect(await field.evaluate(el => {
+            const box = el.getBoundingClientRect();
+            const hit = document.elementFromPoint(box.x + 40, box.y + Math.min(box.height, 60) / 2);
+            return hit === el;
+          }), `${name}, the text shows`).toBe(true);
+          // The same buttons in the same place in the page, so a finger on its way to one still lands on it.
+          if (ideas) expect(await ideas.evaluate(el => el.isConnected), `${name}, suggestions`).toBe(true);
+
+          await page.setViewportSize(viewport);
+          await page.waitForTimeout(700);
+          const { scrolled, ...after } = await layout(page);
+          expect(after, `${name}, keyboard closed`).toEqual({ ...same(before), ideas: before.ideas, text: 'water' });
+          // Within the rounding of one scroll step.
+          expect(scrolled.map(([area]) => area), name).toEqual(before.scrolled.map(([area]) => area));
+          scrolled.forEach(([area, top], i) => expect(Math.abs(Number(top) - Number(before.scrolled[i][1])), `${name}, ${area}`).toBeLessThanOrEqual(2));
+          await page.close();
+        }
+      } finally {
+        await browser.close();
+      }
+    });
+  }
+}
+
+test("a reopened chat ends at its last card, above the message box, even when the card's font arrives late", async ({ baseURL }) => {
+  // The card quotes the bill in a font only it uses. At this width, a line that names
   // the document takes one row in the font shown first and two in the late one.
-  const own = (await (await request.post('/api/v1/conversations', { headers: headers(), data: { title: 'Late font', document_id: bill } })).json()).id;
-  await request.post(`/api/v1/conversations/${own}/messages`, { headers: headers(), data: { question: 'How much is this bill?', document_id: bill } });
   const browser = await chromium.launch({ args: [textSize(24)] });
   try {
     const page = await browser.newPage({ baseURL, viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
@@ -226,7 +327,6 @@ test("a reopened chat ends at its last card, above the message box, even when th
     }).toBe(true);
   } finally {
     await browser.close();
-    await request.delete(`/api/v1/conversations/${own}`, { headers: headers() });
   }
 });
 

@@ -221,10 +221,20 @@ describe('the focus ring fades in (plan PR 7, Revision 7)', () => {
 describe('a short screen scrolls a page as one', () => {
   const phone = readFileSync('src/components/phone/phone.css', 'utf8')
 
-  it('means the same height in the styles and the scripts, measured in rem', () => {
-    expect(readFileSync('src/lib/useMediaQuery.ts', 'utf8')).toContain("SHORT = 'not all and (min-height: 40rem)'")
-    expect(phone).toMatch(/@media not all and \(min-height: 40rem\) \{\s*\.phone \.short-page \{ overflow-y: auto; \}\s*\.phone \.short-page \.short-flow \{ flex: 1 0 auto; height: auto; min-height: 0; overflow: visible; \}/)
-    expect(phone).toContain('@media (min-height: 20rem) and (not (min-height: 40rem)) {')
+  it('follows the class the shell sets, which the keyboard cannot change while the owner types', () => {
+    expect(readFileSync('src/App.tsx', 'utf8')).toMatch(/height === 'short' \? 'short-screen ' : 'short-screen low-screen '/)
+    expect(phone).toContain('.phone.short-screen .short-page { overflow-y: auto; }')
+    expect(phone).toContain('.phone.short-screen .short-page .short-flow { flex: 1 0 auto; height: auto; min-height: 0; overflow: visible; }')
+    expect(phone).toContain('.phone.short-screen:not(.low-screen) {')
+  })
+
+  it('is decided nowhere else: no query asks for a height in rem, or for 20 or 40 rem in px', () => {
+    const query = /\(\s*(?:(?:min-|max-)?height\s*(?::|[<>]=?)\s*(?:[\d.]+rem|320px|640px)|[\d.]+rem\s*[<>]=?\s*height)|\b(?:min|max)-h(?:eight)?-\[[^\]]*\]:/
+    expect(query.test('@media not all and (min-height: 40rem) {')).toBe(true)
+    expect(query.test('@media (height < 640px) {')).toBe(true)
+    expect(query.test('.a { min-height: 3rem; }')).toBe(false)
+    const files = readdirSync('src', { recursive: true, encoding: 'utf8' }).filter(file => /\.(?:css|[jt]sx?)$/.test(file) && !file.includes('.test.'))
+    expect(files.filter(file => query.test(readFileSync('src/' + file, 'utf8')))).toEqual([])
   })
 
   it('is one rule that the document page and DocBot share', () => {

@@ -59,7 +59,7 @@ Zooming with two fingers, the mobile app, and any redesign.
 
 From the code and design reviews of `46b5342`. Tests first, one commit per step.
 
-1. **The phone keyboard never switches the layout.** `index.html` lets the keyboard shrink the page, so at the normal size it crossed 40rem while the owner typed. The shell decides "short" in one place (`lib/shortScreen.tsx`) and puts it on itself as a class, which `phone.css` reads. DocBot reads the same decision. No height query in rem anywhere else, with a guard test.
+1. **The phone keyboard never switches the layout.** `index.html` lets the keyboard shrink the page, so at the normal size it crossed 40rem while the owner typed. The shell decides "short" in one place (`lib/shortScreen.ts`) and puts it on itself as a class, which `phone.css` reads. DocBot reads the same decision. No height query in rem anywhere else, with a guard test.
    - While an editable field has focus, a change of height alone changes nothing. A change of width or text size does. After the field loses focus, the shell decides again once the height has settled, and never while a finger is down.
    - A page opened with a field focused starts from the height without the keyboard if the browser gives it. Otherwise it stays as it is until the field loses focus.
    - The line under which the tabs and message box scroll away (20rem) is part of the same decision.

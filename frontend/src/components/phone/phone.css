@@ -89,26 +89,32 @@
 }
 
 /*
- * A short screen: under 40rem high, so larger text or a phone on its side makes a screen short.
+ * A short screen: under 40rem high, so larger text or a phone on its side makes a screen short. The shell decides
+ * (lib/shortScreen.ts) and says so with .short-screen, because the keyboard must not change it while the owner types.
  * There, a page with a fixed top part and a scrolling part under it scrolls as one instead, or the part under it could
  * end up with no height. .short-page is the page, .short-flow each part inside it that otherwise scrolls or fills by
  * itself, .short-top the tabs that stay at the top once reached and .short-bottom the message box that stays above the
- * bottom menu. The scroll padding keeps focus, deep links and new replies clear of those two. DocBot's box grows, so its
- * page measures it as --message-box.
+ * bottom menu. The scroll margins keep focus, deep links and new replies clear of those two. (Scroll padding would count the
+ * message box as covered by itself, and typing in it would move the page.) DocBot's box grows, so its page measures it as
+ * --message-box.
  */
-@media not all and (min-height: 40rem) {
-  .phone .short-page { overflow-y: auto; }
-  .phone .short-page .short-flow { flex: 1 0 auto; height: auto; min-height: 0; overflow: visible; }
-  .phone .short-page .short-top { padding-top: .5rem; }
-  .phone .short-page .short-bottom { padding-block: .5rem; }
+.phone.short-screen .short-page { overflow-y: auto; }
+.phone.short-screen .short-page .short-flow { flex: 1 0 auto; height: auto; min-height: 0; overflow: visible; }
+.phone.short-screen .short-page .short-top { padding-top: 4px; }
+.phone.short-screen .short-page .short-bottom { padding-block: .5rem; }
+/* With less than 20rem (.low-screen), those two would leave no room between them, so they scroll away too. */
+.phone.short-screen:not(.low-screen) {
+  .short-page { --over-top: calc(max(44px, 2.5rem) + .5rem); }
+  .short-page:has(.short-bottom) { --over-bottom: var(--message-box, calc(max(44px, 2.5rem) + 2.25rem)); }
+  .short-flow :not(.short-top, .short-top *, .short-bottom, .short-bottom *),
+  .short-flow :is(#bill-review-heading, #bill-reminder-heading, #bill-split-heading) { scroll-margin-block: var(--over-top, 0px) var(--over-bottom, 0px); }
+  .short-page .short-top, .short-page .short-bottom { position: sticky; z-index: 20; background: var(--background); }
+  .short-page .short-top { top: 0; }
+  .short-page .short-bottom { bottom: 0; }
 }
-/* With less than 20rem, those two would leave no room between them, so they scroll away too. */
-@media (min-height: 20rem) and (not (min-height: 40rem)) {
-  .phone .short-page { scroll-padding-top: calc(max(44px, 2.5rem) + 1rem); }
-  .phone .short-page:has(.short-bottom) { scroll-padding-bottom: var(--message-box, calc(max(44px, 2.5rem) + 2.25rem)); }
-  .phone .short-page .short-top, .phone .short-page .short-bottom { position: sticky; z-index: 20; background: var(--background); }
-  .phone .short-page .short-top { top: 0; }
-  .phone .short-page .short-bottom { bottom: 0; }
+/* At 320 px and 200%, an open keyboard leaves about 150 px, and DocBot's box has to fit in it with its text in view. */
+@media not all and (min-width: 20rem) {
+  .phone.short-screen .short-page .docbot-composer-bar { padding-block: 4px; }
 }
 
 /* Sheets: rise on the spring, the dim fades, the exit eases out. */
