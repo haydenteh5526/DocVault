@@ -199,6 +199,47 @@ describe('whether a screen is short', () => {
     expect(shown()).toBe('tall')
   })
 
+  // A 375×667 phone whose browser shows 100 px of bars: the page is 567 px high, so it is short.
+  it.each([['without a keyboard', 567], ['with a 260 px keyboard', 307]])('does not count the browser\'s bars as page height when it opens with a field focused, %s', (_, height) => {
+    document.body.innerHTML = '<input id="early">'
+    document.getElementById('early')!.focus()
+    size(375, height, [375, 667])
+    render(<Shell />)
+    expect(shown()).toBe('short')
+  })
+
+  it('uses the bars it has seen when the phone is turned while typing, and the ones of that direction if it has them', () => {
+    size(375, 567, [375, 667])
+    render(<Shell />)
+    act(() => screen.getByLabelText('Box').focus())
+    size(375, 307, [375, 667])
+    // 375 px less the 100 px of bars seen so far is under 20rem.
+    size(667, 100, [667, 375])
+    expect(shown()).toBe('low')
+    act(() => screen.getByLabelText('Box').blur())
+    size(667, 335, [667, 375])
+    settle()
+    expect(shown()).toBe('short')
+    size(375, 567, [375, 667])
+    act(() => screen.getByLabelText('Box').focus())
+    size(375, 307, [375, 667])
+    // On its side the bars were 40 px, which leaves 335 px.
+    size(667, 100, [667, 375])
+    expect(shown()).toBe('short')
+  })
+
+  it('does not take a keyboard that is still closing for bars', () => {
+    size(375, 647, [375, 667])
+    render(<Shell />)
+    act(() => screen.getByLabelText('Box').focus())
+    size(375, 387, [375, 667])
+    act(() => screen.getByLabelText('Box').blur())
+    size(375, 400, [375, 667])
+    act(() => screen.getByLabelText('Box').focus())
+    size(667, 100, [667, 375])
+    expect(shown()).toBe('short')
+  })
+
   it('takes a desktop window at its own height, though the window with its bars is higher', () => {
     finger = false
     document.body.innerHTML = '<input id="early">'

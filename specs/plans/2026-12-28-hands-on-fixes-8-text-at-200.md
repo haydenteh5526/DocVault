@@ -85,5 +85,6 @@ From the code re-check of `1686b87`.
 2. A press can't get stuck. Only touch and pen presses count, and leaving the window or tab, a context menu or a cancelled press ends them.
 3. The two-factor boxes follow the width of their own frame. They make two rows whenever six boxes of 44 px don't fit. Checked from 320 to 1366 px at 100%, 150% and 200%: inside the frame and centred.
 4. The window's own height counts as "the height without the keyboard" only on a device whose main pointer is a finger, so never for a desktop window.
+   The browser's own bars are part of that height, so they are taken off: the bars last seen while no field was being edited, in the same direction if known. A page opened with a field focused has seen none, so a difference under 160 px is all bars, and a larger one is a keyboard with 100 px of bars.
 
 A bill's Ask AI box stays hidden by the keyboard at 320×700 and the normal size, as on `main`, until it has been tried on a real phone.

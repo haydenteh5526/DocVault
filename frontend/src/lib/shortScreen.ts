@@ -26,16 +26,25 @@ function editing() {
 
 interface Measured { width: number; text: number; height: number }
 
-function measure(before?: Measured): Measured {
+/** The browser's own bars are lower than this, and a keyboard is higher. */
+const KEYBOARD = 160
+/** The height of those bars, last seen upright, last seen on the side, and last seen at all. */
+type Bars = { upright?: number; side?: number; last?: number }
+
+function measure(bars: Bars, before?: Measured): Measured {
   const width = window.innerWidth
   const text = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
   let height = window.innerHeight
-  if (editing()) {
-    if (before?.width === width) height = Math.max(height, before.height)
-    // The window itself doesn't shrink with the keyboard. Its height includes the browser's bars, so it is used only where
-    // there is such a keyboard: the main pointer is a finger and the window is as wide as the page.
-    else if (window.outerWidth === width && window.matchMedia?.('(pointer: coarse)').matches) height = Math.max(height, window.outerHeight)
-  }
+  // Only a phone or tablet has such a keyboard: its main pointer is a finger, and its window is as wide as the page.
+  const phone = window.outerWidth === width && window.matchMedia?.('(pointer: coarse)').matches
+  const direction = window.outerWidth > window.outerHeight ? 'side' : 'upright'
+  const missing = window.outerHeight - height
+  if (!editing()) {
+    if (phone && missing < KEYBOARD) bars[direction] = bars.last = missing
+  } else if (before?.width === width) height = Math.max(height, before.height)
+  // The window doesn't shrink with the keyboard, so without it the page is the window less the bars. Before any were seen,
+  // a small difference is only bars, and with a keyboard they are taken as 100 px.
+  else if (phone) height = Math.max(height, window.outerHeight - (bars[direction] ?? bars.last ?? (missing < KEYBOARD ? missing : 100)))
   return { width, text, height }
 }
 
@@ -48,7 +57,8 @@ const heightOf = ({ height, text }: Measured): ScreenHeight => height < 20 * tex
  * A change of width or text size counts at once.
  */
 export function useShortScreen(): ScreenHeight {
-  const [first] = useState(() => measure())
+  const [bars] = useState<Bars>(() => ({}))
+  const [first] = useState(() => measure(bars))
   const [height, setHeight] = useState(() => heightOf(first))
   useEffect(() => {
     let last = first
@@ -58,7 +68,7 @@ export function useShortScreen(): ScreenHeight {
     // Fingers and pens that are down. A mouse button can be let go outside the window, and opens no keyboard.
     const pressed = new Set<number>()
     const stop = () => { clearInterval(timer); timer = undefined }
-    const decide = () => { stop(); last = measure(last); setHeight(heightOf(last)) }
+    const decide = () => { stop(); last = measure(bars, last); setHeight(heightOf(last)) }
     const check = () => {
       if (window.innerHeight === last.height) return stop()
       calm = window.innerHeight === seen && !pressed.size && !editing() ? calm + CHECK_MS : 0
@@ -67,7 +77,7 @@ export function useShortScreen(): ScreenHeight {
     }
     const later = () => { calm = 0; timer ??= setInterval(check, CHECK_MS) }
     const changed = () => {
-      const now = measure(last)
+      const now = measure(bars, last)
       if (now.width !== last.width || now.text !== last.text) decide()
       else later()
     }
@@ -94,6 +104,6 @@ export function useShortScreen(): ScreenHeight {
       rem.remove()
       listening.abort()
     }
-  }, [first])
+  }, [first, bars])
   return height
 }
