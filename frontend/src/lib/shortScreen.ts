@@ -32,8 +32,9 @@ function measure(before?: Measured): Measured {
   let height = window.innerHeight
   if (editing()) {
     if (before?.width === width) height = Math.max(height, before.height)
-    // The window itself doesn't shrink with the keyboard. It says so only where it is as wide as the page, as on a phone.
-    else if (window.outerWidth === width) height = Math.max(height, window.outerHeight)
+    // The window itself doesn't shrink with the keyboard. Its height includes the browser's bars, so it is used only where
+    // there is such a keyboard: the main pointer is a finger and the window is as wide as the page.
+    else if (window.outerWidth === width && window.matchMedia?.('(pointer: coarse)').matches) height = Math.max(height, window.outerHeight)
   }
   return { width, text, height }
 }

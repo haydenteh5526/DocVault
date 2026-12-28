@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useShortScreen } from './shortScreen'
 
 let text = 16
+let finger = true
 const realStyle = window.getComputedStyle.bind(window)
 
 function size(width: number, height: number, outer: [number, number] = [0, 0]) {
@@ -22,6 +23,8 @@ function Shell() {
 beforeEach(() => {
   vi.useFakeTimers()
   text = 16
+  finger = true
+  window.matchMedia = vi.fn((query: string) => ({ matches: query === '(pointer: coarse)' && finger })) as unknown as typeof window.matchMedia
   vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => el === document.documentElement ? { fontSize: text + 'px' } as CSSStyleDeclaration : realStyle(el, pseudo))
 })
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); document.body.innerHTML = '' })
@@ -194,6 +197,17 @@ describe('whether a screen is short', () => {
     size(390, 508, [390, 844])
     render(<Shell />)
     expect(shown()).toBe('tall')
+  })
+
+  it('takes a desktop window at its own height, though the window with its bars is higher', () => {
+    finger = false
+    document.body.innerHTML = '<input id="early">'
+    document.getElementById('early')!.focus()
+    size(900, 600, [900, 700])
+    render(<Shell />)
+    expect(shown()).toBe('short')
+    size(800, 610, [800, 710])
+    expect(shown()).toBe('short')
   })
 
   it('otherwise stays as it is until the field loses focus', () => {
