@@ -108,7 +108,9 @@ for (const viewport of screens) {
       const addTag = page.getByRole('button', { name: 'Add tag' });
       await expectUsable(addTag);
       await addTag.click();
-      await expect(page.getByPlaceholder('Tag name…')).toBeFocused();
+      const tag = page.getByPlaceholder('Tag name…');
+      await expect(tag).toBeFocused();
+      expect(await tag.evaluate(el => el.getBoundingClientRect().right <= el.parentElement!.getBoundingClientRect().right + 1), 'the tag field stays in its card').toBe(true);
       // The tabs stay at the top once reached, so another tab is one press away from anywhere in the page.
       for (const name of ['Preview', 'Ask AI', 'Summary']) {
         const tab = tabs.filter({ hasText: name });
@@ -208,6 +210,54 @@ for (const viewport of screens) {
       await visitor.close();
     });
   });
+}
+
+for (const percent of [100, 200]) {
+  for (const viewport of [{ width: 320, height: 700 }, { width: 390, height: 844 }]) {
+    test(`the two-factor code fits and takes typing, pasting and Backspace, ${viewport.width}×${viewport.height} at ${percent}%`, async ({ baseURL }) => {
+      const browser = await chromium.launch({ args: [textSize(16 * percent / 100)] });
+      try {
+        const page = await (await browser.newContext({ baseURL, viewport })).newPage();
+        await page.route('**/api/v1/auth/login', route => route.fulfill({ json: { requires_2fa: true } }));
+        await page.goto('/login');
+        await page.getByPlaceholder('name@example.com').fill('someone@example.com');
+        await page.getByRole('button', { name: /Continue with Email/i }).click();
+        await page.getByPlaceholder('Password').fill('Synthetic1!');
+        await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+        await page.getByRole('heading', { name: 'Two-factor authentication' }).waitFor();
+        const digits = page.locator('input[inputmode="numeric"]');
+        await expect(digits).toHaveCount(6);
+        const boxes = await digits.evaluateAll(all => all.map(el => el.getBoundingClientRect()).map(({ left, right, top, width, height }) => ({ left, right, top: Math.round(top), width, height })));
+        for (const box of boxes) {
+          expect(box.width).toBeGreaterThanOrEqual(44);
+          expect(box.height).toBeGreaterThanOrEqual(44);
+          expect(box.left).toBeGreaterThanOrEqual(0);
+          expect(box.right).toBeLessThanOrEqual(viewport.width);
+        }
+        // One row of six where it fits, as before, or two rows of three.
+        const one = percent === 100 && viewport.width === 390;
+        expect(boxes.map(box => boxes.filter(({ top }) => top === box.top).length)).toEqual(Array(6).fill(one ? 6 : 3));
+        expect(await tooWide(page)).toEqual([]);
+
+        const values = () => digits.evaluateAll(all => all.map(el => (el as HTMLInputElement).value).join(''));
+        await digits.first().focus();
+        await page.keyboard.type('123456');
+        expect(await values()).toBe('123456');
+        await expect(digits.nth(5)).toBeFocused();
+        for (let i = 0; i < 12; i++) await page.keyboard.press('Backspace');
+        expect(await values()).toBe('');
+        await expect(digits.first()).toBeFocused();
+        await digits.first().evaluate(el => {
+          const data = new DataTransfer();
+          data.setData('text', '654 321');
+          el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+        });
+        expect(await values()).toBe('654321');
+      } finally {
+        await browser.close();
+      }
+    });
+  }
 }
 
 /** What must not change when a phone's keyboard opens and closes. */
