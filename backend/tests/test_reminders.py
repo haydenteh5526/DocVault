@@ -421,7 +421,7 @@ async def test_reopening_old_text_keeps_the_confirmed_bill_split_and_reminder(bi
     async with _client() as client:
         # Save the snapshot as the previous parser saw it, including the payment instructions.
         with monkeypatch.context() as old:
-            old.setattr("app.services.bill_review._DATE_LABEL", re.compile(r"Payment due date|Pay by"))
+            old.setattr("app.services.bill_review._EXPLANATION", re.compile(r"(?!)"))
             revision = await _confirm(client, document_id, owner_id, due_date="2026-11-25")
         assert revision["evidence"]["due_date"]["value"] is None
         ids = await _housemates(client, owner_id, *FOUR)

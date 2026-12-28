@@ -68,7 +68,8 @@ def test_unclear_dates_retain_evidence_without_guessing(entry):
 @pytest.mark.parametrize("line", [
     "Pay by direct debit, online or at any post office.", "Pay by card online",
     "Pay by phone on 1800 123 456", "Pay by post", "Payment by direct debit",
-    "Pay by: bank transfer", "Pay by card before 9 January 2027",
+    "Pay by: bank transfer", "Pay by direct debit", "Payment due by direct debit",
+    "Pay by 24 hour phone line",
 ])
 def test_payment_methods_are_not_due_date_sources(line):
     due = "Payment due date: 8 January 2027"
@@ -88,23 +89,88 @@ def test_payment_methods_are_not_due_date_sources(line):
     ("Payment by 31 February 2027", None),
     ("Pay by 9 January 2027", None),
     ("Due date: illegible", None),
-    ("Payment due by direct debit", None),
+    ("Pay by: 2027-01-08", "2027-01-08"),
+    ("Pay by: 18/01/2027", None),
+    ("Pay by 31 February 2027", None),
+    ("Pay by date: 9 January 2027", None),
+    ("Pay by direct debit on 9 January 2027", None),
+    ("Pay by direct debit on 8 January 2027", "2027-01-08"),
+    ("Pay by the 9th January 2027", None),
+    ("Pay by l9 January 2027", None),
+    ("Pay by - 9 January 2027", None),
+    ("Pay by Thurs 9 January 2027", None),
+    ("Pay by illegible", None),
+    ("Pay by\n9 January 2027", None),
+    ("Pay by card before 9 January 2027", None),
+    ("Pay by phone on 1800 123 456 before Friday", None),
 ])
 def test_deadlines_keep_both_sources_and_only_agreeing_dates_fill_the_field(line, expected):
     due = "Payment due date: 8 January 2027"
     field = extract_bill_review(f"Bill\n{due}\n{line}").due_date
     assert field.value == expected
-    assert [s.text for s in field.sources] == [due, line]
+    assert [s.text for s in field.sources] == [due, line.splitlines()[0]]
 
 
 @pytest.mark.parametrize("line", [
-    "Total due by direct debit", "Balance due on your next bill",
+    "Total due by direct debit", "Balance due on your next bill", "Total due by card",
     "Billing period changes will appear on your next bill.",
 ])
 def test_explanations_do_not_hide_the_amount_or_period(line):
     bill = "Bill\nAmount due: EUR 50.00\nBilling period: 2026-12-01 to 2026-12-31"
     assert extract_bill_review(f"{bill}\n{line}") == extract_bill_review(bill)
     assert extract_bill_review(f"Bill\n{line}") is None
+
+
+@pytest.mark.parametrize("line", [
+    "Amount due: illegible", "Total due by direct debit: EUR 10.00", "Total due by direct debit EUR lOO",
+    "Balance due by direct debit EUR SO.OO", "Total due by direct debit EUR sixty",
+])
+def test_possible_amounts_after_a_method_are_kept(line):
+    amount = "Amount due: EUR 50.00"
+    field = extract_bill_review(f"Bill\n{amount}\n{line}").amount_due
+    assert field.value is None
+    assert [s.text for s in field.sources] == [amount, line]
+
+
+@pytest.mark.parametrize("line", ["Supply period: illegible", "Billing period changes from 1 January 2027"])
+def test_possible_periods_are_kept(line):
+    period = "Billing period: 2026-12-01 to 2026-12-31"
+    field = extract_bill_review(f"Bill\n{period}\n{line}").billing_period
+    assert field.value is None
+    assert [s.text for s in field.sources] == [period, line]
+
+
+@pytest.mark.parametrize("field, labels, clear", [
+    ("due_date", ["Due date", "Payment due date", "Pay by", "Payment by", "Payment due by"],
+     "Payment due date: 8 January 2027"),
+    ("amount_due", ["Amount due", "Total amount due", "Amount payable", "Total amount payable", "Total due", "Balance due"],
+     "Amount due: EUR 50.00"),
+    ("billing_period", ["Billing period", "Statement period", "Supply period"],
+     "Billing period: 2026-12-01 to 2026-12-31"),
+])
+def test_only_explanations_without_possible_values_can_be_ignored(field, labels, clear):
+    methods = ["direct debit", "standing order", "card", "debit card", "credit card", "debit or credit card", "phone", "post",
+               "bank transfer", "cheque", "cash", "online", "app", "at any post office", "24 hour phone line"]
+    dates = ["January", "Sep", "Thurs", "Friday", "9th", "1st", "15/01", "15.01", "15-01", "2027",
+             "today", "tomorrow", "2O27", "l5th", "I5/Ol", "IS.OI", "IS-OI", "O5 / OI / 2O27",
+             "Frlday", "ApriI", "t0day", "5ept", "0ct0ber", "tOmOrrOw", "31st", "Weds", "1May2027", "lMay2O27"]
+    amounts = ["7", "€", "EUR", "£", "GBP", "EUR sixty", "EUR lOO", "GBP SO.OO", "SO.OO", "lOO",
+               "eur thirty", "gbp ten"]
+    values = amounts if field == "amount_due" else dates
+    original = extract_bill_review(f"Bill\n{clear}")
+    for label in labels:
+        prefix = "" if label.endswith("by") else "by "
+        explanations = [prefix + method for method in methods] + ["on your next bill"]
+        if field == "billing_period":
+            explanations.append("changes")
+        for explanation in explanations:
+            line = f"{label} {explanation}"
+            assert extract_bill_review(f"Bill\n{clear}\n{line}") == original, line
+            for value in values:
+                candidate = f"{line} {value}"
+                result = getattr(extract_bill_review(f"Bill\n{clear}\n{candidate}"), field)
+                assert [s.text for s in result.sources] == [clear, candidate], candidate
+                assert result.value is None, candidate
 
 
 @pytest.mark.parametrize("entry", ["Amount due: $12.00", "Amount due: -12.00 EUR",

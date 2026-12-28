@@ -6,29 +6,56 @@ from decimal import Decimal
 
 from app.schemas.document import FIRST_BILL_DATE, LAST_BILL_DATE, BillField, BillReview, BillSourceLine
 
-# Exclude explanatory sentences only when they contain no possible figure or field separator.
-_AMOUNT_LABEL = re.compile(
-    r"^\s*(?:(?:total\s+)?amount\s+(?:due|payable)|(?:total|balance)\s+due)\b"
-    r"(?!\s+(?:by\s+direct\s+debit|on\s+your\s+next\s+bill)\b[^\d:€$£]*$)", re.I,
-)
-_PERIOD_LABEL = re.compile(
-    r"^\s*(?:billing|statement|supply)\s+period\b(?!\s+changes\b[^\d:]*$)", re.I,
-)
-# "Pay by" also introduces payment methods. Check the start of the value, never a later
-# phone number or date. Leave ambiguous dates, weekdays and OCR mistakes for the owner.
-_DATE_START = (
-    r"\d|[OI][\dOI][./-]|(?:today|tomorrow|mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|"
-    r"thu(?:rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?|jan(?:uary)?|feb(?:ruary)?|"
-    r"mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|"
-    r"oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b"
-)
+_AMOUNT_LABEL = re.compile(r"^\s*(?:(?:total\s+)?amount\s+(?:due|payable)|(?:total|balance)\s+due)\b", re.I)
+_PERIOD_LABEL = re.compile(r"^\s*(?:billing|statement|supply)\s+period\b", re.I)
 _DATE_LABEL = re.compile(
-    r"^\s*(?:(?:payment\s+)?due\s+date\b|payment\s+due\s+by\b|"
-    rf"pay(?:ment)?\s+by\b(?=\s*(?::\s*)?(?:{_DATE_START})))", re.I,
+    r"^\s*(?:(?:payment\s+)?due\s+date|payment\s+due\s+by|pay(?:ment)?\s+by)\b", re.I,
 )
-# The labelled lines that make a document with the word bill, invoice or statement a bill.
-BILL_LABELS = (_AMOUNT_LABEL, _DATE_LABEL, _PERIOD_LABEL)
 _NUMBER = r"(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{2})?"
+_EXPLANATION = re.compile(
+    r"(?:(?:by\s+)?(?P<method>direct\s+debit|standing\s+order|(?:debit\s+or\s+credit\s+|debit\s+|credit\s+)?card|"
+    r"phone|post|bank\s+transfer|cheque|cash|online|app|at\s+any\s+post\s+office|24[ -]hour\s+phone\s+line)"
+    r"|on\s+your\s+next\s+bill|(?P<changes>changes))\b", re.I,
+)
+# Recognise possible values even when OCR confused letters and digits. Never use these
+# substitutions to fill in a field. A source we can't read must still block a confident answer.
+_POSSIBLE_AMOUNT = re.compile(r"\d|[€£$]|(?i:EUR|GBP)|\b[OlIS]+(?:[.,][OlIS]+)?\b")
+_DIGIT = r"[\dOlIS]"
+_DATE_NUMBER = re.compile(
+    rf"{_DIGIT}{{4}}|{_DIGIT}\s*[/.-]\s*{_DIGIT}|\b{_DIGIT}{{1,2}}(?i:st|nd|rd|th)\b",
+)
+_OCR_LETTERS = str.maketrans("015l", "oisi")
+_CALENDAR_WORDS = {
+    word[:length].translate(_OCR_LETTERS)
+    for word in ("january february march april may june july august september october november december "
+                 "monday tuesday wednesday thursday friday saturday sunday").split()
+    for length in range(2, len(word) + 1)
+} | {"today", "tomorrow", "weds"}
+
+
+def _label_value(line: str, label: re.Pattern) -> str | None:
+    """None means no source. Even an empty string is evidence after a real label."""
+    match = label.match(line)
+    if not match:
+        return None
+    value = line[match.end():].strip().removeprefix(":").strip()
+    explanation = _EXPLANATION.match(value)
+    if not explanation or (explanation["changes"] and label is not _PERIOD_LABEL):
+        return value
+
+    rest = value[explanation.end():].strip()
+    if label is _AMOUNT_LABEL:
+        return value if _POSSIBLE_AMOUNT.search(rest) else None
+
+    # A contact number can be followed by a deadline on the same line.
+    words = re.sub(r"\b1800\s+\d{3}\s+\d{3}\b", "", rest)
+    calendar_text = words.lower().translate(_OCR_LETTERS)
+    if not _DATE_NUMBER.search(words) and _CALENDAR_WORDS.isdisjoint(re.findall(r"[a-z]+", calendar_text)):
+        return None
+    # Only a complete date directly after "on" can agree with another deadline.
+    if label is _DATE_LABEL and explanation["method"] and rest.lower().startswith("on "):
+        return rest[3:].strip()
+    return value
 
 
 def _euros(text: str) -> str | None:
@@ -59,10 +86,10 @@ def _field(lines: list[str], label: re.Pattern, parse: Callable[[str], str | Non
     sources = []
     values = set()
     for number, line in enumerate(lines, start=1):
-        match = label.match(line)
-        if match:
+        value = _label_value(line, label)
+        if value is not None:
             sources.append(BillSourceLine(line=number, text=line))
-            values.add(parse(line[match.end():].strip().removeprefix(":").strip()))
+            values.add(parse(value))
     # Conflicting or unreadable labelled lines require a person to resolve them.
     return BillField(value=values.pop() if len(values) == 1 else None, sources=sources)
 
@@ -78,15 +105,16 @@ def _period(text: str) -> str | None:
     return f"{start}/{end}"
 
 
-def extract_bill_review(text: str | None) -> BillReview | None:
-    # Any utility bill: the word bill, invoice or statement and at least one labelled bill line.
+def extract_bill_review(text: str | None, *, confirmed: bool = False) -> BillReview | None:
     if not text or not re.search(r"\b(?:bill|invoice|statement)\b", text, re.I):
         return None
     lines = text.splitlines()
-    if not any(label.match(line) for line in lines for label in BILL_LABELS):
-        return None
-    return BillReview(
+    review = BillReview(
         amount_due=_field(lines, _AMOUNT_LABEL, _euros),
         due_date=_field(lines, _DATE_LABEL, _date),
         billing_period=_field(lines, _PERIOD_LABEL, _period),
     )
+    # A previously confirmed bill stays editable if its only source was a payment instruction.
+    if confirmed or review.amount_due.sources or review.due_date.sources or review.billing_period.sources:
+        return review
+    return None

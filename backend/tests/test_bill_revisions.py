@@ -367,7 +367,7 @@ async def test_a_bill_already_saved_with_a_bad_year_keeps_it_until_it_is_confirm
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     "raw_text,processing_status",
-    [("User manual", "complete"), (BILL, "processing")],
+    [("User manual", "complete"), (BILL, "processing"), ("Bill\nPay by post", "complete")],
 )
 async def test_documents_without_a_bill_review_cannot_be_confirmed(raw_text, processing_status):
     owner_id, other_id, document_id = await create_users_and_document(
@@ -375,6 +375,7 @@ async def test_documents_without_a_bill_review_cannot_be_confirmed(raw_text, pro
     )
     try:
         async with _client() as client:
+            assert await _review(client, document_id, owner_id) is None
             response = await _post(client, document_id, owner_id, {**VALUES, "reviewed": EMPTY_REVIEW})
             assert response.status_code == 409
             assert _code(response) == "no_bill_review"
@@ -401,6 +402,30 @@ async def test_confirmed_bill_reopens_after_candidates_disappear(change):
             assert detail["bill_review"] is None
             assert detail["confirmed_bill"] == confirmed.json()
             assert detail["confirmed_bill"]["evidence"] == review
+    finally:
+        await delete_users(owner_id, other_id)
+
+
+@pytest.mark.parametrize("text", ["Bill\nPay by post", "Invoice\nTotal due by card", "Statement\nBilling period changes"])
+async def test_a_confirmed_bill_can_be_corrected_when_only_an_explanation_remains(text):
+    owner_id, other_id, document_id = await create_users_and_document(raw_text=BILL)
+    try:
+        async with _client() as client:
+            old = await _review(client, document_id, owner_id)
+            saved = await _post(client, document_id, owner_id, {**VALUES, "reviewed": old})
+            assert saved.status_code == 201
+            await _set_document(document_id, raw_text=text)
+            detail = (await _get(client, document_id, owner_id)).json()
+            assert detail["confirmed_bill"] == saved.json()
+            assert detail["bill_review"] == EMPTY_REVIEW
+            correction = {**VALUES, "amount_due": "90.00", "base_revision": 1}
+            stale = await _post(client, document_id, owner_id, {**correction, "reviewed": old})
+            assert stale.status_code == 409 and _code(stale) == "transcript_changed"
+            updated = await _post(client, document_id, owner_id, {**correction, "reviewed": detail["bill_review"]})
+            assert updated.status_code == 201
+            assert updated.json()["revision_number"] == 2
+            assert updated.json()["evidence"] == EMPTY_REVIEW
+            assert updated.json()["amount_due"] == "90.00"
     finally:
         await delete_users(owner_id, other_id)
 
