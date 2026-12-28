@@ -76,3 +76,14 @@ From the code and design reviews of `46b5342`. Tests first, one commit per step.
 11. Proof of the reminder's two decision buttons at 320 px and 200%.
 
 Then merge `main`, and run every check once on the final code. In the comparison at the normal size only the two-factor boxes at 320 px may differ.
+
+## Revision 2
+
+From the code re-check of `1686b87`.
+
+1. A waiting change of height is decided as soon as no field is being edited, whether the field lost focus, was removed or was disabled. While a change waits, one check asks "is a field being edited now". Nothing is checked when nothing waits.
+2. A press can't get stuck. Only touch and pen presses count, and leaving the window or tab, a context menu or a cancelled press ends them.
+3. The two-factor boxes follow the width of their own frame. They make two rows whenever six boxes of 44 px don't fit. Checked from 320 to 1366 px at 100%, 150% and 200%: inside the frame and centred.
+4. The window's own height counts as "the height without the keyboard" only on a device whose main pointer is a finger, so never for a desktop window.
+
+A bill's Ask AI box stays hidden by the keyboard at 320×700 and the normal size, as on `main`, until it has been tried on a real phone.
