@@ -77,6 +77,72 @@ describe('whether a screen is short', () => {
     expect(shown()).toBe('short')
   })
 
+  const endings: [string, (field: HTMLTextAreaElement) => void][] = [
+    ['left', field => field.blur()],
+    ['removed', field => field.remove()],
+    ['disabled', field => { field.disabled = true }],
+  ]
+
+  it.each(endings)('still decides a waiting height after the text size and the width changed too, once the field is %s', (_, end) => {
+    // The page gets lower and the phone's window doesn't, as with a keyboard. After that, nothing resizes again.
+    size(390, 844, [390, 924])
+    render(<Shell />)
+    const field = document.body.appendChild(document.createElement('textarea'))
+    act(() => field.focus())
+    size(390, 700, [390, 924])
+    text = 20
+    size(390, 700, [390, 924])
+    size(500, 700, [500, 924])
+    expect(shown()).toBe('tall')
+    act(() => end(field))
+    settle()
+    settle()
+    expect(shown()).toBe('short')
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  // With a height or a text size from before, each of these gives the other answer.
+  const changes = [
+    { from: { height: 844, text: 16 }, to: { height: 700, text: 20 }, ends: 'short' },
+    { from: { height: 500, text: 20 }, to: { height: 700, text: 16 }, ends: 'tall' },
+  ]
+  const orders = (rest: string[]): string[][] => rest.length ? rest.flatMap((step, i) => orders([...rest.slice(0, i), ...rest.slice(i + 1)]).map(order => [step, ...order])) : [[]]
+  const everyOrder = orders(['height', 'width', 'text', 'press', 'release', 'end']).filter(order => order.indexOf('press') < order.indexOf('release'))
+
+  it.each(changes.flatMap(change => [false, true].flatMap(phone => endings.map(([how, end]) => ({ ...change, phone, how, end })))))(
+    'ends as a fresh measurement would in every order, $ends, field $how, phone $phone', ({ from, to, ends, phone, how, end }) => {
+      finger = phone
+      const wrong: string[] = []
+      expect(everyOrder).toHaveLength(360)
+      for (const order of everyOrder) for (const pause of how === 'left' ? [0, 600] : [0]) {
+        const now = { width: 390, height: from.height }
+        // A phone's window keeps its height, with 80 px of bars, while the keyboard changes the page's.
+        const resize = () => size(now.width, now.height, phone ? [now.width, Math.max(from.height, to.height) + 80] : [0, 0])
+        text = from.text
+        resize()
+        const view = render(<Shell />)
+        const field = document.body.appendChild(document.createElement('textarea'))
+        act(() => field.focus())
+        const steps: Record<string, () => void> = {
+          height: () => { now.height = to.height; resize() },
+          width: () => { now.width = 500; resize() },
+          text: () => { text = to.text; resize() },
+          press: () => point('pointerdown'),
+          release: () => point('pointerup'),
+          end: () => act(() => end(field)),
+        }
+        for (const step of order) {
+          steps[step]()
+          act(() => { vi.advanceTimersByTime(pause) })
+        }
+        act(() => { vi.advanceTimersByTime(1200) })
+        if (shown() !== ends || vi.getTimerCount() !== 0) wrong.push(`${order.join(', ')} (${pause} ms apart): ${shown()}, ${vi.getTimerCount()} timers`)
+        view.unmount()
+        field.remove()
+      }
+      expect(wrong).toEqual([])
+    }, 30_000)
+
   it('goes on waiting when focus moves to another field', () => {
     size(390, 844)
     render(<Shell />)

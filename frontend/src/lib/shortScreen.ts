@@ -68,14 +68,23 @@ export function useShortScreen(): ScreenHeight {
     // Fingers and pens that are down. A mouse button can be let go outside the window, and opens no keyboard.
     const pressed = new Set<number>()
     const stop = () => { clearInterval(timer); timer = undefined }
-    const decide = () => { stop(); last = measure(bars, last); setHeight(heightOf(last)) }
+    const decide = () => {
+      last = measure(bars, last)
+      setHeight(heightOf(last))
+      // With a field being edited, the height decided on can still be the one from before it.
+      later()
+    }
     const check = () => {
       if (window.innerHeight === last.height) return stop()
       calm = window.innerHeight === seen && !pressed.size && !editing() ? calm + CHECK_MS : 0
       seen = window.innerHeight
       if (calm >= SETTLED_MS) decide()
     }
-    const later = () => { calm = 0; timer ??= setInterval(check, CHECK_MS) }
+    const later = () => {
+      calm = 0
+      if (window.innerHeight === last.height) stop()
+      else timer ??= setInterval(check, CHECK_MS)
+    }
     const changed = () => {
       const now = measure(bars, last)
       if (now.width !== last.width || now.text !== last.text) decide()
