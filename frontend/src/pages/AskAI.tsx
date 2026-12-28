@@ -470,7 +470,7 @@ export default function AskAI() {
               {/* Citation pills */}
               {msg.sources && msg.sources.length > 0 && (
                 <div className="mt-2.5 flex flex-wrap gap-1.5">
-                  <span className="text-[10px] text-muted-foreground mr-0.5 self-center">{msg.content === NOT_FOUND_REPLY ? 'Looked in:' : 'Sources:'}</span>
+                  <span className="text-[10px] text-muted-foreground mr-0.5 self-center">{msg.content.trim() === NOT_FOUND_REPLY ? 'Looked in:' : 'Sources:'}</span>
                   {msg.sources.map((s, j) => (
                     <button
                       key={j}

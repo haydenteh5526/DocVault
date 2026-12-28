@@ -1393,7 +1393,7 @@ describe('the chat page fixes', () => {
     loseFocus()
   }
 
-  it.each([[NOT_FOUND, 'Looked in:', 'Sources:'], [`${NOT_FOUND} Try the gas bill.`, 'Sources:', 'Looked in:'], ['It is €45.00.', 'Sources:', 'Looked in:']])(
+  it.each([[NOT_FOUND, 'Looked in:', 'Sources:'], [` ${NOT_FOUND}\n`, 'Looked in:', 'Sources:'], [`${NOT_FOUND} Try the gas bill.`, 'Sources:', 'Looked in:'], ['It is €45.00.', 'Sources:', 'Looked in:']])(
     'heads the documents under "%s" with %s', async (content, label, other) => {
       open()
       await ask()
