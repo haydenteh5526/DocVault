@@ -17,19 +17,22 @@ _METHOD = (
     r"bank transfer|cheque|cash|online|app|at any post office|24[ -]hour phone line)"
 )
 _PHONE = (
-    r"(?:(?<=phone )|call |on |at )"
+    r"(?:(?<=phone )|(?:please )?call |on |at )"
     r"(?:(?:1800|1850|1890|0818|0800) \d{3} \d{3}|(?:01|\(01\)|08\d|0800|0345|01(?:1\d|\d1)) \d{3} \d{4}|"
     r"02\d \d{4} \d{4}|0[17]\d{3} \d{6})"
 )
-_WORD = (
-    r"(?:any|your|our|the|a|post|office|bank|branch|shop|person|website|account|number|quote|please|"
-    r"call us|reference|details|phone|online|app|securely|easily|i accept|and we will take your details)"
+# A line ending in "on the" may have a date on the next line.
+_PHRASE = (
+    rf"(?:{_PHONE}|(?:please )?call us|(?:please )?quote (?:your )?(?:account number|reference)|"
+    r"(?:at|on|in|using|with|over) (?:(?:the|a|any|your|our) )?"
+    r"(?:post office|bank(?: branch)?|branch|shop|person|website|account|app|phone)|"
+    r"online|securely|easily|i accept|and we will take your details)"
 )
 # Only a complete explanation can be ignored. A spare word, number or colon keeps the source.
 _EXPLANATION = re.compile(
     rf"(?:(?:by )?{_METHOD}(?:(?:, ?(?:or |and )?| or | and | ?/ ?){_METHOD})*+"
     r"|on your next bill|(?P<changes>changes(?: will appear on your next bill)?))"
-    rf"(?:[.,()]| \(?(?:{_PHONE}|(?:(?:at|on|in|using|with|over) )?{_WORD}))*", re.ASCII,
+    rf"(?:[.,]? (?:{_PHRASE}|\({_PHRASE}\)))*\.?", re.ASCII,
 )
 
 
@@ -45,8 +48,10 @@ def _label_value(line: str, label: re.Pattern) -> str | None:
     explanation = _EXPLANATION.fullmatch(words)
     if explanation and (not explanation["changes"] or label is _PERIOD_LABEL):
         return None
-    if label is _DATE_LABEL and (dated := re.fullmatch(rf"(?:by )?{_METHOD} on (.+)", words)):
-        return dated[1]
+    if label is _DATE_LABEL:
+        if dated := re.fullmatch(rf"(?:by )?{_METHOD} on (?:the )?(.+)", words):
+            value = dated[1]
+        return value.removesuffix(".")
     return value
 
 
