@@ -1319,6 +1319,19 @@ describe("a document's own chat", () => {
       expect(screen.getByRole('button', { name: 'Summary' })).toHaveFocus()
     })
 
+    it('gives focus to the message box after a question sent with its Send button', async () => {
+      renderPage('/app/documents/x')
+      await screen.findByText('Topic of x')
+      await askTab()
+      const input = await box()
+      await userEvent.type(input, 'How much?')
+      const send = input.closest('form')!.querySelector('button')!
+      await userEvent.click(send)
+      await waitFor(() => expect(answers).toHaveLength(1))
+      await answers[0]('It is €45.00.')
+      expect(input).toHaveFocus()
+    })
+
     const traced = (id: string, content: string) => ({
       id, role: 'assistant', content, sources: null,
       action: { kind: 'answer', meta: { selector: 'rules', model: null, fallback_reason: null }, trace: [{ kind: 'understood', text: `Step of ${content}`, documents: [] }] },

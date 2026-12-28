@@ -1424,14 +1424,14 @@ describe('the chat page fixes', () => {
     expect(box()).not.toHaveFocus()
   })
 
-  it('does not take focus when it was not in the box when the question was sent', async () => {
+  it('gives focus to the message box after a question sent with its Send button', async () => {
     open()
     await screen.findByText('Earlier in a.')
     await userEvent.type(box(), 'How much?')
     await userEvent.click(screen.getByRole('button', { name: 'Send message' }))
     act(() => (document.activeElement as HTMLElement).blur())
     await answer('It is €45.00.')
-    expect(box()).not.toHaveFocus()
+    expect(box()).toHaveFocus()
   })
 
   it('does not open the keyboard over the reply on a phone', async () => {
