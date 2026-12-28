@@ -214,6 +214,25 @@ describe('AssistantActionCard', () => {
     expect(box.style.height).toBe('500px')
   })
 
+  it('measures the draft again when its box changes width, and not when only its height does', () => {
+    let resized = () => {}
+    const observed: Element[] = []
+    vi.stubGlobal('ResizeObserver', class { constructor(run: () => void) { resized = run } observe(el: Element) { observed.push(el) } disconnect() {} })
+    const width = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(600)
+    const height = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(420)
+    onTestFinished(() => { width.mockRestore(); height.mockRestore(); vi.unstubAllGlobals() })
+    render(<AssistantActionCard action={action({ kind: 'enquiry_draft', draft: 'Hello', topic: 'x', evidence: [] })} onOpenDocument={vi.fn()} />)
+    const box = screen.getByLabelText('Draft to edit')
+    expect(observed).toEqual([box])
+    height.mockReturnValue(700)
+    // Its own new height is reported too, which must not start another round.
+    resized()
+    expect(box.style.height).toBe('420px')
+    width.mockReturnValue(300)
+    resized()
+    expect(box.style.height).toBe('700px')
+  })
+
   it('tells the owner when copying fails', async () => {
     const user = userEvent.setup()
     const writeText = vi.fn().mockRejectedValue(new Error('denied'))

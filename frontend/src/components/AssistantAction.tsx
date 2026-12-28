@@ -128,9 +128,23 @@ function DraftCard({ draft, evidence }: { draft: string; evidence: { line: numbe
   const box = useRef<HTMLTextAreaElement>(null)
   // The box is as tall as its text (`field-sizing-content`). This does it for browsers without that rule.
   useLayoutEffect(() => {
-    if (!box.current || window.CSS?.supports?.('field-sizing', 'content')) return
-    box.current.style.height = 'auto'
-    box.current.style.height = `${box.current.scrollHeight + box.current.offsetHeight - box.current.clientHeight}px`
+    const area = box.current
+    if (!area || window.CSS?.supports?.('field-sizing', 'content')) return
+    let width = area.offsetWidth
+    const measure = () => {
+      area.style.height = 'auto'
+      area.style.height = `${area.scrollHeight + area.offsetHeight - area.clientHeight}px`
+    }
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    // A narrower box wraps its text onto more lines. Neither measuring nor a scroll bar changes this width, so it can't start itself again.
+    const observer = new ResizeObserver(() => {
+      if (area.offsetWidth === width) return
+      width = area.offsetWidth
+      measure()
+    })
+    observer.observe(area)
+    return () => observer.disconnect()
   }, [text])
 
   async function copy() {
