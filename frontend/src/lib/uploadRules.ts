@@ -19,8 +19,9 @@ export const UPLOAD_ACCEPT = [...Object.keys(UPLOAD_TYPES), '.pdf'].join(',')
 /** The file's type, or the one its extension stands for when the system gives none. */
 function typeOf(file: File): string | undefined {
   if (file.type) return file.type
-  const extension = file.name.split('.').pop()!.toLowerCase()
-  return Object.keys(UPLOAD_TYPES).find(type => UPLOAD_TYPES[type].includes(extension))
+  // Something has to come before the dot: "pdf" and ".pdf" are names without an extension.
+  const extension = /.\.([^.]+)$/.exec(file.name)?.[1].toLowerCase()
+  return Object.keys(UPLOAD_TYPES).find(type => extension && UPLOAD_TYPES[type].includes(extension))
 }
 
 /** Why a chosen file can't be uploaded, or null when it can be sent. */

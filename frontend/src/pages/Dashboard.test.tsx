@@ -150,6 +150,18 @@ describe('folders', () => {
     expect(screen.getAllByRole('listitem')).toHaveLength(count + 1)
   })
 
+  it('shows two lines of a very long name at most, and keeps the whole of it to read out and on hover', async () => {
+    const long = 'F'.repeat(100)
+    onTestFinished(() => { vi.mocked(getCategories).mockReset().mockResolvedValue([]) })
+    vi.mocked(getCategories).mockReset().mockResolvedValue([{ id: 'f1', name: long }])
+    renderDashboard()
+    await screen.findByText('October electricity bill')
+    await userEvent.click(screen.getByText('Folders'))
+    const folder = await screen.findByRole('button', { name: long })
+    expect(folder).toHaveAttribute('title', long)
+    expect(within(folder).getByText(long)).toHaveClass('line-clamp-2', 'min-w-0')
+  })
+
   it('changes nothing and says so when the delete fails', async () => {
     vi.mocked(deleteCategory).mockRejectedValueOnce(new Error('offline'))
     const user = await openFolders()

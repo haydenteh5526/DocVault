@@ -30,7 +30,8 @@ export async function changeFavourite(client: QueryClient, id: string, wanted: b
   changing.set(client, running)
   patchDocument(client, id, { is_favourite: wanted })
   // A request never answers once its session has ended, so the next session must not wait for it.
-  const key = `${currentSession().id} ${id}`
+  const session = currentSession()
+  const key = `${session.id} ${id}`
   const earlier = running.get(key)
   if (earlier) {
     earlier.wanted = wanted
@@ -41,11 +42,17 @@ export async function changeFavourite(client: QueryClient, id: string, wanted: b
   let saved = !wanted
   try {
     do saved = (await setFavourite(id, change.wanted)).is_favourite
-    while (saved !== change.wanted)
-    return saved
+    while (session.isCurrent() && saved !== change.wanted)
+    return session.isCurrent() ? saved : null
+  } catch (error) {
+    if (!session.isCurrent()) return null
+    throw error
   } finally {
     running.delete(key)
-    patchDocument(client, id, { is_favourite: saved })
-    refreshDocument(client, id)
+    // The lists now belong to whoever signed in next.
+    if (session.isCurrent()) {
+      patchDocument(client, id, { is_favourite: saved })
+      refreshDocument(client, id)
+    }
   }
 }

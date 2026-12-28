@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import '@testing-library/jest-dom/vitest'
-import { fireEvent, render, screen, cleanup, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, cleanup, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query'
@@ -301,6 +301,24 @@ describe('a file removed while others upload', () => {
     expect(await screen.findByText('2 files uploaded successfully.')).toBeVisible()
     expect(vi.mocked(uploadDocument).mock.calls.map(([file]) => file.name)).toEqual(['one.pdf', 'three.pdf'])
   })
+})
+
+it('never sends a file removed just as the one before it finishes', async () => {
+  let fail!: () => void
+  vi.mocked(uploadDocument).mockImplementationOnce(() => new Promise((_, reject) => { fail = () => reject(new Error('Offline')) }))
+    .mockResolvedValue({ id: 'two' } as Document)
+  const { container } = renderUpload()
+  const files = ['one.pdf', 'two.pdf'].map(name => new File(['x'], name, { type: 'application/pdf' }))
+  await userEvent.upload(container.querySelector('input[type="file"]') as HTMLInputElement, files)
+  await userEvent.click(screen.getByRole('button', { name: /^Upload All/ }))
+  // Both in one tick: the loop goes on to the next file before the removal has been drawn.
+  await act(async () => {
+    fail()
+    screen.getByRole('button', { name: 'Remove two.pdf' }).click()
+  })
+  expect(await screen.findByText('Could not upload. Try again.')).toBeVisible()
+  expect(vi.mocked(uploadDocument).mock.calls.map(([file]) => file.name)).toEqual(['one.pdf'])
+  expect(screen.queryByText('two.pdf')).not.toBeInTheDocument()
 })
 
 describe('an upload queue whose session ends', () => {

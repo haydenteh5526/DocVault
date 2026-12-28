@@ -74,6 +74,23 @@ describe('one document in the list and on its page', () => {
     expect(calls).toHaveLength(3)
   })
 
+  it.each(['answer', 'refuse'] as const)('sends and shows nothing more once its session has ended (%s)', async outcome => {
+    const settled = vi.fn()
+    changeFavourite(client, 'a', true).then(settled, settled)
+    void changeFavourite(client, 'a', false)
+    // The session ends after the answer has come back, while it is still being read.
+    endSession()
+    client.setQueryData(['documents'], [{ id: 'a', title: 'Gas', is_favourite: true }])
+    client.setQueryData(['document', 'a'], { id: 'a', title: 'Gas', is_favourite: true } as Document)
+    await calls[0][outcome]()
+    expect(calls).toHaveLength(1)
+    // Null tells the page to say nothing.
+    expect(settled.mock.calls).toEqual([[null]])
+    expect(inList()).toEqual([['a', 'Gas', true]])
+    expect(onPage()?.is_favourite).toBe(true)
+    expect(client.getQueryState(['documents'])?.isInvalidated).toBe(false)
+  })
+
   it('does not wait in a new session for a request of the last one, which never answers', async () => {
     void changeFavourite(client, 'a', true)
     endSession()

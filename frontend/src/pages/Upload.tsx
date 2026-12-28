@@ -24,9 +24,13 @@ const fileKey = (f: File) => f.name + '|' + f.size + '|' + f.lastModified
 export default function UploadPage() {
   const [dragging, setDragging] = useState(false)
   const [queueResult, setQueueResult] = useState('')
-  const [queue, setQueue] = useState<UploadItem[]>([])
+  const [queue, showQueue] = useState<UploadItem[]>([])
   const latestQueue = useRef(queue)
-  useEffect(() => { latestQueue.current = queue }, [queue])
+  // The upload loop reads the queue between files, so a change counts at once and not after the next render.
+  function setQueue(change: (queue: UploadItem[]) => UploadItem[]) {
+    latestQueue.current = change(latestQueue.current)
+    showQueue(latestQueue.current)
+  }
   const [busy, setBusy] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
   const cameraInput = useRef<HTMLInputElement>(null)
@@ -121,7 +125,7 @@ export default function UploadPage() {
     </section>}
     {!finished && queue.length > 0 && <section className="mt-5" aria-label="Upload queue">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">Files ({queue.length})</h2>
-        <div className="flex items-center gap-2">{!busy && pending.length > 0 && <><Button variant="ghost" size="sm" onClick={() => setQueue([])}>Clear all</Button>
+        <div className="flex items-center gap-2">{!busy && pending.length > 0 && <><Button variant="ghost" size="sm" onClick={() => setQueue(() => [])}>Clear all</Button>
           <Button onClick={() => void send(pending)}>{pending.length === 1 ? 'Upload' : 'Upload All (' + pending.length + ')'}</Button></>}</div></div>
       <ul className="divide-y rounded-lg border px-3">{queue.map(item => <li key={item.id} className="flex flex-wrap items-center gap-3 py-3 text-sm">
         <FileText size={17} className="shrink-0"/>
@@ -139,7 +143,7 @@ export default function UploadPage() {
       <p className="mt-1 text-sm text-muted-foreground">{completed.length} {completed.length === 1 ? 'file' : 'files'} uploaded successfully.</p>
       <p className="mt-3 text-sm">DocVault is reading the text and indexing your documents for search.</p>
       <div className="mt-5 flex flex-wrap gap-2"><Button onClick={() => goTo('/app/documents')}>View Documents <ArrowRight size={16}/></Button>
-        <Button variant="outline" onClick={() => setQueue([])}>Upload More</Button></div>
+        <Button variant="outline" onClick={() => setQueue(() => [])}>Upload More</Button></div>
       <ul className="mt-5 divide-y border-t">{completed.map(item => <li key={item.id}><button className="flex w-full items-center justify-between gap-2 py-3 text-left text-sm" onClick={() => goTo('/app/documents/' + item.docId)}>
         <span className="truncate">{item.file.name}</span><ArrowRight size={15}/></button></li>)}</ul>
     </section>}

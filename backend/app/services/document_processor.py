@@ -253,7 +253,7 @@ async def refresh_details(document_id: uuid.UUID) -> None:
     doc_id = uuid.UUID(str(document_id))
     async with async_session() as db:
         raw_text = (await db.execute(select(Document.raw_text).where(Document.id == doc_id))).scalar_one_or_none()
-    if not raw_text:
+    if not has_text(raw_text):
         return
 
     # The model call happens before the row is locked, so an owner's edit is never held up by it.
@@ -264,7 +264,7 @@ async def refresh_details(document_id: uuid.UUID) -> None:
         doc = (await db.execute(
             select(Document).where(Document.id == doc_id).with_for_update()
         )).scalar_one_or_none()
-        if not doc or not doc.raw_text:
+        if not doc or not has_text(doc.raw_text):
             return
         _apply_details(doc, doc.raw_text, metadata)
         if summary:

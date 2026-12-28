@@ -1225,3 +1225,49 @@ async def test_a_blank_reread_clears_the_summary_and_nothing_the_owner_has(monke
             assert revision.amount_due_cents == 4500
     finally:
         await delete_users(owner_id, other_id)
+
+
+@pytest.mark.parametrize("blank", [None, "", " \n " * 1000, "\u00a0\ufeff"], ids=["none", "empty", "spaces", "other spaces"])
+async def test_refresh_details_reads_nothing_from_blank_text(monkeypatch, blank):
+    from app.dependencies import async_session
+    from app.models.base import Document
+    from tests.accounts import create_users_and_document, delete_users
+
+    read = []
+    monkeypatch.setattr(document_processor.categorisation_service, "categorise_document", lambda text: read.append(text))
+    owner_id, other_id, document_id = await create_users_and_document(raw_text=blank)
+    try:
+        async with async_session() as db:
+            doc = await db.get(Document, document_id)
+            doc.title, doc.document_type = "Boiler.pdf", "Monthly bill"
+            await db.commit()
+        await document_processor.refresh_details(document_id)
+        assert read == []
+        async with async_session() as db:
+            doc = await db.get(Document, document_id)
+            assert (doc.title, doc.document_type) == ("Boiler.pdf", "Monthly bill")
+    finally:
+        await delete_users(owner_id, other_id)
+
+
+async def test_refresh_details_changes_nothing_when_the_text_went_blank_meanwhile(monkeypatch):
+    from app.dependencies import async_session
+    from app.models.base import Document
+    from tests.accounts import create_users_and_document, delete_users
+
+    owner_id, other_id, document_id = await create_users_and_document(raw_text="Electricity bill")
+
+    async def _goes_blank(raw_text, metadata):
+        async with async_session() as db:
+            (await db.get(Document, document_id)).raw_text = " \n "
+            await db.commit()
+        return "A summary of text that is gone."
+
+    monkeypatch.setattr(document_processor.categorisation_service, "categorise_document", lambda text: _metadata())
+    monkeypatch.setattr(document_processor, "_summary_for", _goes_blank)
+    try:
+        await document_processor.refresh_details(document_id)
+        async with async_session() as db:
+            assert (await db.get(Document, document_id)).summary is None
+    finally:
+        await delete_users(owner_id, other_id)

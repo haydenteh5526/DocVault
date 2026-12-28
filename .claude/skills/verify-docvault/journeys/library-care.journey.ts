@@ -503,6 +503,14 @@ test('the longest names without a space fit everywhere they show', async ({ page
     await expect(row(page, title)).toBeVisible();
     await fits(page, proof.shot, 'longest-title-in-list', page.getByRole('button', { name: 'Actions for ' + title }));
     await page.getByText('Folders', { exact: true }).click();
+    const own = page.viewportSize()!;
+    for (const [width, height] of phone() ? [[320, 700], [390, 844]] : [[820, 1180], [1920, 1080], [1366, 768]]) {
+      await page.setViewportSize({ width, height });
+      // Without scrolling: a long name used to push it out of the menu.
+      await expect(page.getByRole('button', { name: 'New Folder' }), `New Folder at ${width} px`).toBeInViewport({ ratio: 1 });
+      await expect(page.getByRole('button', { name: folder, exact: true })).toHaveAttribute('title', folder);
+    }
+    await page.setViewportSize(own);
     await page.getByRole('button', { name: 'Delete folder ' + folder }).click();
     await expect(question(page)).toBeVisible();
     await fits(page, proof.shot, 'longest-folder-question', question(page).getByRole('button', { name: 'Cancel' }));

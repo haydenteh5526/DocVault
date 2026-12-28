@@ -28,6 +28,12 @@ describe('files checked before they are sent', () => {
     ['BILL.PDF', '', 10, null],
     ['photo.jpeg', '', 10, null],
     ['bill', '', 10, NOT_SUPPORTED],
+    // A name that only looks like an extension is not one.
+    ['pdf', '', 10, NOT_SUPPORTED],
+    ['JPG', '', 10, NOT_SUPPORTED],
+    ['.pdf', '', 10, NOT_SUPPORTED],
+    ['pdf', 'application/pdf', 10, null],
+    ['my.scan.pdf', '', 10, null],
     // A type that can never work is the more useful reason.
     ['film.gif', 'image/gif', LIMIT + 1, NOT_SUPPORTED],
   ])('%s of type "%s" and %i bytes', (name, type, size, reason) => {
