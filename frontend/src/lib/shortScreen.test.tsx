@@ -11,6 +11,8 @@ function size(width: number, height: number, outer: [number, number] = [0, 0]) {
   act(() => { window.dispatchEvent(new Event('resize')) })
 }
 const settle = () => act(() => { vi.advanceTimersByTime(600) })
+/** A pointer event, which jsdom may not have. */
+const point = (type: string, pointerType = 'touch', pointerId = 1) => act(() => { window.dispatchEvent(Object.assign(new Event(type), { pointerType, pointerId })) })
 const shown = () => screen.getByTestId('shell').textContent
 
 function Shell() {
@@ -133,13 +135,57 @@ describe('whether a screen is short', () => {
     render(<Shell />)
     act(() => screen.getByLabelText('Box').focus())
     size(390, 508)
-    act(() => { window.dispatchEvent(new Event('pointerdown')); screen.getByText('Idea').focus() })
+    point('pointerdown')
+    act(() => screen.getByText('Idea').focus())
     settle()
     expect(shown()).toBe('tall')
-    act(() => { window.dispatchEvent(new Event('pointerup')) })
+    point('pointerup')
     size(390, 844)
     settle()
     expect(shown()).toBe('tall')
+  })
+
+  it.each([
+    ['the finger lifts', () => point('pointerup')],
+    ['the press is cancelled', () => point('pointercancel')],
+    ['a context menu opens', () => act(() => { document.body.dispatchEvent(new Event('contextmenu', { bubbles: true })) })],
+    ['the window is left', () => act(() => { window.dispatchEvent(new Event('blur')) })],
+    ['the tab is left', () => act(() => { document.dispatchEvent(new Event('visibilitychange', { bubbles: true })) })],
+  ])('decides a waiting height once %s', (_, end) => {
+    size(390, 844)
+    render(<Shell />)
+    point('pointerdown')
+    size(390, 508)
+    settle()
+    expect(shown()).toBe('tall')
+    end()
+    settle()
+    expect(shown()).toBe('short')
+  })
+
+  it('goes on waiting while a second finger is down, or when only a field loses focus under the first', () => {
+    size(390, 844)
+    render(<Shell />)
+    act(() => screen.getByLabelText('Box').focus())
+    point('pointerdown')
+    point('pointerdown', 'touch', 2)
+    size(390, 508)
+    act(() => screen.getByLabelText('Box').blur())
+    point('pointerup')
+    settle()
+    expect(shown()).toBe('tall')
+    point('pointerup', 'touch', 2)
+    settle()
+    expect(shown()).toBe('short')
+  })
+
+  it('does not count a mouse button, which can be let go outside the window', () => {
+    size(390, 844)
+    render(<Shell />)
+    point('pointerdown', 'mouse')
+    size(390, 508)
+    settle()
+    expect(shown()).toBe('short')
   })
 
   it('starts from the height without the keyboard when the browser gives it', () => {

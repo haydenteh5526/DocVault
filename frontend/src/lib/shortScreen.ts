@@ -54,12 +54,13 @@ export function useShortScreen(): ScreenHeight {
     let timer: ReturnType<typeof setInterval> | undefined
     let seen = 0
     let calm = 0
-    let pressed = false
+    // Fingers and pens that are down. A mouse button can be let go outside the window, and opens no keyboard.
+    const pressed = new Set<number>()
     const stop = () => { clearInterval(timer); timer = undefined }
     const decide = () => { stop(); last = measure(last); setHeight(heightOf(last)) }
     const check = () => {
       if (window.innerHeight === last.height) return stop()
-      calm = window.innerHeight === seen && !pressed && !editing() ? calm + CHECK_MS : 0
+      calm = window.innerHeight === seen && !pressed.size && !editing() ? calm + CHECK_MS : 0
       seen = window.innerHeight
       if (calm >= SETTLED_MS) decide()
     }
@@ -69,22 +70,28 @@ export function useShortScreen(): ScreenHeight {
       if (now.width !== last.width || now.text !== last.text) decide()
       else later()
     }
-    const down = () => { pressed = true }
-    const up = () => { pressed = false }
+    const down = ({ pointerId, pointerType }: PointerEvent) => { if (pointerType !== 'mouse') pressed.add(pointerId) }
+    const up = ({ pointerId }: PointerEvent) => { pressed.delete(pointerId) }
+    // After these a press may never be heard to end. A field's own blur passes here too, and isn't one of them.
+    const away = ({ type, target }: Event) => { if (type !== 'blur' || target === window) pressed.clear() }
     // A new text size doesn't resize the window, but it resizes this.
     const rem = document.body.appendChild(document.createElement('div'))
     rem.style.cssText = 'position: fixed; width: 1rem; height: 0; visibility: hidden'
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(changed)
     observer?.observe(rem)
     // Heard first, because menus stop some of these on their way up.
-    const listeners = [['resize', changed], ['pointerdown', down], ['pointerup', up], ['pointercancel', up]] as const
-    listeners.forEach(([type, run]) => window.addEventListener(type, run, true))
+    const listening = new AbortController()
+    const options = { capture: true, signal: listening.signal }
+    window.addEventListener('resize', changed, options)
+    window.addEventListener('pointerdown', down, options)
+    for (const type of ['pointerup', 'pointercancel'] as const) window.addEventListener(type, up, options)
+    for (const type of ['blur', 'contextmenu', 'visibilitychange']) window.addEventListener(type, away, options)
     changed()
     return () => {
       stop()
       observer?.disconnect()
       rem.remove()
-      listeners.forEach(([type, run]) => window.removeEventListener(type, run, true))
+      listening.abort()
     }
   }, [first])
   return height
