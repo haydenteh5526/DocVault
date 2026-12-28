@@ -74,7 +74,7 @@ export function useShortScreen(): ScreenHeight {
     const down = ({ pointerId, pointerType }: PointerEvent) => { if (pointerType !== 'mouse') pressed.add(pointerId) }
     const up = ({ pointerId }: PointerEvent) => { pressed.delete(pointerId) }
     // After these a press may never be heard to end. A field's own blur passes here too, and isn't one of them.
-    const away = ({ type, target }: Event) => { if (type !== 'blur' || target === window) pressed.clear() }
+    const away = ({ type, target }: Event) => { if (type !== 'blur' || !(target instanceof Node)) pressed.clear() }
     // A new text size doesn't resize the window, but it resizes this.
     const rem = document.body.appendChild(document.createElement('div'))
     rem.style.cssText = 'position: fixed; width: 1rem; height: 0; visibility: hidden'
