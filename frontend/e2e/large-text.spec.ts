@@ -234,7 +234,7 @@ for (const percent of [100, 200]) {
           expect(box.left).toBeGreaterThanOrEqual(0);
           expect(box.right).toBeLessThanOrEqual(viewport.width);
         }
-        // One row of six where it fits, as before, or two rows of three.
+        // One row of six at the normal size where it fits, or two rows of three.
         const one = percent === 100 && viewport.width === 390;
         expect(boxes.map(box => boxes.filter(({ top }) => top === box.top).length)).toEqual(Array(6).fill(one ? 6 : 3));
         expect(await tooWide(page)).toEqual([]);
@@ -258,6 +258,50 @@ for (const percent of [100, 200]) {
       }
     });
   }
+}
+
+for (const percent of [100, 150, 200]) {
+  test(`the two-factor boxes stay inside their frame, centred, at every width at ${percent}%`, async ({ baseURL }) => {
+    const browser = await chromium.launch({ args: [textSize(16 * percent / 100)] });
+    try {
+      const page = await (await browser.newContext({ baseURL, viewport: { width: 1366, height: 1180 }, reducedMotion: 'reduce' })).newPage();
+      await page.route('**/api/v1/auth/login', route => route.fulfill({ json: { requires_2fa: true } }));
+      await page.goto('/login');
+      await page.getByPlaceholder('name@example.com').fill('someone@example.com');
+      await page.getByRole('button', { name: /Continue with Email/i }).click();
+      await page.getByPlaceholder('Password').fill('Synthetic1!');
+      await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+      await page.getByRole('heading', { name: 'Two-factor authentication' }).waitFor();
+      await page.evaluate(() => document.fonts.ready);
+      const seen: Record<number, unknown> = {};
+      const wanted: Record<number, unknown> = {};
+      for (const width of [320, 360, 375, 390, 640, 756, 795, 820, 1366]) {
+        await page.setViewportSize({ width, height: 1180 });
+        await page.waitForTimeout(100);
+        seen[width] = await page.evaluate(() => {
+          const digits = [...document.querySelectorAll('input[inputmode="numeric"]')].map(el => el.getBoundingClientRect());
+          const frame = document.querySelector('.safe-console')!;
+          const edge = frame.getBoundingClientRect();
+          const { paddingLeft, paddingRight } = getComputedStyle(frame);
+          const [left, right] = [edge.left + parseFloat(paddingLeft), edge.right - parseFloat(paddingRight)];
+          const door = document.querySelector('.safe-door')!.getBoundingClientRect();
+          const tops = [...new Set(digits.map(box => Math.round(box.top)))];
+          const rows = tops.map(top => digits.filter(box => Math.round(box.top) === top));
+          return {
+            wide: digits.every(box => box.width >= 43.9),
+            inside: digits.every(box => box.left >= left - 1 && box.right <= right + 1),
+            centred: rows.every(row => Math.abs((row[0].left - left) - (right - row[row.length - 1].right)) <= 1.5),
+            frameInDoor: edge.left >= door.left && edge.right <= door.right && Math.abs((edge.left - door.left) - (door.right - edge.right)) <= 1.5,
+            evenRows: rows.length === 1 || (rows.length === 2 && rows.every(row => row.length === 3)),
+          };
+        });
+        wanted[width] = { wide: true, inside: true, centred: true, frameInDoor: true, evenRows: true };
+      }
+      expect(seen).toEqual(wanted);
+    } finally {
+      await browser.close();
+    }
+  });
 }
 
 /** What must not change when a phone's keyboard opens and closes. */
