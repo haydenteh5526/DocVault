@@ -34,11 +34,21 @@ describe('a chat on a short screen', () => {
     expect(scroll).toHaveBeenCalledTimes(2)
   })
 
-  it.each(['pointerdown', 'wheel', 'touchstart', 'keydown'])('stays where it is after the owner has touched the page: %s', async type => {
+  it.each(['pointerdown', 'wheel', 'touchstart', 'keydown', 'input'])('stays where it is after the owner has touched the page: %s', async type => {
     render(<Chat shell="phone short-screen" />)
     act(() => { window.dispatchEvent(new Event(type)) })
     await arrive()
     expect(scroll).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([['the fonts are in', arrive], ['the owner touches the page', async () => { window.dispatchEvent(new Event('input')) }]])('stops listening once %s', async (_, end) => {
+    const added = vi.spyOn(window, 'addEventListener')
+    const removed = vi.spyOn(window, 'removeEventListener')
+    render(<Chat shell="phone short-screen" />)
+    const types = added.mock.calls.map(([type]) => type).filter(type => ['pointerdown', 'wheel', 'touchstart', 'keydown', 'input'].includes(type))
+    expect(types).toHaveLength(5)
+    await end()
+    expect(removed.mock.calls.map(([type]) => type)).toEqual(expect.arrayContaining(types))
   })
 
   it('leaves an empty chat at the top of the page', () => {

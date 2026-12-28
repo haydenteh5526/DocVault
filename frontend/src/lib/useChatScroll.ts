@@ -63,14 +63,17 @@ export function useChatScroll(messages: ChatMessage[], loading: boolean, liveFro
     // card's buttons under the message box, so the chat settles again, unless the owner has touched the page since.
     if (!shortPage(scroller.current) || document.fonts?.status !== 'loading') return
     let current = true
-    const leave = () => { current = false }
-    const touches = ['pointerdown', 'wheel', 'touchstart', 'keydown'] as const
-    touches.forEach(type => window.addEventListener(type, leave, { passive: true }))
-    void document.fonts.ready.then(() => { if (current) settle() })
-    return () => {
-      leave()
+    const touches = ['pointerdown', 'wheel', 'touchstart', 'keydown', 'input'] as const
+    const leave = () => {
+      current = false
       touches.forEach(type => window.removeEventListener(type, leave))
     }
+    touches.forEach(type => window.addEventListener(type, leave, { passive: true }))
+    void document.fonts.ready.then(() => {
+      if (current) settle()
+      leave()
+    })
+    return leave
   }, [messages, loading, liveFrom])
   return { scroller, newest, end }
 }
