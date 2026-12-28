@@ -512,7 +512,7 @@ export default function AskAI() {
             {activity.suggestions.map(({ label, question }) => <button key={question} type="button" className="press min-h-11 max-w-full rounded-full border px-3 py-1 text-left text-sm text-muted-foreground wrap-anywhere" onClick={() => { setInput(question); textareaRef.current?.focus() }}>{label}</button>)}
           </div>}
           <div className="relative group">
-            <div className="docbot-composer relative flex items-end gap-2 bg-card border border-input rounded-3xl p-2 focus-within:border-muted-foreground transition-colors">
+            <div className="docbot-composer relative flex items-end gap-2 bg-card border border-input rounded-3xl p-2 focus-within:border-foreground transition-colors">
               <Link to="/app/upload" aria-label="Upload a document" className="grid size-10 shrink-0 place-items-center rounded-full"><Plus size={19}/></Link>
               <textarea
                 ref={textareaRef}

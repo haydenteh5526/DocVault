@@ -1158,14 +1158,15 @@ function DocumentChat({ documentId, documentTitle, onOpenDocument }: {
         
         {/* Input bar — always visible at bottom */}
         <div className="shrink-0 border-t border-border/40 bg-background p-4">
-          <form onSubmit={handleSubmit} className="max-w-3xl mx-auto relative group flex items-end gap-2 bg-card border border-border/60 rounded-xl p-1.5 shadow-sm focus-within:border-primary/30 transition-all duration-300">
+          <form onSubmit={handleSubmit} className="max-w-3xl mx-auto relative group flex items-end gap-2 bg-card border border-border/60 rounded-xl p-1.5 shadow-sm focus-within:border-foreground transition-all duration-300">
             <Input 
               ref={box}
+              data-focus-ring="container"
               value={input} 
               onChange={(e) => setInput(e.target.value)} 
               placeholder="Ask a question about this document..." 
               disabled={loading} 
-              className="border-0 shadow-none focus-visible:ring-0 h-10 px-3" 
+              className="border-0 shadow-none focus-visible:outline-none focus-visible:ring-0 h-10 px-3" 
             />
             <Button 
               type="submit" 

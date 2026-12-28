@@ -135,7 +135,7 @@
 }
 .docbot-blink { transform-origin: center; animation: docbotBlink 7s infinite; }
 @keyframes docbotBlink { 0%, 95%, 98%, 100% {transform:scaleY(1)} 96.5% {transform:scaleY(.1)} }
-.docbot-composer:focus-within { border-color: var(--muted-foreground); }
+.docbot-composer:focus-within { border-color: var(--foreground); }
 .docbot-composer textarea:focus-visible { outline: none; }
 .docbot-activity { overflow-wrap:anywhere }
 .docbot-activity section + section { margin-top: 2rem }

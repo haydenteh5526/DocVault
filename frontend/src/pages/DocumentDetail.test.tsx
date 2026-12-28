@@ -1319,6 +1319,14 @@ describe("a document's own chat", () => {
       expect(screen.getByRole('button', { name: 'Summary' })).toHaveFocus()
     })
 
+    it('draws focus once, on the border around the message box', async () => {
+      renderPage('/app/documents/x')
+      await askTab()
+      const input = await box()
+      expect(input).toHaveAttribute('data-focus-ring', 'container')
+      expect(input.closest('form')).toHaveClass('focus-within:border-foreground')
+    })
+
     it('gives focus to the message box after a question sent with its Send button', async () => {
       renderPage('/app/documents/x')
       await screen.findByText('Topic of x')

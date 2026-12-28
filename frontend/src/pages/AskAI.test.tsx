@@ -781,7 +781,7 @@ describe('the Ask composer focus border', () => {
     const box = await screen.findByPlaceholderText(/Message DocBot/)
     expect(box).toHaveAttribute('data-focus-ring', 'container')
     const wrapper = box.parentElement as HTMLElement
-    expect(wrapper).toHaveClass('focus-within:border-muted-foreground')
+    expect(wrapper).toHaveClass('focus-within:border-foreground')
     expect(wrapper.className).not.toContain('ring-2')
   })
 })
