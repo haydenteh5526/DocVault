@@ -12,25 +12,25 @@ _DATE_LABEL = re.compile(
     r"^\s*(?:(?:payment\s+)?due\s+date|payment\s+due\s+by|pay(?:ment)?\s+by)\b", re.I,
 )
 _NUMBER = r"(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{2})?"
+_METHOD = (
+    r"(?:direct debit|standing order|(?:debit or credit |debit |credit )?card|visa|mastercard|phone|post|"
+    r"bank transfer|cheque|cash|online|app|at any post office|24[ -]hour phone line)"
+)
+_PHONE = (
+    r"(?:(?<=phone )|call |on |at )"
+    r"(?:(?:1800|1850|1890|0818|0800) \d{3} \d{3}|(?:01|\(01\)|08\d|0800|0345|01(?:1\d|\d1)) \d{3} \d{4}|"
+    r"02\d \d{4} \d{4}|0[17]\d{3} \d{6})"
+)
+_WORD = (
+    r"(?:any|your|our|the|a|post|office|bank|branch|shop|person|website|account|number|quote|please|"
+    r"call us|reference|details|phone|online|app|securely|easily|i accept|and we will take your details)"
+)
+# Only a complete explanation can be ignored. A spare word, number or colon keeps the source.
 _EXPLANATION = re.compile(
-    r"(?:(?:by\s+)?(?P<method>direct\s+debit|standing\s+order|(?:debit\s+or\s+credit\s+|debit\s+|credit\s+)?card|"
-    r"phone|post|bank\s+transfer|cheque|cash|online|app|at\s+any\s+post\s+office|24[ -]hour\s+phone\s+line)"
-    r"|on\s+your\s+next\s+bill|(?P<changes>changes))\b", re.I,
+    rf"(?:(?:by )?{_METHOD}(?:(?:, ?(?:or |and )?| or | and | ?/ ?){_METHOD})*+"
+    r"|on your next bill|(?P<changes>changes(?: will appear on your next bill)?))"
+    rf"(?:[.,()]| \(?(?:{_PHONE}|(?:(?:at|on|in|using|with|over) )?{_WORD}))*", re.ASCII,
 )
-# Recognise possible values even when OCR confused letters and digits. Never use these
-# substitutions to fill in a field. A source we can't read must still block a confident answer.
-_POSSIBLE_AMOUNT = re.compile(r"\d|[€£$]|(?i:EUR|GBP)|\b[OlIS]+(?:[.,][OlIS]+)?\b")
-_DIGIT = r"[\dOlIS]"
-_DATE_NUMBER = re.compile(
-    rf"{_DIGIT}{{4}}|{_DIGIT}\s*[/.-]\s*{_DIGIT}|\b{_DIGIT}{{1,2}}(?i:st|nd|rd|th)\b",
-)
-_OCR_LETTERS = str.maketrans("015l", "oisi")
-_CALENDAR_WORDS = {
-    word[:length].translate(_OCR_LETTERS)
-    for word in ("january february march april may june july august september october november december "
-                 "monday tuesday wednesday thursday friday saturday sunday").split()
-    for length in range(2, len(word) + 1)
-} | {"today", "tomorrow", "weds"}
 
 
 def _label_value(line: str, label: re.Pattern) -> str | None:
@@ -39,22 +39,14 @@ def _label_value(line: str, label: re.Pattern) -> str | None:
     if not match:
         return None
     value = line[match.end():].strip().removeprefix(":").strip()
-    explanation = _EXPLANATION.match(value)
-    if not explanation or (explanation["changes"] and label is not _PERIOD_LABEL):
+    words = " ".join(value.lower().split())
+    if match[0].lower().endswith("by") and words.startswith("by "):
         return value
-
-    rest = value[explanation.end():].strip()
-    if label is _AMOUNT_LABEL:
-        return value if _POSSIBLE_AMOUNT.search(rest) else None
-
-    # A contact number can be followed by a deadline on the same line.
-    words = re.sub(r"\b1800\s+\d{3}\s+\d{3}\b", "", rest)
-    calendar_text = words.lower().translate(_OCR_LETTERS)
-    if not _DATE_NUMBER.search(words) and _CALENDAR_WORDS.isdisjoint(re.findall(r"[a-z]+", calendar_text)):
+    explanation = _EXPLANATION.fullmatch(words)
+    if explanation and (not explanation["changes"] or label is _PERIOD_LABEL):
         return None
-    # Only a complete date directly after "on" can agree with another deadline.
-    if label is _DATE_LABEL and explanation["method"] and rest.lower().startswith("on "):
-        return rest[3:].strip()
+    if label is _DATE_LABEL and (dated := re.fullmatch(rf"(?:by )?{_METHOD} on (.+)", words)):
+        return dated[1]
     return value
 
 
