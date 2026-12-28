@@ -822,7 +822,7 @@ function TagEditor({ doc, onChange }: { doc: Document; onChange: (tags: Tag[]) =
             onBlur={() => { if (!input.trim()) setAdding(false) }}
             placeholder="Tag name…"
             maxLength={TAG_NAME_MAX}
-            className="h-7 w-32 text-xs"
+            className="h-7 w-32 max-w-full text-xs"
           />
         ) : (
           <button onClick={() => setAdding(true)} className="inline-flex items-center gap-1 rounded-full border border-dashed border-border px-2.5 py-1 text-xs text-muted-foreground hover:text-foreground hover:border-foreground/40 transition-colors">
