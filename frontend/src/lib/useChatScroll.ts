@@ -36,25 +36,41 @@ export function useChatScroll(messages: ChatMessage[], loading: boolean, liveFro
   useEffect(() => {
     // On a short screen an empty chat stays at the page's top, where it says what to ask.
     if (!end.current || (!messages.length && shortPage(scroller.current))) return
-    const behavior = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
-    const last = messages[messages.length - 1]
-    const reply = !loading && last?.role === 'assistant' ? last.action : null
-    if (reply && newest.current && scroller.current) {
-      const height = end.current.getBoundingClientRect().bottom - newest.current.getBoundingClientRect().top
-      if (height > readableHeight(scroller.current)) {
-        const received = messages.length > liveFrom
-        if (received && (!NO_CARD.includes(reply.kind) || reply.trace?.length)) {
-          newest.current.scrollIntoView({ block: 'start', behavior })
-          return
-        }
-        const beforeSteps = received ? null : newest.current.querySelector('[data-steps]')?.previousElementSibling
-        if (beforeSteps) {
-          beforeSteps.scrollIntoView({ block: 'end', behavior })
-          return
+    const settle = () => {
+      if (!end.current) return
+      const behavior = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
+      const last = messages[messages.length - 1]
+      const reply = !loading && last?.role === 'assistant' ? last.action : null
+      if (reply && newest.current && scroller.current) {
+        const height = end.current.getBoundingClientRect().bottom - newest.current.getBoundingClientRect().top
+        if (height > readableHeight(scroller.current)) {
+          const received = messages.length > liveFrom
+          if (received && (!NO_CARD.includes(reply.kind) || reply.trace?.length)) {
+            newest.current.scrollIntoView({ block: 'start', behavior })
+            return
+          }
+          const beforeSteps = received ? null : newest.current.querySelector('[data-steps]')?.previousElementSibling
+          if (beforeSteps) {
+            beforeSteps.scrollIntoView({ block: 'end', behavior })
+            return
+          }
         }
       }
+      end.current.scrollIntoView({ block: 'end', behavior })
     }
-    end.current.scrollIntoView({ block: 'end', behavior })
+    settle()
+    // Larger text wraps at other places when a font arrives after the scroll. On a short screen that can put the last
+    // card's buttons under the message box, so the chat settles again, unless the owner has touched the page since.
+    if (!shortPage(scroller.current) || document.fonts?.status !== 'loading') return
+    let current = true
+    const leave = () => { current = false }
+    const touches = ['pointerdown', 'wheel', 'touchstart', 'keydown'] as const
+    touches.forEach(type => window.addEventListener(type, leave, { passive: true }))
+    void document.fonts.ready.then(() => { if (current) settle() })
+    return () => {
+      leave()
+      touches.forEach(type => window.removeEventListener(type, leave))
+    }
   }, [messages, loading, liveFrom])
   return { scroller, newest, end }
 }

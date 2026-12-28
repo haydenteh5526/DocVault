@@ -74,7 +74,7 @@ test.beforeAll(async ({ request, browser }) => {
   await page.setContent('<main style="width:1100px;padding:45px;background:#fff;color:#000;font:40px/1.5 Arial,sans-serif">Electricity bill<br>Total amount due: EUR 123.47<br>Billing period: 1 October 2026 to 31 October 2026<br>Payment due date: 23 November 2026</main>');
   const buffer = await page.locator('main').screenshot();
   await page.close();
-  const uploaded = await request.post('/api/v1/documents', { headers: headers(), multipart: { file: { name: `large-text-${Date.now()}.png`, mimeType: 'image/png', buffer } } });
+  const uploaded = await request.post('/api/v1/documents', { headers: headers(), multipart: { file: { name: 'Large text report.png', mimeType: 'image/png', buffer } } });
   expect(uploaded.status()).toBe(201);
   bill = (await uploaded.json()).id;
   await expect.poll(async () => (await (await request.get(`/api/v1/documents/${bill}`, { headers: headers() })).json()).processing_status, { timeout: 25_000 }).toBe('complete');
@@ -204,6 +204,31 @@ for (const viewport of screens) {
     });
   });
 }
+
+test("a reopened chat ends at its last card, above the message box, even when the card's font arrives late", async ({ baseURL, request }) => {
+  // The document's own chat, with a card that quotes the bill in a font only it uses. At this width, a line that names
+  // the document takes one row in the font shown first and two in the late one.
+  const own = (await (await request.post('/api/v1/conversations', { headers: headers(), data: { title: 'Late font', document_id: bill } })).json()).id;
+  await request.post(`/api/v1/conversations/${own}/messages`, { headers: headers(), data: { question: 'How much is this bill?', document_id: bill } });
+  const browser = await chromium.launch({ args: [textSize(24)] });
+  try {
+    const page = await browser.newPage({ baseURL, viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
+    await page.route(/fonts\.gstatic\.com\/s\/geistmono/, async route => { await new Promise(r => setTimeout(r, 800)); await route.continue(); });
+    await open(page, `/app/documents/${bill}?tab=ask`);
+    const card = page.getByRole('region', { name: 'Bill facts' }).last();
+    await card.waitFor();
+    await expect.poll(() => page.evaluate(() => [...document.fonts].some(font => font.family.includes('Geist Mono') && font.status === 'loaded'))).toBe(true);
+    await page.waitForTimeout(300);
+    const box = page.locator('main form:has([type="submit"])');
+    await expect.poll(async () => {
+      const end = (await card.boundingBox())!;
+      return end.y + end.height <= (await box.boundingBox())!.y + 1;
+    }).toBe(true);
+  } finally {
+    await browser.close();
+    await request.delete(`/api/v1/conversations/${own}`, { headers: headers() });
+  }
+});
 
 test('a document scrolls as one page only on a short screen, which follows the text size', async ({ baseURL }) => {
   const scrolls = async (px: number, width: number, height: number) => {
