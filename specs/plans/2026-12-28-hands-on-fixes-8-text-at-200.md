@@ -54,3 +54,25 @@ Folder `evaluation/visual-proof/fix-text-at-200/`: each row of the table before 
 ## Out of scope
 
 Zooming with two fingers, the mobile app, and any redesign.
+
+## Revision 1
+
+From the code and design reviews of `46b5342`. Tests first, one commit per step.
+
+1. **The phone keyboard never switches the layout.** `index.html` lets the keyboard shrink the page, so at the normal size it crossed 40rem while the owner typed. The shell decides "short" in one place (`lib/shortScreen.tsx`) and puts it on itself as a class, which `phone.css` reads. DocBot reads the same decision. No height query in rem anywhere else, with a guard test.
+   - While an editable field has focus, a change of height alone changes nothing. A change of width or text size does. After the field loses focus, the shell decides again once the height has settled, and never while a finger is down.
+   - A page opened with a field focused starts from the height without the keyboard if the browser gives it. Otherwise it stays as it is until the field loses focus.
+   - The line under which the tabs and message box scroll away (20rem) is part of the same decision.
+   - Browser test: at 390×844 and 320×700, at 100% and 200%, focus DocBot's box, a bill's Ask AI box and the tag field, take 336 px off the height, type, and give it back. The layout, scroll position, text and focus stay the same, and DocBot's suggestions stay where they are.
+2. The 13 px rule in `landing.css` moves to rem, and the guard reads whole declarations over several lines.
+3. `scroll-padding-top` only where there are tabs that stay at the top.
+4. A failed document isn't a short screen. The chat scroll reads the shell's class.
+5. The late-font scroll also stops on any input, and removes its listeners.
+6. The flaky test waits for the restored chat's own scroll. Run 30 times under load.
+7. The PR description names the other screens that change at the normal size: short phones such as 320×568, and any phone on its side.
+8. The tag field stays inside its card.
+9. The two-factor boxes are at least 44 px each and wrap to two rows of three when one row doesn't fit. This is approved at the normal size too, where they run past the edge at 320 px. Typing, pasting a code and Backspace still move through all six.
+10. On narrow screens only: no decorative envelope, a smaller gap before a filter's count, and an opaque bar on the home page.
+11. Proof of the reminder's two decision buttons at 320 px and 200%.
+
+Then merge `main`, and run every check once on the final code. In the comparison at the normal size only the two-factor boxes at 320 px may differ.
