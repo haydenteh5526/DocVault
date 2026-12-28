@@ -104,7 +104,7 @@
 .phone.short-screen .short-page .short-bottom { padding-block: .5rem; }
 /* With less than 20rem (.low-screen), those two would leave no room between them, so they scroll away too. */
 .phone.short-screen:not(.low-screen) {
-  .short-page { --over-top: calc(max(44px, 2.5rem) + .5rem); }
+  .short-page:has(.short-top) { --over-top: calc(max(44px, 2.5rem) + .5rem); }
   .short-page:has(.short-bottom) { --over-bottom: var(--message-box, calc(max(44px, 2.5rem) + 2.25rem)); }
   .short-flow :not(.short-top, .short-top *, .short-bottom, .short-bottom *),
   .short-flow :is(#bill-review-heading, #bill-reminder-heading, #bill-split-heading) { scroll-margin-block: var(--over-top, 0px) var(--over-bottom, 0px); }

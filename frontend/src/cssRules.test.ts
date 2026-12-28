@@ -228,6 +228,12 @@ describe('a short screen scrolls a page as one', () => {
     expect(phone).toContain('.phone.short-screen:not(.low-screen) {')
   })
 
+  it('keeps content clear only of the bars a page has: DocBot has no tabs', () => {
+    expect(phone).toMatch(/\.short-page:has\(\.short-top\) \{ --over-top: /)
+    expect(phone).toMatch(/\.short-page:has\(\.short-bottom\) \{ --over-bottom: /)
+    expect(phone).not.toMatch(/\.short-page \{ --over/)
+  })
+
   it('is decided nowhere else: no query asks for a height in rem, or for 20 or 40 rem in px', () => {
     const query = /\(\s*(?:(?:min-|max-)?height\s*(?::|[<>]=?)\s*(?:[\d.]+rem|320px|640px)|[\d.]+rem\s*[<>]=?\s*height)|\b(?:min|max)-h(?:eight)?-\[[^\]]*\]:/
     expect(query.test('@media not all and (min-height: 40rem) {')).toBe(true)
