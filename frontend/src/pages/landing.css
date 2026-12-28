@@ -559,7 +559,7 @@
 .terminal-card pre {
   margin: 0;
   font:
-    13px/1.8 'Geist Mono',
+    0.8125rem/1.8 'Geist Mono',
     ui-monospace,
     monospace;
   color: #c9c9cf;

@@ -269,18 +269,21 @@ it('keeps app layout queries in step with the rem breakpoints', () => {
 /** Text sizes that ignore the browser's own text size: a px size in a class, a CSS rule or an inline style. */
 function fixedTextSizes(source: string): string[] {
   const lines = source.split(/\r?\n/)
-  return lines.flatMap((line, i) => {
-    // Text drawn as part of a picture stays in proportion to it. The comment must say so.
-    if (/\/\* picture text: \S.*\*\//.test(line) || /^\s*\/\* picture text: \S.*\*\/\s*$/.test(lines[i - 1] ?? '')) return []
-    const sizes = [
-      ...line.matchAll(/\btext-\[(?:length:)?([^\]]*\dpx[^\]]*)\]/g),
-      ...line.matchAll(/(?<![\w-])font(?:-size)?:\s*([^;}]*\dpx[^;}]*)/g),
-      ...line.matchAll(/\bfontSize:\s*(\d[\d.]*|['"][^'"]*\dpx[^'"]*['"])/g),
-      ...line.matchAll(/\bfont-?[sS]ize=(["'{]+\d[\d.]*(?:px)?["'}]+)/g),
-    ]
+  // Text drawn as part of a picture stays in proportion to it. A comment on its line or the line before must say so.
+  const picture = (at: number) => {
+    const i = source.slice(0, at).split('\n').length - 1
+    return /\/\* picture text: \S.*\*\//.test(lines[i]) || /^\s*\/\* picture text: \S.*\*\/\s*$/.test(lines[i - 1] ?? '')
+  }
+  // Whole declarations, which can run over several lines.
+  return [
+    ...source.matchAll(/\btext-\[(?:length:)?([^\]]*\dpx[^\]]*)\]/g),
+    ...source.matchAll(/(?<![\w-])font(?:-size)?:\s*([^;}]*\dpx[^;}]*)/g),
+    ...source.matchAll(/\bfontSize:\s*(\d[\d.]*|['"][^'"]*\dpx[^'"]*['"])/g),
+    ...source.matchAll(/\bfont-?[sS]ize=(["'{]+\d[\d.]*(?:px)?["'}]+)/g),
+  ].filter(match => !picture(match.index))
+    .map(match => match[1].trim().replace(/\s+/g, ' '))
     // A floor in px under a size in rem still grows with the text.
-    return sizes.map(match => match[1].trim()).filter(size => !/^max\(\d+px, (?:[\d.]+rem|min\([\d.]+rem, [\d.]+vw\))\)$/.test(size))
-  })
+    .filter(size => !/^max\(\d+px, (?:[\d.]+rem|min\([\d.]+rem, [\d.]+vw\))\)$/.test(size))
 }
 
 describe('text follows the size set in the browser', () => {
@@ -288,6 +291,7 @@ describe('text follows the size set in the browser', () => {
     expect(fixedTextSizes('<p className="lg:text-[30px] text-[0.8125rem] w-[20px]">')).toEqual(['30px'])
     expect(fixedTextSizes('.a { font-size: 13px; line-height: 20px; }')).toEqual(['13px'])
     expect(fixedTextSizes('.a { font-size: clamp(16px, 1.4vw, 1.2rem); }')).toEqual(['clamp(16px, 1.4vw, 1.2rem)'])
+    expect(fixedTextSizes('.a {\n  font: 13px/1.8\n    ui-monospace, monospace;\n}\n.b {\n  font-size:\n    clamp(1rem,\n      2vw, 19px);\n}')).toEqual(['13px/1.8 ui-monospace, monospace', 'clamp(1rem, 2vw, 19px)'])
     expect(fixedTextSizes("style={{ fontSize: 12 }} tick={{ fontSize: '0.75rem' }}")).toEqual(['12'])
     expect(fixedTextSizes('<text fontSize="9">')).toEqual(['"9"'])
     expect(fixedTextSizes('input { font-size: max(16px, 1rem); }')).toEqual([])
