@@ -20,6 +20,8 @@ export default function SearchChats() {
   const [filtered, setFiltered] = useState<Conversation[]>([])
   const [query, setQuery] = useState('')
   const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   const [editing, setEditing] = useState('')
   const [name, setName] = useState('')
   const { toast, clear } = useToast()
@@ -38,9 +40,8 @@ export default function SearchChats() {
       const chats = data.filter(c => !c.document_id)
       setConversations(chats)
       setFiltered(chats)
-      setLoading(false)
-    })
-  }, [])
+    }).catch(() => setFailed(true)).finally(() => setLoading(false))
+  }, [attempt])
 
   useEffect(() => {
     if (!query.trim()) {
@@ -111,6 +112,11 @@ export default function SearchChats() {
                   </div>
                 ))}
               </div>
+            </div>
+          ) : failed ? (
+            <div role="alert" className="py-16 text-center">
+              <p className="text-sm font-medium">Could not load your chats.</p>
+              <Button variant="outline" className="mt-3" onClick={() => { setFailed(false); setLoading(true); setAttempt(n => n + 1) }}>Try again</Button>
             </div>
           ) : filtered.length === 0 ? (
             <div className="text-center py-16 text-muted-foreground">

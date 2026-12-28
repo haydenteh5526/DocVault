@@ -781,7 +781,7 @@ describe('the Ask composer focus border', () => {
     const box = await screen.findByPlaceholderText(/Message DocBot/)
     expect(box).toHaveAttribute('data-focus-ring', 'container')
     const wrapper = box.parentElement as HTMLElement
-    expect(wrapper).toHaveClass('focus-within:border-muted-foreground')
+    expect(wrapper).toHaveClass('focus-within:border-foreground')
     expect(wrapper.className).not.toContain('ring-2')
   })
 })
@@ -1348,5 +1348,133 @@ describe("DocBot's motion (plan PR 7, Revision 2)", () => {
     vi.spyOn(bar, 'getBoundingClientRect').mockReturnValue({ top: window.innerHeight - 144, height: 80 } as DOMRect)
     act(() => report())
     expect(document.documentElement.style.getPropertyValue('--toast-bottom')).toBe('156px')
+  })
+})
+
+describe('the chat page fixes', () => {
+  const NOT_FOUND = "I couldn't find this in your documents."
+  const source = { document_id: 'd1', document_title: 'Gas bill', chunk_text: 'Total due', similarity: 1 }
+  let phone = false
+  let answer: (content: string) => Promise<void>
+
+  beforeEach(() => {
+    phone = false
+    window.matchMedia = vi.fn((query: string) => ({
+      matches: phone && query.startsWith('not all'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    })) as unknown as typeof window.matchMedia
+    localStorage.setItem('token', 'h.' + btoa(JSON.stringify({ sub: 'owner-a' })) + '.s')
+    vi.mocked(getConversation).mockImplementation(async id => ({
+      id, title: 'Bills', document_id: null, is_pinned: false,
+      messages: [{ id: 'm0', role: 'assistant', content: `Earlier in ${id}.`, sources: null, action: null }],
+    }) as never)
+    vi.mocked(createConversation).mockResolvedValue({ id: 'c-new' } as never)
+    vi.mocked(sendMessage).mockImplementation(() => new Promise(resolve => {
+      answer = content => act(async () => { resolve({ assistant_message: { id: 'm9', role: 'assistant', content, sources: [source], action: null } } as never) })
+    }))
+  })
+  afterEach(() => { localStorage.clear(); sessionStorage.clear(); delete (window as Partial<Window>).matchMedia })
+
+  const open = (entry: string | object = '/app/ask/a', strict = false) => {
+    const page = <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <ToastProvider><AuthProvider><MemoryRouter initialEntries={[entry]}>
+        <Link to="/app/ask/b">Open B</Link>
+        <Routes><Route path="/app/ask" element={<AskAI />} /><Route path="/app/ask/:conversationId" element={<AskAI />} /></Routes>
+      </MemoryRouter></AuthProvider></ToastProvider>
+    </QueryClientProvider>
+    return render(strict ? <StrictMode>{page}</StrictMode> : page)
+  }
+  const box = () => screen.getByRole('textbox', { name: 'Message DocBot' })
+  // As a browser does when the box is disabled, which jsdom does not do.
+  const loseFocus = () => { const el = box() as HTMLTextAreaElement; el.disabled = false; el.blur(); el.disabled = true }
+  const ask = async () => {
+    await screen.findByText('Earlier in a.')
+    await userEvent.type(box(), 'How much?{Enter}')
+    await waitFor(() => expect(sendMessage).toHaveBeenCalled())
+    loseFocus()
+  }
+
+  it.each([[NOT_FOUND, 'Looked in:', 'Sources:'], [` ${NOT_FOUND}\n`, 'Looked in:', 'Sources:'], [`${NOT_FOUND} Try the gas bill.`, 'Sources:', 'Looked in:'], ['It is €45.00.', 'Sources:', 'Looked in:']])(
+    'heads the documents under "%s" with %s', async (content, label, other) => {
+      open()
+      await ask()
+      await answer(content)
+      expect(screen.getByText(label)).toHaveClass('text-xs')
+      expect(screen.queryByText(other)).toBeNull()
+      // A highlighted passage looks like the answer, so there is none when nothing was found.
+      expect(screen.getByText(source.chunk_text).closest('mark') !== null).toBe(label === 'Sources:')
+    })
+
+  it('gives focus back to the message box after a reply', async () => {
+    open()
+    await ask()
+    await answer('It is €45.00.')
+    expect(box()).toHaveFocus()
+  })
+
+  it('leaves focus alone when the owner has moved it, or pressed somewhere else', async () => {
+    open()
+    await ask()
+    act(() => screen.getByRole('link', { name: 'Recent chats' }).focus())
+    await answer('It is €45.00.')
+    expect(screen.getByRole('link', { name: 'Recent chats' })).toHaveFocus()
+    act(() => (document.activeElement as HTMLElement).blur())
+
+    await userEvent.type(box(), 'And when?{Enter}')
+    loseFocus()
+    fireEvent.pointerDown(document.body)
+    await answer('On 23 November.')
+    expect(box()).not.toHaveFocus()
+  })
+
+  it('gives focus to the message box after a question sent with its Send button', async () => {
+    open()
+    await screen.findByText('Earlier in a.')
+    await userEvent.type(box(), 'How much?')
+    await userEvent.click(screen.getByRole('button', { name: 'Send message' }))
+    act(() => (document.activeElement as HTMLElement).blur())
+    await answer('It is €45.00.')
+    expect(box()).toHaveFocus()
+  })
+
+  it('does not open the keyboard over the reply on a phone', async () => {
+    phone = true
+    open()
+    await ask()
+    await answer('It is €45.00.')
+    expect(box()).not.toHaveFocus()
+  })
+
+  it('does not focus the box of another chat opened meanwhile', async () => {
+    open()
+    await ask()
+    // Without a press or a focus change, as the browser's Back does it.
+    fireEvent.click(screen.getByRole('link', { name: 'Open B' }))
+    await screen.findByText('Earlier in b.')
+    await answer('It is €45.00.')
+    expect(box()).not.toHaveFocus()
+  })
+
+  it('closes the conversation menu with Escape and returns to its button, which says whether it is open', async () => {
+    open()
+    await screen.findByText('Earlier in a.')
+    const button = screen.getByRole('button', { name: 'Conversation options' })
+    expect(button).toHaveAttribute('aria-expanded', 'false')
+    await userEvent.click(button)
+    expect(button).toHaveAttribute('aria-expanded', 'true')
+    act(() => screen.getByRole('button', { name: 'Rename' }).focus())
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('button', { name: 'Rename' })).toBeNull()
+    expect(button).toHaveAttribute('aria-expanded', 'false')
+    expect(button).toHaveFocus()
+  })
+
+  it('shows a question handed over from the Overview when React mounts the page twice', async () => {
+    open({ pathname: '/app/ask', state: { question: 'When is my next bill due?' } }, true)
+    expect(await screen.findByText('When is my next bill due?')).toBeInTheDocument()
+    await waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(1))
+    expect(createConversation).toHaveBeenCalledTimes(1)
+    await answer('On 23 November.')
+    expect(screen.getByText('When is my next bill due?')).toBeInTheDocument()
+    expect(screen.getByText('On 23 November.')).toBeInTheDocument()
   })
 })

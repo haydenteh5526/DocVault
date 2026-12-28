@@ -5,6 +5,7 @@ import { AppNav } from './components/AppNav'
 import { AuthProvider, useAuth } from './lib/auth'
 import { ToastProvider } from './components/Toast'
 import { CommandPalette } from './components/CommandPalette'
+import { PageLoadBoundary } from './components/PageLoadBoundary'
 import { SettingsOverlay } from './components/SettingsOverlay'
 import { Skeleton } from './components/ui/skeleton'
 import { useVaultEntrance } from './lib/vaultEntrance'
@@ -70,6 +71,7 @@ function AppRoutes() {
       {publicAccount && <a href="#public-content" className="skip-link">Skip to content</a>}
       <ThemeRouteSync />
       <div id={publicAccount ? 'public-content' : undefined} tabIndex={publicAccount ? -1 : undefined}>
+      <PageLoadBoundary path={pathname} plain>
       <Routes>
         <Route path="/" element={isAuthenticated ? <Navigate to="/app" /> : <Landing />} />
         <Route path="/login" element={isAuthenticated ? <Navigate to="/app" /> : <AuthPage mode="login" />} />
@@ -81,12 +83,14 @@ function AppRoutes() {
         <Route path="/app/*" element={isAuthenticated ? <AppShell key={sessionId} /> : <Navigate to="/login" />} />
         <Route path="*" element={<Navigate to="/" />} />
       </Routes>
+      </PageLoadBoundary>
       </div>
     </Suspense>
   )
 }
 
 function AppShell() {
+  const { pathname } = useLocation()
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [paletteOpen, setPaletteOpen] = useState(false)
   const entrance = useVaultEntrance()
@@ -108,7 +112,7 @@ function AppShell() {
           <button className="flex items-center gap-2 rounded-md border border-input px-3 py-1.5 text-sm text-muted-foreground hover:bg-accent" aria-label="Open command palette" onClick={() => setPaletteOpen(true)}><Search size={16}/>Find a page or document <kbd>Ctrl K</kbd></button>
         </div>
         <div className="min-h-0 flex-1 overflow-hidden">
-          <Suspense fallback={<PageLoader />}>
+          <PageLoadBoundary path={pathname}><Suspense fallback={<PageLoader />}>
             <Routes>
               <Route index element={<Overview />} />
               <Route path="documents" element={<Dashboard />} />
@@ -122,7 +126,7 @@ function AppShell() {
               <Route path="profile" element={<ProfilePage />} />
               <Route path="settings" element={<Settings />} />
             </Routes>
-          </Suspense>
+          </Suspense></PageLoadBoundary>
         </div>
       </main>
 

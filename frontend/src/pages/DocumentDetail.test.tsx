@@ -1473,6 +1473,74 @@ describe("a document's own chat", () => {
       expect(await box()).toBeEnabled()
     })
 
+    it('puts the dots under the question being answered, and announces them once', async () => {
+      // Each row in order, with the dots as '...'.
+      const rows = () => [...document.querySelectorAll('[data-message], [data-writing]')].map(row => row.hasAttribute('data-writing') ? '...' : row.textContent)
+      renderPage('/app/documents/x')
+      await screen.findByText('Topic of x')
+      await askTab()
+      await userEvent.type(await box(), 'How much?{Enter}')
+      await waitFor(() => expect(answers).toHaveLength(1))
+      expect(rows()).toEqual(['How much?', '...'])
+      await summary()
+      await userEvent.click(await screen.findByText('Topic of x'))
+      await box()
+      expect(rows()).toEqual(['How much?', '...', topic('Topic of x')])
+      const announced = dots()
+      expect(announced).toBeInTheDocument()
+      await answers[0]('It is €45.00.')
+      await waitFor(() => expect(answers).toHaveLength(2))
+      expect(rows()).toEqual(['How much?', 'It is €45.00.', topic('Topic of x'), '...'])
+      // The same element, so a screen reader is not told again.
+      expect(dots()).toBe(announced)
+      await answers[1]('About the topic.')
+      expect(rows()).toEqual(['How much?', 'It is €45.00.', topic('Topic of x'), 'About the topic.'])
+      expect(dots()).toBeNull()
+    })
+
+    it('gives focus back to the message box after a reply, but not when the owner has moved it', async () => {
+      renderPage('/app/documents/x')
+      await screen.findByText('Topic of x')
+      await askTab()
+      await userEvent.type(await box(), 'How much?{Enter}')
+      await waitFor(() => expect(answers).toHaveLength(1))
+      // As a browser does when the box is disabled, which jsdom does not do.
+      const input = await box() as HTMLInputElement
+      input.disabled = false
+      input.blur()
+      input.disabled = true
+      await answers[0]('It is €45.00.')
+      expect(await box()).toHaveFocus()
+
+      await userEvent.type(await box(), 'And when?{Enter}')
+      await waitFor(() => expect(answers).toHaveLength(2))
+      act(() => screen.getByRole('button', { name: 'Summary' }).focus())
+      await answers[1]('On 23 November.')
+      expect(screen.getByRole('button', { name: 'Summary' })).toHaveFocus()
+    })
+
+    it('draws focus once, on the border around the message box', async () => {
+      renderPage('/app/documents/x')
+      await screen.findByText('Topic of x')
+      await askTab()
+      const input = await box()
+      expect(input).toHaveAttribute('data-focus-ring', 'container')
+      expect(input.closest('form')).toHaveClass('focus-within:border-foreground')
+    })
+
+    it('gives focus to the message box after a question sent with its Send button', async () => {
+      renderPage('/app/documents/x')
+      await screen.findByText('Topic of x')
+      await askTab()
+      const input = await box()
+      await userEvent.type(input, 'How much?')
+      const send = input.closest('form')!.querySelector('button')!
+      await userEvent.click(send)
+      await waitFor(() => expect(answers).toHaveLength(1))
+      await answers[0]('It is €45.00.')
+      expect(input).toHaveFocus()
+    })
+
     const traced = (id: string, content: string) => ({
       id, role: 'assistant', content, sources: null,
       action: { kind: 'answer', meta: { selector: 'rules', model: null, fallback_reason: null }, trace: [{ kind: 'understood', text: `Step of ${content}`, documents: [] }] },

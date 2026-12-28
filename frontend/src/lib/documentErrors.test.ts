@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { addTagToDocument, createTag, removeTagFromDocument, renameConversation, uploadDocument, bulkDeleteDocuments, deleteDocument, keepSignInFresh, sendDeletesOnClose, getCategories, createCategory, moveToCategory, deleteConversation, shareDocument, detailMessage, forgotPassword, loginUser, renameDocument, resetPassword, verify2FA } from './api'
+import { addTagToDocument, createTag, removeTagFromDocument, askQuestion, listConversations, renameConversation, togglePinConversation, uploadDocument, bulkDeleteDocuments, deleteDocument, keepSignInFresh, sendDeletesOnClose, getCategories, createCategory, moveToCategory, deleteConversation, shareDocument, detailMessage, forgotPassword, loginUser, renameDocument, resetPassword, verify2FA } from './api'
 
 function reply(status: number, body: unknown) {
   return vi.fn().mockResolvedValue(
@@ -289,4 +289,14 @@ describe('resetPassword', () => {
     vi.stubGlobal('fetch', reply(400, { detail: 'Invalid or expired reset link' }))
     await expect(resetPassword('t', 'Pass123456!')).rejects.toThrow('Invalid or expired reset link')
   })
+})
+
+it.each([
+  ['a pin', () => togglePinConversation('c1', true)],
+  ['a rename', () => renameConversation('c1', 'New title')],
+  ['the chat list', () => listConversations()],
+  ['an answer', () => askQuestion('How much?')],
+])('rejects %s that the server refused', async (_, call) => {
+  vi.stubGlobal('fetch', reply(500, { detail: 'Not now.' }))
+  await expect(call()).rejects.toThrow('Not now.')
 })

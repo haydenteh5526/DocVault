@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { formatBillDate } from '@/components/BillReview'
 import { ReminderCard } from '@/components/ReminderCard'
@@ -125,6 +125,27 @@ function DraftCard({ draft, evidence }: { draft: string; evidence: { line: numbe
   const id = useId()
   const [text, setText] = useState(draft)
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle')
+  const box = useRef<HTMLTextAreaElement>(null)
+  // The box is as tall as its text (`field-sizing-content`). This does it for browsers without that rule.
+  useLayoutEffect(() => {
+    const area = box.current
+    if (!area || window.CSS?.supports?.('field-sizing', 'content')) return
+    let width = area.offsetWidth
+    const measure = () => {
+      area.style.height = 'auto'
+      area.style.height = `${area.scrollHeight + area.offsetHeight - area.clientHeight}px`
+    }
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    // A narrower box wraps its text onto more lines. Neither measuring nor a scroll bar changes this width, so it can't start itself again.
+    const observer = new ResizeObserver(() => {
+      if (area.offsetWidth === width) return
+      width = area.offsetWidth
+      measure()
+    })
+    observer.observe(area)
+    return () => observer.disconnect()
+  }, [text])
 
   async function copy() {
     try {
@@ -140,13 +161,14 @@ function DraftCard({ draft, evidence }: { draft: string; evidence: { line: numbe
       <label htmlFor={id} className="block text-xs text-muted-foreground">Draft to edit</label>
       <textarea
         id={id}
+        ref={box}
         value={text}
         onChange={e => {
           setText(e.target.value)
           setState('idle')
         }}
         rows={10}
-        className="w-full rounded-md border border-border bg-background p-2 text-sm"
+        className="field-sizing-content max-h-[60dvh] min-h-32 w-full rounded-md border border-border bg-background p-2 text-sm"
       />
       <div className="flex items-center gap-3">
         <Button type="button" variant="outline" size="sm" onClick={copy}>

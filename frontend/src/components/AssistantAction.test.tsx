@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi, afterEach } from 'vitest'
+import { describe, it, expect, vi, afterEach, onTestFinished } from 'vitest'
 import '@testing-library/jest-dom/vitest'
-import { render, screen, cleanup, within } from '@testing-library/react'
+import { fireEvent, render, screen, cleanup, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { getDocument, type AssistantAction, type Document, type ReminderProposal } from '@/lib/api'
@@ -200,6 +200,37 @@ describe('AssistantActionCard', () => {
     expect(screen.queryByText('Copied')).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Copy draft' }))
     expect(writeText).toHaveBeenLastCalledWith('I have a question about the billing period')
+  })
+
+  it('makes the draft box as tall as its text, up to 60% of the window, where the browser cannot do it alone', () => {
+    const height = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(420)
+    onTestFinished(() => height.mockRestore())
+    render(<AssistantActionCard action={action({ kind: 'enquiry_draft', draft: 'Hello', topic: 'x', evidence: [] })} onOpenDocument={vi.fn()} />)
+    const box = screen.getByLabelText('Draft to edit')
+    expect(box).toHaveClass('field-sizing-content', 'max-h-[60dvh]')
+    expect(box.style.height).toBe('420px')
+    height.mockReturnValue(500)
+    fireEvent.change(box, { target: { value: 'Hello\nagain' } })
+    expect(box.style.height).toBe('500px')
+  })
+
+  it('measures the draft again when its box changes width, and not when only its height does', () => {
+    let resized = () => {}
+    const observed: Element[] = []
+    vi.stubGlobal('ResizeObserver', class { constructor(run: () => void) { resized = run } observe(el: Element) { observed.push(el) } disconnect() {} })
+    const width = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(600)
+    const height = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(420)
+    onTestFinished(() => { width.mockRestore(); height.mockRestore(); vi.unstubAllGlobals() })
+    render(<AssistantActionCard action={action({ kind: 'enquiry_draft', draft: 'Hello', topic: 'x', evidence: [] })} onOpenDocument={vi.fn()} />)
+    const box = screen.getByLabelText('Draft to edit')
+    expect(observed).toEqual([box])
+    height.mockReturnValue(700)
+    // Its own new height is reported too, which must not start another round.
+    resized()
+    expect(box.style.height).toBe('420px')
+    width.mockReturnValue(300)
+    resized()
+    expect(box.style.height).toBe('700px')
   })
 
   it('tells the owner when copying fails', async () => {

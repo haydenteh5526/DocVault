@@ -9,7 +9,7 @@ import { usePageSession } from '@/lib/session'
 import { DocBotMark } from '@/components/DocBotMark'
 import { StatusLed } from '@/components/vault/StatusLed'
 import { DocBotActivity } from '@/components/DocBotActivity'
-import { ASSISTANT_NAME, chatTitle, CONFIRM_DELETE_CONVERSATION } from '@/lib/assistant'
+import { ASSISTANT_NAME, chatTitle, CONFIRM_DELETE_CONVERSATION, NOT_FOUND_REPLY } from '@/lib/assistant'
 import { useDocBotActivity } from '@/lib/useDocBotActivity'
 import { markState } from '@/lib/attention'
 import { Dialog, DialogContent, DialogTitle, DialogClose, DialogPortal, DialogOverlay } from '@/components/ui/dialog'
@@ -27,9 +27,11 @@ import { AssistantActionCard } from '@/components/AssistantAction'
 import { AssistantTrace } from '@/components/AssistantTrace'
 import { recordAssistantProposal } from '@/lib/billReminder'
 import { useChatScroll } from '@/lib/useChatScroll'
+import { useReturnFocus } from '@/lib/useReturnFocus'
 import { readWithWaiting, trackReply, type ChatMessage } from '@/lib/waitingReplies'
 import { ApiError, askQuestion, getConversation, createConversation, sendMessage as sendConversationMessage, deleteConversation, renameConversation, togglePinConversation } from '@/lib/api'
 
+const foundNothing = (reply: ChatMessage) => reply.content.trim() === NOT_FOUND_REPLY
 
 export default function AskAI() {
   const {accountId} = useAuth()
@@ -86,6 +88,18 @@ export default function AskAI() {
   const chat = useChatScroll(messages, loading, liveFrom)
   const latestReply = messages.map(m => m.role).lastIndexOf('assistant')
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const noteFocus = useReturnFocus(textareaRef, loading, thread)
+  const chatMenuButton = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!chatMenuOpen) return
+    const close = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      setChatMenuOpen(false)
+      chatMenuButton.current?.focus()
+    }
+    document.addEventListener('keydown', close)
+    return () => document.removeEventListener('keydown', close)
+  }, [chatMenuOpen])
   const navigate = useNavigate()
   const goTo = useTransitionNavigate()
   const queryClient = useQueryClient()
@@ -176,6 +190,7 @@ export default function AskAI() {
     e?.preventDefault()
     if (!input.trim() || loading || historyStatus !== 'ready') return
     const question = input
+    noteFocus()
     setInput('')
     await send(question)
   }
@@ -366,7 +381,7 @@ export default function AskAI() {
       {!phone && hasConversation && (
         <div className="absolute top-3 right-4 z-20">
           <button
-            aria-label="Conversation options" onClick={() => setChatMenuOpen(!chatMenuOpen)}
+            ref={chatMenuButton} aria-label="Conversation options" aria-expanded={chatMenuOpen} onClick={() => setChatMenuOpen(!chatMenuOpen)}
             className="p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-accent/50 transition-colors"
           >
             <MoreVertical size={18} />
@@ -456,14 +471,14 @@ export default function AskAI() {
               {/* Citation pills */}
               {msg.sources && msg.sources.length > 0 && (
                 <div className="mt-2.5 flex flex-wrap gap-1.5">
-                  <span className="text-[10px] text-muted-foreground mr-0.5 self-center">Sources:</span>
+                  <span className="text-xs text-muted-foreground mr-0.5 self-center">{foundNothing(msg) ? 'Looked in:' : 'Sources:'}</span>
                   {msg.sources.map((s, j) => (
                     <button
                       key={j}
                       onClick={() => navigate(`/app/documents/${s.document_id}`)}
                       className="inline-flex items-center gap-1.5 text-[11px] text-foreground bg-muted hover:bg-accent border border-border rounded-md pl-2 pr-2.5 py-1 transition-colors duration-150"
                     >
-                      <span className="text-left"><span className="block"><FileText size={11} className="inline"/> {s.document_title}{s.line_start && <span className="font-mono"> · line {s.line_start}{s.line_end && s.line_end !== s.line_start ? '–'+s.line_end : ''}</span>}</span>{s.chunk_text && <mark className="bg-mark text-mark-text">{s.chunk_text}</mark>}</span>
+                      <span className="text-left"><span className="block"><FileText size={11} className="inline"/> {s.document_title}{s.line_start && <span className="font-mono"> · line {s.line_start}{s.line_end && s.line_end !== s.line_start ? '–'+s.line_end : ''}</span>}</span>{s.chunk_text && (foundNothing(msg) ? <span className="text-muted-foreground">{s.chunk_text}</span> : <mark className="bg-mark text-mark-text">{s.chunk_text}</mark>)}</span>
                     </button>
                   ))}
                 </div>
@@ -497,7 +512,7 @@ export default function AskAI() {
             {activity.suggestions.map(({ label, question }) => <button key={question} type="button" className="press min-h-11 max-w-full rounded-full border px-3 py-1 text-left text-sm text-muted-foreground wrap-anywhere" onClick={() => { setInput(question); textareaRef.current?.focus() }}>{label}</button>)}
           </div>}
           <div className="relative group">
-            <div className="docbot-composer relative flex items-end gap-2 bg-card border border-input rounded-3xl p-2 focus-within:border-muted-foreground transition-colors">
+            <div className="docbot-composer relative flex items-end gap-2 bg-card border border-input rounded-3xl p-2 focus-within:border-foreground transition-colors">
               <Link to="/app/upload" aria-label="Upload a document" className="grid size-10 shrink-0 place-items-center rounded-full"><Plus size={19}/></Link>
               <textarea
                 ref={textareaRef}
