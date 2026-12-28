@@ -41,7 +41,10 @@ export function PinInput({ value, onChange, length = 6, autoFocus }: { value: st
   }
 
   return (
-    <div className="flex gap-2 justify-center">
+    // They follow the width of their own frame. Six in one row, with a gap that tightens before a box gets under 44 px, or
+    // two rows of three.
+    <div className="@container">
+      <div className="grid justify-center gap-y-2 gap-x-[min(.5rem,calc((100cqw-264px)/5))] grid-cols-[repeat(6,minmax(44px,2.75rem))] @max-[18.5rem]:gap-x-2 @max-[18.5rem]:grid-cols-[repeat(3,minmax(44px,2.75rem))]">
       {Array.from({ length }).map((_, i) => (
         <input
           key={i}
@@ -54,9 +57,10 @@ export function PinInput({ value, onChange, length = 6, autoFocus }: { value: st
           onChange={(e) => setDigit(i, e.target.value)}
           onKeyDown={(e) => handleKeyDown(i, e)}
           onPaste={handlePaste}
-          className="w-11 h-13 text-center text-xl font-semibold rounded-lg border border-input bg-background focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary transition-all duration-150 h-12"
+          className="w-full h-13 text-center text-xl font-semibold rounded-lg border border-input bg-background focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary transition-all duration-150 h-12"
         />
       ))}
+      </div>
     </div>
   )
 }

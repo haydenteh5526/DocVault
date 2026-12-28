@@ -662,16 +662,29 @@ describe('where a new reply with a card lands', () => {
     vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(400)
     Element.prototype.getBoundingClientRect = function () { return { top: this.hasAttribute('data-message') ? -tall : 0, bottom: 0, height: 0, left: 0, right: 0, width: 0 } as DOMRect }
     vi.mocked(getConversation).mockResolvedValue(saved)
-    vi.mocked(sendMessage).mockResolvedValue({ user_message: {}, assistant_message: { content: 'New draft.', sources: null, action: replied } } as never)
+    let write = () => {}
+    vi.mocked(sendMessage).mockReturnValue(new Promise(resolve => {
+      write = () => resolve({ user_message: {}, assistant_message: { content: 'New draft.', sources: null, action: replied } } as never)
+    }))
     const scroll = vi.mocked(Element.prototype.scrollIntoView)
     render(<QueryClientProvider client={new QueryClient()}><AuthProvider><MemoryRouter initialEntries={['/app/ask/a']}><Routes>
       <Route path="/app/ask/:conversationId" element={<AskAI />} />
     </Routes></MemoryRouter></AuthProvider></QueryClientProvider>)
+    // A chat scrolls just after its messages are drawn, so under load their text can be found first. Each step below
+    // waits for its own scroll.
+    const scrolled = () => waitFor(() => expect(scroll).toHaveBeenCalled())
+    scroll.mockClear()
     await screen.findByText('Here is a draft.')
+    await scrolled()
     const restored = scroll.mock.calls.slice(-1)[0]?.[0]
     const restoredTo = scroll.mock.contexts.slice(-1)[0] as HTMLElement | undefined
+    scroll.mockClear()
     await userEvent.setup().type(screen.getByPlaceholderText('Message DocBot'), 'Another{Enter}')
+    await scrolled()
+    scroll.mockClear()
+    write()
     const reply = (await screen.findByText('New draft.')).closest('[data-message]')
+    await scrolled()
     return { restored, restoredTo, reply, target: scroll.mock.contexts.slice(-1)[0], options: scroll.mock.calls.slice(-1)[0]?.[0] }
   }
 

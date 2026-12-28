@@ -128,11 +128,11 @@ export function CommandPalette({ open, onClose }: Props) {
               onValueChange={setQuery}
               placeholder="Search documents or type a command…"
               data-focus-ring="container"
-              className="flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+              className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
               autoFocus
             />
             {searching && <Loader2 size={14} className="animate-spin text-muted-foreground shrink-0" />}
-            {desktop && <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded border border-border/50 text-[10px] text-muted-foreground font-medium bg-muted/60 shrink-0">ESC</kbd>}
+            {desktop && <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded border border-border/50 text-[0.625rem] text-muted-foreground font-medium bg-muted/60 shrink-0">ESC</kbd>}
           </div>
 
           {/* What the document search is doing, whatever pages and actions match below. */}
@@ -150,12 +150,12 @@ export function CommandPalette({ open, onClose }: Props) {
                     onSelect={() => go(`/app/documents/${r.document_id}`)}
                     className={`items-start ${ROW}`}
                   >
-                    <div className="w-7 h-7 rounded-lg bg-primary/[0.08] flex items-center justify-center shrink-0 mt-0.5">
+                    <div className="w-7 h-7 narrow:hidden rounded-lg bg-primary/[0.08] flex items-center justify-center shrink-0 mt-0.5">
                       <FileText size={13} className="text-primary/70" />
                     </div>
                     <div className="min-w-0 flex-1">
                       <p className="font-medium truncate">{r.document_title}</p>
-                      <p className="text-[11px] text-muted-foreground line-clamp-1 mt-0.5"><Excerpt text={r.chunk_text} /></p>
+                      <p className="text-[0.6875rem] text-muted-foreground line-clamp-1 mt-0.5"><Excerpt text={r.chunk_text} /></p>
                     </div>
                     <ArrowRight size={13} className="text-muted-foreground shrink-0 mt-1" />
                   </Command.Item>
@@ -196,10 +196,10 @@ export function CommandPalette({ open, onClose }: Props) {
           </Command.List>
 
           {/* Footer: keyboard hints, which mean nothing to a finger. */}
-          {desktop && <div className="border-t border-border/40 px-4 py-2 flex items-center gap-4 text-[10px] text-muted-foreground">
-            <span><kbd className="px-1 py-0.5 rounded bg-muted border border-border/50 text-[10px]">↑↓</kbd> navigate</span>
-            <span><kbd className="px-1 py-0.5 rounded bg-muted border border-border/50 text-[10px]">↵</kbd> select</span>
-            <span><kbd className="px-1 py-0.5 rounded bg-muted border border-border/50 text-[10px]">ESC</kbd> close</span>
+          {desktop && <div className="border-t border-border/40 px-4 py-2 flex items-center gap-4 text-[0.625rem] text-muted-foreground">
+            <span><kbd className="px-1 py-0.5 rounded bg-muted border border-border/50 text-[0.625rem]">↑↓</kbd> navigate</span>
+            <span><kbd className="px-1 py-0.5 rounded bg-muted border border-border/50 text-[0.625rem]">↵</kbd> select</span>
+            <span><kbd className="px-1 py-0.5 rounded bg-muted border border-border/50 text-[0.625rem]">ESC</kbd> close</span>
           </div>}
         </Command>
     )
@@ -208,7 +208,7 @@ export function CommandPalette({ open, onClose }: Props) {
 
 function GroupLabel({ children }: { children: React.ReactNode }) {
   return (
-    <p className="px-3 py-1.5 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">
+    <p className="px-3 py-1.5 text-[0.625rem] font-semibold text-muted-foreground uppercase tracking-wider">
       {children}
     </p>
   )

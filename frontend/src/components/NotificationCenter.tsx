@@ -95,7 +95,7 @@ export function NotificationCenter() {
       >
         <Bell size={18} />
         {count > 0 && (
-          <span key={pops} data-badge className={'absolute top-1 right-1 w-4 h-4 rounded-full bg-primary text-primary-foreground text-[9px] font-bold flex items-center justify-center' + (rose ? ' bell-badge-pop' : '')}>
+          <span /* picture text: a count drawn on the bell, which it would cover if it grew further; the button's name has it too */ key={pops} data-badge className={'absolute top-1 right-1 size-[min(1rem,20px)] rounded-full bg-primary text-primary-foreground text-[min(0.5625rem,12px)] font-bold flex items-center justify-center' + (rose ? ' bell-badge-pop' : '')}>
             {count > 9 ? '9+' : count}
           </span>
         )}
@@ -152,7 +152,7 @@ export function NotificationCenter() {
                             onClick={() => go(attentionTarget(item))}
                             className="block w-full px-4 py-2.5 text-left hover:bg-accent/40 focus-visible:bg-accent/40"
                           >
-                            <span className="block text-[13px] font-medium truncate">{item.title}</span>
+                            <span className="block text-[0.8125rem] font-medium truncate">{item.title}</span>
                             <span className="block text-xs text-attention">{attentionReasonText(item)}</span>
                           </button>
                         </li>
@@ -166,7 +166,7 @@ export function NotificationCenter() {
                     <ul className="pb-2">
                       {recent.map(doc => (
                         <li key={doc.id} className="px-4 py-2">
-                          <span className="block text-[13px] font-medium truncate">{doc.title}</span>
+                          <span className="block text-[0.8125rem] font-medium truncate">{doc.title}</span>
                           <span className="block text-xs text-muted-foreground">{[doc.kind, relativeTime(parseTimestamp(doc.created_at))].filter(Boolean).join(' · ')}</span>
                           <span className="block text-xs">{recentState(doc)}</span>
                         </li>

@@ -52,7 +52,7 @@ export function ReminderDetailsList({ details, title, today }: { details: Remind
             <ol className="list-decimal space-y-1 pl-6">
               {details.split.shares.map(share => (
                 <li key={share.housemate_id}>
-                  <span className="inline-flex w-full max-w-xs justify-between gap-4">
+                  <span className="inline-flex narrow:flex-wrap w-full max-w-xs justify-between gap-4">
                     <span>{share.label}{share.days_home != null && `, ${share.days_home} days at home`}</span>
                     <span className="font-semibold">{`€${share.amount}`}</span>
                   </span>

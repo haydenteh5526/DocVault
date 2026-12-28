@@ -27,7 +27,7 @@ export function EmptyVault({ onAnnounce }: { onAnnounce?: (msg: string) => void 
       className="vault-well flex min-h-[200px] flex-col items-center justify-center gap-4 px-6 py-8 text-center lg:min-h-[240px]"
     >
       <p className="vault-ledger max-w-xl text-balance">DocBot reads due dates, renewals and warranty end dates automatically.</p>
-      <p className="text-[15px] font-medium text-[var(--vault-ink)]">{dragging ? 'Release to add files' : 'Drop a bill, receipt or policy here'}</p>
+      <p className="text-[0.9375rem] font-medium text-[var(--vault-ink)]">{dragging ? 'Release to add files' : 'Drop a bill, receipt or policy here'}</p>
       <input ref={inputRef} type="file" hidden accept={UPLOAD_ACCEPT} multiple onChange={e => { handOff(e.target.files); e.target.value = '' }} />
       <button type="button" onClick={() => inputRef.current?.click()} className="vault-key press inline-flex min-h-11 items-center justify-center rounded-md px-4 py-2.5 text-sm font-semibold">Choose files</button>
     </section>

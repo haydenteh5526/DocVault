@@ -234,7 +234,7 @@ export function BillReminderPanel({
             onChange={event => setDays(event.target.value)}
           />
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button type="submit" size="sm" disabled={disabled}>Propose reminder</Button>
           {openForm && current && (
             <Button
@@ -274,7 +274,7 @@ export function BillReminderPanel({
         <p className="text-sm text-muted-foreground">{`Proposal ${current.proposal_number} · not saved yet`}</p>
         <ReminderDetailsList details={current.details} title={title} today={today} />
         <p className="text-sm">Nothing is sent to anyone. The reminder is saved in your account only.</p>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <DecisionButton decision="approve" running={busy === 'approve'} onClick={() => approve(current)} disabled={disabled} />
           <DecisionButton decision="cancel" running={busy === 'cancel'} onClick={() => cancel(current)} disabled={disabled} />
           {blocked && <Button size="sm" variant="outline" onClick={loadLatest} disabled={busy === 'refresh'}>Load latest</Button>}
@@ -311,7 +311,7 @@ export function BillReminderPanel({
   }
 
   return (
-    <section aria-labelledby="bill-reminder-heading" className="min-w-0 rounded-lg border bg-card p-4 sm:p-5 space-y-4">
+    <section aria-labelledby="bill-reminder-heading" className="min-w-0 rounded-lg border bg-card p-4 narrow:p-3 sm:p-5 space-y-4">
       <h3 id="bill-reminder-heading" ref={headingRef} tabIndex={-1} className="font-semibold">Reminder</h3>
       {message && (
         <p role="alert" className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm">{message}</p>

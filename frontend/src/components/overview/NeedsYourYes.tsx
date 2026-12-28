@@ -12,7 +12,7 @@ import { useToast } from '@/components/Toast'
 import { Skeleton } from '@/components/ui/skeleton'
 import { StatusLed } from '../vault/StatusLed'
 
-const ACTION = 'press inline-flex min-h-11 w-full shrink-0 items-center justify-center whitespace-nowrap rounded-[6px] border border-[var(--vault-hairline)] px-4 py-2 text-sm font-medium text-[var(--vault-ink)] hover:border-[var(--vault-well-edge-focus)] lg:w-auto'
+const ACTION = 'press inline-flex min-h-11 w-full shrink-0 items-center justify-center whitespace-nowrap narrow:whitespace-normal narrow:text-center rounded-[6px] border border-[var(--vault-hairline)] px-4 py-2 text-sm font-medium text-[var(--vault-ink)] hover:border-[var(--vault-well-edge-focus)] lg:w-auto'
 const stripKey = (item: AttentionItem) => `${item.kind}-${item.document_id}-${item.proposal_id ?? ''}`
 const ledger = (text: string) => <span className="vault-ledger whitespace-nowrap">{text}</span>
 
@@ -159,7 +159,7 @@ export function NeedsYourYes({ items, statuses, isPending, isError, onAnnounce }
             return (
               <li key={key} style={entrance.style} className={`vault-well flex flex-col gap-3 px-4 py-3.5 lg:flex-row lg:items-center lg:justify-between lg:gap-4 ${entrance.className ?? ''}`}>
                 <div className="min-w-0 flex-1 space-y-1">
-                  <p className="break-words [overflow-wrap:anywhere] text-[15px] font-normal leading-snug text-[var(--vault-ink-2)]">{summaryOf(item, statuses)}</p>
+                  <p className="break-words [overflow-wrap:anywhere] text-[0.9375rem] font-normal leading-snug text-[var(--vault-ink-2)]">{summaryOf(item, statuses)}</p>
                   {item.source && <p className="vault-ledger truncate text-[var(--vault-muted)]" title={`L${item.source.line} ${item.source.text}`}>L{item.source.line} {item.source.text}</p>}
                 </div>
                 {actionOf(item)}
@@ -168,7 +168,7 @@ export function NeedsYourYes({ items, statuses, isPending, isError, onAnnounce }
           })}
         </ul>
       ) : (
-        <p className="flex items-center gap-2 text-[15px] text-[var(--vault-ink-2)]"><StatusLed state="clear" />Nothing needs your yes.</p>
+        <p className="flex items-center gap-2 text-[0.9375rem] text-[var(--vault-ink-2)]"><StatusLed state="clear" />Nothing needs your yes.</p>
       )}
     </section>
   )

@@ -1,6 +1,9 @@
 @import "tailwindcss";
 @plugin "@tailwindcss/typography";
 @custom-variant dark (&:where(.dark, .dark *));
+/* Under 20rem wide: a phone with large text. At the normal text size that is under 320 px, so no supported screen is.
+   Rows that fit there only at the normal size wrap or stack with it. */
+@custom-variant narrow (@media not all and (min-width: 20rem));
 
 :root {
   --docbot-yellow: #FFD83D;
@@ -165,7 +168,14 @@
 /* Phone fields at 16 px, so iOS Safari does not zoom in when one takes focus. Unlayered, so it wins over text-sm; fields
    already larger (text-lg) keep their size. */
 @media not all and (min-width: 64rem) {
-  input:not([type='checkbox']):not([type='radio']):not(.text-lg), textarea, select { font-size: 16px; }
+  input:not([type='checkbox']):not([type='radio']):not(.text-lg), textarea, select { font-size: max(16px, 1rem); }
+}
+/* With large text a hint grows as far as its field has room, and a date as far as its parts stay in view. */
+@media not all and (min-width: 20rem) {
+  input::placeholder { font-size: min(1rem, 5.5vw); }
+  textarea::placeholder { font-size: min(1rem, 7vw); }
+  input:placeholder-shown { text-overflow: ellipsis; }
+  input[type='date'] { font-size: max(16px, min(1rem, 7vw)); }
 }
 
 /* Focus fade (plan PR 7, Revision 7): the ring is drawn on ::after and fades in by opacity. Its outline follows the

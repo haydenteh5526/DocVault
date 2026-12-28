@@ -118,7 +118,7 @@ describe('motion tokens and the phone layout (plan PR 7, Revisions 2 and 3)', ()
   })
 
   it('keeps sheets a readable width on wide phones and fades a list that runs on', () => {
-    expect(phone).toMatch(/\.phone \.phone-sheet \{[^}]*max-width: 560px; margin-inline: auto;/)
+    expect(phone).toMatch(/\.phone \.phone-sheet \{[^}]*max-width: 35rem; margin-inline: auto;/)
     expect(phone).toMatch(/\.phone \.phone-sheet-body \{[^}]*padding-bottom: 28px;[^}]*-webkit-mask-image: linear-gradient\(to bottom, #000 calc\(100% - 24px\), transparent\);[^}]*mask-image/)
   })
 
@@ -183,11 +183,11 @@ describe('the 7b motion (plan PR 7, Revision 2 table)', () => {
 })
 
 describe('phone fields (PR 7b, design review M7)', () => {
-  it('sets text fields to 16 px below 1024 px, outside any layer, so iOS does not zoom on focus', () => {
-    expect(index).toMatch(/@media not all and \(min-width: 64rem\) \{\s*input:not\(\[type='checkbox'\]\):not\(\[type='radio'\]\):not\(\.text-lg\), textarea, select \{ font-size: 16px; \}\s*\}/)
+  it('sets text fields to 16 px or the browser\'s larger text below 1024 px, outside any layer, so iOS does not zoom on focus', () => {
+    expect(index).toMatch(/@media not all and \(min-width: 64rem\) \{\s*input:not\(\[type='checkbox'\]\):not\(\[type='radio'\]\):not\(\.text-lg\), textarea, select \{ font-size: max\(16px, 1rem\); \}\s*\}/)
   })
   it('leaves a field that is already larger, the Profile name at text-lg, at its own size (code review round 2)', () => {
-    expect(index).toContain(":not(.text-lg), textarea, select { font-size: 16px; }")
+    expect(index).toContain(":not(.text-lg), textarea, select { font-size: max(16px, 1rem); }")
   })
 })
 
@@ -218,6 +218,39 @@ describe('the focus ring fades in (plan PR 7, Revision 7)', () => {
   })
 })
 
+describe('a short screen scrolls a page as one', () => {
+  const phone = readFileSync('src/components/phone/phone.css', 'utf8')
+
+  it('follows the class the shell sets, which the keyboard cannot change while the owner types', () => {
+    expect(readFileSync('src/App.tsx', 'utf8')).toMatch(/height === 'short' \? 'short-screen ' : 'short-screen low-screen '/)
+    expect(phone).toContain('.phone.short-screen .short-page { overflow-y: auto; }')
+    expect(phone).toContain('.phone.short-screen .short-page .short-flow { flex: 1 0 auto; height: auto; min-height: 0; overflow: visible; }')
+    expect(phone).toContain('.phone.short-screen:not(.low-screen) {')
+  })
+
+  it('keeps content clear only of the bars a page has: DocBot has no tabs', () => {
+    expect(phone).toMatch(/\.short-page:has\(\.short-top\) \{ --over-top: /)
+    expect(phone).toMatch(/\.short-page:has\(\.short-bottom\) \{ --over-bottom: /)
+    expect(phone).not.toMatch(/\.short-page \{ --over/)
+  })
+
+  it('is decided nowhere else: no query asks for a height in rem, or for 20 or 40 rem in px', () => {
+    const query = /\(\s*(?:(?:min-|max-)?height\s*(?::|[<>]=?)\s*(?:[\d.]+rem|320px|640px)|[\d.]+rem\s*[<>]=?\s*height)|\b(?:min|max)-h(?:eight)?-\[[^\]]*\]:/
+    expect(query.test('@media not all and (min-height: 40rem) {')).toBe(true)
+    expect(query.test('@media (height < 640px) {')).toBe(true)
+    expect(query.test('.a { min-height: 3rem; }')).toBe(false)
+    const files = readdirSync('src', { recursive: true, encoding: 'utf8' }).filter(file => /\.(?:css|[jt]sx?)$/.test(file) && !file.includes('.test.'))
+    expect(files.filter(file => query.test(readFileSync('src/' + file, 'utf8')))).toEqual([])
+  })
+
+  it('is one rule that the document page and DocBot share', () => {
+    for (const page of ['DocumentDetail', 'AskAI']) {
+      const source = readFileSync(`src/pages/${page}.tsx`, 'utf8')
+      for (const name of ['short-page', 'short-flow', 'short-bottom']) expect(source, `${page} ${name}`).toContain(name)
+    }
+  })
+})
+
 const pixelBreakpoint = /(?:\(\s*(?:min-|max-)?width\s*(?::|[<>]=?)\s*|\b(?:min|max)-\[)(639|640|767|768|1023|1024|1199|1200|1279|1280)px\b/gi
 
 it('detects Tailwind pixel variants as well as media queries', () => {
@@ -237,4 +270,47 @@ it('keeps app layout queries in step with the rem breakpoints', () => {
     }
   }
   expect(offenders).toEqual([])
+})
+
+/** Text sizes that ignore the browser's own text size: a px size in a class, a CSS rule or an inline style. */
+function fixedTextSizes(source: string): string[] {
+  const lines = source.split(/\r?\n/)
+  // Text drawn as part of a picture stays in proportion to it. A comment on its line or the line before must say so.
+  const picture = (at: number) => {
+    const i = source.slice(0, at).split('\n').length - 1
+    return /\/\* picture text: \S.*\*\//.test(lines[i]) || /^\s*\/\* picture text: \S.*\*\/\s*$/.test(lines[i - 1] ?? '')
+  }
+  // Whole declarations, which can run over several lines.
+  return [
+    ...source.matchAll(/\btext-\[(?:length:)?([^\]]*\dpx[^\]]*)\]/g),
+    ...source.matchAll(/(?<![\w-])font(?:-size)?:\s*([^;}]*\dpx[^;}]*)/g),
+    ...source.matchAll(/\bfontSize:\s*(\d[\d.]*|['"][^'"]*\dpx[^'"]*['"])/g),
+    ...source.matchAll(/\bfont-?[sS]ize=(["'{]+\d[\d.]*(?:px)?["'}]+)/g),
+  ].filter(match => !picture(match.index))
+    .map(match => match[1].trim().replace(/\s+/g, ' '))
+    // A floor in px under a size in rem still grows with the text.
+    .filter(size => !/^max\(\d+px, (?:[\d.]+rem|min\([\d.]+rem, [\d.]+vw\))\)$/.test(size))
+}
+
+describe('text follows the size set in the browser', () => {
+  it('finds a fixed size in a class, a rule or an inline style', () => {
+    expect(fixedTextSizes('<p className="lg:text-[30px] text-[0.8125rem] w-[20px]">')).toEqual(['30px'])
+    expect(fixedTextSizes('.a { font-size: 13px; line-height: 20px; }')).toEqual(['13px'])
+    expect(fixedTextSizes('.a { font-size: clamp(16px, 1.4vw, 1.2rem); }')).toEqual(['clamp(16px, 1.4vw, 1.2rem)'])
+    expect(fixedTextSizes('.a {\n  font: 13px/1.8\n    ui-monospace, monospace;\n}\n.b {\n  font-size:\n    clamp(1rem,\n      2vw, 19px);\n}')).toEqual(['13px/1.8 ui-monospace, monospace', 'clamp(1rem, 2vw, 19px)'])
+    expect(fixedTextSizes("style={{ fontSize: 12 }} tick={{ fontSize: '0.75rem' }}")).toEqual(['12'])
+    expect(fixedTextSizes('<text fontSize="9">')).toEqual(['"9"'])
+    expect(fixedTextSizes('input { font-size: max(16px, 1rem); }')).toEqual([])
+    expect(fixedTextSizes('input { font-size: max(16px, min(1rem, 7vw)); }')).toEqual([])
+    expect(fixedTextSizes('/* picture text: engraved on the door */\n.a { font-size: 9px; }')).toEqual([])
+  })
+
+  it('has no fixed text size in src', () => {
+    const offenders: string[] = []
+    for (const file of readdirSync('src', { recursive: true, encoding: 'utf8' })) {
+      if (!/\.(?:css|[jt]sx?)$/.test(file) || file.includes('.test.')) continue
+      for (const size of fixedTextSizes(readFileSync('src/' + file, 'utf8'))) offenders.push(file.replace(/\\/g, '/') + ' ' + size)
+    }
+    expect(offenders).toEqual([])
+  })
 })

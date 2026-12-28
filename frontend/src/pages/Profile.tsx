@@ -40,7 +40,7 @@ export default function ProfilePage() {
 
   if (!profile) {
     return (
-      <div role="status" className="p-4 sm:p-8 max-w-2xl mx-auto h-full overflow-y-auto space-y-6">
+      <div role="status" className="p-4 narrow:px-[16px] sm:p-8 max-w-2xl mx-auto h-full overflow-y-auto space-y-6">
         <h1 className="sr-only">Profile</h1>
         <span className="sr-only">Loading your profile…</span>
         {/* Shaped like the loaded page, card, stats and action, so nothing jumps when it loads (design review rounds 2 and 3). */}
@@ -48,7 +48,7 @@ export default function ProfilePage() {
           <Skeleton className="size-20 shrink-0 rounded-full" />
           <div data-skeleton="name" className="flex-1 space-y-3 max-sm:w-full"><Skeleton className="h-7 w-48 max-w-full" /><Skeleton className="h-4 w-64 max-w-full" /><Skeleton className="h-4 w-40" /></div>
         </div>
-        <div className="grid grid-cols-3 gap-4 max-sm:gap-2">
+        <div className="grid grid-cols-3 narrow:grid-cols-1 gap-4 max-sm:gap-2">
           {[0, 1, 2].map(i => <div key={i} data-skeleton="stat" className="space-y-2 rounded-xl border p-5 max-sm:p-3"><Skeleton className="h-7 w-10" /><Skeleton className="h-3 w-16 max-w-full" /></div>)}
         </div>
         <div data-skeleton="action" className="flex items-center justify-between gap-3 rounded-xl border p-6 max-sm:flex-col max-sm:items-start max-sm:p-5">
@@ -59,7 +59,7 @@ export default function ProfilePage() {
   }
 
   return (
-    <div className="p-4 sm:p-8 max-w-2xl mx-auto h-full overflow-y-auto space-y-6">
+    <div className="p-4 narrow:px-[16px] sm:p-8 max-w-2xl mx-auto h-full overflow-y-auto space-y-6">
       {/* The page's one h1 is for assistive technology: the top bar (phone) and the name below (desktop) are what show. */}
       <h1 className="sr-only">Profile</h1>
       {/* Profile header */}
@@ -70,9 +70,9 @@ export default function ProfilePage() {
             <div aria-hidden="true" className="profile-avatar w-20 h-20 shrink-0 rounded-full bg-primary flex items-center justify-center text-primary-foreground text-2xl font-bold shadow-lg">
               {(profile.display_name || profile.email)[0].toUpperCase()}
             </div>
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-1 narrow:w-full">
               {editingName ? (
-                <div className="flex items-center gap-2" onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) void saveName() }}>
+                <div className="flex narrow:flex-wrap items-center gap-2" onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) void saveName() }}>
                   <Input
                     autoFocus
                     aria-label="Full name"
@@ -109,7 +109,7 @@ export default function ProfilePage() {
       </Card>
 
       {/* Stats */}
-      <div className="grid grid-cols-3 gap-4 max-sm:gap-2">
+      <div className="grid grid-cols-3 narrow:grid-cols-1 gap-4 max-sm:gap-2">
         <Card>
           <CardContent className="p-5 flex items-center gap-3 max-sm:p-3">
             <div className="w-10 h-10 shrink-0 rounded-lg bg-primary/[0.07] flex items-center justify-center max-sm:hidden">
