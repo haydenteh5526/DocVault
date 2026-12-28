@@ -1,13 +1,23 @@
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { AlertCircle, Search, FileText, SearchX, Clock, ArrowRight } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Excerpt } from '@/components/Excerpt'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent } from '@/components/ui/card'
 import { searchDocuments, type SearchResult } from '@/lib/api'
+import { useAuth } from '@/lib/auth'
+import { usePageSession } from '@/lib/session'
+import { addRecentSearch, readRecentSearches } from '@/lib/recentSearches'
 import { usePhone } from '@/lib/useMediaQuery'
 
 export default function SearchPage() {
+  const { sessionId } = useAuth()
+  return <AccountSearch key={sessionId} />
+}
+
+function AccountSearch() {
+  const session = usePageSession()
+  const { accountId } = session
   const [searchParams] = useSearchParams()
   const [query, setQuery] = useState(searchParams.get('q') || '')
   const [results, setResults] = useState<SearchResult[]>([])
@@ -20,20 +30,7 @@ export default function SearchPage() {
   // At a phone's 16 px the full wording is cut off mid-phrase, so phones get the short one (design review round 2).
   const phone = usePhone()
 
-  // Recent searches from localStorage
-  const [recentSearches, setRecentSearches] = useState<string[]>(() => {
-    try { return JSON.parse(localStorage.getItem('docvault-recent-searches') || '[]') } catch { return [] }
-  })
-
-  const addToRecent = useCallback((q: string) => {
-    const trimmed = q.trim()
-    if (!trimmed) return
-    setRecentSearches(current => {
-      const updated = [trimmed, ...current.filter(s => s !== trimmed)].slice(0, 5)
-      localStorage.setItem('docvault-recent-searches', JSON.stringify(updated))
-      return updated
-    })
-  }, [])
+  const [recentSearches, setRecentSearches] = useState(() => readRecentSearches(accountId))
 
   useEffect(() => {
     if (!query.trim()) {
@@ -45,16 +42,17 @@ export default function SearchPage() {
     let current = true // An older search that finishes late never replaces newer results.
     if (debounceRef.current) clearTimeout(debounceRef.current)
     debounceRef.current = setTimeout(async () => {
+      if (!session.isCurrent()) return
       setLoading(true)
       try {
         const data = await searchDocuments(query)
-        if (!current) return
+        if (!current || !session.isCurrent()) return
         setResults(data.results)
         setSearched(true)
         setFailed(false)
-        addToRecent(query)
+        setRecentSearches(addRecentSearch(accountId, query))
       } catch {
-        if (!current) return
+        if (!current || !session.isCurrent()) return
         setResults([])
         setSearched(true)
         setFailed(true)
@@ -62,7 +60,7 @@ export default function SearchPage() {
       setLoading(false)
     }, 400)
     return () => { current = false; if (debounceRef.current) clearTimeout(debounceRef.current) }
-  }, [query, attempt, addToRecent])
+  }, [query, attempt, accountId, session])
 
   return (
     <div className="p-4 sm:p-8 max-w-3xl mx-auto h-full overflow-y-auto">

@@ -37,11 +37,11 @@ vi.mock('../pages/DocumentDetail', () => ({ default: () => <p>Document page</p> 
 
 const token = `h.${btoa(JSON.stringify({ sub: 'a1' }))}.s`
 
-function mediaAt(width: number) {
+function mediaAt(width: number, font = 16) {
   window.matchMedia = vi.fn((query: string) => {
-    const min = /min-width:\s*(\d+)px/.exec(query)
+    const min = /min-width:\s*(\d+)(px|rem)/.exec(query)
     const max = /max-width:\s*([\d.]+)px/.exec(query)
-    const matched = min ? width >= Number(min[1]) : max ? width <= Number(max[1]) : false
+    const matched = min ? width >= Number(min[1]) * (min[2] === 'rem' ? font : 1) : max ? width <= Number(max[1]) : false
     return {
       matches: query.startsWith('not all and') ? !matched : matched,
       media: query,
@@ -175,15 +175,15 @@ describe('AppShell navigation', () => {
     expect(docBot.querySelector('svg.absolute [data-part="led-tick"]')).toBeInTheDocument()
   })
 
-  it('uses the phone bottom menu and layout below 1024 px only (plan PR 7)', async () => {
-    mediaAt(390)
+  it.each([16, 24, 32])('switches shell and navigation together at 64rem with a %ipx font', async font => {
+    mediaAt(64 * font - 1, font)
     const { container, unmount } = renderShell('/app/documents')
     await screen.findByText('Documents page')
     expect(container.querySelector('.phone')).toBeInTheDocument()
     expect(screen.getByRole('navigation', { name: 'Main navigation' })).toHaveClass('phone-tabbar')
     expect(document.getElementById('content')).toHaveClass('phone-main')
     unmount()
-    mediaAt(1024)
+    mediaAt(64 * font, font)
     const desktop = renderShell('/app/documents')
     await screen.findByText('Documents page')
     expect(desktop.container.querySelector('.phone')).toBeNull()

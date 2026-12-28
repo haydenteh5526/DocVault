@@ -43,6 +43,7 @@ async def _review(client, document_id, user_id):
 
 
 async def _post(client, document_id, user_id, body):
+    body = {"document_id": str(document_id), **body}
     return await client.post(f"/api/v1/documents/{document_id}/bill-revisions", headers=_headers(user_id), json=body)
 
 
@@ -175,6 +176,47 @@ async def test_another_account_cannot_save_or_read_a_revision():
 
             assert (await _post(client, document_id, owner_id, body)).status_code == 201
             assert (await _get(client, document_id, other_id)).status_code == 404
+    finally:
+        await delete_users(owner_id, other_id)
+
+
+@pytest.mark.asyncio
+async def test_a_correction_made_on_another_bill_is_refused():
+    """Two bills with the same fields unread have identical reviews, so only the id can tell them apart."""
+    unread = "Electricity bill\nTotal amount due:\nPayment due date:"
+    owner_id, other_id, first_id = await create_users_and_document(raw_text=unread)
+    async with async_session() as db:
+        second = Document(user_id=owner_id, title="Second", raw_text=unread, processing_status="complete",
+                          s3_key_original=f"users/{owner_id}/second.pdf")
+        db.add(second)
+        await db.commit()
+        second_id = second.id
+    try:
+        async with _client() as client:
+            review = await _review(client, first_id, owner_id)
+            assert review == await _review(client, second_id, owner_id)
+            body = {**VALUES, "reviewed": review}
+
+            refused = await _post(client, second_id, owner_id, {**body, "document_id": str(first_id)})
+            assert (refused.status_code, _code(refused)) == (409, "document_mismatch")
+            assert [await _row_count(first_id), await _row_count(second_id)] == [0, 0]
+
+            # Someone else's bill is not found, whichever id is sent.
+            for document_id in (first_id, second_id):
+                stranger = await _post(client, second_id, other_id, {**body, "document_id": str(document_id)})
+                assert stranger.status_code == 404
+
+            # A page from before the id was sent, and one that sends something else.
+            for document_id in (None, "not-an-id"):
+                assert (await _post(client, second_id, owner_id, {**body, "document_id": document_id})).status_code == 422
+            without = await client.post(
+                f"/api/v1/documents/{second_id}/bill-revisions", headers=_headers(owner_id), json=body,
+            )
+            assert without.status_code == 422
+            assert [await _row_count(first_id), await _row_count(second_id)] == [0, 0]
+
+            assert (await _post(client, second_id, owner_id, body)).status_code == 201
+            assert [await _row_count(first_id), await _row_count(second_id)] == [0, 1]
     finally:
         await delete_users(owner_id, other_id)
 

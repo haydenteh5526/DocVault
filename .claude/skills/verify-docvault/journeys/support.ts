@@ -1,11 +1,28 @@
 // Shared steps for verify-docvault journeys. The selectors and steps are the ones frontend/e2e uses
 // (app.spec.ts, docbot.spec.ts, phone.spec.ts); the sign-in submit is that suite's own helper.
-import { expect, test, type Page } from '@playwright/test';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { expect, test as base, type Page } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { submitSignIn } from '../../../../frontend/e2e/signInSubmit';
 
-export { expect, test };
+/** Every journey saves what the browser complained about, in browser-log/, whether it passed or not. */
+export const test = base.extend<{ browserLog: void }>({
+  browserLog: [async ({ context }, use, info) => {
+    const log: { at: string; kind: string; page: string; text: string }[] = [];
+    const add = (kind: string, page: string | undefined, text: string) => log.push({ at: new Date().toISOString(), kind, page: page ?? '', text });
+    context.on('weberror', e => add('page error', e.page()?.url(), e.error().stack ?? String(e.error())));
+    context.on('console', m => { if (m.type() === 'error') add('console', m.page()?.url(), m.text()); });
+    context.on('requestfailed', r => add('request failed', undefined, `${r.method()} ${r.url().split('?')[0]} ${r.failure()?.errorText}`));
+    context.on('response', r => { if (r.status() >= 500) add('server error', undefined, `${r.status()} ${r.request().method()} ${r.url().split('?')[0]}`); });
+    await use();
+    const dir = path.join(process.env.VERIFY_EVIDENCE_DIR!, 'browser-log');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(path.join(dir, `${info.project.name}-${info.title.replace(/\W+/g, '-').slice(0, 80)}.json`), JSON.stringify(log, null, 2));
+  }, { auto: true }],
+});
+export { expect };
 
 export type Account = { email: string; password: string };
 
@@ -14,6 +31,22 @@ export function account(which: 1 | 2 = 1): Account {
   const password = which === 1 ? process.env.E2E_PASSWORD : process.env.E2E_PASSWORD_2;
   if (!email || !password) throw new Error('E2E accounts missing: run journeys through scripts/drive.mjs');
   return { email, password };
+}
+
+/** A service of this checkout's own disposable run, never another stack's. */
+export function verificationContainer(service: 'worker' | 'storage') {
+  const root = path.resolve(__dirname, '../../../..');
+  const run = /^verify-([a-z0-9-]+)-1@example\.com$/.exec(account().email)?.[1];
+  if (!run) throw new Error('Expected the disposable verification account');
+  const checkout = createHash('sha256').update(root.toLowerCase()).digest('hex').slice(0, 6);
+  const project = `dvverify-${run}-${checkout}`;
+  const state = JSON.parse(readFileSync(path.join(root, 'evaluation/visual-proof/.stacks', project + '.json'), 'utf8'));
+  expect(state.project).toBe(project);
+  expect(process.env.E2E_BASE_URL).toBe(`http://127.0.0.1:${state.ports.web}`);
+  const id = execFileSync('docker', ['ps', '--filter', `label=com.docker.compose.project=${project}`,
+    '--filter', `label=com.docker.compose.service=${service}`, '--format', '{{.ID}}'], { encoding: 'utf8' }).trim();
+  expect(id).toMatch(/^[a-f0-9]{12}$/);
+  return id;
 }
 
 /** Skip the first-run tour and first-upload hints, as the e2e suite does. */

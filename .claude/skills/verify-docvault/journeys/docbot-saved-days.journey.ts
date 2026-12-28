@@ -19,7 +19,7 @@ async function confirmedBill(page: Page, name: string, due: { iso: string; text:
   await waitProcessed(page, id);
   const { body } = await api<Doc>(page, `/api/v1/documents/${id}`);
   const confirmed = await api(page, `/api/v1/documents/${id}/bill-revisions`, { method: 'POST', body: {
-    amount_due: '123.47', due_date: due.iso, billing_period_start: '2026-10-01', billing_period_end: '2026-10-31', base_revision: 0, reviewed: body.bill_review,
+    document_id: id, amount_due: '123.47', due_date: due.iso, billing_period_start: '2026-10-01', billing_period_end: '2026-10-31', base_revision: 0, reviewed: body.bill_review,
   } });
   expect(confirmed.status, JSON.stringify(confirmed.body)).toBe(201);
   return { id, title: body.title };

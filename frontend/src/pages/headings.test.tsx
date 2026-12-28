@@ -31,7 +31,7 @@ function at(element: React.ReactNode) {
 // One visible title per phone screen (plan PR 7, Revision 3 and Task 5): the top bar shows it, the page keeps one h1.
 describe('one h1 on the pushed screens', () => {
   it('Search keeps its visible heading on desktop as the h1, read out but not shown on a phone', async () => {
-    at(<SearchPage />)
+    at(<AuthProvider><SearchPage /></AuthProvider>)
     const heading = await screen.findByRole('heading', { level: 1, name: 'Search' })
     expect(heading).toHaveClass('max-lg:sr-only')
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)

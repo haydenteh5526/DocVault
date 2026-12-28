@@ -335,7 +335,7 @@ for (const phone of phones) {
         const read = async () => (await page.request.get(`/api/v1/documents/${id}`, { headers })).json();
         await expect.poll(async () => (await read()).processing_status, { timeout: 60_000 }).toBe('complete');
         const confirmed = await page.request.post(`/api/v1/documents/${id}/bill-revisions`, { headers, data: {
-          amount_due: '123.47', due_date: due.iso, billing_period_start: '2026-10-01', billing_period_end: '2026-10-31', reviewed: (await read()).bill_review, base_revision: 0,
+          document_id: id, amount_due: '123.47', due_date: due.iso, billing_period_start: '2026-10-01', billing_period_end: '2026-10-31', reviewed: (await read()).bill_review, base_revision: 0,
         } });
         expect(confirmed.ok(), 'confirm').toBe(true);
         expect((await page.request.post(`/api/v1/conversations/${chat}/messages`, { headers, data: { question: 'Remind me two days before it is due', document_id: id } })).ok()).toBe(true);

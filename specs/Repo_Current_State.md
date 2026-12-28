@@ -232,7 +232,37 @@ Known limits:
 - An old shared chat stays without a document and is listed in Recent chats as "Bill chat". The owner can read, rename or delete it there.
 - When one account signs out and another signs in, the Search page still lists the first account's recent searches on that browser, and the mobile app does not yet stop a question that is in progress. A message already on screen at a sign-out stays until it fades.
 - When DocBot cannot use a chat it answers without saving, as before. If the owner has moved to another chat by then, that answer is not shown.
-- The server cannot tell which bill a confirmation was made from when two bills have the same unread fields. The page no longer sends one from the wrong bill, but a page loaded before this change still could.
+- The server could not tell which bill a confirmation was made from when two bills had the same unread fields. The next section closes this.
+
+## Uploads, originals and the library, 27 December 2026
+
+On branch `fix/uploads-and-library` ([plan](plans/2026-12-27-hands-on-fixes-4-library.md)), not merged yet. It has `main` merged in, with the right-bill, search, chat and large text fixes.
+
+- An upload batch and a download end with the session they started in. Once the owner signs out, or anyone signs in, the files still waiting are never sent and no download opens. A file removed from a batch that is already uploading is not sent either.
+- A file is stored once. Every try of it sends the same `upload_id`, so one whose answer was lost returns the document that was already stored.
+- A file that can't be uploaded stays in the list with its reason: too large, not supported or empty. The page and the server share one list of types, one 20 MB limit and the same words, and a test compares them. "Try again" appears only for a lost connection, a timeout, 429 or a server error.
+- A file with nothing to read says "No text found" in the library, the Overview and the bell, and its page explains why. It does not count as something that needs the owner. One rule on the server decides it, and a blank reread also clears the old generated summary.
+- Preview and Download ask for a new link when theirs is more than 10 minutes old. Download saves the file under the document's title. New images are stored as the type they really are.
+- A star or a new name shows in the library and on the document page straight away. The page sends the state it shows, one request at a time, and sends nothing more once the session has ended. A tag or chat title that was not saved says so.
+- Deletes waiting for Undo are sent in one request when the page is closed, reloaded or left in the normal way.
+- Deleting several documents handles one at a time: its files, then its row. If storage fails for one, that one stays, the rest go, and the page says "Some documents couldn't be deleted. Try again." When storage can't be reached at all, it stops after about 8 seconds, however many were chosen, and the ones not handled yet stay.
+- A new message replaces the last one about the same thing. A phone shows at most two that offer no Undo. They go to the top when the first would cover the control just used, and stay on that side until none is left. An Undo on screen does not move when another message comes or goes. The Overview leaves room at its end only for messages at the bottom. On a document page with a one-line title, two messages at the top cover part of the star, Download and Share row for about 4 seconds.
+- Deleting a folder asks first. Two folders can't have the same name, ignoring case and outer spaces. In the folder menu a very long name takes two lines at most, so New Folder stays in view.
+- Titles and chat titles stop at 255 characters, folder names at 100 and tags at 50, in the fields and on the server. A long file name is shortened and keeps its extension.
+- A bill confirmation names the document it was made on. The server refuses it for any other with 409 `document_mismatch`.
+
+While proving the deletes in Chromium, about a third of them never left the page. The service worker ignored API requests, but they still passed through it and could end with the page. It now tells the browser to send them straight to the network, and 48 of 48 arrived.
+
+Verification, after the reviews and the merge of the large text fixes: Ruff and 1,633 backend tests passed at 86% coverage on Python 3.12, in four parts with a database each. The type check, lint, 1,577 frontend tests and the production build passed. On a disposable keyless stack, the toast, Overview, documents, app and phone browser specs gave 72 passed with no retries, and the `library-care` journey passed on desktop and phone. Before that merge, the accessibility and redesign specs, the mobile type check and doctor, and the `upload-extraction`, `documents-list`, `bill-workflow`, `failed-read`, `search` and `document-chat` journeys passed too.
+
+In earlier runs on this laptop, a phone test twice met the app's "Something went wrong" screen and passed on its retry. The second time the trace showed why: Windows ran out of socket buffers (`ERR_NO_BUFFER_SPACE`), one page file failed to load, and the page could not open. The fix is planned separately.
+
+Known limits:
+
+- Deletes on page close were checked in Chromium only. A browser that can't route requests past the service worker could still drop one, and the document then stays in the library.
+- A browser that is killed without closing the page, as a phone can do to an app in the background, sends nothing. The document then stays.
+- If the sign-in ended before Delete was pressed and the page closes before it is renewed, the delete is refused and the document stays.
+- A page loaded before this change shows "Could not save. Try again." for a refused confirmation, because its own code has no other message. Reloading fixes it, and nothing is saved.
 
 ## Account fixes from the hands-on test, 27 December 2026
 

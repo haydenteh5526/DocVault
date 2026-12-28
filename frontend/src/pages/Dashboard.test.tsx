@@ -1,18 +1,19 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
+import { describe, it, expect, vi, afterEach, beforeEach, onTestFinished } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { act, fireEvent, render, screen, cleanup, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { ApiError, createCategory, moveToCategory, bulkDeleteDocuments, deleteDocument, getDocuments, getDocument, getOverview, getWarranties, searchDocuments, renameDocument, retryDocumentProcessing, type Document, type Overview } from '@/lib/api'
+import { ApiError, createCategory, deleteCategory, renameCategory, getCategories, moveToCategory, bulkDeleteDocuments, deleteDocument, sendDeletesOnClose, keepSignInFresh, getDocuments, getDocument, getOverview, getWarranties, searchDocuments, renameDocument, retryDocumentProcessing, type Document, type Overview } from '@/lib/api'
 import { attentionFixture, overviewFixture, statusFixture } from '@/lib/overviewFixture'
 import { ToastProvider } from '@/components/Toast'
+import { endSession } from '@/lib/session'
 import Dashboard from './Dashboard'
 
 vi.mock('@/lib/api', async importOriginal => {
   const actual = await importOriginal<typeof import('@/lib/api')>()
-  return { ...actual, retryDocumentProcessing: vi.fn(), createCategory: vi.fn(), moveToCategory: vi.fn(), getDocuments: vi.fn(), getDocument: vi.fn(async () => doc()), searchDocuments: vi.fn(async () => ({results:[]})), getCategories: vi.fn(async () => []), renameDocument: vi.fn(), deleteDocument: vi.fn(async () => undefined), bulkDeleteDocuments: vi.fn(async () => undefined), getWarranties: vi.fn(async () => []), getOverview: vi.fn() }
+  return { ...actual, retryDocumentProcessing: vi.fn(), createCategory: vi.fn(), deleteCategory: vi.fn(async () => undefined), renameCategory: vi.fn(), moveToCategory: vi.fn(), getDocuments: vi.fn(), getDocument: vi.fn(async () => doc()), searchDocuments: vi.fn(async () => ({results:[]})), getCategories: vi.fn(async () => []), renameDocument: vi.fn(), deleteDocument: vi.fn(async () => undefined), sendDeletesOnClose: vi.fn(async () => true), keepSignInFresh: vi.fn(async () => undefined), bulkDeleteDocuments: vi.fn(async () => undefined), getWarranties: vi.fn(async () => []), getOverview: vi.fn() }
 })
 vi.mock('@/lib/auth', async importOriginal => ({
   ...await importOriginal<typeof import('@/lib/auth')>(), useAuth: () => ({ accountId: 'a1' }),
@@ -117,10 +118,86 @@ describe('Dashboard rows', () => {
   })
 })
 
+describe('folders', () => {
+  const TAKEN = 'You already have a folder with that name.'
+  async function openFolders(documents: Document[] = [doc({ category_id: 'f1' })]) {
+    vi.mocked(getCategories).mockResolvedValueOnce([{ id: 'f1', name: 'Energy' }, { id: 'f2', name: 'Old' }])
+    vi.mocked(getDocuments).mockResolvedValue({ documents, total: documents.length })
+    renderDashboard()
+    const user = userEvent.setup()
+    await screen.findByText('October electricity bill')
+    await user.click(screen.getByText('Folders'))
+    return user
+  }
+  const question = () => screen.findByRole('alertdialog')
+
+  it.each([
+    [0, 'f1', 'Delete the folder Energy?'],
+    [1, 'f1', 'Delete the folder Energy? Its 1 document stays in your library.'],
+    [2, 'f1', 'Delete the folder Energy? Its 2 documents stay in your library.'],
+  ])('asks before deleting one with %i documents', async (count, _, text) => {
+    const user = await openFolders([doc({ id: 'other' }), ...Array.from({ length: count }, (_, i) => doc({ id: 'in' + i, title: 'Bill ' + i, category_id: 'f1' }))])
+    await user.click(screen.getByRole('button', { name: 'Delete folder Energy' }))
+    expect(within(await question()).getByRole('heading')).toHaveTextContent(new RegExp('^' + text.replace(/[?.]/g, '\\$&') + '$'))
+    await user.click(within(await question()).getByRole('button', { name: 'Cancel' }))
+    expect(deleteCategory).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Delete folder Energy' })).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Delete folder Energy' }))
+    await user.click(within(await question()).getByRole('button', { name: 'Delete' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Delete folder Energy' })).toBeNull())
+    expect(document.querySelector('.toast-stack')).toBeEmptyDOMElement()
+    expect(vi.mocked(deleteCategory).mock.calls).toEqual([['f1']])
+    expect(screen.getAllByRole('listitem')).toHaveLength(count + 1)
+  })
+
+  it('shows two lines of a very long name at most, and keeps the whole of it to read out and on hover', async () => {
+    const long = 'F'.repeat(100)
+    onTestFinished(() => { vi.mocked(getCategories).mockReset().mockResolvedValue([]) })
+    vi.mocked(getCategories).mockReset().mockResolvedValue([{ id: 'f1', name: long }])
+    renderDashboard()
+    await screen.findByText('October electricity bill')
+    await userEvent.click(screen.getByText('Folders'))
+    const folder = await screen.findByRole('button', { name: long })
+    expect(folder).toHaveAttribute('title', long)
+    expect(within(folder).getByText(long)).toHaveClass('line-clamp-2', 'min-w-0')
+  })
+
+  it('changes nothing and says so when the delete fails', async () => {
+    vi.mocked(deleteCategory).mockRejectedValueOnce(new Error('offline'))
+    const user = await openFolders()
+    await user.click(screen.getByRole('button', { name: 'Delete folder Energy' }))
+    await user.click(within(await question()).getByRole('button', { name: 'Delete' }))
+    expect(await screen.findByText('Could not delete the folder. Try again.', { selector: 'p' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Delete folder Energy' })).toBeVisible()
+  })
+
+  it('says when a name is taken, and keeps what was typed', async () => {
+    const taken = new ApiError(409, TAKEN, 'folder_exists')
+    vi.mocked(renameCategory).mockRejectedValueOnce(taken).mockRejectedValueOnce(new ApiError(500, 'x'))
+    vi.mocked(createCategory).mockRejectedValueOnce(taken)
+    const user = await openFolders()
+    await user.click(screen.getByRole('button', { name: 'Rename folder Energy' }))
+    expect(screen.getByLabelText('Folder name')).toHaveAttribute('maxlength', '100')
+    await user.clear(screen.getByLabelText('Folder name'))
+    await user.type(screen.getByLabelText('Folder name'), 'old{Enter}')
+    expect(await screen.findByText(TAKEN, { selector: 'p' })).toBeVisible()
+    expect(screen.getByLabelText('Folder name')).toHaveValue('old')
+    await user.type(screen.getByLabelText('Folder name'), '{Enter}')
+    expect(await screen.findByText('Could not rename folder. Try again.', { selector: 'p' })).toBeVisible()
+    await user.click(screen.getByText('New Folder'))
+    expect(screen.getByPlaceholderText('Folder name...')).toHaveAttribute('maxlength', '100')
+    await user.type(screen.getByPlaceholderText('Folder name...'), 'energy{Enter}')
+    // It takes the place of the message about the rename.
+    expect(await screen.findByText(TAKEN, { selector: 'p' })).toBeVisible()
+    expect(screen.queryByText('Could not rename folder. Try again.', { selector: 'p' })).toBeNull()
+    expect(screen.getByPlaceholderText('Folder name...')).toHaveValue('energy')
+  })
+})
+
 describe('Documents motion (plan PR 7, Revision 2)', () => {
   const media = window.matchMedia
   beforeEach(() => {
-    window.matchMedia = vi.fn((query: string) => ({ matches: query.includes('min-width: 1024px') && !query.startsWith('not'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as unknown as typeof window.matchMedia
+    window.matchMedia = vi.fn((query: string) => ({ matches: ['(min-width: 48rem)', '(min-width: 64rem)'].includes(query), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as unknown as typeof window.matchMedia
   })
   afterEach(() => { window.matchMedia = media })
 
@@ -146,6 +223,7 @@ describe('Documents motion (plan PR 7, Revision 2)', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     clientRender(client)
     const first = (await screen.findByText('October electricity bill')).closest('tr, li')!
+    expect(first.tagName).toBe('TR')
     expect(first).toHaveClass('list-enter')
     vi.mocked(getDocuments).mockResolvedValue({ documents: [doc({ id: 'd2', title: 'November gas bill' }), doc()], total: 2 })
     await client.invalidateQueries({ queryKey: ['documents'] })
@@ -175,6 +253,7 @@ describe('renaming a document', () => {
     renderDashboard()
     await userEvent.dblClick(await screen.findByText('October electricity bill'))
     const input = screen.getByDisplayValue('October electricity bill')
+    expect(input).toHaveAttribute('maxlength', '255')
     await userEvent.clear(input)
     await userEvent.type(input, 'Renamed{Enter}')
     await waitFor(() => expect(document.querySelector('div.sr-only[role="status"]')).toHaveTextContent(/^Document renamed$/))
@@ -197,6 +276,10 @@ describe('renaming a document', () => {
 
 describe('finding and reviewing household documents', () => {
   it('searches titles and retrieved text, marks matches and clears an empty result', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.startsWith('(min-width:'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }))
+    onTestFinished(() => { vi.unstubAllGlobals() })
     const documents = Array.from({length:12}, (_, i) => doc({id:String(i), title:i === 1 ? 'October 2026.pdf' : 'Record ' + i, raw_text:null}))
     vi.mocked(getDocuments).mockResolvedValue({documents,total:12})
     vi.mocked(searchDocuments).mockImplementation(async q => ({results:q === 'october' ? [{document_id:'3',document_title:'Record 3',chunk_text:'Read in October',similarity:.95}] : []}))
@@ -338,6 +421,22 @@ describe('an upload turning into a document in the list (R7)', () => {
     expect(row.className).not.toMatch(/animate-|row-ready|row-sweep/)
   })
 
+  it('says "No text found" for a file with nothing to read, in the row, the filter and the announcement', async () => {
+    localStorage.setItem('docvault-view', 'list')
+    vi.mocked(getDocuments).mockResolvedValueOnce({ documents: [doc({ processing_status: 'processing', raw_text: null })], total: 1 })
+    vi.mocked(getDocuments).mockResolvedValue({ documents: [doc({ raw_text: null, has_text: false })], total: 1 })
+    vi.mocked(getOverview).mockResolvedValue(ready({ statuses: { d1: statusFixture('No text found') } }))
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const { container } = clientRender(client)
+    await screen.findByText('Reading the text')
+    await client.invalidateQueries({ queryKey: ['documents'] })
+    expect(await within(await screen.findByRole('listitem')).findByText('No text found')).toBeVisible()
+    await waitFor(() => expect(container.querySelector('[aria-live="polite"]')).toHaveTextContent('October electricity bill: No text found'))
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Filter by status' }))
+    expect(screen.getByRole('menuitemcheckbox', { name: /No text found/ })).toBeVisible()
+  })
+
   it('shows "Could not read this file" for a failed upload', async () => {
     vi.mocked(getDocuments).mockResolvedValue({ documents: [doc({ processing_status: 'failed' })], total: 1 })
     renderDashboard()
@@ -394,6 +493,17 @@ describe('deleting selected documents', () => {
     for (const row of documents) await user.click(await screen.findByRole('checkbox', { name: 'Select ' + row.title }))
     return user
   }
+
+  it('deletes nothing when the owner signs out and in again with the question open', async () => {
+    const user = await selectBoth()
+    await user.click(screen.getByRole('button', { name: 'Delete selected' }))
+    const ask = await screen.findByRole('alertdialog')
+    endSession()
+    await user.click(within(ask).getByRole('button', { name: 'Delete' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    await act(() => new Promise(resolve => setTimeout(resolve, 20)))
+    expect(bulkDeleteDocuments).not.toHaveBeenCalled()
+  })
 
   it('cancels without deleting anything', async () => {
     const user = await selectBoth()
@@ -486,6 +596,18 @@ describe('deleting selected documents', () => {
     expect(getDocuments).toHaveBeenCalledTimes(2)
   })
 
+  it('says when some could not be deleted, and shows which are left', async () => {
+    const user = await selectBoth()
+    const message = "Some documents couldn't be deleted. Try again."
+    vi.mocked(bulkDeleteDocuments).mockRejectedValueOnce(new ApiError(503, message, 'delete_incomplete'))
+    vi.mocked(getDocuments).mockResolvedValue({ documents: [doc({ id: 'd2', title: 'Kettle receipt', document_type: 'Receipt' })], total: 1 })
+    await user.click(screen.getByRole('button', { name: 'Delete selected' }))
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
+    expect(await screen.findByText(message, { selector: 'p' })).toBeVisible()
+    await waitFor(() => expect(screen.queryByText('October electricity bill')).toBeNull())
+    expect(screen.getByText('1 selected')).toBeVisible()
+  })
+
   it('keeps both rows selected when the delete fails', async () => {
     const user = await selectBoth()
     vi.mocked(bulkDeleteDocuments).mockRejectedValueOnce(new Error('Storage error'))
@@ -570,6 +692,108 @@ describe('row deletion during list refreshes', () => {
     else localStorage.setItem('token', token('a2'))
     await advance(5000)
     expect(deleteDocument).not.toHaveBeenCalled()
+  })
+
+  describe('when the page is closed or reloaded', () => {
+    const close = () => act(async () => { window.dispatchEvent(new Event('pagehide')) })
+
+    it('sends every delete still waiting, in one request, and none of them again', async () => {
+      const { remove } = await openList()
+      await remove(bill)
+      await advance(1000)
+      await remove(receipt)
+      await close()
+      expect(vi.mocked(sendDeletesOnClose).mock.calls.map(([ids]) => [...ids].sort())).toEqual([[bill.id, receipt.id]])
+      expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
+      // A page the browser kept can carry on, and can be closed again.
+      await close()
+      await advance(5000)
+      expect(sendDeletesOnClose).toHaveBeenCalledTimes(1)
+      expect(deleteDocument).not.toHaveBeenCalled()
+    })
+
+    it('sends a delete made before the owner moved to another page', async () => {
+      const { remove, view } = await openList()
+      await remove(bill)
+      view.unmount()
+      await close()
+      expect(sendDeletesOnClose).toHaveBeenCalledWith([bill.id])
+    })
+
+    it('sends nothing that was undone', async () => {
+      const { remove } = await openList()
+      await remove(bill)
+      await advance(4000)
+      await remove(receipt)
+      fireEvent.click(screen.getAllByRole('button', { name: 'Undo' })[0])
+      await close()
+      expect(vi.mocked(sendDeletesOnClose).mock.calls).toEqual([[[receipt.id]]])
+      expect(rows()).toEqual(['Select ' + bill.title])
+      await advance(5000)
+      expect(deleteDocument).not.toHaveBeenCalled()
+    })
+
+    it('sends nothing when nothing waits, or when the delete has already gone', async () => {
+      const { remove } = await openList()
+      await close()
+      vi.mocked(deleteDocument).mockImplementationOnce(() => new Promise(() => {}))
+      await remove(bill)
+      await advance(5000)
+      expect(deleteDocument).toHaveBeenCalledOnce()
+      await close()
+      expect(sendDeletesOnClose).not.toHaveBeenCalled()
+    })
+
+    it.each(['logout', 'switch', 'the same person signs in again'])('sends nothing after %s', async change => {
+      const { client, remove } = await openList()
+      await remove(bill)
+      endSession()
+      if (change === 'logout') { client.clear(); localStorage.removeItem('token') }
+      else localStorage.setItem('token', token(change === 'switch' ? 'a2' : 'a1'))
+      await close()
+      await advance(5000)
+      expect(sendDeletesOnClose).not.toHaveBeenCalled()
+      expect(deleteDocument).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['refused', async () => false],
+      ['cut off', async () => { throw new TypeError('offline') }],
+    ])('shows the document again if the owner comes back and the delete was %s', async (_, outcome) => {
+      const { remove } = await openList()
+      await remove(bill)
+      vi.mocked(sendDeletesOnClose).mockImplementationOnce(outcome)
+      await close()
+      await advance()
+      expect(rows()).toEqual(['Select ' + bill.title, 'Select ' + receipt.title])
+    })
+
+    it('carries on without Undo when the browser kept the page and the owner comes back', async () => {
+      const { remove } = await openList()
+      await remove(bill)
+      let answer!: (deleted: boolean) => void
+      vi.mocked(sendDeletesOnClose).mockImplementationOnce(() => new Promise(resolve => { answer = resolve }))
+      act(() => { window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })) })
+      act(() => { window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })) })
+      expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
+      expect(rows()).toEqual(['Select ' + receipt.title])
+      // The answer comes only now, and a list read before it must not bring the row back.
+      vi.mocked(getDocuments).mockResolvedValue({ documents: [receipt], total: 1 })
+      await act(async () => { answer(true) })
+      await advance(5000)
+      expect(rows()).toEqual(['Select ' + receipt.title])
+      expect(deleteDocument).not.toHaveBeenCalled()
+      // The page works as before: another delete waits, and can be undone.
+      await remove(receipt)
+      fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+      expect(rows()).toEqual(['Select ' + receipt.title])
+    })
+
+    it('renews a sign-in that is about to end when the delete starts, as a closing page cannot', async () => {
+      const { remove } = await openList()
+      await remove(bill)
+      expect(keepSignInFresh).toHaveBeenCalledOnce()
+    })
   })
 
   it('does not refill a cleared cache from Undo', async () => {

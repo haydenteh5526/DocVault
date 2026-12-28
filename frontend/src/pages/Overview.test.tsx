@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -31,11 +31,11 @@ let reduced = false
 function setViewport(width: number, reducedMotion = false) {
   reduced = reducedMotion
   window.matchMedia = vi.fn((query: string) => {
-    const min = /min-width:\s*(\d+)px/.exec(query)
+    const min = /min-width:\s*(\d+)(px|rem)/.exec(query)
     const matched = query.includes('reduced-motion')
       ? reduced
       : min
-        ? width >= Number(min[1])
+        ? width >= Number(min[1]) * (min[2] === 'rem' ? 16 : 1)
         : false
     return {
       matches: query.startsWith('not all and') ? !matched : matched,
@@ -116,6 +116,29 @@ afterEach(() => {
 })
 
 describe('Overview (4b-1)', () => {
+  it.each([['bottom', '64px'], ['top', '']])('leaves room at its end on a phone only for messages at the bottom (%s)', (place, room) => {
+    setViewport(390)
+    let resized!: ResizeObserverCallback
+    vi.stubGlobal('ResizeObserver', class { constructor(notify: ResizeObserverCallback) { resized = notify } observe() {} disconnect() {} })
+    onTestFinished(() => { vi.unstubAllGlobals() })
+    vi.mocked(getOverview).mockResolvedValue(overviewFixture())
+    renderOverview()
+    const stack = document.querySelector<HTMLElement>('.toast-stack')!
+    const page = document.querySelector<HTMLElement>('.vault-canvas')!
+    const show = (height: number) => resized([{ target: stack, contentRect: { height } } as unknown as ResizeObserverEntry], {} as ResizeObserver)
+    stack.dataset.place = place
+    show(52)
+    expect(page.style.paddingBottom).toBe(room)
+    show(0)
+    expect(page.style.paddingBottom).toBe('')
+  })
+
+  it('caps wide phone layouts at the normal desktop width', () => {
+    vi.mocked(getOverview).mockResolvedValue(overviewFixture())
+    renderOverview()
+    expect(document.querySelector('.overview-page')).toHaveClass('max-w-[72rem]', 'max-lg:max-w-[1152px]')
+  })
+
   it('shows the LED pill per state: attention, processing, clear and empty', async () => {
     const cases: [OverviewData, string, string, string][] = [
       [
@@ -370,7 +393,23 @@ describe('Overview (4b-2): Needs your yes, EmptyVault and calm state', () => {
     expect(screen.getByTestId('doc-from')).toHaveTextContent('overview')
   })
 
+  it.each([-1, 0, 1])('marks only passed reminder dates (today plus %i days)', async offset => {
+    vi.stubEnv('TZ', 'Asia/Singapore')
+    vi.setSystemTime(new Date('2026-11-22T00:30:00+08:00'))
+    onTestFinished(() => { vi.useRealTimers(); vi.unstubAllEnvs() })
+    vi.mocked(getOverview).mockResolvedValue(overviewFixture({
+      attention: [attentionFixture('reminder_pending', 'b1', 'Water', { date: '2026-11-' + (21 + offset) })],
+    }))
+    renderOverview()
+    await screen.findByRole('link', { name: 'Approve reminder' })
+    const warning = screen.queryByText('date has passed')
+    if (offset < 0) expect(warning).toHaveClass('text-attention')
+    else expect(warning).toBeNull()
+  })
+
   it('shows reminder_pending with remind date, amount, bill due date and Approve reminder link — never an approve button', async () => {
+    vi.setSystemTime(new Date(2026, 10, 19, 12))
+    onTestFinished(() => { vi.useRealTimers() })
     const user = userEvent.setup()
     vi.mocked(getOverview).mockResolvedValue(overviewFixture({
       attention: [
@@ -392,7 +431,7 @@ describe('Overview (4b-2): Needs your yes, EmptyVault and calm state', () => {
 
     const section = (await screen.findByRole('heading', { level: 2, name: 'Needs your yes' })).closest('section')!
     const strip = await within(section).findByRole('listitem')
-    expect(strip).toHaveTextContent('Linkline Broadband · remind 18 Nov · €45.00 due 20 Nov')
+    expect(strip).toHaveTextContent('Linkline Broadband · remind 18 Nov · date has passed · €45.00 due 20 Nov')
     expect(screen.queryByRole('button', { name: /approve/i })).toBeNull()
 
     const link = within(strip).getByRole('link', { name: 'Approve reminder' })
@@ -560,7 +599,7 @@ describe('Overview (4b-2): Needs your yes, EmptyVault and calm state', () => {
     // Clearing the live region before repeating an identical result, and guarding double clicks.
     vi.mocked(checkBillsNow).mockResolvedValueOnce(nothing)
     await user.click(button)
-    await waitFor(() => expect(live()).toHaveTextContent('DocBot checked your bills: nothing new.'))
+    await waitFor(() => expect(live()).toHaveTextContent('DocBot checked your bills: no new reminders.'))
 
     let finish!: () => void
     vi.mocked(checkBillsNow).mockReturnValueOnce(new Promise(resolve => { finish = () => resolve(nothing) }))
@@ -570,7 +609,7 @@ describe('Overview (4b-2): Needs your yes, EmptyVault and calm state', () => {
     expect(live()).toHaveTextContent(/^$/)
     finish()
     await waitFor(() => expect(button).toBeEnabled())
-    await waitFor(() => expect(live()).toHaveTextContent('DocBot checked your bills: nothing new.'))
+    await waitFor(() => expect(live()).toHaveTextContent('DocBot checked your bills: no new reminders.'))
   })
 
   it('shows the calm state with emerald All caught up, extra bottom CommandBar spacing and emerald Nothing needs your yes', async () => {
@@ -602,7 +641,7 @@ describe('Overview (4b-2): Needs your yes, EmptyVault and calm state', () => {
     const choose = screen.getByRole('button', { name: 'Choose files' })
     expect(choose).toHaveClass('vault-key', 'min-h-11', 'press')
     const input = container.querySelector('input[type="file"]') as HTMLInputElement
-    expect(input).toHaveAttribute('accept', 'image/*,.pdf')
+    expect(input).toHaveAttribute('accept', 'application/pdf,image/jpeg,image/png,image/webp,.pdf')
     expect(input).toHaveAttribute('multiple')
 
     const zone = choose.closest('section')!

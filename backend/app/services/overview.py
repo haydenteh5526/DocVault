@@ -32,6 +32,7 @@ from app.services.bill_revisions import latest_revision
 from app.services.bill_split import latest_split
 from app.services.categorisation_service import KINDS
 from app.services.key_dates import DatedLine, classify_kind, extract_key_dates, reviews_bills, scans_text
+from app.services.readable_text import column_has_text
 from app.services.reminders import list_proposals
 
 UPCOMING_DAYS = 60
@@ -53,6 +54,7 @@ class _Facts:
     split: BillSplitOut | None = None
     proposals: list[ReminderProposalOut] = field(default_factory=list)
     warranty_end: date | None = None
+    no_text: bool = False
 
     @property
     def pending_proposals(self) -> list[ReminderProposalOut]:
@@ -100,6 +102,18 @@ async def _load(db: AsyncSession, user_id: uuid.UUID) -> list[_Facts]:
             if reviews_bills(item.doc.document_type):
                 item.review = extract_bill_review(text)
             item.key_dates = extract_key_dates(text, item.doc.document_type)
+
+    # Query 3: complete documents with nothing to read in them.
+    blank = await db.execute(
+        select(Document.id).where(
+            Document.user_id == user_id,
+            Document.processing_status == "complete",
+            ~column_has_text(Document.raw_text),
+        )
+    )
+    for doc_id in blank.scalars():
+        if doc_id in facts:
+            facts[doc_id].no_text = True
 
     with_revision = set(
         (
@@ -200,6 +214,8 @@ def _status(f: _Facts) -> DocumentStatus:
         return DocumentStatus(label="Needs confirming", tone="attention", bill=bill)
     if f.revision is not None:
         return DocumentStatus(label=f"Confirmed · revision {f.revision.revision_number}", tone="neutral", bill=bill)
+    if f.no_text:
+        return DocumentStatus(label="No text found", tone="neutral", bill=bill)
     return DocumentStatus(label="Ready", tone="neutral", bill=bill)
 
 
@@ -213,6 +229,8 @@ def _outcome(f: _Facts) -> tuple[str, str]:
         return "due_date_flagged", "Due date flagged"
     if f.revision is not None:
         return "bill_confirmed", "Bill confirmed"
+    if f.no_text:
+        return "no_text", "No text found"
     if f.warranty_end:
         return "warranty_added", "Warranty added"
     kinds = {found.kind for found in f.key_dates}

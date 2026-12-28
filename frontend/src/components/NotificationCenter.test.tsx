@@ -33,13 +33,14 @@ const recent: Overview['recent'] = [
   { id: 'bb', title: 'October broadband bill', kind: 'Bill', processing_status: 'complete', created_at: new Date(Date.now() - 5 * 60_000).toISOString(), outcome: 'due_date_flagged', outcome_label: 'Due date flagged' },
   { id: 'scan', title: 'Blurry scan', kind: null, processing_status: 'processing', created_at: new Date(Date.now() - 60 * 60_000).toISOString(), outcome: 'processing', outcome_label: 'Reading' },
   { id: 'bad', title: 'Broken file', kind: 'Other', processing_status: 'failed', created_at: new Date(Date.now() - 2 * 60 * 60_000).toISOString(), outcome: 'failed', outcome_label: 'Could not read' },
+  { id: 'blank', title: 'Blank page', kind: null, processing_status: 'complete', created_at: new Date(Date.now() - 3 * 60 * 60_000).toISOString(), outcome: 'no_text', outcome_label: 'No text found' },
 ]
 
 let reducedMotion = false
 function mediaAt(width: number) {
   window.matchMedia = vi.fn((query: string) => {
-    const min = /min-width:\s*(\d+)px/.exec(query)
-    const wide = min ? width >= Number(min[1]) : false
+    const min = /min-width:\s*(\d+)(px|rem)/.exec(query)
+    const wide = min ? width >= Number(min[1]) * (min[2] === 'rem' ? 16 : 1) : false
     return {
       matches: query.startsWith('not all and') ? !wide : query.includes('reduced-motion') ? reducedMotion : wide, media: query,
       addEventListener: vi.fn(), removeEventListener: vi.fn(), addListener: vi.fn(), removeListener: vi.fn(),
@@ -138,6 +139,7 @@ describe('the bell', () => {
       'October broadband billBill · 5m agoReady',
       'Blurry scan1h agoReading the text',
       'Broken fileOther · 2h agoCould not read this file',
+      'Blank page3h agoNo text found',
     ])
 
     await userEvent.click(items[1])
@@ -222,4 +224,31 @@ describe('the bell badge pop (plan PR 7, Revision 2 motion)', () => {
     const { after } = await countRises()
     expect(after).not.toHaveClass('bell-badge-pop')
   })
+})
+
+it.each([['Asia/Singapore', 1366], ['Europe/Dublin', 390]] as const)('shows an upload a minute ago in %s', async (zone, width) => {
+  vi.stubEnv('TZ', zone)
+  try {
+    mediaAt(width)
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-07-01T12:01:00Z'))
+    vi.mocked(getOverview).mockResolvedValue(overviewFixture({ recent: [{ ...recent[0], created_at: '2026-07-01T12:00:00' }] }))
+    renderBell()
+    await userEvent.click(screen.getByRole('button', { name: /^Notifications/ }))
+    expect(await screen.findByText(/1m ago/)).toBeVisible()
+  } finally {
+    vi.unstubAllEnvs()
+  }
+})
+
+it('closes the desktop panel on Escape and returns focus to the bell', async () => {
+  vi.mocked(getOverview).mockResolvedValue(overviewFixture({ attention: [gas] }))
+  renderBell()
+  const user = userEvent.setup()
+  const bell = await screen.findByRole('button', { name: /Notifications,/ })
+  await user.click(bell)
+  await user.tab()
+  expect(bell).not.toHaveFocus()
+  await user.keyboard('{Escape}')
+  expect(bell).toHaveAttribute('aria-expanded', 'false')
+  expect(bell).toHaveFocus()
 })

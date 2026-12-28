@@ -58,6 +58,7 @@ function setDate(label: string, value: string) {
 function panel(props: Partial<Parameters<typeof BillReviewPanel>[0]> = {}) {
   return (
     <BillReviewPanel
+      documentId="doc-1"
       review={review}
       confirmed={null}
       onViewOriginal={() => {}}
@@ -99,6 +100,7 @@ describe('BillReviewPanel', () => {
     await userEvent.click(button('Confirm and save'))
     expect(onConfirm).toHaveBeenCalledOnce()
     expect(onConfirm).toHaveBeenCalledWith({
+      document_id: 'doc-1',
       amount_due: '125.00',
       due_date: '2026-11-23',
       billing_period_start: '2026-10-01',
@@ -121,6 +123,27 @@ describe('BillReviewPanel', () => {
     await userEvent.click(button('Confirm and save'))
     expect(onConfirm).toHaveBeenCalledOnce()
     expect(onConfirm.mock.calls[0][0]).toMatchObject({ reviewed: review, base_revision: 1 })
+  })
+
+  it('names the bill the correction was started on, even if the page shows another by then', async () => {
+    const onConfirm = vi.fn().mockRejectedValue(new ApiError(409, 'x', 'document_mismatch'))
+    const { rerender } = render(panel({ onConfirm }))
+    await userEvent.click(button('Review and confirm'))
+    rerender(panel({ documentId: 'doc-2', onConfirm }))
+    await userEvent.click(button('Check values'))
+    await userEvent.click(button('Confirm and save'))
+    expect(onConfirm.mock.calls[0][0]).toMatchObject({ document_id: 'doc-1' })
+    expect(await screen.findByRole('alert')).toHaveTextContent('This correction was made on another bill. Nothing was saved.')
+    expect(button('Review and confirm')).toBeVisible()
+  })
+
+  it('asks for a reload when the server expects something this page does not send', async () => {
+    render(panel({ onConfirm: vi.fn().mockRejectedValue(new ApiError(422, 'x')) }))
+    await userEvent.click(button('Review and confirm'))
+    await userEvent.click(button('Check values'))
+    await userEvent.click(button('Confirm and save'))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Reload the page, then confirm again.')
+    expect(button('Confirm and save')).toBeEnabled()
   })
 
   it('an unreadable date must be decided by the owner', async () => {

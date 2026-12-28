@@ -938,7 +938,8 @@ async def _confirmed_pair(client, owner_id, document_id, first, second):
             f"/api/v1/documents/{ids[title]}/bill-revisions",
             headers=_headers(owner_id),
             json={
-                "amount_due": "123.47", "due_date": due, "billing_period_start": start, "billing_period_end": end,
+                "document_id": str(ids[title]), "amount_due": "123.47", "due_date": due,
+                "billing_period_start": start, "billing_period_end": end,
                 "base_revision": 0, "reviewed": detail["bill_review"],
             },
         )

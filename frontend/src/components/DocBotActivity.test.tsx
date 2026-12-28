@@ -25,7 +25,7 @@ it('omits groups without records', () => {
   render(<MemoryRouter><DocBotActivity activity={empty}/></MemoryRouter>)
   expect(screen.queryByRole('heading')).toBeNull()
 })
-it('shows the exact pending details and routes both actions to the bill', () => {
+it('shows the exact pending details and links once to the bill reminder', () => {
   const doc = {id:'october',title:'October electricity bill'} as Document
   const proposal = {id:'p1', details:{bill_revision:2,amount_due:'123.47',due_date:'2026-11-23',remind_on:'2026-11-21',
     split:{split_number:3,total:'123.47',shares:[{housemate_id:'a',label:'Aoife',amount:'30.87'}]}}} as ReminderProposal
@@ -35,7 +35,7 @@ it('shows the exact pending details and routes both actions to the bill', () => 
   expect(card.getByText(/€123.47/)).toHaveTextContent('23 November 2026')
   expect(card.getByText(/Revision 2/)).toHaveTextContent('Split 3')
   expect(card.getByText(/Aoife/)).toHaveTextContent('€30.87')
-  expect(card.getByRole('link',{name:'Open bill to see its status'})).toHaveAttribute('href','/app/documents/october')
+  expect(card.getAllByRole('link')).toHaveLength(1)
   expect(card.getByRole('link',{name:'Review in bill'})).toHaveAttribute('href','/app/documents/october#bill-reminder-heading')
   expect(card.queryByRole('button')).toBeNull()
 })
@@ -55,11 +55,11 @@ function expectFallback() {
   expect(card.getByText(/Remind on/)).toHaveTextContent('21 November 2026')
   expect(card.getByText('€123.47')).toBeInTheDocument()
   expect(card.queryByText(/Revision/)).not.toBeInTheDocument()
-  expect(card.getByRole('link', { name: 'Open bill to see its status' })).toHaveAttribute('href', '/app/documents/october')
+  expect(card.getAllByRole('link')).toHaveLength(1)
   expect(card.getByRole('link', { name: 'Review in bill' })).toHaveAttribute('href', '/app/documents/october#bill-reminder-heading')
 }
 
-it('shows the overview facts and both links while the bill loads, then the full card from the matching proposal', async () => {
+it('shows the overview facts and one review link while the bill loads, then the full card from the matching proposal', async () => {
   let finish!: (doc: Document) => void
   vi.mocked(getDocument).mockReturnValue(new Promise(resolve => { finish = resolve }))
   renderFromOverview()
@@ -89,7 +89,7 @@ it.each([
   expectFallback()
 })
 
-it('keeps the overview facts and both links when the bill cannot be loaded', async () => {
+it('keeps the overview facts and one review link when the bill cannot be loaded', async () => {
   vi.mocked(getDocument).mockRejectedValue(new Error('offline'))
   renderFromOverview()
   await vi.waitFor(() => expect(getDocument).toHaveBeenCalled())

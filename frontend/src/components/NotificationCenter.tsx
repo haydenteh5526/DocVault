@@ -1,4 +1,5 @@
-import { useEffect, useId, useState } from 'react'
+import { parseTimestamp } from '@/lib/dates'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Bell } from 'lucide-react'
 import type { RecentDocument } from '@/lib/api'
@@ -7,6 +8,7 @@ import { attentionReasonText, attentionTarget, needYourYes } from '@/lib/attenti
 import { relativeTime } from '@/lib/format'
 import { usePhone } from '@/lib/useMediaQuery'
 import { useReducedMotion } from '@/lib/useReducedMotion'
+import { NO_TEXT } from './DocumentStatus'
 import { Sheet } from './phone/Sheet'
 import { Row, Section } from './phone/GroupedList'
 import { afterSheetCloses } from './phone/sheetStack'
@@ -18,6 +20,7 @@ const LEGACY_WARRANTY_KEY = 'docvault-warranty-checked'
 function recentState(doc: RecentDocument) {
   if (doc.processing_status === 'failed') return 'Could not read this file'
   if (doc.processing_status === 'pending' || doc.processing_status === 'processing') return 'Reading the text'
+  if (doc.outcome === 'no_text') return NO_TEXT
   return 'Ready'
 }
 
@@ -27,6 +30,7 @@ function recentState(doc: RecentDocument) {
  */
 export function NotificationCenter() {
   const [open, setOpen] = useState(false)
+  const bell = useRef<HTMLButtonElement>(null)
   const navigate = useNavigate()
   const overview = useOverview()
   const needsId = useId()
@@ -59,8 +63,18 @@ export function NotificationCenter() {
   useEffect(() => {
     if (!open || phone) return
     function onClick() { setOpen(false) }
+    function onKey(event: KeyboardEvent) {
+      if (event.key !== 'Escape') return
+      setOpen(false)
+      bell.current?.focus()
+    }
+    document.addEventListener('keydown', onKey)
     const timer = setTimeout(() => document.addEventListener('click', onClick), 0)
-    return () => { clearTimeout(timer); document.removeEventListener('click', onClick) }
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('click', onClick)
+      document.removeEventListener('keydown', onKey)
+    }
   }, [open, phone])
 
   function go(url: string) {
@@ -73,6 +87,7 @@ export function NotificationCenter() {
   return (
     <div className="relative">
       <button
+        ref={bell}
         onClick={() => setOpen(o => !o)}
         className="relative p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
         aria-label={count > 0 ? `Notifications, ${needYourYes(count)}` : 'Notifications'}
@@ -103,7 +118,7 @@ export function NotificationCenter() {
             <h2 className="mb-1 px-4 text-xs font-medium text-muted-foreground">Recent</h2>
             <ul className="divide-y">{recent.map(doc => <li key={doc.id} className="px-4 py-2.5 text-[0.9375rem]">
               <span className="block truncate">{doc.title}</span>
-              <span className="block text-xs text-muted-foreground">{[doc.kind, relativeTime(new Date(doc.created_at)), recentState(doc)].filter(Boolean).join(' · ')}</span>
+              <span className="block text-xs text-muted-foreground">{[doc.kind, relativeTime(parseTimestamp(doc.created_at)), recentState(doc)].filter(Boolean).join(' · ')}</span>
             </li>)}</ul>
           </section>}
         </>}
@@ -152,7 +167,7 @@ export function NotificationCenter() {
                       {recent.map(doc => (
                         <li key={doc.id} className="px-4 py-2">
                           <span className="block text-[13px] font-medium truncate">{doc.title}</span>
-                          <span className="block text-xs text-muted-foreground">{[doc.kind, relativeTime(new Date(doc.created_at))].filter(Boolean).join(' · ')}</span>
+                          <span className="block text-xs text-muted-foreground">{[doc.kind, relativeTime(parseTimestamp(doc.created_at))].filter(Boolean).join(' · ')}</span>
                           <span className="block text-xs">{recentState(doc)}</span>
                         </li>
                       ))}

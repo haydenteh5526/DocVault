@@ -43,7 +43,7 @@ async def _confirm(client, document_id, owner_id, amount="123.47", base_revision
     response = await client.post(
         f"/api/v1/documents/{document_id}/bill-revisions",
         headers=_headers(owner_id),
-        json={**VALUES, "amount_due": amount, "due_date": due_date, "base_revision": base_revision,
+        json={**VALUES, "document_id": str(document_id), "amount_due": amount, "due_date": due_date, "base_revision": base_revision,
               "reviewed": detail["bill_review"]},
     )
     assert response.status_code == 201

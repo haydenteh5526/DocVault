@@ -8,6 +8,11 @@ function isPage(request) {
 }
 
 self.addEventListener('install', (event) => {
+  // API requests skip this worker altogether. A request that only passes through it can be dropped when its page
+  // closes, and the page sends deletes at that moment. Browsers without this keep the check in "fetch" below.
+  if (event.addRoutes) {
+    event.waitUntil(event.addRoutes([{ condition: { urlPattern: '/api/*' }, source: 'network' }]).catch(() => {}));
+  }
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => cache.addAll(STATIC_ASSETS))
   );

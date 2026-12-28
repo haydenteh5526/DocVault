@@ -1,16 +1,18 @@
 /** Pure helpers shared by UI components — kept free of JSX so they're unit-testable. */
 
+import { irishToday } from './dates'
+
 export type WarrantyState = 'none' | 'expired' | 'expiring' | 'active'
 
 /** Days until the given ISO date (negative if past). Null-safe. */
 export function daysUntil(iso: string | null, now: number = Date.now()): number | null {
   if (!iso) return null
-  return Math.ceil((new Date(iso).getTime() - now) / (1000 * 60 * 60 * 24))
+  // Use UTC midnight for both calendar dates so a clock change cannot add or lose an hour.
+  return (Date.parse(iso.slice(0, 10)) - Date.parse(irishToday(now))) / 86_400_000
 }
 
-/** Classify a warranty by its expiry date. "expiring" = within 30 days. */
-export function warrantyState(expiry: string | null, now: number = Date.now()): WarrantyState {
-  const days = daysUntil(expiry, now)
+/** Classify the same day count shown on the warranty badge. */
+export function warrantyState(days: number | null): WarrantyState {
   if (days === null) return 'none'
   if (days < 0) return 'expired'
   if (days <= 30) return 'expiring'

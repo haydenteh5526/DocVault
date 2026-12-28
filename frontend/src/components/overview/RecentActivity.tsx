@@ -7,7 +7,8 @@ function dot(outcome: RecentOutcome, still: boolean) {
   switch (outcome) {
     case 'processing': return `bg-[var(--vault-led-blue)] ${still ? '' : 'vault-led-pulse'}`
     case 'failed': return 'bg-[var(--vault-led-failed)]'
-    case 'due_date_flagged': return 'bg-[var(--vault-led-amber)]'
+    case 'due_date_flagged':
+    case 'no_text': return 'bg-[var(--vault-led-amber)]'
     default: return 'bg-[var(--vault-led-emerald)]'
   }
 }

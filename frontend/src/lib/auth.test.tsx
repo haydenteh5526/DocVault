@@ -29,6 +29,18 @@ describe('accountIdFromToken', () => {
 })
 
 describe('AuthProvider', () => {
+  it('drops shared history at startup and only the current history on logout', () => {
+    let auth!: ReturnType<typeof useAuth>
+    function Probe() { auth = useAuth(); return null }
+    localStorage.setItem('token', token('a'))
+    for (const suffix of ['', ':a', ':b']) localStorage.setItem('docvault-recent-searches' + suffix, '["gas"]')
+    render(<AuthProvider><Probe /></AuthProvider>)
+    expect(localStorage.getItem('docvault-recent-searches')).toBeNull()
+    act(() => auth.logout())
+    expect(localStorage.getItem('docvault-recent-searches:a')).toBeNull()
+    expect(localStorage.getItem('docvault-recent-searches:b')).toBe('["gas"]')
+  })
+
   it.each([
     ['signing out', (auth: ReturnType<typeof useAuth>) => auth.logout()],
     ['signing in as someone else', (auth: ReturnType<typeof useAuth>) => auth.login(token('b1'))],

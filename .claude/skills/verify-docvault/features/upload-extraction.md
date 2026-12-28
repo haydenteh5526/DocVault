@@ -4,7 +4,7 @@ A user uploads a photo, scan or PDF. DocVault stores it, reads it in the backgro
 
 ## Sub-features
 
-- `upload-pick` chooses one or more files on the Upload page and lists them before upload.
+- `upload-pick` chooses one or more files on the Upload page and lists them before upload. A file that can't be sent stays in the list with its reason and no `Try again`.
 - `upload-send` uploads and shows `Upload Complete!` with a button per file.
 - `extract-process` the worker reads the file; the document's `processing_status` becomes `complete` (or `failed`).
 - `extract-bill-review` the Bill review panel shows amount, due date and billing period, each with its OCR line quoted.

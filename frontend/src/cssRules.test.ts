@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
 const index = readFileSync('src/index.css', 'utf8')
@@ -133,7 +133,7 @@ describe('motion tokens and the phone layout (plan PR 7, Revisions 2 and 3)', ()
   })
 
   it('lines the top bar up with the 32 px page edges from 640 px', () => {
-    expect(phone).toMatch(/@media \(min-width: 640px\) \{\s*\.phone \.phone-navbar \{ padding-left: max\(32px/)
+    expect(phone).toMatch(/@media \(min-width: 40rem\) \{\s*\.phone \.phone-navbar \{ padding-left: max\(32px/)
   })
 
   it('turns the phone motion off under reduced motion', () => {
@@ -184,7 +184,7 @@ describe('the 7b motion (plan PR 7, Revision 2 table)', () => {
 
 describe('phone fields (PR 7b, design review M7)', () => {
   it('sets text fields to 16 px below 1024 px, outside any layer, so iOS does not zoom on focus', () => {
-    expect(index).toMatch(/@media not all and \(min-width: 1024px\) \{\s*input:not\(\[type='checkbox'\]\):not\(\[type='radio'\]\):not\(\.text-lg\), textarea, select \{ font-size: 16px; \}\s*\}/)
+    expect(index).toMatch(/@media not all and \(min-width: 64rem\) \{\s*input:not\(\[type='checkbox'\]\):not\(\[type='radio'\]\):not\(\.text-lg\), textarea, select \{ font-size: 16px; \}\s*\}/)
   })
   it('leaves a field that is already larger, the Profile name at text-lg, at its own size (code review round 2)', () => {
     expect(index).toContain(":not(.text-lg), textarea, select { font-size: 16px; }")
@@ -216,4 +216,25 @@ describe('the focus ring fades in (plan PR 7, Revision 7)', () => {
   it('rounds the ring on a bottom-menu tab, like every other ring follows its control (design review round 3)', () => {
     expect(index).toMatch(/\.phone \.phone-tabbar \.phone-tab:focus-visible \{ border-radius: 16px; \}/)
   })
+})
+
+const pixelBreakpoint = /(?:\(\s*(?:min-|max-)?width\s*(?::|[<>]=?)\s*|\b(?:min|max)-\[)(639|640|767|768|1023|1024|1199|1200|1279|1280)px\b/gi
+
+it('detects Tailwind pixel variants as well as media queries', () => {
+  const classes = 'min-[768px]:grid max-[1023px]:hidden w-[1280px] min-[75rem]:flex'
+  expect([...classes.matchAll(pixelBreakpoint)].map(match => match[1])).toEqual(['768', '1023'])
+})
+
+it('keeps app layout queries in step with the rem breakpoints', () => {
+  const offenders: string[] = []
+  for (const file of readdirSync('src', { recursive: true, encoding: 'utf8' })) {
+    if (!/\.(?:css|[jt]sx?)$/.test(file) || file.includes('.test.')) continue
+    const source = readFileSync('src/' + file, 'utf8')
+    // SafeDoor.css and landing.css size public artwork independently of the app's 40rem phone margins.
+    const appMargins = /(^|[/\\])(phone|index)\.css$/.test(file)
+    for (const [, pixels] of source.matchAll(pixelBreakpoint)) {
+      if (appMargins || Number(pixels) > 640) offenders.push(file + ' ' + pixels)
+    }
+  }
+  expect(offenders).toEqual([])
 })
